@@ -1,4 +1,4 @@
-"""Headless Blender smoke test of the Blender side (AstroVis.api).
+"""Headless Blender smoke test of the Blender side (astrocanvas.api).
 
 Builds a small point cloud, runs the Geometry Nodes builders and the material factories,
 evaluates the result; builds a shell volume and runs the glass-band live compositor
@@ -21,14 +21,14 @@ import bpy
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-if "AstroVis" not in sys.modules:
+if "AstroCanvas" not in sys.modules:
     spec = importlib.util.spec_from_file_location(
-        "AstroVis", os.path.join(ROOT, "__init__.py"), submodule_search_locations=[ROOT])
+        "AstroCanvas", os.path.join(ROOT, "__init__.py"), submodule_search_locations=[ROOT])
     mod = importlib.util.module_from_spec(spec)
-    sys.modules["AstroVis"] = mod
+    sys.modules["AstroCanvas"] = mod
     spec.loader.exec_module(mod)
 
-from AstroVis import api  # noqa: E402
+from astrocanvas import api  # noqa: E402
 
 
 def points_object(name, n=200, seed=0):
@@ -95,8 +95,8 @@ def read_exr(path):
 
 def glass_compositor_checks(tmp):
     """The glass-band live compositor (setup_live_composite_view) in Blender 4.2 and 5.x."""
-    from AstroVis.Blender_Effect import compat
-    from AstroVis.Blender_Effect.glass_bands import (GLASS_COMPOSITOR, composite_glass_bands,
+    from astrocanvas.Blender_Effect import compat
+    from astrocanvas.Blender_Effect.glass_bands import (GLASS_COMPOSITOR, composite_glass_bands,
                                                      unpack_glass_layers)
     sc = bpy.context.scene
     # create_packed_glass_material fills the material of this name, so the volume can point at it
@@ -253,8 +253,8 @@ def main():
     for name in ("gas_volmat", "rock_meshmat"):
         check(name in bpy.data.materials, f"material '{name}' is in the reopened .blend")
     check("gas_volnode" in bpy.data.node_groups, "node group saved")
-    from AstroVis.Blender_Effect import compat
-    from AstroVis.Blender_Effect.glass_bands import GLASS_COMPOSITOR
+    from astrocanvas.Blender_Effect import compat
+    from astrocanvas.Blender_Effect.glass_bands import GLASS_COMPOSITOR
     check(compat.compositor_enabled(bpy.context.scene, GLASS_COMPOSITOR), "glass compositor saved with the scene")
     print("SMOKE TEST PASSED")
 

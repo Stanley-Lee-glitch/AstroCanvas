@@ -1,4 +1,4 @@
-"""Build interactive WebGL viewers (HTML) for the AstroVis examples. No Blender needed.
+"""Build interactive WebGL viewers (HTML) for the AstroCanvas examples. No Blender needed.
 
   python make_viewer.py sf  <athdf files...> --out DIR [--inline] [--lines NAME:lines.npz:R:Bmin:Bmax:radius ...]
                             [--bfield [athdf files with Bcc1-3 ...]]

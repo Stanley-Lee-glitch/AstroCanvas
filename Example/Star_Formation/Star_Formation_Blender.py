@@ -13,6 +13,7 @@
 # are fixed views centred on the box. The run spans log10(rho) = -2..7.6 over 4 decades
 # in size, so the disk only shows up in the zoomed views.
 import os
+import runpy
 import sys
 
 import bpy
@@ -31,8 +32,8 @@ def _here():
 
 HERE = _here()
 OUTPUT = os.path.join(HERE, "Output")
-sys.path.append(os.path.abspath(os.path.join(HERE, "..", "..", "..")))
-from AstroVis.api import *
+runpy.run_path(os.path.join(HERE, "..", "..", "local_import.py"))  # makes `import astrocanvas` work from this clone
+from astrocanvas.api import *
 
 VIEW = os.environ.get("VIEW", "track")       # track | full | mid | inner | core
 # Snapshots per frame: Data/ ships every 5th snapshot (frames 0-28 = snapshots 0-140).

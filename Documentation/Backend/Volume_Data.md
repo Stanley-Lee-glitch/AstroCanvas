@@ -10,11 +10,11 @@ The recommended reading order is: start with the one-shot export example, then d
 
 ### A high-level pipeline: `export_volume_vdb_sequence(...)` and `export_volume_surface_sequence(...)`
 
-These are the integrated workflows for turning a snapshot directory into Blender-ready files in one call. See also the [Readme Quickstart](https://github.com/Stanley-Lee-glitch/AstroVis#quickstart) for the full end-to-end example including the Blender-side import.
+These are the integrated workflows for turning a snapshot directory into Blender-ready files in one call. See also the [Readme Quickstart](https://github.com/Stanley-Lee-glitch/AstroCanvas#quickstart) for the full end-to-end example including the Blender-side import.
 
 **Volume → VDB sequence**, for volume rendering:
 ```python
-from AstroVis.backend import export_volume_vdb_sequence
+from astrocanvas.backend import export_volume_vdb_sequence
 
 result = export_volume_vdb_sequence(
     input_dir="snapshots",
@@ -37,7 +37,7 @@ Blender side reads this file instead of guessing from file names.
 
 **Volume → surface HDF5 sequence**, for isosurface rendering instead of a volume:
 ```python
-from AstroVis.backend import export_volume_surface_sequence
+from astrocanvas.backend import export_volume_surface_sequence
 
 export_volume_surface_sequence(
     input_dir="snapshots",
@@ -67,8 +67,8 @@ What it does internally:
 
 ```python
 import yt
-from AstroVis.Backend.volume_data import load_volume
-from AstroVis.Backend.grid_to_vdb import hierarchy_to_multiple_vdbs
+from astrocanvas.Backend.volume_data import load_volume
+from astrocanvas.Backend.grid_to_vdb import hierarchy_to_multiple_vdbs
 
 # 1) load a single snapshot
 snapshot = "snapshot_000.hdf5"

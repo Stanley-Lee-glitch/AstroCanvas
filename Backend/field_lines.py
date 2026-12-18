@@ -1,5 +1,5 @@
 """
-Magnetic field lines (streamlines of a vector field) for AstroVis.
+Magnetic field lines (streamlines of a vector field) for AstroCanvas.
 
 numpy / scipy only, no Blender. Used by the WebGL viewer (Viewer/make_viewer.py --bfield) and
 meant for the Blender side too (lines -> hair curves).

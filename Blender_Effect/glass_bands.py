@@ -474,7 +474,7 @@ def render_glass_bands(
 # which is why the layers are packed into it.
 
 PACKED_CHANNELS = ("R", "G", "B", "A")
-GLASS_COMPOSITOR = "AstroVis Glass Bands"   # compositor node group (Blender 5.x) / effect (5.3+)
+GLASS_COMPOSITOR = "AstroCanvas Glass Bands"   # compositor node group (Blender 5.x) / effect (5.3+)
 
 
 def create_packed_glass_material(
@@ -591,7 +591,7 @@ def build_glass_compositor(
     """
     Compositor nodes doing composite_glass_bands on the packed Combined pass. Works in the
     viewport compositor and on F12, in Blender 4.2 and 5.x. Blender 4.x: replaces the scene's
-    compositor nodes. Blender 5.x: fills the "AstroVis Glass Bands" compositor node group and
+    compositor nodes. Blender 5.x: fills the "AstroCanvas Glass Bands" compositor node group and
     makes it the scene's compositor. Returns the node tree.
     norms : each layer's normaliser (its percentile), from the calibration render.
     """

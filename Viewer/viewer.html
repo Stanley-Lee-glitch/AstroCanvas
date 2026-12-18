@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AstroVis viewer</title>
-<meta name="claude:search" content="AstroVis generic interactive 3D viewer: WebGL ray marching of volumes, AMR levels, glass shells, meshes, points and field lines, read from an AstroVis output folder.">
+<title>AstroCanvas viewer</title>
+<meta name="claude:search" content="AstroCanvas generic interactive 3D viewer: WebGL ray marching of volumes, AMR levels, glass shells, meshes, points and field lines, read from an AstroCanvas output folder.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700&family=Red+Hat+Text:wght@400;500&display=swap" rel="stylesheet">
-<!-- AstroVis generic viewer. One page for every dataset: it holds only drawing code and reads
+<!-- AstroCanvas generic viewer. One page for every dataset: it holds only drawing code and reads
      data.json (what the data is), view.json (how it looks) and the files they list from a data folder:
        viewer.html?data=<folder>/   (any static web server, GitHub Pages, Jupyter)
-       index.html next to data.json  (the folder AstroVis writes; the page reads its own folder)
+       index.html next to data.json  (the folder AstroCanvas writes; the page reads its own folder)
        opened from disk (file://)   (browsers block reading files there, so the page asks for the folder)
-     No server-side code. Source: Viewer/viewer.html in the AstroVis repository. -->
+     No server-side code. Source: Viewer/viewer.html in the AstroCanvas repository. -->
 <style>
 :root{color-scheme:dark;--bg:#05070f;--panel:#0b1326;--ink:#e8ecf6;--dim:#93a0bd;--acc:#e0115f;--line:#1d2a48}
 *{box-sizing:border-box;min-width:0}
@@ -79,7 +79,7 @@ body.r-impact #time input[type=range]{flex:1 1 220px;width:auto}body.r-impact #t
     <div id="load">Loading…</div>
     <div id="note" role="status"><span id="ntext"></span><i><b id="nbar"></b></i></div>
     <div id="open"><div>
-      <h2>Open an AstroVis viewer folder</h2>
+      <h2>Open an AstroCanvas viewer folder</h2>
       <p>Drop the folder that holds <code>data.json</code> here, or pick it.</p>
       <p><button id="pick">Choose folder…</button><input id="dir" type="file" webkitdirectory multiple hidden></p>
       <p id="why"></p>
@@ -110,7 +110,7 @@ function setFiles(list){        // [[relativePath, File]], paths start with the 
   const m = new Map(); for (const [p, f] of list) m.set(p.split('/').slice(1).join('/'), f);
   if (!m.has('data.json')){ const sub = [...m.keys()].find(k => k.endsWith('/data.json'));    // folder one level up picked
     if (sub){ const pre = sub.slice(0, -9); for (const [k, f] of [...m]) m.set(k.startsWith(pre) ? k.slice(pre.length) : k, f); } }
-  if (!m.has('data.json')){ $('why').textContent = 'That folder has no data.json. Pick the folder AstroVis wrote (the one with index.html, data.json and data/).'; return; }
+  if (!m.has('data.json')){ $('why').textContent = 'That folder has no data.json. Pick the folder AstroCanvas wrote (the one with index.html, data.json and data/).'; return; }
   FILES = m; $('open').classList.remove('show'); boot();
 }
 function askFolder(reason){
@@ -132,7 +132,7 @@ function askFolder(reason){
 }
 
 // ================= settings: data.json + view.json -> one settings object =================
-// data.json: what the data is (written by AstroVis, do not edit). view.json: how it looks (edit freely;
+// data.json: what the data is (written by AstroCanvas, do not edit). view.json: how it looks (edit freely;
 // every key is optional and falls back to the automatic defaults below).
 const TURBO = x => {x=Math.min(1,Math.max(0,x));const x2=x*x,x3=x2*x,x4=x3*x,x5=x4*x;
  return [0.13572138+4.61539260*x-42.66032258*x2+132.13108234*x3-152.94239396*x4+59.28637943*x5,
@@ -140,7 +140,7 @@ const TURBO = x => {x=Math.min(1,Math.max(0,x));const x2=x*x,x3=x2*x,x4=x3*x,x5=
   0.10667330+12.64194608*x-60.58204836*x2+110.36276771*x3-89.90310912*x4+27.34824973*x5].map(v=>Math.round(Math.min(1,Math.max(0,v))*1000)/1000);};
 function compose(D, V){
   const M = JSON.parse(JSON.stringify(D)), cam = V.camera || {}, h = D.half;
-  M.title = V.title ?? D.title ?? 'AstroVis viewer';
+  M.title = V.title ?? D.title ?? 'AstroCanvas viewer';
   M.subtitle = V.subtitle ?? D.subtitle ?? '';
   M.note = V.note ?? '';
   M.description = V.description ?? '';

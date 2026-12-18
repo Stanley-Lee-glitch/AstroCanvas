@@ -7,11 +7,11 @@
 #                       whose height changes along the shell
 #   width = thickness of the shell (fraction units for contour, units of local peak for ridge)
 import os
-import sys
-sys.path.append("../../..")  # only needed if AstroVis is not pip-installed (pip install -e .)
+import runpy
+runpy.run_path("../../local_import.py")  # only needed if astrocanvas is not pip-installed (pip install -e .)
 
 import yt
-from AstroVis.backend import (
+from astrocanvas.backend import (
     collect_snapshot_files,
     export_particle_vdb_sequence,
     generate_species_fraction_fields,

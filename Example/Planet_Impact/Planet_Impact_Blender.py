@@ -19,6 +19,7 @@
 import json
 import math
 import os
+import runpy
 import sys
 
 import bpy
@@ -36,8 +37,8 @@ def _here():
 
 
 HERE = _here()
-sys.path.append(os.path.abspath(os.path.join(HERE, "..", "..", "..")))
-from AstroVis.api import (SceneManager, load, read_sequence_manifest, setup_mesh_animation,
+runpy.run_path(os.path.join(HERE, "..", "..", "local_import.py"))  # makes `import astrocanvas` work from this clone
+from astrocanvas.api import (SceneManager, load, read_sequence_manifest, setup_mesh_animation,
                           setup_volume_animation, particle_fragments, set_volume_steps)
 
 OUTPUT = os.path.join(HERE, "Output")

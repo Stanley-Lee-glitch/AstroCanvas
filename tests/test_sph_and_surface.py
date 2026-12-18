@@ -4,10 +4,10 @@ import pytest
 
 pytest.importorskip("numba")
 
-from AstroVis.Backend.particle_data import SPHParticleData, SPHFields
-from AstroVis.Backend.sph_particle_to_grid import sph_to_grid
-from AstroVis.Backend.volume_data import FieldHierarchy, GridBlock
-from AstroVis.Backend.workflow import _frame_range, _preview_slab
+from astrocanvas.Backend.particle_data import SPHParticleData, SPHFields
+from astrocanvas.Backend.sph_particle_to_grid import sph_to_grid
+from astrocanvas.Backend.volume_data import FieldHierarchy, GridBlock
+from astrocanvas.Backend.workflow import _frame_range, _preview_slab
 
 
 def _particles(left=(10.0, 10.0, 10.0), size=(1.0, 1.0, 1.0), n=12, mass=2.0, temp=None):
@@ -69,7 +69,7 @@ def _sphere_block(le, n=32, r=0.25):
 
 def test_surface_vertices_are_in_world_units():
     pytest.importorskip("skimage")
-    from AstroVis.Backend.grid_to_surface import grid_to_surface
+    from astrocanvas.Backend.grid_to_surface import grid_to_surface
     block = _sphere_block((3.0, 4.0, 5.0))
     s = grid_to_surface(block, threshold=0.25, field="density", center=False, plot_surface=False)
     np.testing.assert_allclose(s.vertices.mean(axis=0), [3.6, 4.5, 5.4], atol=0.01)
@@ -80,7 +80,7 @@ def test_surface_vertices_are_in_world_units():
 
 
 def test_write_obj(tmp_path):
-    from AstroVis.Backend.grid_to_surface import write_obj
+    from astrocanvas.Backend.grid_to_surface import write_obj
     path = tmp_path / "t.obj"
     write_obj(str(path), np.eye(3), np.array([[0, 1, 2]]))
     lines = path.read_text().splitlines()

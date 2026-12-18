@@ -1,11 +1,11 @@
 """Stromgren SWIFT snapshot -> the 4 glass-band fields of Stromgren_Backend.py (saved as OUT.npz + OUT.json),
 for `make_viewer.py strom OUT.npz`.
     python build_stromgren.py SNAPSHOT.hdf5 OUT RES      (RES 256 ~ 1-2 min)"""
-import sys, time, json, pathlib, numpy as np
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))   # folder that contains AstroVis/
+import runpy, sys, time, json, pathlib, numpy as np
+runpy.run_path(str(pathlib.Path(__file__).resolve().parents[1] / "local_import.py"))   # import astrocanvas from this clone
 import yt
-from AstroVis.backend import generate_species_fraction_fields, sph_to_grid, load_particles
-from AstroVis.Backend.field_ops import band_fields
+from astrocanvas.backend import generate_species_fraction_fields, sph_to_grid, load_particles
+from astrocanvas.Backend.field_ops import band_fields
 
 path, out, res = sys.argv[1], sys.argv[2], int(sys.argv[3])
 LAYERS = [

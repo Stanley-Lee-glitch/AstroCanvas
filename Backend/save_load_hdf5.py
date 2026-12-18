@@ -14,7 +14,7 @@ except ImportError:   # stock Blender has no h5py; only reading/writing .h5 file
 
 def _h5py():
     if h5py is None:
-        raise ImportError("h5py is needed to read/write AstroVis .h5 files: pip install h5py "
+        raise ImportError("h5py is needed to read/write AstroCanvas .h5 files: pip install h5py "
                           "(in Blender: <blender>/python/bin/python -m pip install h5py)")
     return h5py
 

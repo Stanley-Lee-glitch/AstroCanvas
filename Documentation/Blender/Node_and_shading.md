@@ -2,7 +2,7 @@
 
 *Covers `Blender_Effect/material.py`, `Blender_Effect/glass_bands.py` and `Blender_Effect/node.py`. For object and scene helpers, see [`Object_and_scene.md`](Object_and_scene.md).*
 
-These modules sit on top of imported AstroVis data and handle the Blender-side presentation layer:
+These modules sit on top of imported AstroCanvas data and handle the Blender-side presentation layer:
 
 - **`material.py`** builds shader node trees procedurally.
 - **`node.py`** builds Geometry Nodes modifiers for particle-to-volume/mesh conversion and selection.
@@ -82,7 +82,7 @@ Most shader factories are composed from the same internal helpers:
 `sample_matplotlib_cmap` provides the color stops, and `autogenerate_colors` provides fallback per-species colors when no explicit mapping is supplied.
 
 ```python
-from AstroVis.api import create_field_volume_material
+from astrocanvas.api import create_field_volume_material
 
 create_field_volume_material("Gas", field="density", field_min=-5, field_max=1, cmap_name="inferno")
 ```
@@ -121,7 +121,7 @@ seconds from the kept EXRs without rendering again (see `Example/Stromgren_Ioniz
 `load_layers(layers=None, objects=())` returns the layer list from an explicit list, a sidecar path or the objects' metadata.
 
 ```python
-from AstroVis.api import SceneManager, setup_volume_animation, render_glass_bands
+from astrocanvas.api import SceneManager, setup_volume_animation, render_glass_bands
 import bpy
 
 scene = SceneManager()
@@ -181,7 +181,7 @@ Two selection modes are supported:
 The Geometry Nodes helpers all rely on `object.resolve_object` and `object.add_gn_modifer` first, so repeated calls replace prior node groups/modifiers of the same generated name instead of stacking duplicates.
 
 ```python
-from AstroVis.api import sph_point_to_mesh
+from astrocanvas.api import sph_point_to_mesh
 
 sph_point_to_mesh("Dust", radius_attr="smoothing_length", material_name="Dust_meshmat")
 ```

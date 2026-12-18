@@ -96,7 +96,7 @@ def _effect(scene, name: str, create: bool):
     return effects.new(name=name) if create else None
 
 
-def compositor_node_tree(scene=None, name: str = "AstroVis Compositor") -> bpy.types.NodeTree:
+def compositor_node_tree(scene=None, name: str = "AstroCanvas Compositor") -> bpy.types.NodeTree:
     """
     An empty compositor node tree that the scene uses for F12 renders and the viewport
     compositor, in Blender 4.2 and 5.x. Any nodes already in it are removed.
@@ -124,7 +124,7 @@ def compositor_node_tree(scene=None, name: str = "AstroVis Compositor") -> bpy.t
     return nt
 
 
-def compositor_enabled(scene=None, name: str = "AstroVis Compositor") -> bool:
+def compositor_enabled(scene=None, name: str = "AstroCanvas Compositor") -> bool:
     """Whether the compositor made by compositor_node_tree(scene, name) is in use."""
     sc = scene or bpy.context.scene
     if not _new_compositor_api(sc):
@@ -136,7 +136,7 @@ def compositor_enabled(scene=None, name: str = "AstroVis Compositor") -> bool:
     return group is not None and group.name == name
 
 
-def set_compositor_enabled(scene=None, enabled: bool = True, name: str = "AstroVis Compositor") -> None:
+def set_compositor_enabled(scene=None, enabled: bool = True, name: str = "AstroCanvas Compositor") -> None:
     """Switch the compositor made by compositor_node_tree(scene, name) on or off; its nodes stay."""
     sc = scene or bpy.context.scene
     if not _new_compositor_api(sc):

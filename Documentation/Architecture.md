@@ -2,7 +2,7 @@
 
 *Covers how the modules fit together, `Backend/workflow.py` (the export loop), `Backend/vdb_io.py` (the `.vdb.json` sidecar) and `Backend/field_ops.py` (the calculations).*
 
-AstroVis is split into five layers. Each layer only uses the layers before it, so the science
+AstroCanvas is split into five layers. Each layer only uses the layers before it, so the science
 (loading, maths, file writing) runs in a normal Python environment and Blender only reads finished files.
 
 ```text
@@ -19,8 +19,8 @@ AstroVis is split into five layers. Each layer only uses the layers before it, s
 | 4. Sequence | `workflow.py` | One loop (`export_sequence`) over a snapshot folder. The `export_*_sequence` functions are presets that only say how to load one snapshot and write one frame. |
 | 5. Blender | `Blender_Import/`, `Blender_Effect/` | Runs inside Blender. Reads the sidecar from each imported object (`astrovis_meta`), never parses file names for physics. |
 
-Import the first four layers from `AstroVis.backend` (normal Python) and the Blender layer from
-`AstroVis.api` (inside Blender).
+Import the first four layers from `astrocanvas.backend` (normal Python) and the Blender layer from
+`astrocanvas.api` (inside Blender).
 
 ## Which function to use
 
@@ -62,7 +62,7 @@ Returns `exports`, `interpolated_frames`, `unfilled_frames`, `failed_frames`,
 
 ```python
 import yt
-from AstroVis.backend import export_sequence, load_volume, grid_to_vdb
+from astrocanvas.backend import export_sequence, load_volume, grid_to_vdb
 
 def load_fn(path):
     return load_volume(yt.load(path), fields=["temperature"], layout="levels")
@@ -76,7 +76,7 @@ summary = export_sequence("snapshots", "out", load_fn, write_fn, interp_field="t
 
 ## The `.vdb.json` sidecar
 
-Every VDB that AstroVis writes has a JSON file next to it (`run_0060.vdb` → `run_0060.vdb.json`).
+Every VDB that AstroCanvas writes has a JSON file next to it (`run_0060.vdb` → `run_0060.vdb.json`).
 It says what is in the file, so the Blender side never has to guess from file names.
 A shortened example for one Star Formation AMR level:
 

@@ -1,6 +1,6 @@
-site_name: AstroVis Documentation
-site_url: https://Stanley-Lee-glitch.github.io/AstroVis/
-repo_url: https://github.com/Stanley-Lee-glitch/AstroVis
+site_name: AstroCanvas Documentation
+site_url: https://Stanley-Lee-glitch.github.io/AstroCanvas/
+repo_url: https://github.com/Stanley-Lee-glitch/AstroCanvas
 theme:
   name: material
   features:

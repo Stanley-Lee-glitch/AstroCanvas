@@ -1002,7 +1002,7 @@ def amr_level_band_material(
 
     def build(obj, meta, frame):
         if not meta:
-            raise ValueError(f"{obj.name}: no AstroVis metadata; export with export_volume_vdb_sequence(layout='levels').")
+            raise ValueError(f"{obj.name}: no AstroCanvas metadata; export with export_volume_vdb_sequence(layout='levels').")
         extra = meta.get("extra", {})
         bands = gaussian_bands(centers, widths, amplitudes, colors, cmap_name, vmin, vmax,
                                grid=meta["grids"][0]["name"])

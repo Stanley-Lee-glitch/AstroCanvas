@@ -8,7 +8,7 @@ class SceneManager:
     def __init__(self, scene_name="AstroScene", export_dir=None):
         self.scene_name = scene_name
         if export_dir is None:
-            export_dir = os.path.join(os.path.expanduser("~"), "AstroVis", "output")
+            export_dir = os.path.join(os.path.expanduser("~"), "AstroCanvas", "output")
         self.export_dir = os.path.abspath(export_dir)
         os.makedirs(self.export_dir, exist_ok=True)
 

@@ -29,6 +29,7 @@
 # Tuning the live look: change look.json ("layers" and "live") and press Run Script again.
 import json
 import os
+import runpy
 import sys
 
 import bpy
@@ -45,10 +46,10 @@ def _here():
 
 
 HERE = _here()
-sys.path.append(os.path.abspath(os.path.join(HERE, "..", "..", "..")))
-from AstroVis.api import (SceneManager, setup_volume_animation, render_glass_bands, setup_live_glass_view,
+runpy.run_path(os.path.join(HERE, "..", "..", "local_import.py"))  # makes `import astrocanvas` work from this clone
+from astrocanvas.api import (SceneManager, setup_volume_animation, render_glass_bands, setup_live_glass_view,
                           setup_live_composite_view)
-from AstroVis.Blender_Effect.glass_bands import load_layers, _visible_volume_objects
+from astrocanvas.Blender_Effect.glass_bands import load_layers, _visible_volume_objects
 
 # What to do after loading. "none": only set up the live viewport look (default in the .blend);
 # "live": also render the live look (Eevee) to Render/Stromgren_XXXX_live.png;

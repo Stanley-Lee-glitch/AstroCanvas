@@ -5,10 +5,10 @@
 # float32 + gzip as written by extract_snapshot.py). Put the full run there instead and the
 # same script exports all of it. Frame numbers are positions in the sorted snapshot list,
 # so with every 5th snapshot frame N is snapshot 5*N.
-import sys
-sys.path.append("../../..")  # only needed if AstroVis is not pip-installed (pip install -e .)
+import runpy
+runpy.run_path("../../local_import.py")  # only needed if astrocanvas is not pip-installed (pip install -e .)
 
-from AstroVis.backend import export_volume_vdb_sequence
+from astrocanvas.backend import export_volume_vdb_sequence
 
 # layout="levels": each AMR level becomes one complete grid (cells under a finer level are
 # filled with its average), written as Output/Star_Formation_level_<L>/Star_Formation_level_<L>_NNNN.vdb
