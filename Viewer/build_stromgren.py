@@ -1,0 +1,27 @@
+"""Stromgren SWIFT snapshot -> the 4 glass-band fields of Stromgren_Backend.py (saved as OUT.npz + OUT.json),
+for `make_viewer.py strom OUT.npz`.
+    python build_stromgren.py SNAPSHOT.hdf5 OUT RES      (RES 256 ~ 1-2 min)"""
+import sys, time, json, pathlib, numpy as np
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))   # folder that contains AstroVis/
+import yt
+from AstroVis.backend import generate_species_fraction_fields, sph_to_grid, load_particles
+from AstroVis.Backend.field_ops import band_fields
+
+path, out, res = sys.argv[1], sys.argv[2], int(sys.argv[3])
+LAYERS = [
+    dict(field="NI_fraction",   mode="contour", level=0.5, width=0.02),
+    dict(field="NII_fraction",  mode="ridge",   level=0.9, width=0.04),
+    dict(field="NIII_fraction", mode="ridge",   level=0.9, width=0.04),
+    dict(field="NIV_fraction",  mode="contour", level=0.6, width=0.03),
+]
+t = time.time()
+ds = yt.load(path)
+fields = generate_species_fraction_fields(ds, "N")
+p = load_particles(ds, ptype="PartType0", fields=fields)
+vol = sph_to_grid(p, fields=sorted({l["field"] for l in LAYERS}), res=res, intensive=True, center=True)
+arr = band_fields(vol.fields, LAYERS, smooth_sigma=0.8)
+print("grid", time.time() - t, vol.dims, vol.left_edge, vol.right_edge)
+names = list(arr)
+for n in names: print(n, arr[n].shape, np.percentile(arr[n], [0, 50, 99, 100]).round(3))
+np.savez(out, **arr)
+json.dump(dict(names=names, layers=LAYERS, le=list(map(float, vol.left_edge)), re=list(map(float, vol.right_edge))), open(out + ".json", "w"))

@@ -1,0 +1,95 @@
+{
+  "astrovis_sequence": 1,
+  "complete": true,
+  "snapshot_step": 1,
+  "frames": [
+    {
+      "frame": 0,
+      "snapshot_number": 60,
+      "source": "output_7bin_HHeZdust_real_0060.hdf5",
+      "time": 0.00015374999999999983,
+      "interpolated": false,
+      "files": [
+        "Stromgren/Stromgren_0000.vdb"
+      ]
+    }
+  ],
+  "streams": {
+    "Stromgren": {
+      "dir": "Stromgren",
+      "frames": [
+        0
+      ]
+    }
+  },
+  "missing_snapshot_numbers": {},
+  "failed_frames": [],
+  "unfilled_frames": [],
+  "irregular_gaps": [],
+  "kind": "vdb",
+  "object_name": "Stromgren",
+  "field": null,
+  "log": false,
+  "export": {
+    "function": "export_particle_vdb_sequence",
+    "arguments": {
+      "input_dir": "Data",
+      "output_dir": "Output",
+      "start_frame": null,
+      "end_frame": null,
+      "num_snapshot": null,
+      "ptype": "PartType0",
+      "fields": {
+        "NI_fraction": "<function generate_species_fraction_fields.<locals>.getter at 0x7f6632dc4720>",
+        "NII_fraction": "<function generate_species_fraction_fields.<locals>.getter at 0x7f6632dc47c0>",
+        "NIII_fraction": "<function generate_species_fraction_fields.<locals>.getter at 0x7f6632dc4860>",
+        "NIV_fraction": "<function generate_species_fraction_fields.<locals>.getter at 0x7f6632dc4900>",
+        "NV_fraction": "<function generate_species_fraction_fields.<locals>.getter at 0x7f6632dc49a0>",
+        "NVI_fraction": "<function generate_species_fraction_fields.<locals>.getter at 0x7f6632dc4a40>",
+        "NVII_fraction": "<function generate_species_fraction_fields.<locals>.getter at 0x7f6632dc4ae0>",
+        "NVIII_fraction": "<function generate_species_fraction_fields.<locals>.getter at 0x7f6632dc4b80>"
+      },
+      "res": 256,
+      "field": "density",
+      "log": true,
+      "intensive": true,
+      "center": true,
+      "scale": 1.0,
+      "normalize": true,
+      "bands": [
+        {
+          "field": "NI_fraction",
+          "mode": "contour",
+          "level": 0.5,
+          "width": 0.02
+        },
+        {
+          "field": "NII_fraction",
+          "mode": "ridge",
+          "level": 0.9,
+          "width": 0.04
+        },
+        {
+          "field": "NIII_fraction",
+          "mode": "ridge",
+          "level": 0.9,
+          "width": 0.04
+        },
+        {
+          "field": "NIV_fraction",
+          "mode": "contour",
+          "level": 0.6,
+          "width": 0.03
+        }
+      ],
+      "band_kwargs": {
+        "half_float": true
+      },
+      "object_name": "Stromgren",
+      "interpolate_missing": true,
+      "max_interp_gap": 3
+    },
+    "astrovis_commit": "9e1015a",
+    "written": "2026-12-17T08:13:14+00:00"
+  }
+}

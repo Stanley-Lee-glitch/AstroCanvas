@@ -1,0 +1,307 @@
+{
+  "astrovis_vdb": 1,
+  "vdb": "Stromgren_0000.vdb",
+  "object_name": "Stromgren",
+  "grids": [
+    {
+      "name": "NI_fraction",
+      "field": "NI_fraction",
+      "log": false,
+      "range": [
+        0.0,
+        1.0
+      ],
+      "background": 0.0,
+      "left_edge": [
+        -0.5,
+        -0.5,
+        -0.5
+      ],
+      "right_edge": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "cell_size": [
+        0.00390625,
+        0.00390625,
+        0.00390625
+      ],
+      "dims": [
+        256,
+        256,
+        256
+      ]
+    },
+    {
+      "name": "NII_fraction_ridge",
+      "field": "NII_fraction_ridge",
+      "log": false,
+      "range": [
+        0.0,
+        6.43359375
+      ],
+      "background": 0.0,
+      "left_edge": [
+        -0.5,
+        -0.5,
+        -0.5
+      ],
+      "right_edge": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "cell_size": [
+        0.00390625,
+        0.00390625,
+        0.00390625
+      ],
+      "dims": [
+        256,
+        256,
+        256
+      ]
+    },
+    {
+      "name": "NIII_fraction_ridge",
+      "field": "NIII_fraction_ridge",
+      "log": false,
+      "range": [
+        0.0,
+        11.1328125
+      ],
+      "background": 0.0,
+      "left_edge": [
+        -0.5,
+        -0.5,
+        -0.5
+      ],
+      "right_edge": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "cell_size": [
+        0.00390625,
+        0.00390625,
+        0.00390625
+      ],
+      "dims": [
+        256,
+        256,
+        256
+      ]
+    },
+    {
+      "name": "NIV_fraction",
+      "field": "NIV_fraction",
+      "log": false,
+      "range": [
+        0.0,
+        0.7705078125
+      ],
+      "background": 0.0,
+      "left_edge": [
+        -0.5,
+        -0.5,
+        -0.5
+      ],
+      "right_edge": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "cell_size": [
+        0.00390625,
+        0.00390625,
+        0.00390625
+      ],
+      "dims": [
+        256,
+        256,
+        256
+      ]
+    },
+    {
+      "name": "NI_fraction_grad",
+      "field": "NI_fraction_grad",
+      "log": false,
+      "range": [
+        0.0,
+        77.07061004638672
+      ],
+      "background": 0.0,
+      "left_edge": [
+        -0.5,
+        -0.5,
+        -0.5
+      ],
+      "right_edge": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "cell_size": [
+        0.00390625,
+        0.00390625,
+        0.00390625
+      ],
+      "dims": [
+        256,
+        256,
+        256
+      ],
+      "type": "vec3"
+    },
+    {
+      "name": "NII_fraction_ridge_grad",
+      "field": "NII_fraction_ridge_grad",
+      "log": false,
+      "range": [
+        0.0,
+        320.35870361328125
+      ],
+      "background": 0.0,
+      "left_edge": [
+        -0.5,
+        -0.5,
+        -0.5
+      ],
+      "right_edge": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "cell_size": [
+        0.00390625,
+        0.00390625,
+        0.00390625
+      ],
+      "dims": [
+        256,
+        256,
+        256
+      ],
+      "type": "vec3"
+    },
+    {
+      "name": "NIII_fraction_ridge_grad",
+      "field": "NIII_fraction_ridge_grad",
+      "log": false,
+      "range": [
+        0.0,
+        349.3309020996094
+      ],
+      "background": 0.0,
+      "left_edge": [
+        -0.5,
+        -0.5,
+        -0.5
+      ],
+      "right_edge": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "cell_size": [
+        0.00390625,
+        0.00390625,
+        0.00390625
+      ],
+      "dims": [
+        256,
+        256,
+        256
+      ],
+      "type": "vec3"
+    },
+    {
+      "name": "NIV_fraction_grad",
+      "field": "NIV_fraction_grad",
+      "log": false,
+      "range": [
+        0.0,
+        16.684511184692383
+      ],
+      "background": 0.0,
+      "left_edge": [
+        -0.5,
+        -0.5,
+        -0.5
+      ],
+      "right_edge": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "cell_size": [
+        0.00390625,
+        0.00390625,
+        0.00390625
+      ],
+      "dims": [
+        256,
+        256,
+        256
+      ],
+      "type": "vec3"
+    }
+  ],
+  "bounds": {
+    "left_edge": [
+      -0.5,
+      -0.5,
+      -0.5
+    ],
+    "right_edge": [
+      0.5,
+      0.5,
+      0.5
+    ]
+  },
+  "scale": 22.72727272018482,
+  "extra": {
+    "normalized": true,
+    "block_id": 0,
+    "layout": "glass_bands",
+    "layers": [
+      {
+        "field": "NI_fraction",
+        "mode": "contour",
+        "level": 0.5,
+        "width": 0.02,
+        "grid": "NI_fraction",
+        "gradient": "NI_fraction_grad",
+        "crossings": 2.084
+      },
+      {
+        "field": "NII_fraction",
+        "mode": "ridge",
+        "level": 0.9,
+        "width": 0.04,
+        "grid": "NII_fraction_ridge",
+        "gradient": "NII_fraction_ridge_grad",
+        "crossings": 4.061
+      },
+      {
+        "field": "NIII_fraction",
+        "mode": "ridge",
+        "level": 0.9,
+        "width": 0.04,
+        "grid": "NIII_fraction_ridge",
+        "gradient": "NIII_fraction_ridge_grad",
+        "crossings": 4.2
+      },
+      {
+        "field": "NIV_fraction",
+        "mode": "contour",
+        "level": 0.6,
+        "width": 0.03,
+        "grid": "NIV_fraction",
+        "gradient": "NIV_fraction_grad",
+        "crossings": 1.982
+      }
+    ]
+  }
+}

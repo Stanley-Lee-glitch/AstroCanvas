@@ -1,0 +1,62 @@
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  # Backend: load / calculate / convert / sequence layers, no Blender.
+  python:
+    name: pytest (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.12', '3.13']
+    steps:
+      - uses: actions/checkout@v4          # no LFS: these tests need no example data
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[test]"      # also checks that the package installs
+      - run: python -m pytest tests -ra
+
+  # Blender side, headless through the bpy module: Geometry Nodes builders, materials,
+  # glass-band live compositor (Eevee), save and reopen (tests/blender_smoke.py).
+  # 4.2 LTS is the oldest supported Blender, 5.3 the newest; 5.0 has the compositor API in
+  # between (node group, no effect stack). Each bpy wheel needs its own Python.
+  blender:
+    name: Blender ${{ matrix.bpy }} smoke test
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - bpy: '4.2.0'
+            python: '3.11'
+          - bpy: '5.0.1'
+            python: '3.11'
+          - bpy: '5.3.1'
+            python: '3.13'
+    steps:
+      # No LFS: the repository's LFS budget is used up, so the example .blend files stay
+      # pointers here and tests/test_example_blends.py skips (run it locally after git lfs pull).
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      # libegl-mesa0 + libgl1-mesa-dri: software OpenGL (llvmpipe), so Eevee renders without a GPU
+      - name: System libraries bpy loads
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libgl1 libegl1 libegl-mesa0 libgl1-mesa-dri
+      - run: pip install "bpy==${{ matrix.bpy }}" pytest     # bpy brings the numpy it was built with
+      - run: python tests/blender_smoke.py
+      - run: python -m pytest tests/test_example_blends.py -ra

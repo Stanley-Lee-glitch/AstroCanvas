@@ -1,0 +1,58 @@
+# AstroVis as a pip package.
+#
+# The repository folder itself is the package: `package-dir` maps the import name to "."
+# so nothing had to move and the old `sys.path` way of using a clone keeps working.
+# To rename the package later, change `name`, the "AstroVis" key in `package-dir`, the
+# `packages` list and the `version` attr below, then rename the `AstroVis.` imports.
+#
+#   pip install -e .            # from a clone (editable: edits take effect without reinstalling)
+#   pip install -e ".[test]"    # + pytest
+#
+# openvdb is not on PyPI, so it cannot be listed here: install it with
+#   conda install -c conda-forge openvdb
+# (only the VDB export functions need it; everything else works without it).
+# Blender does not use this file: the Blender side runs in Blender's own Python and only
+# needs h5py there (see the README).
+
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "AstroVis"
+dynamic = ["version"]
+description = "Turn astrophysical simulation data (AMR grids, SPH particles) into Blender-ready volumes, surfaces and animations"
+readme = "Readme.md"
+requires-python = ">=3.9"
+dependencies = [
+    "numpy>=1.23",
+    "scipy>=1.10",
+    "h5py>=3.8",
+    "matplotlib>=3.7",
+    "scikit-image>=0.21",
+    "numba>=0.57",
+    "yt>=4.2",
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Astronomy",
+    "Topic :: Scientific/Engineering :: Visualization",
+]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.urls]
+Homepage = "https://github.com/Stanley-Lee-glitch/AstroVis"
+Documentation = "https://stanley-lee-glitch.github.io/AstroVis/"
+
+[tool.setuptools]
+package-dir = { "AstroVis" = "." }
+packages = ["AstroVis", "AstroVis.Backend", "AstroVis.Blender_Import", "AstroVis.Blender_Effect"]
+include-package-data = false
+
+[tool.setuptools.dynamic]
+version = { attr = "AstroVis.__version__" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

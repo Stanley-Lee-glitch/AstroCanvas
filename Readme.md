@@ -1,0 +1,324 @@
+# AstroVis
+
+**AstroVis** is a modular astrophysical visualization framework that turns simulation data into physically interpretable renders in Blender. It bridges scientific data libraries like `yt` with Blender's rendering engine, enabling automated, reproducible visualization workflows.
+
+Comparison with other visualization tools:
+
+| Capability | AstroVis | `yt` | ParaView / VisIt | AstroBlend | Houdini-astro | SciBlend | 3D Slicer |
+|---|---|---|---|---|---|---|---|
+| Particle-based snapshot input | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — |
+| Grid-based (AMR) snapshot input | ✓ | ✓ | ~ | ~ | ✓ | ~ | ~ |
+| Volume rendering | ✓ | ✓ | ✓ | — | ✓ | — | ✓ |
+| Feature extraction (isosurface/ridge) | ✓ | ✓ | ✓ | ~ | ~ | ~ | ~ |
+| Physically-based ray-traced rendering | ✓ | — | ~ | ✓ | ✓ | ✓ | — |
+| Field-driven color/opacity mapping | ✓ | ✓ | ✓ | ~ | ~ | ✓ | ✓ |
+| Multi-frame 3D animation | ✓ | ~ | ~ | ~ | ✓ | ✓ | ~ |
+| Open-source | ✓ | ✓ | ✓ | ✓ | — | ✓ | ✓ |
+
+See more in the documentation:
+https://stanley-lee-glitch.github.io/AstroVis/
+
+## Architecture
+
+AstroVis is split into five layers. Each layer only talks to the one after it, so the heavy
+science runs in a normal Python environment and Blender only reads finished files.
+
+```text
+ snapshots ──► 1. Load ──► 2. Calculate ──► 3. Convert ──► .vdb + .vdb.json / .hdf5 ──► 5. Blender
+                 (yt)       (numpy/scipy)     (openvdb, h5py)                              (bpy)
+              └──────────────── 4. Sequence: one loop over all snapshots ────────────────┘
+```
+
+| Layer | Files | What it does |
+|---|---|---|
+| **1. Load** | `Backend/volume_data.py`, `Backend/particle_data.py`, `Backend/swift_species_map.py` | The only code that calls `yt`. `load_volume` reads AMR/grid snapshots into a `FieldHierarchy` (`layout="levels"`, `"blocks"` or `"auto"`); `load_particles` reads SPH snapshots into `SPHParticleData`. |
+| **2. Calculate** | `Backend/field_ops.py`, `Backend/sph_particle_to_grid.py` | Pure numpy/scipy maths on arrays: SPH → grid, ridge detection, band fields for glass bands, filling AMR levels from finer ones, finding the collapsing core. |
+| **3. Convert** | `Backend/vdb_io.py`, `Backend/grid_to_vdb.py`, `Backend/grid_to_surface.py`, `Backend/save_load_hdf5.py` | Writes files. Every `.vdb` goes through `vdb_io.write_vdb`, which always writes a `<name>.vdb.json` sidecar (grid names, value ranges, boxes, and extra data such as the AMR level box, the core position or the glass-band layers). Surfaces and particles go to HDF5. |
+| **4. Sequence** | `Backend/workflow.py` | `export_sequence` is the one loop over a snapshot folder: it finds gaps in the numbering, fills missing or failed snapshots by interpolating their neighbours, and keeps only those neighbours in memory. Every `export_*_sequence` function is a preset of it. |
+| **5. Blender** | `Blender_Import/`, `Blender_Effect/` | Runs inside Blender. `setup_volume_animation` imports a VDB sequence and stores each sidecar on its object (`astrovis_meta`); materials (`amr_level_band_material`, `create_band_material`), the core-tracking camera and the glass-band renderer read that metadata instead of guessing from file names. |
+
+Two entry points collect the public functions:
+
+| | `AstroVis.backend` | `AstroVis.api` |
+|---|---|---|
+| Where you run it | **Normal Python** (terminal, Jupyter, a cluster job) | **Inside Blender** (Script Editor or `blender -b --python`) |
+| Needs | `pip install -e .` (see below); `openvdb` for any `*_vdb_sequence` / `grid_to_vdb` export | Blender's bundled Python + `h5py` |
+| What it's for | Step 1: turning simulation snapshots into `.vdb` / `.hdf5` files | Step 2: importing those files, building materials, cameras and the scene, rendering |
+
+In short: **export with `backend` outside Blender, then import and render with `api` inside Blender.**
+(`api` also re-exports the `export_*_sequence` functions for convenience, but they need `yt`, which
+Blender's Python normally doesn't have.)
+
+## Installation
+
+### Step 1: Get the code (and, if you want, the example data)
+
+The example data is stored with **[Git LFS](https://git-lfs.com/)**. The code itself is small
+(about 3 MB for the latest version, about 34 MB with the full git history); the data is about 1.35 GB:
+
+| Example data | Path | Files | Size |
+|---|---|---|---|
+| Star Formation (Athena++ AMR, every 5th snapshot of the run, density only) | `Example/Star_Formation/Data/` | `DiskForm.hydro.00000` … `00140.athdf` (29 files) | ~1.3 GB |
+| Strömgren ionization front (SWIFT/CHIMES SPH, one trimmed snapshot) | `Example/Stromgren_Ionization_Front/Data/` | `output_7bin_HHeZdust_real_0060.hdf5` | ~28 MB |
+| Planet Impact | `Example/Planet_Impact/Data/` | `demo_impact_n50.xmf` only: download the `demo_impact_n50_*.hdf5` snapshots into `Data/` (the ANEOS tables are fetched into `Data/EoS/` on the first run) | ~1 MB |
+
+Install Git LFS once if you want any of the data (skip this for code only):
+
+```bash
+conda install -c conda-forge git-lfs     # or: apt install git-lfs / brew install git-lfs
+git lfs install
+```
+
+#### Option A: Code only (recommended to start)
+
+Clone without downloading any data. The data files are replaced by small text "pointer" files
+(about 130 bytes each), which you can swap for the real files later. `--depth 1` downloads only
+the latest version and skips the git history, so the clone is about 3 MB instead of about 34 MB.
+
+```bash
+GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 https://github.com/Stanley-Lee-glitch/AstroVis
+cd AstroVis
+```
+
+On Windows PowerShell, set the variable for the clone, then remove it so later git commands
+download LFS files normally again:
+
+```powershell
+$env:GIT_LFS_SKIP_SMUDGE="1"
+git clone --depth 1 https://github.com/Stanley-Lee-glitch/AstroVis
+Remove-Item Env:GIT_LFS_SKIP_SMUDGE
+cd AstroVis
+```
+
+Leave out `--depth 1` if you want the full history (for example to work on older versions).
+A shallow clone can still `git pull` updates, and `git fetch --unshallow` adds the history later.
+If Git LFS is not installed at all, a plain `git clone` also gives you code only (with pointer files).
+GitHub's **Code → Download ZIP** is code only as well.
+
+#### Option B: Code and all example data
+
+```bash
+git clone https://github.com/Stanley-Lee-glitch/AstroVis
+cd AstroVis
+```
+
+#### Fetching the data later
+
+From inside a code-only clone (needs `git lfs install` once), download everything, one example,
+or a single file:
+
+```bash
+git lfs pull                                                          # all example data (~1.4 GB)
+git lfs pull --include="Example/Stromgren_Ionization_Front/Data/*"    # Stromgren only (~28 MB)
+git lfs pull --include="Example/Star_Formation/Data/*"                # Star Formation only (~1.3 GB)
+git lfs pull --include="Example/Star_Formation/Data/DiskForm.hydro.00120.athdf"   # one snapshot
+```
+
+To get everything for one example (its data plus its `.blend`, images and viewer data), use
+`git lfs pull --include="Example/<name>/**"`, for example:
+
+```bash
+git lfs pull --include="Example/Stromgren_Ionization_Front/**"
+```
+
+For Strömgren this also gets the precomputed backend output (`Output/`, 47 MB), so you can open
+`Stromgren_Ionization_Front.blend` and render without running the backend (useful where `yt` cannot run,
+for example on Windows with Application Control).
+
+These commands work the same in PowerShell and in a `--depth 1` clone.
+
+To check what you have, run `git lfs ls-files`: a `*` after the hash means the real file is
+downloaded, a `-` means it is still a pointer.
+
+### Step 2: Install the `AstroVis` package (for the export step)
+
+AstroVis is a pip package. It targets **Python 3.11** (3.9 or newer works). This is the Python
+you use for the export step, outside Blender. From inside your clone:
+
+```bash
+pip install -e .
+```
+
+This installs `AstroVis` and its dependencies (`numpy`, `scipy`, `h5py`, `matplotlib`,
+`scikit-image`, `numba`, `yt`). `-e` (editable) means the installed package *is* your clone, so
+changes to the code (or a `git pull`) take effect without reinstalling. After this,
+`import AstroVis.backend` works from any folder; no `sys.path` lines are needed.
+
+`requirements.txt` still lists the exact versions AstroVis was tested with, if you want to pin
+them: `pip install -r requirements.txt -e .`.
+
+#### Without cloning
+
+If you only want the code and not the examples, pip can install straight from GitHub. Skip the
+Git LFS download so pip does not fetch the 1.35 GB of example data while it clones:
+
+```bash
+GIT_LFS_SKIP_SMUDGE=1 pip install "git+https://github.com/Stanley-Lee-glitch/AstroVis"
+```
+
+On Windows PowerShell: `$env:GIT_LFS_SKIP_SMUDGE=1; pip install "git+https://github.com/Stanley-Lee-glitch/AstroVis"`.
+
+#### VDB export support (`openvdb`)
+
+Needed for every volume render, i.e. any `*_vdb_sequence`, `grid_to_vdb` or `grid_to_band_vdb`
+call (both bundled examples use it). It is not on PyPI, so pip cannot install it as a
+dependency. Install it with conda, into the same environment as AstroVis:
+
+```bash
+conda install -c conda-forge openvdb
+```
+
+Without it, the surface and particle (HDF5) exports still work, and `import AstroVis.backend`
+still works (`openvdb` is only imported when a VDB is written).
+
+### Step 3: Set up Blender's Python
+
+**Blender does not use your system Python**; it has its own bundled interpreter.
+AstroVis supports Blender 4.2 LTS and 5.x: CI (`.github/workflows/tests.yml`) runs a headless
+smoke test of the Blender side with both (`tests/blender_smoke.py`).
+
+#### (A) Make `AstroVis` importable in Blender
+
+The pip install from Step 2 is not visible to Blender, which has its own Python. The cloned
+folder *is* the `AstroVis` package, so add its **parent folder** to the path (and keep the
+folder named `AstroVis`). In Blender's **Scripting** tab:
+
+```python
+import sys
+sys.path.append(r"C:\path\to")      # the folder that contains AstroVis/, not AstroVis/ itself
+import AstroVis.api
+```
+
+If the last line runs without an error, the path is set correctly. The example scripts do this
+for you with `sys.path.append("../../..")`.
+
+#### (B) Install `h5py` into Blender's Python
+
+`AstroVis.api` needs `numpy` (already bundled with Blender) and, to import AstroVis `.h5` files, `h5py`.
+VDB workflows (for example the Strömgren `.blend` with its shipped `Output/`) run in stock Blender
+without `h5py`, so you can skip this step if you only use those. Common colormaps (viridis,
+plasma, inferno, magma, cividis, turbo, coolwarm, twilight) are built in; install `matplotlib` too
+only if you want another matplotlib colormap name.
+
+1. Find Blender's bundled Python executable. Typical locations:
+   - **Windows:** `C:\Program Files\Blender Foundation\Blender <version>\<version>\python\bin\python.exe`
+   - **macOS:** `/Applications/Blender.app/Contents/Resources/<version>/python/bin/python3.x`
+   - **Linux:** `<blender_install_dir>/<version>/python/bin/python3.x`
+2. Install through that interpreter:
+   ```bash
+   "<path-to-blender-python>" -m ensurepip
+   "<path-to-blender-python>" -m pip install h5py
+   ```
+3. Restart Blender and check in the Python console:
+   ```python
+   import numpy, h5py
+   print(numpy.__version__, h5py.__version__)
+   ```
+
+## Quickstart
+
+There are runnable examples in the [`Example/`](Example/) folder. Each has a notebook that
+walks through it; Star Formation and Strömgren also have a `*_Backend.py` script (normal Python,
+step 1) and a `*_Blender.py` script (inside Blender, step 2). Start with [`Star_Formation`](Example/Star_Formation/Star_Formation.ipynb).
+
+| Example | Demonstrates | Needs |
+|---|---|---|
+| [`Star_Formation`](Example/Star_Formation/Star_Formation.ipynb) | AMR snapshots → one seamless VDB per AMR level (`layout="levels"`) → Gaussian-band volume render with a camera that follows the collapsing core | `AstroVis` + `openvdb`, Star Formation data |
+| [`Stromgren_Ionization_Front`](Example/Stromgren_Ionization_Front/Stromgren_Ionization_Front.ipynb) | SPH snapshot → ion-fraction grids → band VDB → glass-band render (one shell per ion) | `AstroVis` + `openvdb`, Stromgren data |
+| [`Planet_Impact`](Example/Planet_Impact/Planet_Impact.ipynb) | SPH snapshots → material state from ANEOS → gas VDB + surface mesh + debris fragments; `Planet_Impact.blend` holds the Blender script | `AstroVis` + `openvdb` (snapshots downloaded separately) |
+
+Each example also has an interactive browser viewer in `Viewer/`, see [Interactive viewer](#interactive-viewer-no-blender).
+
+Running an example from the command line looks like this (Star Formation shown):
+
+```bash
+cd Example/Star_Formation
+python Star_Formation_Backend.py            # writes Output/Star_Formation_level_<L>/*_NNNN.vdb + Output/sequence.json
+blender -b --factory-startup -E CYCLES --python Star_Formation_Blender.py -o "//Blender_Plot/frame_" -s 0 -e 28 -a
+```
+
+Or open the example's `.blend` in Blender (`Star_Formation.blend`, `Stromgren_Ionization_Front.blend`, `Planet_Impact.blend`):
+it holds no data, only the `*_Blender.py` script in the Scripting tab. Run step 1 first so `Output/`
+exists (Strömgren ships its `Output/` precomputed, so it can skip step 1), then press **Run Script** (Star Formation: then F12 / Ctrl+F12 to render; Strömgren shows its glass
+bands live in the viewport, in Rendered mode with Eevee, and renders the final composite only with `RENDER=composite`). The `.blend` keeps a copy of the script: after editing a `*_Blender.py`, run
+`python Example/build_example_blends.py` (needs `pip install bpy==4.2.0`) so the copy matches.
+`--check` only reports differences, and `tests/test_example_blends.py` runs it when `bpy` is installed.
+
+The shipped Star Formation data is every 5th snapshot, so frame *N* is snapshot 5*N*. The
+`run.sh` next to each script runs both steps in one (Slurm) job and renders each frame as soon as
+`Output/sequence.json` lists it.
+
+## Interactive viewer (no Blender)
+
+[`Viewer/viewer.html`](Viewer/viewer.html) is **one generic WebGL page for every dataset**. It holds only drawing code
+(ray-marched volumes and nested AMR levels, glass-band shells, surface meshes, points, field lines) and reads
+everything else from a data folder, so the same page works for any data AstroVis exports:
+
+| File in the folder | What it holds |
+|---|---|
+| `index.html` | a copy of `Viewer/viewer.html` (the page reads the folder it sits in) |
+| `data.json` | what the data is: frames, AMR boxes, value ranges, file names. Written by the builder; rebuild rather than edit |
+| `view.json` | how it looks: title and texts, density bands or shell colours, tone, camera views. Edit and reload; every key is optional and has an automatic default, so a folder without `view.json` still shows a sensible picture |
+| `data/` | volumes as PNG mosaics, field lines and meshes as JSON |
+
+Drag to orbit, scroll to zoom, W A S D Q E to fly. It ray-marches the same density bands / glass-band shells /
+impact look as the Blender scripts, in real time, but with simpler lighting than Cycles (no shadows or reflections),
+so use it to explore and tune, and Blender for final frames. Open the examples online at
+**https://stanley-lee-glitch.github.io/AstroVis/Viewers/**, or use the folders next to each example:
+
+| Viewer | What it shows |
+|---|---|
+| [`Example/Star_Formation/Viewer`](Example/Star_Formation/Viewer/index.html) | all shipped snapshots as an animation (play, scrub, blend between snapshots; downloads everything in the background), with animated magnetic field lines you can show or hide (*Show magnetic field lines* box, `B` key, `?bfield=0` or `1` in the URL, `"lines_visible"` in `view.json`) |
+| [`Example/Stromgren_Ionization_Front/Viewer`](Example/Stromgren_Ionization_Front/Viewer/index.html) | the four nitrogen ion shells with the `look.json` colours |
+| [`Example/Planet_Impact/Viewer`](Example/Planet_Impact/Viewer/index.html) | surface mesh + vapour/spray volume + debris for 31 snapshots (every 10th, 0 to 5.8 h), time slider and Play |
+
+Three ways to open a folder, none needs a server of ours:
+
+```bash
+git lfs pull --include "Example/*/Viewer*/**"   # the example viewer data is stored with LFS
+cd Example/Star_Formation/Viewer && python -m http.server 8000   # 1. any static web server: open http://localhost:8000
+```
+
+2. `viewer.html?data=<folder>/` on any static host (GitHub Pages) or in Jupyter, e.g.
+   `IFrame("Viewer/index.html", "100%", 650)` in the example notebooks (last cell).
+3. Double-click `index.html`: browsers do not let a page opened from disk read the files next to it, so the page
+   asks you to drop or pick the folder, and reads it locally (nothing is uploaded).
+
+To build a viewer folder from data (only `numpy h5py scipy pillow`; Stromgren also needs the backend):
+
+```bash
+python Viewer/make_viewer.py sf Example/Star_Formation/Data/*.athdf --out Example/Star_Formation/Viewer
+python Viewer/build_stromgren.py Example/Stromgren_Ionization_Front/Data/output_7bin_HHeZdust_real_0060.hdf5 strom 256
+python Viewer/make_viewer.py strom strom.npz --out Example/Stromgren_Ionization_Front/Viewer
+python Viewer/make_viewer.py update Example/*/Viewer*   # put the newest viewer.html into built folders (data untouched)
+```
+
+`--inline` writes a single self-contained `index.html` instead (settings and data embedded). See the docstrings
+of `make_viewer.py` (field lines: `--lines`, or `bfield DIR <athdf files with Bcc1-3>` to trace animated lines into a built
+Star Formation viewer) and `build_impact.py` for the other options.
+
+The Star Formation animation opens with an **Auto camera** (button or `C`): the camera frames the cloud, flies in
+as the core collapses and follows it, the same path as the Blender example's `VIEW=track` (`Backend/camera_path.py`).
+Retune it without the snapshots: `python Viewer/make_viewer.py camera Example/Star_Formation/Viewer --form-value 3.3 --zoom-snapshots 40`.
+
+## Tests
+
+The calculation, conversion and sequence layers have a small test suite that needs neither
+`yt` nor Blender (the VDB tests are skipped without `openvdb`):
+
+```bash
+pip install -e ".[test]"     # AstroVis + pytest
+python -m pytest tests
+```
+
+## Next steps
+
+The documentation explains each layer and the lower-level functions behind the export presets:
+
+- [`Documentation/Architecture.md`](Documentation/Architecture.md): the five layers, the export loop and the `.vdb.json` sidecar format
+- [`Documentation/Backend/Volume_Data.md`](Documentation/Backend/Volume_Data.md): AMR/grid loading (`load_volume` layouts), VDB and surface export
+- [`Documentation/Backend/Particle_Data.md`](Documentation/Backend/Particle_Data.md): SPH loading, SPH → grid, band VDBs for glass bands
+- [`Documentation/Backend/Save_and_load.md`](Documentation/Backend/Save_and_load.md): the HDF5 exchange format
+- [`Documentation/Blender/Animation_setup.md`](Documentation/Blender/Animation_setup.md): importing sequences, the core-tracking camera
+- [`Documentation/Blender/Node_and_shading.md`](Documentation/Blender/Node_and_shading.md): materials (band materials, AMR level blending), glass bands, Geometry Nodes
+- [`Documentation/Blender/Object_and_scene.md`](Documentation/Blender/Object_and_scene.md): objects, camera, lights, render settings

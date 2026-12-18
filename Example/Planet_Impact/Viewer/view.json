@@ -1,0 +1,24 @@
+{
+  "_help": "view.json holds the look and camera; every key is optional (automatic defaults in viewer.html). Edit it and reload the page. data.json describes the data; rebuild it instead of editing.",
+  "title": "Planet impact",
+  "subtitle": "SWIFT + ANEOS · condensed surface, vapour and spray, debris · coloured by temperature",
+  "note": "Same look as render_frame.py (v4): amber palette over log10 T 3.25–4.1, surface emission T²·(4·melt + 1.5) with noise speckle, vapour + 4× spray density with T² glow, debris glowing by T, warm sun from the upper left.",
+  "description": "An interactive 3D viewer of a giant planetary impact simulation, drawn with WebGL in the browser. Orbit and zoom around a glowing molten planet surface mesh, a hot vapour and spray cloud coloured by temperature, and sparkling debris, and step between snapshots. Amber lava-like look, similar to a moon-forming impact animation.",
+  "theme": "ember",
+  "impact": {
+    "t_range": [3.25, 4.1],
+    "point_radius": 0.04
+  },
+  "camera": {
+    "fov": 25.0,
+    "views": {
+      "Default": 90,
+      "Close": 45,
+      "Wide": 170
+    },
+    "elevation": 55,
+    "azimuth": -90,
+    "distance": 90,
+    "zoom_limits": [2, 600]
+  }
+}

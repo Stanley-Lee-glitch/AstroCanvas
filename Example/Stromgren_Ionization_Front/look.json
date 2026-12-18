@@ -1,0 +1,20 @@
+{
+  "_help": "Look of the glass bands. Stromgren_Blender.py reads this file. layers: per field, color (RGB 0-1), gain (brightness), fade_faces (dim face-on parts, keep edges); live_gain / live_face only change the 'sum' live look. tone: the composite (see the notebook); saturation, exposure, gamma and face_keep also act on the live look. live: the live viewport look. mode 'composite' (default) = the composite itself, done by the viewport compositor (uses layers and tone as above; volumetric_tile_size '1' is closest to the final image but needs about 4x the GPU memory of '2'). mode 'sum' = one summed volume shader (face = brightness of a shell seen face-on, 1 = edge-on; brightness = overall; live_gain / live_face per layer). Composite: edit and run `REUSE_LAYERS=1 blender -b --factory-startup --python Stromgren_Blender.py` (a few seconds). Live: edit and press Run Script again.",
+  "layers": {
+    "NI_fraction":   {"color": [0.25, 0.95, 0.95], "gain": 1.6, "fade_faces": false, "live_gain": 2.2, "live_face": 0.06},
+    "NII_fraction":  {"color": [0.3, 0.75, 0.7], "gain": 0.6, "fade_faces": true, "live_gain": 3.5},
+    "NIII_fraction": {"color": [0.5, 0.55, 1.0], "gain": 1.3, "fade_faces": true, "live_gain": 3.4},
+    "NIV_fraction":  {"color": [1.0, 0.2, 0.75], "gain": 1.4, "fade_faces": true, "live_gain": 3.0, "live_face": 0.35}
+  },
+  "tone": {
+    "percentile": 99.95,
+    "soft": 0.45,
+    "saturation": 1.1,
+    "exposure": 1.3,
+    "gamma": 1.07,
+    "face_keep": 0.57,
+    "edge_lo": 0.25,
+    "edge_hi": 0.6
+  },
+  "live": {"mode": "composite", "volumetric_tile_size": "2", "face": 0.1, "brightness": 0.55}
+}

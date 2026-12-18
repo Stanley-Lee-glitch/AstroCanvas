@@ -1,0 +1,52 @@
+name: Deploy Docs
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+# Deploys the docs site straight to GitHub Pages as an artifact (Settings -> Pages -> Source:
+# "GitHub Actions"). Nothing is committed to a branch, so clones of the repo stay code-only.
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install mkdocs mkdocs-material
+      # Interactive viewers: fetch only their LFS data (cached between runs to save LFS bandwidth)
+      # and copy them into the site, so they open at <site>/viewer/<name>/.
+      - run: git lfs ls-files -l --include "Example/*/Viewer*/**" | cut -d' ' -f1 | sort > .lfs-viewer-ids
+      - uses: actions/cache@v4
+        with:
+          path: .git/lfs
+          key: lfs-viewer-${{ hashFiles('.lfs-viewer-ids') }}
+      - run: git lfs pull --include "Example/*/Viewer*/**"
+      - run: |
+          mkdir -p Documentation/viewer
+          cp -r Example/Star_Formation/Viewer             Documentation/viewer/star-formation
+          mkdir -p Documentation/viewer/star-formation-bfield   # old link: the B field is now a toggle in star-formation
+          printf '<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=../star-formation/index.html?bfield=1"><a href="../star-formation/index.html?bfield=1">Star Formation viewer with field lines</a>\n' > Documentation/viewer/star-formation-bfield/index.html
+          cp -r Example/Stromgren_Ionization_Front/Viewer Documentation/viewer/stromgren
+          cp -r Example/Planet_Impact/Viewer              Documentation/viewer/planet-impact
+      - run: mkdocs build --strict -d site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

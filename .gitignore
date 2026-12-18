@@ -1,0 +1,46 @@
+.vscode/
+**/__pycache__/
+*.pyc
+
+/Paper
+/Output
+**/*.athdf
+**/*.hdf5
+**/*.vdb
+**/*.zip
+
+*.out
+*.err
+*.blend 
+*.png 
+*.xmf
+*.zip
+# Stromgren example outputs
+Example/Stromgren_Ionization_Front/Output/*
+# ...except the precomputed backend output for the shipped snapshot (the .vdb is in LFS),
+# so the .blend renders without running the backend
+!Example/Stromgren_Ionization_Front/Output/sequence.json
+!Example/Stromgren_Ionization_Front/Output/Stromgren/
+Example/Stromgren_Ionization_Front/Output/Stromgren/*
+!Example/Stromgren_Ionization_Front/Output/Stromgren/Stromgren_0000.vdb
+!Example/Stromgren_Ionization_Front/Output/Stromgren/Stromgren_0000.vdb.json
+Example/Stromgren_Ionization_Front/Render/
+# Star Formation example outputs
+Example/Star_Formation/Output/
+Example/Star_Formation/Blender_Plot/
+# Planet Impact example outputs (the .blend is shipped)
+Example/Planet_Impact/Output/
+Example/Planet_Impact/Blender_Plot/
+Example/Planet_Impact/Data/EoS/
+!Example/Planet_Impact/Planet_Impact.blend
+*.blend1
+# interactive viewer data (stored with LFS)
+!Example/*/Viewer*/data/*.png
+# light example .blend files (script embedded, no data; stored with LFS)
+!Example/Star_Formation/Star_Formation.blend
+!Example/Stromgren_Ionization_Front/Stromgren_Ionization_Front.blend
+
+# pip / build output
+build/
+dist/
+*.egg-info/
