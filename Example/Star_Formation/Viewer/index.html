@@ -394,20 +394,22 @@ void main(){
   vec3 c = vf + (1.0 - vf) * (LC.rgb + (1.0 - LC.a) * vb);
   o = vec4(pow(c, vec3(1.0/2.2)), 1.0); }`;
 const LINE_VS = `#version 300 es
-in vec3 pos; in vec3 tng; in float side; in float bv; in float taper;
-uniform mat4 vp; uniform vec3 eye, fc, ctr; uniform float scl, wid, bmin, bmax, r0, r1, pxw;
+in vec3 pos0; in vec3 pos1; in vec3 tng0; in vec3 tng1; in float side; in vec2 bv2; in float taper; in vec2 al2;
+uniform mat4 vp; uniform vec3 eye, fc, ctr0, ctr1; uniform float scl, wid, bmin, bmax, r0, r1, pxw, w;
 out float vb; out float va; out float vd; out float vs;
-void main(){
-  vec3 p = pos * scl + ctr; vec3 T = normalize(tng); vec3 V = normalize(eye - p);
+void main(){                                               // tracked lines: positions blend from frame a (w=0) to b (w=1)
+  vec3 pos = mix(pos0, pos1, w);
+  vec3 p = pos * scl + mix(ctr0, ctr1, w); vec3 T = normalize(mix(tng0, tng1, w) + 1e-7); vec3 V = normalize(eye - p);
   vec3 S = normalize(cross(T, V) + 1e-6);
   float d = length(eye - p);
-  float w = max(wid * scl * taper, pxw * d);               // at least ~1 px wide
-  vec3 q = p + S * side * w;
+  float wd = max(wid * scl * taper, pxw * d);              // at least ~1 px wide
+  vec3 q = p + S * side * wd;
   gl_Position = vp * vec4(q, 1.0);
   float rr = length(pos); float fl = clamp((0.85 - rr)/0.2, 0.0, 1.0); fl = fl*fl*(3.0 - 2.0*fl);
   float fv = 1.0 - smoothstep(r0, r1, length(p - fc));
+  float bv = mix(bv2.x, bv2.y, w);
   vb = clamp((log(bv) - log(bmin))/(log(bmax) - log(bmin)), 0.0, 1.0);
-  va = fl * fv * min(1.0, wid*scl*taper/(pxw*d)) ; vd = d; vs = side; }`;
+  va = fl * fv * mix(al2.x, al2.y, w) * min(1.0, wid*scl*taper/(pxw*d)) ; vd = d; vs = side; }`;
 const LINE_FS = `#version 300 es
 precision highp float; in float vb; in float va; in float vd; in float vs; out vec4 o;
 uniform float alpha, depthPass;
@@ -466,43 +468,66 @@ const LS = [];
 let PL = null, lfb = null;
 if (META.lines){
   gl.getExtension('EXT_color_buffer_float');
-  try { PL = program(LINE_FS, LINE_VS, ['pos','tng','side','bv','taper']); } catch (e) { $('load').textContent = 'Line shader error (please send me this): ' + e.message; throw e; }
+  try { PL = program(LINE_FS, LINE_VS, ['pos0','pos1','tng0','tng1','side','bv2','taper','al2']); } catch (e) { $('load').textContent = 'Line shader error (please send me this): ' + e.message; throw e; }
   // per-set arrays: points (xyz, units of R) and bmag, base64 float32, or int16 (x/32767) / float16 when *_dtype says so
   const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer;
   const h2f = h => { const e = (h >> 10) & 31, m = h & 1023, sg = h & 32768 ? -1 : 1;
     return sg * (e === 0 ? m * 2**-24 : e === 31 ? (m ? NaN : Infinity) : (1 + m/1024) * 2**(e - 15)); };
   const arr = (s, dt) => { if (dt === 'i2') return Float32Array.from(new Int16Array(bytes(s)), x => x/32767);
     if (dt === 'f2') return Float32Array.from(new Uint16Array(bytes(s)), h2f); return new Float32Array(bytes(s)); };
-  function lineVAO(d){
-    const P = arr(d.points, d.points_dtype), B = arr(d.bmag, d.bmag_dtype), off = d.offsets, n = P.length/3;
-    const pos = new Float32Array(n*6), tng = new Float32Array(n*6), side = new Float32Array(n*2), bv = new Float32Array(n*2), tp = new Float32Array(n*2), idx = [];
-    for (let l = 0; l + 1 < off.length; l++){ const a = off[l], b = off[l+1];
-      for (let i = a; i < b; i++){ const ip = Math.max(a, i-1), inx = Math.min(b-1, i+1), e = Math.min(i - a, b - 1 - i);
-        for (let k = 0; k < 2; k++){ const o = 2*i + k;
-          for (let c = 0; c < 3; c++){ pos[o*3+c] = P[i*3+c]; tng[o*3+c] = P[inx*3+c] - P[ip*3+c]; }
-          side[o] = k ? 1 : -1; bv[o] = B[i]; tp[o] = Math.min(1, Math.max(0.2, e/8)); }
-        if (i + 1 < b){ const o = 2*i; idx.push(o, o+1, o+2, o+1, o+3, o+2); } } }
+  const unpack = d => d && (d._u || (d._u = {P: arr(d.points, d.points_dtype), B: arr(d.bmag, d.bmag_dtype), off: d.offsets, ids: d.ids, c: d.centre || [0,0,0]}));
+  // One VAO for frame a, or for the pair (a, b) of tracked frames: lines with the same id in both move from their
+  // a shape to their b shape; lines only in a fade out where they are, lines only in b fade in.
+  function lineVAO(da, db){
+    const A = unpack(da), Bf = unpack(db), L = [];
+    if (Bf && A.ids && Bf.ids){
+      const ib = new Map(Bf.ids.map((id, j) => [id, j])), seen = new Set();
+      A.ids.forEach((id, i) => { const j = ib.get(id);
+        if (j !== undefined && A.off[i+1] - A.off[i] === Bf.off[j+1] - Bf.off[j]){ seen.add(j); L.push([A, i, Bf, j, 1, 1]); }
+        else L.push([A, i, A, i, 1, 0]); });
+      Bf.ids.forEach((id, j) => { if (!seen.has(j)) L.push([Bf, j, Bf, j, 0, 1]); });
+    } else for (let i = 0; i + 1 < A.off.length; i++) L.push([A, i, A, i, 1, 1]);
+    let n = 0; for (const [X, i] of L) n += X.off[i+1] - X.off[i];
+    const pos0 = new Float32Array(n*6), pos1 = new Float32Array(n*6), tng0 = new Float32Array(n*6), tng1 = new Float32Array(n*6),
+      side = new Float32Array(n*2), bv = new Float32Array(n*4), tp = new Float32Array(n*2), al = new Float32Array(n*4), idx = [];
+    let o0 = 0;
+    for (const [X, i, Y, j, a0, a1] of L){
+      const xa = X.off[i], m = X.off[i+1] - xa, ya = Y.off[j];
+      for (let q = 0; q < m; q++){ const qp = Math.max(0, q-1), qn = Math.min(m-1, q+1), e = Math.min(q, m - 1 - q);
+        for (let k = 0; k < 2; k++){ const o = 2*(o0 + q) + k;
+          for (let c = 0; c < 3; c++){
+            pos0[o*3+c] = X.P[(xa+q)*3+c]; tng0[o*3+c] = X.P[(xa+qn)*3+c] - X.P[(xa+qp)*3+c];
+            pos1[o*3+c] = Y.P[(ya+q)*3+c]; tng1[o*3+c] = Y.P[(ya+qn)*3+c] - Y.P[(ya+qp)*3+c]; }
+          side[o] = k ? 1 : -1; bv[o*2] = X.B[xa+q]; bv[o*2+1] = Y.B[ya+q]; tp[o] = Math.min(1, Math.max(0.2, e/8));
+          al[o*2] = a0; al[o*2+1] = a1; }
+        if (q + 1 < m){ const o = 2*(o0 + q); idx.push(o, o+1, o+2, o+1, o+3, o+2); } }
+      o0 += m; }
     const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
-    [[pos,3],[tng,3],[side,1],[bv,1],[tp,1]].forEach(([d,k], i) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    [[pos0,3],[pos1,3],[tng0,3],[tng1,3],[side,1],[bv,2],[tp,1],[al,2]].forEach(([d,k], i) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
       gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, k, gl.FLOAT, false, 0, 0); });
     const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(idx), gl.STATIC_DRAW);
-    gl.bindVertexArray(null); return {vao, count: idx.length, c: d.centre || [0,0,0]}; }
+    gl.bindVertexArray(null); return {vao, count: idx.length, c0: A.c, c1: (Bf || A).c}; }
   for (const s of META.lines){
-    if (s.frames){        // animated: {frame index: arrays}; built on first use, cross-faded between traced frames
+    if (s.frames){        // animated: {frame index: arrays}; built on first use
       const keys = Object.keys(s.frames).map(Number).sort((x, y) => x - y), cache = new Map();
-      const get = i => { if (!cache.has(i)) cache.set(i, lineVAO(s.frames[i])); return cache.get(i); };
-      LS.push({s, at(t, blend){
+      const tracked = keys.every(k => s.frames[k].ids);        // same lines followed over time: move them, don't cross-fade
+      const get = (i, j) => { const key = j === undefined ? i : i + ':' + j;
+        if (!cache.has(key)){ if (cache.size > 24) for (const k of [...cache.keys()].slice(0, 8)) cache.delete(k);
+          cache.set(key, lineVAO(s.frames[i], j === undefined ? null : s.frames[j])); }
+        return cache.get(key); };
+      LS.push({s, tracked, at(t, blend){
         const k0 = keys[0], k1 = keys[keys.length - 1];
         if (t < k0 || t > k1){      // no traced snapshot here: fade out over one frame, then hide
           const k = t < k0 ? k0 : k1, w = 1 - Math.abs(t - k);
-          return w > 0.002 && blend ? [[get(k), w]] : []; }
+          return w > 0.002 && blend ? [[get(k), w, 0]] : []; }
         let a = k0, b = k1;
         for (const k of keys){ if (k <= t) a = k; if (k >= t){ b = k; break; } }
-        if (b <= a) return [[get(a), 1]];
+        if (b <= a) return [[get(a), 1, 0]];
         const w = (t - a)/(b - a);
-        if (!blend) return [[get(w < 0.5 ? a : b), 1]];
-        return [[get(a), 1 - w], [get(b), w]].filter(x => x[1] > 0.002); }});
-    } else { const one = lineVAO(s); LS.push({s, at: () => [[one, 1]]}); }
+        if (!blend) return [[get(w < 0.5 ? a : b), 1, 0]];
+        if (tracked) return [[get(a, b), 1, w]];
+        return [[get(a), 1 - w, 0], [get(b), w, 0]].filter(x => x[1] > 0.002); }});
+    } else { const one = lineVAO(s); LS.push({s, at: () => [[one, 1, 0]]}); }
   }
 }
 function lineFB(w, h){ if (lfb && lfb.w === w && lfb.h === h) return lfb;
@@ -535,8 +560,8 @@ function drawLines(w, h){
       if (a < 0.01) return;
       gl.uniform1f(u('scl'), l.s.R); gl.uniform1f(u('wid'), l.s.radius * val('lwid'));
       gl.uniform1f(u('bmin'), l.s.bmin); gl.uniform1f(u('bmax'), l.s.bmax);
-      for (const [g, wgt] of l.at(tcur, $('blend')?.checked ?? true)){
-        gl.uniform1f(u('alpha'), a * wgt); gl.uniform3fv(u('ctr'), g.c);
+      for (const [g, wgt, w] of l.at(tcur, $('blend')?.checked ?? true)){
+        gl.uniform1f(u('alpha'), a * wgt); gl.uniform1f(u('w'), w); gl.uniform3fv(u('ctr0'), g.c0); gl.uniform3fv(u('ctr1'), g.c1);
         gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, 0); } });
   }
   gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND); gl.bindVertexArray(quadVAO); gl.clearColor(0,0,0,0);

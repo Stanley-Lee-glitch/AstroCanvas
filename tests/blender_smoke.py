@@ -188,6 +188,44 @@ def glass_compositor_checks(tmp):
     return vol
 
 
+def field_lines_checks(tmp):
+    """import_field_lines: a tracked line moves smoothly between two snapshots, a new one grows in."""
+    import base64, json
+    n = 9
+    z = np.linspace(-0.5, 0.5, n)
+
+    def frame(ids, xs):
+        P = np.concatenate([np.stack([np.full(n, x), np.zeros(n), z], 1) for x in xs]).astype("<f4")
+        return dict(centre=[0, 0, 0], points=base64.b64encode(P.tobytes()).decode(), points_dtype="f4",
+                    bmag=base64.b64encode(np.full(len(P), 2.0, "<f4").tobytes()).decode(), bmag_dtype="f4",
+                    offsets=[i * n for i in range(len(ids) + 1)], ids=ids)
+
+    d = os.path.join(tmp, "lines_viewer"); os.makedirs(d, exist_ok=True)
+    # R = 12.8 viewer units = 0.1 code units: line 0 goes from x = 0 to x = 0.04 code units, line 1 is new in frame 1
+    data = dict(half=64.0, lines=[dict(id="test", R=12.8, frames={"0": frame([0], [0.0]), "1": frame([0, 1], [0.4, -0.4])})])
+    with open(os.path.join(d, "data.json"), "w") as fh:
+        json.dump(data, fh)
+    with open(os.path.join(d, "view.json"), "w") as fh:
+        json.dump(dict(lines=[dict(id="test", name="Test", bmin=1.0, bmax=4.0, radius=0.01)]), fh)
+    sc = bpy.context.scene
+    ob = api.import_field_lines(d, frame_start=0, frames_per_snapshot=4, scale=100.0)["test"]
+
+    def xs_at(f):
+        sc.frame_set(f)
+        dg = bpy.context.evaluated_depsgraph_get()
+        e = ob.evaluated_get(dg); me = e.to_mesh()
+        co = np.array([v.co[:] for v in me.vertices]); e.to_mesh_clear()
+        return co
+    a, b, c = xs_at(0), xs_at(2), xs_at(4)
+    check(len(a) > 0 and abs(a[:, 0].mean()) < 0.2, f"field lines: line at x=0 in the first snapshot ({len(a)} verts)")
+    mid = b[b[:, 0] > -1.0]
+    check(abs(np.median(mid[:, 0]) - 2.0) < 0.3, "field lines: halfway between snapshots the line is halfway (x=2)")
+    check(len(c) > len(a) and c[:, 0].min() < -3.0, "field lines: the new line is there in the second snapshot")
+    mat = ob.data.materials[0]
+    check(any(n.bl_idname == "ShaderNodeAttribute" and n.attribute_name == "bnorm" for n in mat.node_tree.nodes),
+          "field lines: emission coloured by the bnorm attribute")
+
+
 def check(cond, msg):
     if not cond:
         raise AssertionError(msg)
@@ -245,6 +283,9 @@ def main():
     # --- glass-band live compositor (Blender 5 changed the compositor API)
     tmp = tempfile.mkdtemp()
     glass_compositor_checks(tmp)
+
+    # --- magnetic field lines (tracked lines, Geometry Nodes blend between snapshots)
+    field_lines_checks(tmp)
 
     # --- save, reopen, check
     path = os.path.join(tmp, "smoke.blend")
