@@ -21,11 +21,11 @@ import bpy
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-if "AstroCanvas" not in sys.modules:
+if "astrocanvas" not in sys.modules:
     spec = importlib.util.spec_from_file_location(
-        "AstroCanvas", os.path.join(ROOT, "__init__.py"), submodule_search_locations=[ROOT])
+        "astrocanvas", os.path.join(ROOT, "__init__.py"), submodule_search_locations=[ROOT])
     mod = importlib.util.module_from_spec(spec)
-    sys.modules["AstroCanvas"] = mod
+    sys.modules["astrocanvas"] = mod
     spec.loader.exec_module(mod)
 
 from astrocanvas import api  # noqa: E402
