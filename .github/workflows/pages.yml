@@ -21,14 +21,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install mkdocs mkdocs-material
-      # Interactive viewers: fetch only their LFS data (cached between runs to save LFS bandwidth)
-      # and copy them into the site, so they open at <site>/viewer/<name>/.
-      - run: git lfs ls-files -l --include "Example/*/Viewer*/**" | cut -d' ' -f1 | sort > .lfs-viewer-ids
-      - uses: actions/cache@v4
-        with:
-          path: .git/lfs
-          key: lfs-viewer-${{ hashFiles('.lfs-viewer-ids') }}
-      - run: git lfs pull --include "Example/*/Viewer*/**"
+      # Interactive viewers: copy them into the site, so they open at <site>/viewer/<name>/.
       - run: |
           mkdir -p Documentation/viewer
           cp -r Example/Star_Formation/Viewer             Documentation/viewer/star-formation

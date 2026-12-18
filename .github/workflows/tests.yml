@@ -19,7 +19,7 @@ jobs:
       matrix:
         python: ['3.11', '3.12', '3.13']
     steps:
-      - uses: actions/checkout@v4          # no LFS: these tests need no example data
+      - uses: actions/checkout@v4          # these tests need no example data
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
@@ -46,8 +46,6 @@ jobs:
           - bpy: '5.3.1'
             python: '3.13'
     steps:
-      # No LFS: the repository's LFS budget is used up, so the example .blend files stay
-      # pointers here and tests/test_example_blends.py skips (run it locally after git lfs pull).
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
