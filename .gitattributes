@@ -8,3 +8,5 @@ Example/Planet_Impact/Viewer/data/*.json filter=lfs diff=lfs merge=lfs -text
 # site publishes, so they are plain git files: the site and the README work without LFS.
 Example/*/Viewer/** !filter !diff !merge
 Example/*/Images/** !filter !diff !merge
+# The example .blend files hold only a script (about 90 KB each), so they are plain git files too.
+*.blend !filter !diff !merge

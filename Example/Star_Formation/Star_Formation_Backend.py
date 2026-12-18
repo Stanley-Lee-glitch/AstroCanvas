@@ -2,7 +2,7 @@
 # Render with Star_Formation_Blender.py.
 #
 # Data/ holds every 5th snapshot of the run (DiskForm.hydro.00000 ... 00140, density only,
-# float32 + gzip as written by extract_snapshot.py). Put the full run there instead and the
+# float32 + gzip as written by Tools/extract_snapshot.py). Put the full run there instead and the
 # same script exports all of it. Frame numbers are positions in the sorted snapshot list,
 # so with every 5th snapshot frame N is snapshot 5*N.
 import runpy

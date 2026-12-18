@@ -53,8 +53,9 @@ Blender's Python normally doesn't have.)
 
 ### Step 1: Get the code (and, if you want, the example data)
 
-The example data is stored with **[Git LFS](https://git-lfs.com/)**. The code itself is small
-(about 3 MB for the latest version, about 34 MB with the full git history); the data is about 1.35 GB:
+The code itself is small (under 1 MB). The examples' viewer data, images and `.blend` files are
+ordinary git files (about 110 MB); the simulation data is stored with **[Git LFS](https://git-lfs.com/)**
+(about 1.4 GB):
 
 | Example data | Path | Files | Size |
 |---|---|---|---|
@@ -69,11 +70,25 @@ conda install -c conda-forge git-lfs     # or: apt install git-lfs / brew instal
 git lfs install
 ```
 
-#### Option A: Code only (recommended to start)
+#### Option A: Lightweight, code only (about 1 MB)
 
-Clone without downloading any data. The data files are replaced by small text "pointer" files
+Only the package, the docs and the tests, without the `Example/` folder:
+
+```bash
+git clone --depth 1 --filter=blob:none --sparse https://github.com/Stanley-Lee-glitch/AstroCanvas
+cd AstroCanvas
+git sparse-checkout add Backend Blender_Import Blender_Effect Viewer Tools tests Documentation
+pip install -e .
+```
+
+`git sparse-checkout disable` brings back `Example/` later (its viewer data and `.blend` files,
+without the LFS simulation data unless Git LFS is installed).
+
+#### Option B: Code and examples, without the simulation data (about 120 MB)
+
+Clone without downloading any LFS data. The data files are replaced by small text "pointer" files
 (about 130 bytes each), which you can swap for the real files later. `--depth 1` downloads only
-the latest version and skips the git history, so the clone is about 3 MB instead of about 34 MB.
+the latest version. This gets the example scripts, notebooks, `.blend` files and viewers.
 
 ```bash
 GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 https://github.com/Stanley-Lee-glitch/AstroCanvas
@@ -92,10 +107,10 @@ cd AstroCanvas
 
 Leave out `--depth 1` if you want the full history (for example to work on older versions).
 A shallow clone can still `git pull` updates, and `git fetch --unshallow` adds the history later.
-If Git LFS is not installed at all, a plain `git clone` also gives you code only (with pointer files).
-GitHub's **Code → Download ZIP** is code only as well.
+If Git LFS is not installed at all, a plain `git clone` also skips the simulation data (pointer files).
+GitHub's **Code → Download ZIP** is the same.
 
-#### Option B: Code and all example data
+#### Option C: Code and all example data
 
 ```bash
 git clone https://github.com/Stanley-Lee-glitch/AstroCanvas
@@ -121,7 +136,7 @@ To get everything for one example (its data plus its `.blend`, images and viewer
 git lfs pull --include="Example/Stromgren_Ionization_Front/**"
 ```
 
-For Strömgren this also gets the precomputed backend output (`Output/`, 47 MB), so you can open
+For Strömgren this also gets the precomputed backend output (`Output/`, 60 MB), so you can open
 `Stromgren_Ionization_Front.blend` and render without running the backend (useful where `yt` cannot run,
 for example on Windows with Application Control).
 
@@ -149,8 +164,9 @@ them: `pip install -r requirements.txt -e .`.
 
 #### Without cloning
 
-If you only want the code and not the examples, pip can install straight from GitHub. Skip the
-Git LFS download so pip does not fetch the 1.35 GB of example data while it clones:
+pip can install straight from GitHub. Skip the Git LFS download so pip does not fetch the
+1.4 GB of simulation data while it clones (pip still downloads the ~110 MB of example viewer
+files; Option A above is the lightest way):
 
 ```bash
 GIT_LFS_SKIP_SMUDGE=1 pip install "git+https://github.com/Stanley-Lee-glitch/AstroCanvas"
