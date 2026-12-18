@@ -1,4 +1,4 @@
-# Core dependencies for AstroVis
+# Core dependencies for AstroCanvas
 
 # NOTE: This does NOT include `openvdb`. That package is only needed if you
 # plan to use the VDB volume-export functions in backend.py 

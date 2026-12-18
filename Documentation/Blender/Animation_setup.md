@@ -34,7 +34,7 @@ Returns:
 ```
 
 ```python
-from AstroVis.api import setup_animation
+from astrocanvas.api import setup_animation
 
 setup_animation("path/to/exported_frames/", object_material={"Gas": my_material})
 ```
@@ -71,7 +71,7 @@ Registers a frame-change handler that rebuilds one Blender mesh object from a ti
 - Re-registering animation for the same object replaces the old handler via `remove_existing_handler`, so repeated calls do not stack duplicate callbacks.
 
 ```python
-from AstroVis.api import setup_mesh_animation
+from astrocanvas.api import setup_mesh_animation
 
 setup_mesh_animation(surface_frames, object="ShockSurface", target_size=150)
 ```
@@ -85,7 +85,7 @@ setup_mesh_animation(surface_frames, object="ShockSurface", target_size=150)
 
 ### ```setup_volume_animation(vdb_folder, object_name="Volume", material=None, suppress_vdb_warnings=True, start_frame=0, end_frame=None)```
 
-Imports a VDB time series. With a `sequence.json` in the folder (every AstroVis export), each stream (one AMR level, one particle export) becomes one volume object that plays its numbered files as a Blender VDB sequence. Older exports with `frame_*` folders import as one collection per frame, with per-frame visibility keyframes.
+Imports a VDB time series. With a `sequence.json` in the folder (every AstroCanvas export), each stream (one AMR level, one particle export) becomes one volume object that plays its numbered files as a Blender VDB sequence. Older exports with `frame_*` folders import as one collection per frame, with per-frame visibility keyframes.
 
 | Param | Default | Meaning |
 |---|---|---|
@@ -113,19 +113,19 @@ For each detected frame:
 
 This means the full sequence exists in the scene at once, with playback driven purely by hide/unhide keyframes.
 
-When `suppress_vdb_warnings=True`, AstroVis temporarily captures terminal stderr during the operator call, suppresses only the repeated warning `unsupported VDB file format ... got version 225`, and replays any other diagnostics. If stderr capture is unavailable in the current Blender environment, AstroVis falls back to the normal unsuppressed operator call.
+When `suppress_vdb_warnings=True`, AstroCanvas temporarily captures terminal stderr during the operator call, suppresses only the repeated warning `unsupported VDB file format ... got version 225`, and replays any other diagnostics. If stderr capture is unavailable in the current Blender environment, AstroCanvas falls back to the normal unsuppressed operator call.
 
-AstroVis also resets imported VDB objects back to zero location and zero rotation after the operator import so the result does not depend on the current 3D cursor or add-object orientation settings. If Blender's native operator does not return exactly one new volume object, AstroVis falls back to direct `bpy.data.volumes` creation for compatibility.
+AstroCanvas also resets imported VDB objects back to zero location and zero rotation after the operator import so the result does not depend on the current 3D cursor or add-object orientation settings. If Blender's native operator does not return exactly one new volume object, AstroCanvas falls back to direct `bpy.data.volumes` creation for compatibility.
 
 ```python
-from AstroVis.api import setup_volume_animation
+from astrocanvas.api import setup_volume_animation
 
 frames = setup_volume_animation("path/to/vdb_frames/", object_name="Gas", material=gas_material)
 # frames == {frame_number: [volume objects]}
 
 # AMR levels exported with export_volume_vdb_sequence(layout="levels"): one band material per level,
 # blended into its neighbours using the level boxes from the sidecars
-from AstroVis.api import amr_level_band_material, log_band_amplitudes
+from astrocanvas.api import amr_level_band_material, log_band_amplitudes
 centers = [-1.0, 0.4, 2.0, 4.2, 6.2]
 setup_volume_animation("Output", material=amr_level_band_material(
     centers, widths=0.09, amplitudes=log_band_amplitudes(centers), fade=(22, 48)))
@@ -166,7 +166,7 @@ start follows the distance, and Eevee's volumetric range follows it through a fr
 Returns `{frame: (center, (r0, r1))}`, to pass as `frame_fade` to `amr_level_band_material`, so the fade sphere moves with the camera.
 
 ```python
-from AstroVis.api import (SceneManager, compute_core_track, setup_core_tracking_camera,
+from astrocanvas.api import (SceneManager, compute_core_track, setup_core_tracking_camera,
                           setup_volume_animation, amr_level_band_material, log_band_amplitudes)
 
 scene = SceneManager()

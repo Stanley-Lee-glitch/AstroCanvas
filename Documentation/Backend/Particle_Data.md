@@ -6,7 +6,7 @@ Particle data refers to simulation snapshots produced by **Smoothed Particle Hyd
 
 ## Overview of the Particle Data Pipeline
 
-If you just want to go from a directory of SPH snapshots to Blender-ready files, `Backend/workflow.py` wraps the whole particle pipeline (`load_particles` → `sph_to_grid` → export) into single function calls. This is the fastest path — see the [Readme Quickstart](https://github.com/Stanley-Lee-glitch/AstroVis#quickstart) for a minimal end-to-end example.
+If you just want to go from a directory of SPH snapshots to Blender-ready files, `Backend/workflow.py` wraps the whole particle pipeline (`load_particles` → `sph_to_grid` → export) into single function calls. This is the fastest path — see the [Readme Quickstart](https://github.com/Stanley-Lee-glitch/AstroCanvas#quickstart) for a minimal end-to-end example.
 
 ### ```export_particle_vdb_sequence(input_dir, output_dir, num_snapshot=None, ptype="stars", fields=None, res=256, field="density", log=True, intensive=True, center=True, scale=1.0, multi_vdb=True, interpolate_missing=True, max_interp_gap=3, start_frame=None, object_name=None, normalize=False, bands=None, band_kwargs=None) -> dict```
 
@@ -22,7 +22,7 @@ Loads every snapshot in `input_dir`, converts particles of type `ptype` to a `re
 | `band_kwargs` | `None` | Extra arguments for `grid_to_band_vdb` (`smooth_sigma`, `ridge_kwargs`, `half_float=True` for 16-bit floats, about 1/3 of the file size). |
 
 ```python
-from AstroVis.backend import export_particle_vdb_sequence
+from astrocanvas.backend import export_particle_vdb_sequence
 
 result = export_particle_vdb_sequence(
     "snapshots", "exports",
@@ -34,7 +34,7 @@ Glass bands (the Strömgren example): one thin shell per ion, rendered in Blende
 
 ```python
 import yt
-from AstroVis.backend import collect_snapshot_files, export_particle_vdb_sequence, generate_species_fraction_fields
+from astrocanvas.backend import collect_snapshot_files, export_particle_vdb_sequence, generate_species_fraction_fields
 
 LAYERS = [
     dict(field="NI_fraction",  mode="contour", level=0.5, width=0.02, color=(0.25, 0.95, 0.95)),
@@ -65,7 +65,7 @@ The layers are stored in the sidecar (`extra["layers"]`, each with its VDB `grid
 Same particle → grid conversion, but extracts an isosurface (`grid_to_surface`) instead of exporting a volume, and saves each frame's surface into `frame_NNNN/surface.h5`. If `threshold` is left `None`, each frame auto-computes its own threshold as the mean of that frame's field range.
 
 ```python
-from AstroVis.backend import export_particle_surface_sequence
+from astrocanvas.backend import export_particle_surface_sequence
 
 export_particle_surface_sequence(
     "snapshots", "exports",
@@ -78,7 +78,7 @@ export_particle_surface_sequence(
 No grid conversion — just loads particles per snapshot with `load_particles` and saves each frame into `frame_NNNN/particles.h5`, ready for `setup_mesh_animation`/`setup_animation` to animate the raw point cloud directly.
 
 ```python
-from AstroVis.backend import export_particle_particle_sequence
+from astrocanvas.backend import export_particle_particle_sequence
 
 export_particle_particle_sequence("snapshots", "exports", ptype="stars")
 ```

@@ -1,10 +1,10 @@
-# AstroVis
+# AstroCanvas
 
-**AstroVis** is a modular astrophysical visualization framework that turns simulation data into physically interpretable renders in Blender. It bridges scientific data libraries like `yt` with Blender's rendering engine, enabling automated, reproducible visualization workflows.
+**AstroCanvas** is a modular astrophysical visualization framework that turns simulation data into physically interpretable renders in Blender. It bridges scientific data libraries like `yt` with Blender's rendering engine, enabling automated, reproducible visualization workflows.
 
 Comparison with other visualization tools:
 
-| Capability | AstroVis | `yt` | ParaView / VisIt | AstroBlend | Houdini-astro | SciBlend | 3D Slicer |
+| Capability | AstroCanvas | `yt` | ParaView / VisIt | AstroBlend | Houdini-astro | SciBlend | 3D Slicer |
 |---|---|---|---|---|---|---|---|
 | Particle-based snapshot input | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — |
 | Grid-based (AMR) snapshot input | ✓ | ✓ | ~ | ~ | ✓ | ~ | ~ |
@@ -16,11 +16,11 @@ Comparison with other visualization tools:
 | Open-source | ✓ | ✓ | ✓ | ✓ | — | ✓ | ✓ |
 
 See more in the documentation:
-https://stanley-lee-glitch.github.io/AstroVis/
+https://stanley-lee-glitch.github.io/AstroCanvas/
 
 ## Architecture
 
-AstroVis is split into five layers. Each layer only talks to the one after it, so the heavy
+AstroCanvas is split into five layers. Each layer only talks to the one after it, so the heavy
 science runs in a normal Python environment and Blender only reads finished files.
 
 ```text
@@ -39,7 +39,7 @@ science runs in a normal Python environment and Blender only reads finished file
 
 Two entry points collect the public functions:
 
-| | `AstroVis.backend` | `AstroVis.api` |
+| | `astrocanvas.backend` | `astrocanvas.api` |
 |---|---|---|
 | Where you run it | **Normal Python** (terminal, Jupyter, a cluster job) | **Inside Blender** (Script Editor or `blender -b --python`) |
 | Needs | `pip install -e .` (see below); `openvdb` for any `*_vdb_sequence` / `grid_to_vdb` export | Blender's bundled Python + `h5py` |
@@ -76,8 +76,8 @@ Clone without downloading any data. The data files are replaced by small text "p
 the latest version and skips the git history, so the clone is about 3 MB instead of about 34 MB.
 
 ```bash
-GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 https://github.com/Stanley-Lee-glitch/AstroVis
-cd AstroVis
+GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 https://github.com/Stanley-Lee-glitch/AstroCanvas
+cd AstroCanvas
 ```
 
 On Windows PowerShell, set the variable for the clone, then remove it so later git commands
@@ -85,9 +85,9 @@ download LFS files normally again:
 
 ```powershell
 $env:GIT_LFS_SKIP_SMUDGE="1"
-git clone --depth 1 https://github.com/Stanley-Lee-glitch/AstroVis
+git clone --depth 1 https://github.com/Stanley-Lee-glitch/AstroCanvas
 Remove-Item Env:GIT_LFS_SKIP_SMUDGE
-cd AstroVis
+cd AstroCanvas
 ```
 
 Leave out `--depth 1` if you want the full history (for example to work on older versions).
@@ -98,8 +98,8 @@ GitHub's **Code → Download ZIP** is code only as well.
 #### Option B: Code and all example data
 
 ```bash
-git clone https://github.com/Stanley-Lee-glitch/AstroVis
-cd AstroVis
+git clone https://github.com/Stanley-Lee-glitch/AstroCanvas
+cd AstroCanvas
 ```
 
 #### Fetching the data later
@@ -130,21 +130,21 @@ These commands work the same in PowerShell and in a `--depth 1` clone.
 To check what you have, run `git lfs ls-files`: a `*` after the hash means the real file is
 downloaded, a `-` means it is still a pointer.
 
-### Step 2: Install the `AstroVis` package (for the export step)
+### Step 2: Install the `astrocanvas` package (for the export step)
 
-AstroVis is a pip package. It targets **Python 3.11** (3.9 or newer works). This is the Python
+AstroCanvas is a pip package. It targets **Python 3.11** (3.9 or newer works). This is the Python
 you use for the export step, outside Blender. From inside your clone:
 
 ```bash
 pip install -e .
 ```
 
-This installs `AstroVis` and its dependencies (`numpy`, `scipy`, `h5py`, `matplotlib`,
+This installs `astrocanvas` and its dependencies (`numpy`, `scipy`, `h5py`, `matplotlib`,
 `scikit-image`, `numba`, `yt`). `-e` (editable) means the installed package *is* your clone, so
 changes to the code (or a `git pull`) take effect without reinstalling. After this,
-`import AstroVis.backend` works from any folder; no `sys.path` lines are needed.
+`import astrocanvas.backend` works from any folder; no `sys.path` lines are needed.
 
-`requirements.txt` still lists the exact versions AstroVis was tested with, if you want to pin
+`requirements.txt` still lists the exact versions AstroCanvas was tested with, if you want to pin
 them: `pip install -r requirements.txt -e .`.
 
 #### Without cloning
@@ -153,48 +153,48 @@ If you only want the code and not the examples, pip can install straight from Gi
 Git LFS download so pip does not fetch the 1.35 GB of example data while it clones:
 
 ```bash
-GIT_LFS_SKIP_SMUDGE=1 pip install "git+https://github.com/Stanley-Lee-glitch/AstroVis"
+GIT_LFS_SKIP_SMUDGE=1 pip install "git+https://github.com/Stanley-Lee-glitch/AstroCanvas"
 ```
 
-On Windows PowerShell: `$env:GIT_LFS_SKIP_SMUDGE=1; pip install "git+https://github.com/Stanley-Lee-glitch/AstroVis"`.
+On Windows PowerShell: `$env:GIT_LFS_SKIP_SMUDGE=1; pip install "git+https://github.com/Stanley-Lee-glitch/AstroCanvas"`.
 
 #### VDB export support (`openvdb`)
 
 Needed for every volume render, i.e. any `*_vdb_sequence`, `grid_to_vdb` or `grid_to_band_vdb`
 call (both bundled examples use it). It is not on PyPI, so pip cannot install it as a
-dependency. Install it with conda, into the same environment as AstroVis:
+dependency. Install it with conda, into the same environment as AstroCanvas:
 
 ```bash
 conda install -c conda-forge openvdb
 ```
 
-Without it, the surface and particle (HDF5) exports still work, and `import AstroVis.backend`
+Without it, the surface and particle (HDF5) exports still work, and `import astrocanvas.backend`
 still works (`openvdb` is only imported when a VDB is written).
 
 ### Step 3: Set up Blender's Python
 
 **Blender does not use your system Python**; it has its own bundled interpreter.
-AstroVis supports Blender 4.2 LTS and 5.x: CI (`.github/workflows/tests.yml`) runs a headless
+AstroCanvas supports Blender 4.2 LTS and 5.x: CI (`.github/workflows/tests.yml`) runs a headless
 smoke test of the Blender side with both (`tests/blender_smoke.py`).
 
-#### (A) Make `AstroVis` importable in Blender
+#### (A) Make `astrocanvas` importable in Blender
 
 The pip install from Step 2 is not visible to Blender, which has its own Python. The cloned
-folder *is* the `AstroVis` package, so add its **parent folder** to the path (and keep the
-folder named `AstroVis`). In Blender's **Scripting** tab:
+folder *is* the `astrocanvas` package; its `local_import.py` registers it under that name,
+whatever the folder is called (git clones it as `AstroCanvas/`). In Blender's **Scripting** tab:
 
 ```python
-import sys
-sys.path.append(r"C:\path\to")      # the folder that contains AstroVis/, not AstroVis/ itself
-import AstroVis.api
+import runpy
+runpy.run_path(r"C:\path\to\AstroCanvas\local_import.py")   # inside your clone
+import astrocanvas.api
 ```
 
-If the last line runs without an error, the path is set correctly. The example scripts do this
-for you with `sys.path.append("../../..")`.
+If the last line runs without an error, the package is found. The example scripts do this
+for you with `runpy.run_path("../../local_import.py")`.
 
 #### (B) Install `h5py` into Blender's Python
 
-`AstroVis.api` needs `numpy` (already bundled with Blender) and, to import AstroVis `.h5` files, `h5py`.
+`astrocanvas.api` needs `numpy` (already bundled with Blender) and, to import astrocanvas `.h5` files, `h5py`.
 VDB workflows (for example the Strömgren `.blend` with its shipped `Output/`) run in stock Blender
 without `h5py`, so you can skip this step if you only use those. Common colormaps (viridis,
 plasma, inferno, magma, cividis, turbo, coolwarm, twilight) are built in; install `matplotlib` too
@@ -223,9 +223,9 @@ step 1) and a `*_Blender.py` script (inside Blender, step 2). Start with [`Star_
 
 | Example | Demonstrates | Needs |
 |---|---|---|
-| [`Star_Formation`](Example/Star_Formation/Star_Formation.ipynb) | AMR snapshots → one seamless VDB per AMR level (`layout="levels"`) → Gaussian-band volume render with a camera that follows the collapsing core | `AstroVis` + `openvdb`, Star Formation data |
-| [`Stromgren_Ionization_Front`](Example/Stromgren_Ionization_Front/Stromgren_Ionization_Front.ipynb) | SPH snapshot → ion-fraction grids → band VDB → glass-band render (one shell per ion) | `AstroVis` + `openvdb`, Stromgren data |
-| [`Planet_Impact`](Example/Planet_Impact/Planet_Impact.ipynb) | SPH snapshots → material state from ANEOS → gas VDB + surface mesh + debris fragments; `Planet_Impact.blend` holds the Blender script | `AstroVis` + `openvdb` (snapshots downloaded separately) |
+| [`Star_Formation`](Example/Star_Formation/Star_Formation.ipynb) | AMR snapshots → one seamless VDB per AMR level (`layout="levels"`) → Gaussian-band volume render with a camera that follows the collapsing core | `astrocanvas` + `openvdb`, Star Formation data |
+| [`Stromgren_Ionization_Front`](Example/Stromgren_Ionization_Front/Stromgren_Ionization_Front.ipynb) | SPH snapshot → ion-fraction grids → band VDB → glass-band render (one shell per ion) | `astrocanvas` + `openvdb`, Stromgren data |
+| [`Planet_Impact`](Example/Planet_Impact/Planet_Impact.ipynb) | SPH snapshots → material state from ANEOS → gas VDB + surface mesh + debris fragments; `Planet_Impact.blend` holds the Blender script | `astrocanvas` + `openvdb` (snapshots downloaded separately) |
 
 Each example also has an interactive browser viewer in `Viewer/`, see [Interactive viewer](#interactive-viewer-no-blender).
 
@@ -252,7 +252,7 @@ The shipped Star Formation data is every 5th snapshot, so frame *N* is snapshot 
 
 [`Viewer/viewer.html`](Viewer/viewer.html) is **one generic WebGL page for every dataset**. It holds only drawing code
 (ray-marched volumes and nested AMR levels, glass-band shells, surface meshes, points, field lines) and reads
-everything else from a data folder, so the same page works for any data AstroVis exports:
+everything else from a data folder, so the same page works for any data AstroCanvas exports:
 
 | File in the folder | What it holds |
 |---|---|
@@ -264,7 +264,7 @@ everything else from a data folder, so the same page works for any data AstroVis
 Drag to orbit, scroll to zoom, W A S D Q E to fly. It ray-marches the same density bands / glass-band shells /
 impact look as the Blender scripts, in real time, but with simpler lighting than Cycles (no shadows or reflections),
 so use it to explore and tune, and Blender for final frames. Open the examples online at
-**https://stanley-lee-glitch.github.io/AstroVis/Viewers/**, or use the folders next to each example:
+**https://stanley-lee-glitch.github.io/AstroCanvas/Viewers/**, or use the folders next to each example:
 
 | Viewer | What it shows |
 |---|---|
@@ -307,7 +307,7 @@ The calculation, conversion and sequence layers have a small test suite that nee
 `yt` nor Blender (the VDB tests are skipped without `openvdb`):
 
 ```bash
-pip install -e ".[test]"     # AstroVis + pytest
+pip install -e ".[test]"     # AstroCanvas + pytest
 python -m pytest tests
 ```
 

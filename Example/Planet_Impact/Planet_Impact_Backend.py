@@ -14,21 +14,22 @@
 #     surface                              velocity, size, for fragments in Blender
 #
 # Output/Impact_gas/Impact_gas_NNNN.vdb (+ .vdb.json), Output/Impact_mesh/Impact_mesh_NNNN.h5
-# (objects Impact_surface and Impact_debris, read with AstroVis load()) and Output/sequence.json.
+# (objects Impact_surface and Impact_debris, read with AstroCanvas load()) and Output/sequence.json.
 # Settings (environment variables): RES, BOX, THRESHOLD, FRAME_START, FRAME_END.
 import os
+import runpy
 import sys
-sys.path.append("../../..")
+runpy.run_path("../../local_import.py")  # only needed if astrocanvas is not pip-installed (pip install -e .)
 
 import numpy as np
 import yt
 from scipy.ndimage import gaussian_filter, map_coordinates
 
-from AstroVis.backend import (
+from astrocanvas.backend import (
     SPHParticleData, SurfaceData, load_particles, add_phase_fields, sph_to_grid, grid_to_surface,
     make_grid_entry, write_vdb, stream_file_path, save, collect_snapshot_files, export_sequence,
 )
-from AstroVis.Backend.workflow import export_info
+from astrocanvas.Backend.workflow import export_info
 
 yt.set_log_level(40)
 

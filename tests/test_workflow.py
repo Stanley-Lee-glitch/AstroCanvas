@@ -1,11 +1,11 @@
 
 import numpy as np
 
-from AstroVis.Backend.volume_data import FieldHierarchy, GridBlock
-from AstroVis.Backend.workflow import (
+from astrocanvas.Backend.volume_data import FieldHierarchy, GridBlock
+from astrocanvas.Backend.workflow import (
     _drop_faces_inside, _interpolate_field_hierarchy, export_sequence,
 )
-from AstroVis.Backend.surface_data import SurfaceData
+from astrocanvas.Backend.surface_data import SurfaceData
 
 
 def _block(value, le=(0, 0, 0), block_id=0):

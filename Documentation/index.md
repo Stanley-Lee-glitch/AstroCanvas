@@ -1,21 +1,21 @@
-# AstroVis
+# AstroCanvas
 
 **A Python package for moving astrophysical simulation data into Blender for 3D rendering and animation.**
 
-AstroVis turns hydrodynamic simulation outputs into Blender-ready particles, surfaces, and volumes. It separates the workflow into **backend layers** (load, calculate, convert, sequence) and a **Blender layer**, so heavy scientific processing can happen in a normal Python environment while rendering and scene assembly happen inside Blender.
+AstroCanvas turns hydrodynamic simulation outputs into Blender-ready particles, surfaces, and volumes. It separates the workflow into **backend layers** (load, calculate, convert, sequence) and a **Blender layer**, so heavy scientific processing can happen in a normal Python environment while rendering and scene assembly happen inside Blender.
 
 ## Table of contents
 
-- [Why AstroVis exists](#why-astrovis-exists)
+- [Why AstroCanvas exists](#why-astrocanvas-exists)
 - [General pipeline overview](#general-pipeline-overview)
 - [Installation](#installation)
 - [Quickstart](#quickstart)
 - [Example notebooks](#example-notebooks)
 - [Main modules](#main-modules)
 
-## Why AstroVis exists
+## Why AstroCanvas exists
 
-Standard simulation inspection tools are excellent for fast analysis, but they are not designed around physically rich 3D presentation. AstroVis bridges that gap so you can:
+Standard simulation inspection tools are excellent for fast analysis, but they are not designed around physically rich 3D presentation. AstroCanvas bridges that gap so you can:
 
 - render **volumetric fields** such as density or temperature with Blender volume shaders,
 - extract **surfaces** from SPH or AMR data and animate them as meshes,
@@ -24,7 +24,7 @@ Standard simulation inspection tools are excellent for fast analysis, but they a
 
 ## General pipeline overview
 
-AstroVis has five layers (details in [Architecture](Architecture.md)):
+AstroCanvas has five layers (details in [Architecture](Architecture.md)):
 
 ```text
 Simulation snapshots
@@ -62,29 +62,29 @@ Blender_Effect/
 
 ## Installation
 
-See the [README](https://github.com/Stanley-Lee-glitch/AstroVis#installation) for the full steps. In short:
+See the [README](https://github.com/Stanley-Lee-glitch/AstroCanvas#installation) for the full steps. In short:
 
 ```bash
-GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 https://github.com/Stanley-Lee-glitch/AstroVis   # code only, latest version (~3 MB)
-cd AstroVis
+GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 https://github.com/Stanley-Lee-glitch/AstroCanvas   # code only, latest version (~3 MB)
+cd AstroCanvas
 git lfs pull --include="Example/Stromgren_Ionization_Front/Data/*"               # optional: one example's data
 conda install -c conda-forge openvdb                                             # VDB export (not on PyPI)
-pip install -e .                                                                 # the AstroVis package + its dependencies
+pip install -e .                                                                 # the AstroCanvas package + its dependencies
 ```
 
-AstroVis is a pip package (`pyproject.toml`); `pip install -e .` makes `import AstroVis.backend` work from any folder.
+AstroCanvas is a pip package (`pyproject.toml`); `pip install -e .` makes `import astrocanvas.backend` work from any folder.
 On Windows PowerShell, use `$env:GIT_LFS_SKIP_SMUDGE="1"` before the clone and `Remove-Item Env:GIT_LFS_SKIP_SMUDGE` after it.
-Without the examples, `GIT_LFS_SKIP_SMUDGE=1 pip install "git+https://github.com/Stanley-Lee-glitch/AstroVis"` installs the code only.
-AstroVis targets **Python 3.11** for the export step. The `Blender_Import` and `Blender_Effect` modules run inside
-Blender's Python (they need `bpy`) and only need `h5py` installed there. Add the folder that *contains* `AstroVis/`
-to `sys.path` in Blender, then `import AstroVis.api`.
+Without the examples, `GIT_LFS_SKIP_SMUDGE=1 pip install "git+https://github.com/Stanley-Lee-glitch/AstroCanvas"` installs the code only.
+AstroCanvas targets **Python 3.11** for the export step. The `Blender_Import` and `Blender_Effect` modules run inside
+Blender's Python (they need `bpy`) and only need `h5py` installed there. In Blender, run the clone's `local_import.py`
+(`import runpy; runpy.run_path(r"<clone>/local_import.py")`), then `import astrocanvas.api`.
 
 ## Quickstart
 
 ### 1. Export a volume (normal Python)
 
 ```python
-from AstroVis.backend import export_volume_vdb_sequence
+from astrocanvas.backend import export_volume_vdb_sequence
 
 result = export_volume_vdb_sequence("Data", "Output", object_name="Gas",
                                     field="density", log=True, layout="levels")
@@ -97,7 +97,7 @@ each with a `.vdb.json` sidecar.
 ### 2. Import and shade it in Blender
 
 ```python
-from AstroVis.api import SceneManager, setup_volume_animation, amr_level_band_material, log_band_amplitudes
+from astrocanvas.api import SceneManager, setup_volume_animation, amr_level_band_material, log_band_amplitudes
 
 scene = SceneManager()
 scene.clear_scene(use_empty=True)
@@ -112,7 +112,7 @@ frames = setup_volume_animation("Output", material=amr_level_band_material(
 For a single-grid export (`layout="blocks"` or particle data), `create_field_volume_material` gives a simple colormap shader:
 
 ```python
-from AstroVis.api import create_field_volume_material, setup_volume_animation
+from astrocanvas.api import create_field_volume_material, setup_volume_animation
 
 material = create_field_volume_material("Gas", field="density", field_min=-8.0, field_max=0.0,
                                         cmap_name="inferno", apply=False)["Gas"]

@@ -79,7 +79,7 @@ def resolve_and_scan_dataset(data_path: str) -> Dict[str, Any]:
             if Path(root).name.startswith("frame_"):
                 continue
 
-            ## An AstroVis export folder: its sequence.json lists every file
+            ## An AstroCanvas export folder: its sequence.json lists every file
             if "sequence.json" in files:
                 vdb_dirs_path.append(os.path.abspath(root))
                 print(f"Found one VDB sequence (sequence.json): {os.path.abspath(root)}")

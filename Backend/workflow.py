@@ -502,7 +502,7 @@ def export_sequence(
 # ==================================================================
 
 def _astrovis_commit() -> Optional[str]:
-    """git commit of this AstroVis checkout, if it is one."""
+    """git commit of this AstroCanvas checkout, if it is one."""
     try:
         out = subprocess.run(["git", "-C", os.path.dirname(os.path.abspath(__file__)), "rev-parse", "--short", "HEAD"],
                              capture_output=True, text=True, timeout=5)

@@ -1,9 +1,9 @@
-# AstroVis as a pip package.
+# AstroCanvas as a pip package.
 #
 # The repository folder itself is the package: `package-dir` maps the import name to "."
 # so nothing had to move and the old `sys.path` way of using a clone keeps working.
-# To rename the package later, change `name`, the "AstroVis" key in `package-dir`, the
-# `packages` list and the `version` attr below, then rename the `AstroVis.` imports.
+# To rename the package later, change `name`, the "astrocanvas" key in `package-dir`, the
+# `packages` list and the `version` attr below, then rename the `astrocanvas.` imports.
 #
 #   pip install -e .            # from a clone (editable: edits take effect without reinstalling)
 #   pip install -e ".[test]"    # + pytest
@@ -19,7 +19,7 @@ requires = ["setuptools>=64"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "AstroVis"
+name = "astrocanvas"
 dynamic = ["version"]
 description = "Turn astrophysical simulation data (AMR grids, SPH particles) into Blender-ready volumes, surfaces and animations"
 readme = "Readme.md"
@@ -43,16 +43,16 @@ classifiers = [
 test = ["pytest"]
 
 [project.urls]
-Homepage = "https://github.com/Stanley-Lee-glitch/AstroVis"
-Documentation = "https://stanley-lee-glitch.github.io/AstroVis/"
+Homepage = "https://github.com/Stanley-Lee-glitch/AstroCanvas"
+Documentation = "https://stanley-lee-glitch.github.io/AstroCanvas/"
 
 [tool.setuptools]
-package-dir = { "AstroVis" = "." }
-packages = ["AstroVis", "AstroVis.Backend", "AstroVis.Blender_Import", "AstroVis.Blender_Effect"]
+package-dir = { "astrocanvas" = "." }
+packages = ["astrocanvas", "astrocanvas.Backend", "astrocanvas.Blender_Import", "astrocanvas.Blender_Effect"]
 include-package-data = false
 
 [tool.setuptools.dynamic]
-version = { attr = "AstroVis.__version__" }
+version = { attr = "astrocanvas.__version__" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

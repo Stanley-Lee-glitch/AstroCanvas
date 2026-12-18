@@ -1,6 +1,6 @@
 # Planetary material states (ANEOS)
 
-The [Planet Impact example](https://github.com/Stanley-Lee-glitch/AstroVis/blob/main/Example/Planet_Impact/Planet_Impact.ipynb)
+The [Planet Impact example](https://github.com/Stanley-Lee-glitch/AstroCanvas/blob/main/Example/Planet_Impact/Planet_Impact.ipynb)
 draws each SPH particle according to its **material state**. The state is not stored in the
 snapshot (SWIFT writes density and internal energy, but no temperature, and its `Entropies`
 field is zero), so `add_phase_fields` (`Backend/planetary_eos.py`) recomputes it from the same
@@ -10,7 +10,7 @@ visual effect each state becomes.
 ## 1. From (density, energy) to temperature and phase
 
 ```python
-from AstroVis.Backend.planetary_eos import add_phase_fields, PHASE_STATES
+from astrocanvas.Backend.planetary_eos import add_phase_fields, PHASE_STATES
 
 add_phase_fields(particles)   # MaterialIDs 400 -> forsterite, 402 -> Fe85Si15
 ```

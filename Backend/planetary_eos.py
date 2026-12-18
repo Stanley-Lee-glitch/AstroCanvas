@@ -36,7 +36,8 @@ _KPA_TWO_PHASE, _KPA_SOLID, _KPA_MELTING, _KPA_LIQUID = 2, 4, 5, 6
 
 
 def default_eos_dir() -> str:
-    return os.environ.get("ASTROVIS_EOS_DIR", os.path.join(os.path.expanduser("~"), ".cache", "astrovis", "eos"))
+    return os.environ.get("ASTROCANVAS_EOS_DIR", os.environ.get(
+        "ASTROVIS_EOS_DIR", os.path.join(os.path.expanduser("~"), ".cache", "astrocanvas", "eos")))
 
 
 def _read_sesame_301(fname: str) -> np.ndarray:

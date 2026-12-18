@@ -1,7 +1,7 @@
 """
 One way to write VDB files, with a JSON metadata sidecar for every file.
 
-Every exporter in AstroVis (grid_to_vdb, hierarchy_to_vdb, hierarchy_to_multiple_vdbs,
+Every exporter in AstroCanvas (grid_to_vdb, hierarchy_to_vdb, hierarchy_to_multiple_vdbs,
 the AMR level export, the glass-band export) writes through ``write_vdb``, so each
 ``<name>.vdb`` always has a ``<name>.vdb.json`` next to it. The Blender side reads it
 with ``read_vdb_metadata`` instead of guessing from file names.
@@ -163,13 +163,13 @@ def write_vdb(
 def read_vdb_metadata(vdb_path: str, required: bool = True) -> Optional[dict]:
     """
     Read ``<vdb_path>.json``. With ``required=True`` a missing sidecar is an error
-    (every AstroVis export writes one); otherwise None is returned.
+    (every AstroCanvas export writes one); otherwise None is returned.
     """
     p = sidecar_path(vdb_path)
     if not os.path.exists(p):
         if required:
             raise FileNotFoundError(f"No metadata sidecar for {vdb_path} (expected {p}). "
-                                    f"Re-export with AstroVis so the .vdb.json is written.")
+                                    f"Re-export with AstroCanvas so the .vdb.json is written.")
         return None
     with open(p) as fh:
         meta = json.load(fh)
@@ -220,7 +220,7 @@ def read_sequence_manifest(folder: str, required: bool = False) -> Optional[dict
     path = folder if folder.lower().endswith(".json") else manifest_path(folder)
     if not os.path.exists(path):
         if required:
-            raise FileNotFoundError(f"No {MANIFEST_NAME} in {folder}; export it again with AstroVis.")
+            raise FileNotFoundError(f"No {MANIFEST_NAME} in {folder}; export it again with AstroCanvas.")
         return None
     with open(path) as fh:
         meta = json.load(fh)

@@ -105,15 +105,15 @@ def _import_volume_object(filepath: str, name: str, suppress_vdb_warnings: bool)
 
 def attach_vdb_metadata(obj, filepath: str) -> dict:
     """
-    Read the AstroVis sidecar ``<file>.vdb.json`` and store it on the object as the
+    Read the AstroCanvas sidecar ``<file>.vdb.json`` and store it on the object as the
     custom property ``astrovis_meta`` (JSON text), so later tools (materials, glass
     bands, cameras) can look up grid names, ranges and bounds. Returns the metadata,
-    or {} with a warning when the sidecar is missing (file not exported by AstroVis).
+    or {} with a warning when the sidecar is missing (file not exported by AstroCanvas).
     """
     meta = read_vdb_metadata(filepath, required=False)
     if meta is None:
         print(f"  Warning: no metadata sidecar for {os.path.basename(filepath)}; "
-              f"re-export it with AstroVis to get {os.path.basename(filepath)}.json")
+              f"re-export it with AstroCanvas to get {os.path.basename(filepath)}.json")
         return {}
     obj["astrovis_meta"] = json.dumps(meta)
     return meta
@@ -204,7 +204,7 @@ def setup_volume_animation(
     ) -> dict:
     """
     Sets up volume animation in Blender by importing VDB files per frame and
-    controlling their visibility. Each object gets its AstroVis sidecar metadata
+    controlling their visibility. Each object gets its AstroCanvas sidecar metadata
     (``<file>.vdb.json``) as the custom property ``astrovis_meta``.
 
     Layout is auto-detected from `vdb_folder`:
@@ -216,7 +216,7 @@ def setup_volume_animation(
                ``material(obj, meta, frame) -> Material`` that builds one per object
                from its sidecar metadata (e.g. ``amr_level_band_material(...)``).
 
-    With a ``sequence.json`` in `vdb_folder` (every AstroVis export since the manifest
+    With a ``sequence.json`` in `vdb_folder` (every AstroCanvas export since the manifest
     was added), each stream (e.g. one AMR level) becomes ONE volume object playing its
     numbered files as a Blender VDB sequence. `material` may then also have a
     ``for_sequence(obj, {frame: meta})`` method (amr_level_band_material does) that

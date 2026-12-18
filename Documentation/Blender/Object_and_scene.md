@@ -2,7 +2,7 @@
 
 *Covers `Blender_Effect/object.py` and `Blender_Effect/scene.py`.*
 
-This page summarizes the practical Blender-side helpers that AstroVis uses after data has already been imported. These utilities are the small building blocks for:
+This page summarizes the practical Blender-side helpers that AstroCanvas uses after data has already been imported. These utilities are the small building blocks for:
 
 - resolving Blender objects by name,
 - assigning materials,
@@ -26,10 +26,10 @@ Accepts either:
 - a `bpy.types.Object`, or
 - an object name string.
 
-This is the standard entry point used by many AstroVis helpers.
+This is the standard entry point used by many AstroCanvas helpers.
 
 ```python
-from AstroVis.api import resolve_object
+from astrocanvas.api import resolve_object
 
 gas_obj = resolve_object("Gas_density_l0_b0")
 ```
@@ -39,7 +39,7 @@ gas_obj = resolve_object("Gas_density_l0_b0")
 Creates a fresh mesh object in the active collection. If an object or mesh of the same name already exists, it is removed first.
 
 ```python
-from AstroVis.api import create_object
+from astrocanvas.api import create_object
 
 obj = create_object("DebugMesh")
 ```
@@ -49,7 +49,7 @@ obj = create_object("DebugMesh")
 Creates a new object linked to the original object's data block.
 
 ```python
-from AstroVis.api import duplicate_object
+from astrocanvas.api import duplicate_object
 
 dense_obj = duplicate_object("ImpactParticles", "ImpactParticles_copy")
 ```
@@ -58,12 +58,12 @@ dense_obj = duplicate_object("ImpactParticles", "ImpactParticles_copy")
 
 Assign a material to an object.
 
-- if `shader_name` is a string, AstroVis looks up that material by name,
-- if it is already a `bpy.types.Material`, AstroVis uses it directly,
-- if it is omitted, AstroVis tries to find the first material whose name contains the object name.
+- if `shader_name` is a string, AstroCanvas looks up that material by name,
+- if it is already a `bpy.types.Material`, AstroCanvas uses it directly,
+- if it is omitted, AstroCanvas tries to find the first material whose name contains the object name.
 
 ```python
-from AstroVis.api import set_object_shader
+from astrocanvas.api import set_object_shader
 
 set_object_shader("Gas_density_l0_b0", "Gas_volmat")
 ```
@@ -78,7 +78,7 @@ set_object_shader("Gas_density_l0_b0", "Gas_volmat")
 These are useful when building Geometry Nodes workflows incrementally.
 
 ```python
-from AstroVis.api import add_gn_modifer, list_modifiers
+from astrocanvas.api import add_gn_modifer, list_modifiers
 
 modifier, node_group = add_gn_modifer("ImpactParticles", "ImpactParticles_select")
 list_modifiers("ImpactParticles")
@@ -90,14 +90,14 @@ list_modifiers("ImpactParticles")
 
 `SceneManager` is the high-level wrapper for scene-wide operations.
 
-If you omit `export_dir`, AstroVis uses a user-writable default:
+If you omit `export_dir`, AstroCanvas uses a user-writable default:
 
 ```text
-~\AstroVis\output
+~\AstroCanvas\output
 ```
 
 ```python
-from AstroVis.api import SceneManager
+from astrocanvas.api import SceneManager
 
 scene = SceneManager(scene_name="ShockScene", export_dir=r"C:\renders")
 ```
@@ -109,7 +109,7 @@ scene = SceneManager(scene_name="ShockScene", export_dir=r"C:\renders")
 Two cleanup modes are supported:
 
 1. `use_empty=True` reloads Blender's empty startup scene.
-2. `use_empty=False` performs structured cleanup through AstroVis helpers.
+2. `use_empty=False` performs structured cleanup through AstroCanvas helpers.
 
 ```python
 scene.clear_scene(use_empty=False)
@@ -233,7 +233,7 @@ output_path = scene.get_export_path("frame_0100.png")
 ## Typical workflow
 
 ```python
-from AstroVis.api import SceneManager, set_object_shader
+from astrocanvas.api import SceneManager, set_object_shader
 
 scene = SceneManager(scene_name="VolumeScene", export_dir=r"C:\renders")
 scene.clear_scene(use_empty=False)
