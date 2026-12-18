@@ -1,0 +1,211 @@
+"""
+Magnetic field lines in Blender: tubes that glow with |B| and move with the gas over time.
+
+    import_field_lines("Example/Star_Formation/Viewer", frame_start=0, frames_per_snapshot=1)
+
+reads the line sets of a built viewer folder (Viewer/make_viewer.py bfield, tracked by default) and makes one
+object per set (Cloud, Core, Disk). Each object is a mesh of polylines (one per line id, a fixed number
+of points) that stores, for every traced snapshot k, the point positions (attribute "P_k"), the
+normalised log |B| ("B_k") and whether the line exists then ("A_k"). A Geometry Nodes modifier blends
+them by the scene frame (hat weights between neighbouring snapshots, so the same line bends smoothly
+from one snapshot to the next), turns the polylines into tubes whose radius follows "alive" (lines fade
+in and out by growing and shrinking) and passes the blended |B| to an emission material.
+No Python runs at render time: the animation is all in the node tree, so command-line renders and
+render farms need nothing extra.
+
+World units: code units x `scale` (Star_Formation uses scale=100, so the box is -50..50).
+"""
+
+import numpy as np
+import bpy
+
+# same colour map as the WebGL viewer's line shader (deep blue -> cyan -> warm yellow -> white)
+LINE_CMAP = ((0.0, (0.05, 0.15, 0.6)), (0.45, (0.2, 0.75, 0.9)), (0.8, (1.0, 0.85, 0.4)), (1.0, (1.0, 1.0, 1.0)))
+
+
+def _srgb_to_linear(c):
+    return tuple(x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c)
+
+
+def line_material(name="AstroCanvas Field Lines", strength=6.0, cmap=LINE_CMAP, alpha=1.0):
+    """Emission material coloured by the "bnorm" attribute (0..1, log |B| between the set's bmin and bmax)."""
+    mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    attr = nt.nodes.new("ShaderNodeAttribute"); attr.attribute_name = "bnorm"
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    el = ramp.color_ramp.elements
+    while len(el) > 2:
+        el.remove(el[-1])
+    for i, (pos, col) in enumerate(cmap):
+        e = el[i] if i < 2 else el.new(pos)
+        e.position = pos; e.color = (*_srgb_to_linear(col), 1.0)
+    emit = nt.nodes.new("ShaderNodeEmission"); emit.inputs["Strength"].default_value = strength
+    nt.links.new(attr.outputs["Fac"], ramp.inputs["Fac"])
+    nt.links.new(ramp.outputs["Color"], emit.inputs["Color"])
+    if alpha < 1.0:
+        tr = nt.nodes.new("ShaderNodeBsdfTransparent"); mix = nt.nodes.new("ShaderNodeMixShader")
+        mix.inputs["Fac"].default_value = alpha
+        nt.links.new(tr.outputs[0], mix.inputs[1]); nt.links.new(emit.outputs[0], mix.inputs[2])
+        nt.links.new(mix.outputs[0], out.inputs["Surface"])
+    else:
+        nt.links.new(emit.outputs[0], out.inputs["Surface"])
+    return mat
+
+
+def _set_type(node, prop, value, socket=None):
+    """Node enum that is a property in 4.x and may be a menu socket in 5.x."""
+    if hasattr(node, prop):
+        setattr(node, prop, value)
+    elif socket and socket in node.inputs:
+        node.inputs[socket].default_value = value
+
+
+def _named(nt, name, dtype):
+    n = nt.nodes.new("GeometryNodeInputNamedAttribute")
+    _set_type(n, "data_type", dtype, "Data Type")
+    n.inputs["Name"].default_value = name
+    return n.outputs["Attribute"]
+
+
+def _math(nt, op, a, b=None, clamp=False):
+    n = nt.nodes.new("ShaderNodeMath"); n.operation = op; n.use_clamp = clamp
+    for i, v in enumerate((a, b)):
+        if v is None:
+            continue
+        if isinstance(v, (int, float)):
+            n.inputs[i].default_value = v
+        else:
+            nt.links.new(v, n.inputs[i])
+    return n.outputs[0]
+
+
+def _vmath(nt, op, a, b):
+    n = nt.nodes.new("ShaderNodeVectorMath"); n.operation = op
+    nt.links.new(a, n.inputs[0])
+    if op == "SCALE":
+        (nt.links.new(b, n.inputs["Scale"]) if not isinstance(b, (int, float)) else
+         setattr(n.inputs["Scale"], "default_value", b))
+    else:
+        nt.links.new(b, n.inputs[1])
+    return n.outputs[0]
+
+
+def _hat(nt, t, keys, j):
+    """Weight of snapshot j at time t: rises from the previous key, falls to the next (1 beyond the ends)."""
+    w = None
+    if j > 0:
+        w = _math(nt, "DIVIDE", _math(nt, "SUBTRACT", t, float(keys[j - 1])), float(keys[j] - keys[j - 1]))
+        w = _math(nt, "MINIMUM", w, 1.0, clamp=True)
+    if j < len(keys) - 1:
+        r = _math(nt, "DIVIDE", _math(nt, "SUBTRACT", float(keys[j + 1]), t), float(keys[j + 1] - keys[j]))
+        r = _math(nt, "MINIMUM", r, 1.0, clamp=True)
+        w = r if w is None else _math(nt, "MINIMUM", w, r)
+    return w if w is not None else _math(nt, "ADD", 1.0, 0.0)
+
+
+def _node_group(name, keys, frame_start, frames_per_snapshot, radius, resolution, taper_points, material):
+    ng = bpy.data.node_groups.get(name)
+    if ng:
+        bpy.data.node_groups.remove(ng)
+    ng = bpy.data.node_groups.new(name, "GeometryNodeTree")
+    ng.interface.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
+    ng.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+    gin = ng.nodes.new("NodeGroupInput"); gout = ng.nodes.new("NodeGroupOutput")
+    # t = snapshot-index time: (frame - frame_start) / frames_per_snapshot
+    st = ng.nodes.new("GeometryNodeInputSceneTime")
+    t = _math(ng, "DIVIDE", _math(ng, "SUBTRACT", st.outputs["Frame"], float(frame_start)), float(frames_per_snapshot))
+    pos = bn = al = None
+    for j, k in enumerate(keys):
+        w = _hat(ng, t, keys, j)
+        p = _vmath(ng, "SCALE", _named(ng, f"P_{j:03d}", "FLOAT_VECTOR"), w)
+        b = _math(ng, "MULTIPLY", _named(ng, f"B_{j:03d}", "FLOAT"), w)
+        a = _math(ng, "MULTIPLY", _named(ng, f"A_{j:03d}", "FLOAT"), w)
+        pos = p if pos is None else _vmath(ng, "ADD", pos, p)
+        bn = b if bn is None else _math(ng, "ADD", bn, b)
+        al = a if al is None else _math(ng, "ADD", al, a)
+    setp = ng.nodes.new("GeometryNodeSetPosition")
+    ng.links.new(gin.outputs[0], setp.inputs["Geometry"]); ng.links.new(pos, setp.inputs["Position"])
+    store = ng.nodes.new("GeometryNodeStoreNamedAttribute")
+    _set_type(store, "data_type", "FLOAT", "Data Type"); _set_type(store, "domain", "POINT", "Domain")
+    store.inputs["Name"].default_value = "bnorm"
+    ng.links.new(setp.outputs[0], store.inputs["Geometry"]); ng.links.new(bn, store.inputs["Value"])
+    dele = ng.nodes.new("GeometryNodeDeleteGeometry")             # lines that do not exist at this time
+    _set_type(dele, "domain", "POINT", "Domain")
+    ng.links.new(store.outputs[0], dele.inputs["Geometry"]); ng.links.new(_math(ng, "LESS_THAN", al, 0.001), dele.inputs["Selection"])
+    m2c = ng.nodes.new("GeometryNodeMeshToCurve")
+    ng.links.new(dele.outputs[0], m2c.inputs["Mesh"])
+    # radius: alive x taper over the last few points at each end
+    sp = ng.nodes.new("GeometryNodeSplineParameter")
+    ln = ng.nodes.new("GeometryNodeSplineLength")
+    last = _math(ng, "SUBTRACT", ln.outputs["Point Count"], 1.0)
+    e = _math(ng, "MINIMUM", sp.outputs["Index"], _math(ng, "SUBTRACT", last, sp.outputs["Index"]))
+    taper = _math(ng, "MAXIMUM", _math(ng, "DIVIDE", e, float(taper_points)), 0.2)
+    taper = _math(ng, "MINIMUM", taper, 1.0)
+    rad = _math(ng, "MULTIPLY", _math(ng, "MULTIPLY", taper, _math(ng, "MINIMUM", al, 1.0, clamp=True)), float(radius))
+    setr = ng.nodes.new("GeometryNodeSetCurveRadius")
+    ng.links.new(m2c.outputs[0], setr.inputs["Curve"]); ng.links.new(rad, setr.inputs["Radius"])
+    circ = ng.nodes.new("GeometryNodeCurvePrimitiveCircle")
+    circ.inputs["Resolution"].default_value = resolution; circ.inputs["Radius"].default_value = 1.0
+    c2m = ng.nodes.new("GeometryNodeCurveToMesh")
+    ng.links.new(setr.outputs[0], c2m.inputs["Curve"]); ng.links.new(circ.outputs["Curve"], c2m.inputs["Profile Curve"])
+    if "Scale" in c2m.inputs:
+        # 4.2+ has a Scale input; profile radius = curve radius
+        rn = ng.nodes.new("GeometryNodeInputRadius")
+        ng.links.new(rn.outputs[0], c2m.inputs["Scale"])
+    setm = ng.nodes.new("GeometryNodeSetMaterial")
+    setm.inputs["Material"].default_value = material
+    ng.links.new(c2m.outputs[0], setm.inputs["Geometry"]); ng.links.new(setm.outputs[0], gout.inputs[0])
+    return ng
+
+
+def import_field_lines(viewer_dir, sets=None, frame_start=0, frames_per_snapshot=1.0, scale=100.0,
+                       radius_scale=1.0, resolution=6, strength=6.0, collection=None, name_prefix="BField"):
+    """
+    One animated tube object per line set of a built viewer folder.
+
+    viewer_dir          folder with data.json / view.json / data/lines_*.json (make_viewer.py bfield)
+    sets                set ids or names to import (default all), e.g. ["cloud", "core"]
+    frame_start         Blender frame of the first viewer frame (viewer frame i = snapshot list position i)
+    frames_per_snapshot Blender frames between viewer frames (2 = twice as slow, lines still move smoothly)
+    scale               Blender units per code unit (Star_Formation: 100)
+    radius_scale        tube radius x (the radius itself is view.json "radius" x the set's R)
+    Returns {set id: object}.
+    """
+    from ..Backend.field_lines import read_tracked_lines
+    coll = collection or bpy.context.scene.collection
+    out = {}
+    for s in read_tracked_lines(viewer_dir):
+        if sets and s["id"] not in sets and s["name"] not in sets:
+            continue
+        K, U, N, _ = s["points"].shape
+        name = f"{name_prefix}_{s['name']}"
+        old = bpy.data.objects.get(name)
+        if old:
+            bpy.data.objects.remove(old, do_unlink=True)
+        me = bpy.data.meshes.new(name)
+        first = np.argmax(s["alive"], axis=0)                                  # first frame each line exists
+        base = s["points"][first, np.arange(U)].reshape(-1, 3) * scale
+        me.vertices.add(U * N); me.vertices.foreach_set("co", base.ravel())
+        e = (np.arange(U)[:, None] * N + np.arange(N - 1)[None, :]).ravel()
+        me.edges.add(len(e)); me.edges.foreach_set("vertices", np.stack([e, e + 1], 1).ravel().astype(np.int32))
+        lo, hi = np.log(max(s["bmin"], 1e-30)), np.log(max(s["bmax"], s["bmin"] * 1.0001))
+        bnorm = np.clip((np.log(np.maximum(s["bmag"], 1e-30)) - lo) / (hi - lo), 0, 1)
+        for j in range(K):
+            a = me.attributes.new(f"P_{j:03d}", "FLOAT_VECTOR", "POINT")
+            a.data.foreach_set("vector", (s["points"][j].reshape(-1, 3) * scale).ravel())
+            a = me.attributes.new(f"B_{j:03d}", "FLOAT", "POINT"); a.data.foreach_set("value", bnorm[j].ravel())
+            a = me.attributes.new(f"A_{j:03d}", "FLOAT", "POINT")
+            a.data.foreach_set("value", np.repeat(s["alive"][j].astype(np.float32), N))
+        me.update()
+        ob = bpy.data.objects.new(name, me); coll.objects.link(ob)
+        mat = line_material(f"{name} material", strength=strength)
+        ob.data.materials.append(mat)
+        ng = _node_group(f"{name} nodes", [float(k) for k in s["keys"]], frame_start, frames_per_snapshot,
+                         s["radius"] * s["R"] * scale * radius_scale, resolution, 8, mat)
+        mod = ob.modifiers.new("Field lines", "NODES"); mod.node_group = ng
+        ob["astrocanvas_lines"] = dict(viewer_dir=str(viewer_dir), set=s["id"], snapshots=K, lines=U, points_per_line=N)
+        out[s["id"]] = ob
+    return out

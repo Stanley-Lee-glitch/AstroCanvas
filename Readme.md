@@ -294,8 +294,14 @@ python Viewer/make_viewer.py update Example/*/Viewer*   # put the newest viewer.
 ```
 
 `--inline` writes a single self-contained `index.html` instead (settings and data embedded). See the docstrings
-of `make_viewer.py` (field lines: `--lines`, or `bfield DIR <athdf files with Bcc1-3>` to trace animated lines into a built
+of `make_viewer.py` (field lines: `--lines`, or `bfield DIR <athdf files with Bcc1-3 and vel1-3>` to add animated lines to a built
 Star Formation viewer) and `build_impact.py` for the other options.
+
+The `bfield` lines are *tracked*: each line's seed is carried with the gas velocity from snapshot to snapshot and the
+line is traced again, so the page moves the same lines smoothly between snapshots instead of cross-fading unrelated
+sets (`--crossfade` keeps the old way). `DIR/data/lines_accuracy.json` reports, per gap and set, how many lines carried
+over and how far the advected lines drift from the retraced ones. The same lines go into Blender as glowing tubes with
+`import_field_lines` (`Example/Star_Formation/Star_Formation_BField_Blender.py`).
 
 The Star Formation animation opens with an **Auto camera** (button or `C`): the camera frames the cloud, flies in
 as the core collapses and follows it, the same path as the Blender example's `VIEW=track` (`Backend/camera_path.py`).

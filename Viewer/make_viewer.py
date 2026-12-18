@@ -4,7 +4,7 @@
                             [--bfield [athdf files with Bcc1-3 ...]]
   python make_viewer.py strom <band .npz from build_stromgren.py> --out DIR [--inline]
   python make_viewer.py camera <built DIR> [--form-value 3.3 --zoom-snapshots 40]
-  python make_viewer.py bfield <built sf DIR> <athdf files with Bcc1-3 ...>
+  python make_viewer.py bfield <built sf DIR> <athdf files with Bcc1-3 (+ vel1-3) ...> [--crossfade]
   python make_viewer.py update <built DIR ...>
 
 sf    : Athena++ AMR snapshots (one or many: many = animation with play/scrub). --lines adds magnetic
@@ -14,8 +14,11 @@ sf    : Athena++ AMR snapshots (one or many: many = animation with play/scrub). 
         the same path as the Blender example's VIEW=track (Backend/camera_path.py).
 camera: recompute that camera path in an already built sf viewer and refresh its page from viewer.html
         (no snapshots needed; peaks are read back from the data PNGs).
-bfield: add animated magnetic field lines to an already built sf viewer: Cloud/Core/Disk line sets are
-        traced per snapshot (Backend/field_lines.py) and cross-faded in between; files need Bcc1-3.
+bfield: add animated magnetic field lines to an already built sf viewer: Cloud/Core/Disk line sets
+        (Backend/field_lines.py). Tracked by default: each line's seed is carried with the gas velocity
+        from snapshot to snapshot, so the same lines are followed and the page moves them smoothly in
+        between (files need Bcc1-3 and vel1-3; DIR/data/lines_accuracy.json says how well each gap went).
+        --crossfade: the older way, independent lines per snapshot cross-faded (Bcc1-3 only).
 strom : glass-band ion shells, colours/tone from Example/Stromgren_Ionization_Front/look.json.
 update: copy the current generic viewer.html into built folders (old pages with baked settings are
         converted to data.json + view.json; data files are not touched).
@@ -199,16 +202,43 @@ def add_auto_camera(meta, form_value=3.3, zoom_snapshots=40.0, smooth_snapshots=
                            path=[[round(x, 4) for x in path[i]["target"]] + [round(path[i]["distance"], 4)] for i in range(len(fr))])
     return meta
 
-def trace_bfield(files, snaps):
-    """{viewer frame index: athdf_line_sets(file)} for the files whose snapshot number is a viewer frame."""
-    from Backend.field_lines import athdf_line_sets
-    traced = {}
-    for fn in files:
-        n = int(re.findall(r"(\d+)\.athdf", str(fn))[0])
-        if n in snaps:
-            traced[snaps.index(n)] = athdf_line_sets(fn); print("lines", fn, flush=True)
-    if not traced:
+def trace_bfield(files, snaps, track=True, report=None):
+    """{viewer frame index: line sets} for the files whose snapshot number is a viewer frame.
+    track=True: Backend.field_lines.track_line_sets (same lines followed over time, ids per line);
+    report = path to write the per-gap accuracy table (JSON). track=False: athdf_line_sets per file."""
+    from Backend.field_lines import athdf_line_sets, track_line_sets, gap_report
+    use = sorted((int(re.findall(r"(\d+)\.athdf", str(fn))[0]), fn) for fn in files)
+    use = [(n, fn) for n, fn in use if n in snaps]
+    if not use:
         raise SystemExit("--bfield: no file matches a snapshot number of the volume frames")
+    if not track:
+        traced = {}
+        for n, fn in use:
+            traced[snaps.index(n)] = athdf_line_sets(fn); print("lines", fn, flush=True)
+        return traced
+    frames, gaps = track_line_sets([fn for _, fn in use], log=lambda m: print(m, flush=True))
+    traced = {}
+    for (n, _), fr in zip(use, frames):
+        sets = {}
+        for name, d in fr["sets"].items():
+            L, npts = d["points"].shape[:2]
+            sets[name] = dict(points=d["points"].reshape(-1, 3), offsets=np.arange(L + 1) * npts, bmag=d["bmag"].reshape(-1),
+                              ids=d["ids"], centre=d["centre"], R=d["R"])
+        traced[snaps.index(n)] = dict(time=fr["time"], core=fr["core"], sets=sets)
+    if report:
+        rows = gap_report(gaps)
+        snap_of = {round(fr["time"], 9): n for (n, _), fr in zip(use, frames)}
+        for r in rows:
+            r["snap0"], r["snap1"] = snap_of[round(r["t0"], 9)], snap_of[round(r["t1"], 9)]
+        pathlib.Path(report).parent.mkdir(parents=True, exist_ok=True)
+        pathlib.Path(report).write_text(json.dumps(dict(
+            _help="Per gap between tracked snapshots and per line set: lines carried over, how many survived (left = seed "
+                  "carried out of the set's sphere, short = retraced line too short, merged = ran into an older line), "
+                  "median seed displacement in units of the set radius R (disp_R absolute, rel_R seen from the set's moving "
+                  "centre) and in local cells, dv = median relative change of the gas velocity field between the two "
+                  "snapshots at the path's midpoint (large = velocity far from linear in time over the gap, so the advection is rough), freeze_R = median distance between the "
+                  "advected old line and the line retraced from the advected seed, in R (ideal MHD: 0).",
+            gaps=[{k: (round(v, 5) if isinstance(v, float) else v) for k, v in r.items()} for r in rows]), indent=1))
     return traced
 
 def bfield_sets(traced):
@@ -229,18 +259,22 @@ def bfield_sets(traced):
             frames[i] = dict(centre=[round(float(x) * 128, 5) for x in d["centre"]],
                              points=b64(np.clip(np.round(d["points"] * 32767), -32767, 32767).astype("<i2")), points_dtype="i2",
                              bmag=b64(d["bmag"].astype("<f2")), bmag_dtype="f2", offsets=[int(x) for x in d["offsets"]])
+            if "ids" in d:       # tracked: line id per line (same id = same line in other frames, same point count)
+                frames[i]["ids"] = [int(x) for x in d["ids"]]
         sets.append(dict(name=name, R=R * 128, bmin=round(float(lo), 4), bmax=round(float(max(hi, lo * 1.5)), 4),
                          radius=width.get(name, 0.003), frames=frames))
     return sets
 
-def bfield_line_sets(meta, bfiles):
-    meta["lines"] = bfield_sets(trace_bfield(bfiles, [f["snap"] for f in meta["frames"]]))
+def bfield_line_sets(meta, bfiles, track=True, report=None):
+    meta["lines"] = bfield_sets(trace_bfield(bfiles, [f["snap"] for f in meta["frames"]], track, report))
 
-def add_bfield(out, files=None, traced=None, inline=False):
+def add_bfield(out, files=None, traced=None, inline=False, track=True):
     """Add (or replace) animated B lines in an already built sf viewer folder, keeping its volumes and look."""
     data, view = read_folder(out)
     snaps = [f["snap"] for f in data["frames"]]
-    sets = bfield_sets(traced if traced is not None else trace_bfield(files, snaps))
+    for f in pathlib.Path(out, "data").glob("lines_accuracy.json"): f.unlink()
+    sets = bfield_sets(traced if traced is not None else
+                       trace_bfield(files, snaps, track, pathlib.Path(out, "data", "lines_accuracy.json") if track else None))
     old = {v.get("id"): v for v in view.get("lines", [])}
     data["lines"], view["lines"] = [], []
     for s in sets:
@@ -251,7 +285,7 @@ def add_bfield(out, files=None, traced=None, inline=False):
         v.update({k: old[lid][k] for k in ("name", "radius") if lid in old and k in old[lid]})
         view["lines"].append(v)
     view.setdefault("lines_visible", True)
-    for f in pathlib.Path(out, "data").glob("lines_*.json"): f.unlink()
+    for f in pathlib.Path(out, "data").glob("lines_*_f*.json"): f.unlink()
     return write_folder(out, data, view, inline)
 
 def star_formation(files, out, inline, lines=None, form_value=3.3, zoom_snapshots=40.0, bfield=None):
@@ -283,7 +317,7 @@ def star_formation(files, out, inline, lines=None, form_value=3.3, zoom_snapshot
                                       bmag=base64.b64encode(L["f_Bmag"].astype(np.float32).tobytes()).decode(),
                                       offsets=[int(x) for x in L["offsets"]]))
     if bfield is not None:
-        bfield_line_sets(meta, bfield or files)
+        bfield_line_sets(meta, bfield or files, report=pathlib.Path(out, "data", "lines_accuracy.json"))
     title = "Star formation" if len(files) > 1 else "Star formation, " + frames[0]["label"].split(" ·")[0]
     return write(meta, blobs, out, inline, title,
                  "Athena++ DiskForm · nested AMR levels · log10 density bands",
@@ -356,13 +390,14 @@ if __name__ == "__main__":
     ap.add_argument("--bfield", nargs="*", help="sf: animated B lines traced per snapshot (from these .athdf files; none = the sf files)")
     ap.add_argument("--form-value", type=float, default=3.3, help="sf: peak log10 rho at which the auto camera starts flying in")
     ap.add_argument("--zoom-snapshots", type=float, default=40.0, help="sf: snapshots the auto camera takes to reach the inner view")
+    ap.add_argument("--crossfade", action="store_true", help="bfield: independent lines per snapshot, cross-faded (no velocity needed)")
     ap.add_argument("--look", default=str(HERE.parent / "Example" / "Stromgren_Ionization_Front" / "look.json"))
     ap.add_argument("--out")
     a = ap.parse_args()
     if a.kind == "sf":
         p = star_formation(sorted(a.inputs), a.out, a.inline, a.lines, a.form_value, a.zoom_snapshots, a.bfield)
     elif a.kind == "bfield":
-        p = add_bfield(a.inputs[0], sorted(a.inputs[1:]))
+        p = add_bfield(a.inputs[0], sorted(a.inputs[1:]), track=not a.crossfade)
     elif a.kind == "camera":
         p = refresh_camera(a.inputs[0], a.form_value, a.zoom_snapshots)
     elif a.kind in ("update", "page"):   # "page" (PR 24) is the old name of update

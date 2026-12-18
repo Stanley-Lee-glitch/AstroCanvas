@@ -2,7 +2,7 @@
   "_help": "view.json holds the look and camera; every key is optional (automatic defaults in viewer.html). Edit it and reload the page. data.json describes the data; rebuild it instead of editing.",
   "title": "Star formation",
   "subtitle": "Athena++ DiskForm · nested AMR levels · log10 density bands · magnetic field lines",
-  "note": "Same bands as Star_Formation_Blender.py (turbo colours, width 0.09 dex, amplitude 0.003·10^(0.55·Δlog ρ)), emission only, levels blended like amr_level_band_material. Inner and Core views follow the densest cell of the current snapshot. Auto camera (default) takes the same path as the Blender example's VIEW=track: it shows the whole cloud, flies in once the peak log10 density reaches FORM_VALUE and follows the collapsing core. Zoom, pan, fly or a view button take over; Auto camera hands it back. Field lines are traced from Bcc1-3 in each snapshot that has B (Cloud, Core and Disk sets, flux-weighted seeds) and cross-faded between snapshots; colour is |B| on one scale for all times.",
+  "note": "Same bands as Star_Formation_Blender.py (turbo colours, width 0.09 dex, amplitude 0.003·10^(0.55·Δlog ρ)), emission only, levels blended like amr_level_band_material. Inner and Core views follow the densest cell of the current snapshot. Auto camera (default) takes the same path as the Blender example's VIEW=track: it shows the whole cloud, flies in once the peak log10 density reaches FORM_VALUE and follows the collapsing core. Zoom, pan, fly or a view button take over; Auto camera hands it back. Field lines (Cloud, Core and Disk sets, flux-weighted seeds) are followed from snapshot to snapshot: each line's seed is carried with the gas velocity and the line retraced from Bcc1-3, so the same lines bend and drift smoothly between snapshots; lines that leave a set or merge into another fade out and new ones fade in. Colour is |B| on one scale for all times.",
   "description": "An interactive 3D volume viewer for a star formation simulation, drawn with WebGL ray marching in the browser. Play the collapse over time, drag to orbit, scroll to zoom through nested refinement levels and fly with WASD keys. Glowing coloured density bands, like a game camera inside a nebula.",
   "camera": {
     "fov": 35.0,
@@ -34,22 +34,22 @@
     {
       "id": "cloud",
       "name": "Cloud",
-      "bmin": 0.113,
-      "bmax": 1.4504,
+      "bmin": 0.1132,
+      "bmax": 1.8394,
       "radius": 0.004
     },
     {
       "id": "core",
       "name": "Core",
-      "bmin": 0.1785,
-      "bmax": 11.7497,
+      "bmin": 0.1996,
+      "bmax": 20.3394,
       "radius": 0.0028
     },
     {
       "id": "disk",
       "name": "Disk",
       "bmin": 0.1688,
-      "bmax": 55.904,
+      "bmax": 51.2092,
       "radius": 0.0028
     }
   ],

@@ -45,6 +45,11 @@ from .Blender_Import.volume_animation import (
 
 from .Backend.vdb_io import read_sequence_manifest
 
+from .Blender_Import.field_lines import (
+    import_field_lines,
+    line_material,
+)
+
 from .Blender_Import.core_tracking import (
     compute_core_track,
     setup_core_tracking_camera,

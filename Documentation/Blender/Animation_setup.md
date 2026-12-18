@@ -181,6 +181,28 @@ setup_volume_animation("Output", object_name="Star_Formation", material=amr_leve
 
 See `Example/Star_Formation/Star_Formation_Blender.py` for the full script.
 
+## Magnetic field lines
+
+### ```import_field_lines(viewer_dir, sets=None, frame_start=0, frames_per_snapshot=1.0, scale=100.0, radius_scale=1.0, resolution=6, strength=6.0, collection=None, name_prefix="BField") -> dict```
+
+One glowing tube object per line set (Cloud, Core, Disk) of a built viewer folder (`Viewer/make_viewer.py bfield`). Returns `{set id: object}`.
+
+- **viewer_dir**: folder with `data.json`, `view.json` and `data/lines_*.json`.
+- **sets**: set ids or names to import (default: all).
+- **frame_start**, **frames_per_snapshot**: Blender frame of the first viewer frame, and Blender frames between viewer frames. The lines still move smoothly with 2, 4, ... frames per snapshot.
+- **scale**: Blender units per code unit (Star Formation: 100, so the box is -50..50).
+- **radius_scale**, **resolution**, **strength**: tube thickness factor (on top of view.json `radius` x the set's R), tube sides, emission strength.
+
+### Methodology
+
+`make_viewer.py bfield` follows the same lines through the snapshots (`Backend/field_lines.track_line_sets`): each line's seed point is carried with the gas velocity from one snapshot to the next (field lines are frozen into the gas in ideal MHD), the line is traced again from there, and every line is resampled to a fixed number of points with its seed in the middle. The importer turns that into one mesh of polylines per set that stores, for each snapshot k, the positions (`P_k`), the normalised log |B| (`B_k`) and whether the line exists (`A_k`). A Geometry Nodes modifier mixes them by the scene frame with hat weights between neighbouring snapshots, drops lines that do not exist, makes tubes whose radius follows "exists" (new lines grow in, ending lines shrink away) and passes |B| to an emission material (`bnorm` attribute, the viewer's blue-cyan-yellow-white map). Nothing runs in Python at render time, so command-line renders need nothing extra. Works in Blender 4.2 and 5.x.
+
+```python
+import_field_lines("Example/Star_Formation/Viewer", sets=["cloud", "core"], frames_per_snapshot=1)
+```
+
+See `Example/Star_Formation/Star_Formation_BField_Blender.py`.
+
 ## See also
 
 - [`Volume_Data`](../Backend/Volume_Data.md) — how grid data is loaded and exported to VDB
