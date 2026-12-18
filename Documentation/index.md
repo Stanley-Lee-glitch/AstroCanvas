@@ -65,8 +65,9 @@ Blender_Effect/
 See the [README](https://github.com/Stanley-Lee-glitch/AstroCanvas#installation) for the full steps. In short:
 
 ```bash
-GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 https://github.com/Stanley-Lee-glitch/AstroCanvas   # code only, latest version (~3 MB)
+git clone --depth 1 --filter=blob:none --sparse https://github.com/Stanley-Lee-glitch/AstroCanvas   # lightweight: code only (~1 MB)
 cd AstroCanvas
+git sparse-checkout add Backend Blender_Import Blender_Effect Viewer Tools tests Documentation   # or `git sparse-checkout disable` for the examples
 git lfs pull --include="Example/Stromgren_Ionization_Front/Data/*"               # optional: one example's data
 conda install -c conda-forge openvdb                                             # VDB export (not on PyPI)
 pip install -e .                                                                 # the AstroCanvas package + its dependencies
@@ -74,7 +75,7 @@ pip install -e .                                                                
 
 AstroCanvas is a pip package (`pyproject.toml`); `pip install -e .` makes `import astrocanvas.backend` work from any folder.
 On Windows PowerShell, use `$env:GIT_LFS_SKIP_SMUDGE="1"` before the clone and `Remove-Item Env:GIT_LFS_SKIP_SMUDGE` after it.
-Without the examples, `GIT_LFS_SKIP_SMUDGE=1 pip install "git+https://github.com/Stanley-Lee-glitch/AstroCanvas"` installs the code only.
+`GIT_LFS_SKIP_SMUDGE=1 pip install "git+https://github.com/Stanley-Lee-glitch/AstroCanvas"` installs the package without the LFS simulation data.
 AstroCanvas targets **Python 3.11** for the export step. The `Blender_Import` and `Blender_Effect` modules run inside
 Blender's Python (they need `bpy`) and only need `h5py` installed there. In Blender, run the clone's `local_import.py`
 (`import runpy; runpy.run_path(r"<clone>/local_import.py")`), then `import astrocanvas.api`.
