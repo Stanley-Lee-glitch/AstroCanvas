@@ -4,3 +4,7 @@
 *.blend filter=lfs diff=lfs merge=lfs -text
 *.png filter=lfs diff=lfs merge=lfs -text
 Example/Planet_Impact/Viewer/data/*.json filter=lfs diff=lfs merge=lfs -text
+# Viewer data and README images are small (< 1 MB each, ~110 MB in all) and are what the docs
+# site publishes, so they are plain git files: the site and the README work without LFS.
+Example/*/Viewer/** !filter !diff !merge
+Example/*/Images/** !filter !diff !merge
