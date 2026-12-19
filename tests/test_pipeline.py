@@ -15,11 +15,12 @@ from astrocanvas.Backend.save_load_hdf5 import load as load_h5
 def _particles(i, n=3000):
     rng = np.random.default_rng(10 + i)
     pos = (rng.normal(0, 0.25, (n, 3)) + 0.02 * i).clip(-0.95, 0.95)
+    # yt's standard particle names: load_particles reads these for every code
     data = {("io", "particle_position_x"): pos[:, 0], ("io", "particle_position_y"): pos[:, 1],
-            ("io", "particle_position_z"): pos[:, 2], ("io", "Coordinates"): pos,
-            ("io", "particle_mass"): np.full(n, 1.0 / n), ("io", "Mass"): np.full(n, 1.0 / n),
-            ("io", "SmoothingLengths"): np.full(n, 0.15),
-            ("io", "Densities"): np.exp(-np.sum(pos ** 2, 1) / 0.1) + 0.1,
+            ("io", "particle_position_z"): pos[:, 2],
+            ("io", "particle_mass"): np.full(n, 1.0 / n),
+            ("io", "smoothing_length"): np.full(n, 0.15),
+            ("io", "density"): np.exp(-np.sum(pos ** 2, 1) / 0.1) + 0.1,
             ("io", "frac"): np.clip(1 - np.linalg.norm(pos, axis=1) / 0.5, 0, 1)}
     return yt.load_particles(data, length_unit="kpc", mass_unit="Msun", bbox=np.array([[-1, 1]] * 3),
                              sim_time=float(i))

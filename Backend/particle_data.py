@@ -9,10 +9,23 @@ from typing import List, Dict, Union, Callable, Tuple
 import logging
 logger = logging.getLogger("astrocanvas")
 
-# On-disk field names tried in order (SWIFT first, then GADGET-family codes).
-SMOOTHING_LENGTH_NAMES = ("SmoothingLengths", "SmoothingLength")
-MASS_NAMES = ("Mass", "Masses")
-DENSITY_NAMES = ("Densities", "Density")
+# yt's standard particle fields and the code units they are returned in. Every yt
+# frontend maps its own on-disk names (SWIFT "Mass", GIZMO "Masses", ...) to these.
+STANDARD_FIELDS = {
+    "coordinates": ("particle_position", "code_length"),
+    "smoothing_lengths": ("smoothing_length", "code_length"),
+    "masses": ("particle_mass", "code_mass"),
+    "densities": ("density", "code_mass/code_length**3"),
+}
+
+
+def resolve_ptype(ds, ptype):
+    """`ptype`, with "gas" meaning the dataset's SPH particle type (PartType0, io, ...)."""
+    if ptype == "gas":
+        sph = getattr(ds, "_sph_ptypes", ())
+        if sph:
+            return sph[0]
+    return ptype
 
 @dataclass
 class SPHFields:
@@ -127,7 +140,11 @@ def load_particles(ds,
     ds : yt Dataset
         The yt dataset object.
     ptype : str
-        Particle type name (e.g., 'stars', 'dark_matter')
+        Particle type name (e.g. 'PartType0', 'io', 'stars'). "gas" picks the dataset's SPH
+        particle type, so the same call works for SWIFT, GADGET, GIZMO, AREPO, ...
+        Positions, smoothing lengths, masses and densities are read through yt's standard
+        fields (particle_position, smoothing_length, particle_mass, density) in code units,
+        so any code yt can load works without knowing its on-disk names.
     fields : str or list[str] or dict[str, Callable]
         - str: A single field name (e.g., 'mass')
         - list[str]: List of field names to extract (e.g., ['mass', 'temperature']),
@@ -151,45 +168,42 @@ def load_particles(ds,
     SPHParticleData
         A structured container of particle data, including coordinates, smoothing lengths, fields, time, and units.
     """
-    # Select all particles
+    ptype = resolve_ptype(ds, ptype)
     data_source = ds.all_data() if region is None else region
+    available = set(ds.derived_field_list)
 
-    # Basic SPH quantities
-    coordinates = data_source[ptype, "Coordinates"].to_value()
+    def _standard(key):
+        """yt's standard field for `key`, in code units, or None if yt has none for ptype."""
+        name, unit = STANDARD_FIELDS[key]
+        if (ptype, name) not in available:
+            return None
+        return data_source[ptype, name].to(unit).to_value()
 
-    logger.debug(f"Loading {coordinates.shape[0]} particles of type '{ptype}'.")
-    logger.debug(f"{'-'*50}")
-        
-    # On-disk names differ between codes (SWIFT: SmoothingLengths/Mass/Densities;
-    # GADGET/GIZMO/AREPO: SmoothingLength/Masses/Density). Take the first one present,
-    # as stored (code units), like Coordinates.
-    def _first_field(names):
-        for name in names:
-            if (ptype, name) in ds.field_list:
-                values = data_source[ptype, name].to_value()
-                logger.debug(f"  {name} field found for {values.shape[0]} particles.")
-                return values
-        return None
-
+    coordinates = _standard("coordinates")
+    if coordinates is None:
+        raise KeyError(f"yt has no {(ptype, 'particle_position')} field; particle types in this "
+                       f"dataset: {sorted(getattr(ds, 'particle_types', []))}")
     n = coordinates.shape[0]
-    smoothing_lengths = _first_field(SMOOTHING_LENGTH_NAMES)
+    logger.debug(f"Loading {n} particles of type '{ptype}'.")
+    logger.debug(f"{'-'*50}")
+
+    smoothing_lengths = _standard("smoothing_lengths")
     if smoothing_lengths is None:
         smoothing_lengths = np.ones(n)
-        warnings.warn(f"No smoothing length field for {ptype!r} (tried {SMOOTHING_LENGTH_NAMES}): every "
-                      "particle gets smoothing length 1 (code units). Deposited grids will not be physical.",
-                      stacklevel=2)
+        warnings.warn(f"yt has no smoothing_length for {ptype!r}: every particle gets smoothing length 1 "
+                      "(code units). Deposited grids will not be physical.", stacklevel=2)
 
-    masses = _first_field(MASS_NAMES)
+    masses = _standard("masses")
     if masses is None:
         masses = np.ones(n)
-        warnings.warn(f"No mass field for {ptype!r} (tried {MASS_NAMES}): every particle gets mass 1. "
+        warnings.warn(f"yt has no particle_mass for {ptype!r}: every particle gets mass 1. "
                       "Deposited density will not be physical.", stacklevel=2)
 
-    densities = _first_field(DENSITY_NAMES)
+    densities = _standard("densities")
     if densities is None:
         densities = np.ones(n)
-        warnings.warn(f"No density field for {ptype!r} (tried {DENSITY_NAMES}): intensive fields will be "
-                      "mass-weighted averages instead of SPH volume-weighted ones.", stacklevel=2)
+        warnings.warn(f"yt has no density for {ptype!r}: intensive fields will be mass-weighted "
+                      "averages instead of SPH volume-weighted ones.", stacklevel=2)
 
     left_edge = ds.domain_left_edge.to_value() if ds.domain_left_edge is not None else None
     right_edge = ds.domain_right_edge.to_value() if ds.domain_right_edge is not None else None

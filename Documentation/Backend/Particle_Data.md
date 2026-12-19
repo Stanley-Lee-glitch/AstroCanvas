@@ -103,7 +103,7 @@ Thin wrapper around `dict[str, np.ndarray]`, held by `SPHParticleData.fields`. S
 
 ### ```load_particles(ds, ptype="stars", fields=None, region=None) -> SPHParticleData```
 
-Loads particle data for one particle type (`ptype`) from a yt dataset. `SmoothingLengths`, `Mass`, and `Densities` are read if present on the dataset, otherwise defaulted to arrays of `1`. Available `ptype`/field combinations can be checked via `ds.derived_field_list` / `ds.field_list`, which list them as `(ptype, field)` tuples.
+Loads particle data for one particle type (`ptype`) from a yt dataset. Positions, smoothing lengths, masses and densities are read through yt's standard fields (`particle_position`, `smoothing_length`, `particle_mass`, `density`) in code units, so it works for any particle code yt can load (SWIFT, GADGET, GIZMO, AREPO, ...) without knowing that code's on-disk names. Pass `ptype="gas"` to pick the dataset's SPH particle type, whatever the code calls it (`PartType0`, `io`, ...). If yt has no smoothing length, mass or density for `ptype` (for example star particles), that one is set to `1` with a warning. Available `ptype`/field combinations can be checked via `ds.derived_field_list` / `ds.field_list`, which list them as `(ptype, field)` tuples.
 
 ```python
 ds = yt.load("dataset")
@@ -217,4 +217,4 @@ particles = load_particles(ds, ptype="gas", fields=fields)
 
 ## See also
 - [`Animation`](../Blender/Animation_setup.md) — `setup_animation`, the entry point for bringing an exported `.h5`/`.vdb` sequence into Blender
-- [`Volume_data`](Volume_Data.md) — the AMR/grid-native counterpart to this module, for datasets that aren't SPH
+- [`Volume_data`](Volume_Data.md) — the AMR/grid-native counterpart to this module, for datasets that aren't SPH
