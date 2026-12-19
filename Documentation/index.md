@@ -65,9 +65,9 @@ Blender_Effect/
 See the [README](https://github.com/Stanley-Lee-glitch/AstroCanvas#installation) for the full steps. In short:
 
 ```bash
-git clone --depth 1 --filter=blob:none --sparse https://github.com/Stanley-Lee-glitch/AstroCanvas   # lightweight: code only (~1 MB)
+git clone --depth 1 https://github.com/Stanley-Lee-glitch/AstroCanvas      # code + light example files (~4 MB)
 cd AstroCanvas
-git sparse-checkout add Backend Blender_Import Blender_Effect Viewer Tools tests Documentation   # or `git sparse-checkout disable` for the examples
+python Tools/get_example_data.py stromgren                                       # optional: example data + viewer from Google Drive
 conda install -c conda-forge openvdb                                             # VDB export (not on PyPI)
 pip install -e .                                                                 # the AstroCanvas package + its dependencies
 ```
@@ -145,7 +145,7 @@ normal Python) and `*_Blender.py` (inside Blender) their notebooks walk through:
 - `Stromgren_Ionization_Front/Stromgren_Ionization_Front.ipynb`: SPH snapshot, ion-fraction band VDB, glass-band render
 - `Planet_Impact/Planet_Impact.ipynb`: SPH impact with material states (ANEOS): gas as a volume, the planet as a mesh, debris as fragments; `Planet_Impact.blend` runs the Blender step from inside Blender
 
-The example data (simulation snapshots and the full backend output) is in the public [AstroCanvas data](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing) Google Drive folder; the README says where each file goes in your clone.
+The example data (simulation snapshots and the full backend output) is in the public [AstroCanvas data](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing) Google Drive folder; `python Tools/get_example_data.py stromgren` (or `planet_impact`, `star_formation`, `all`) downloads it into the right folders of your clone, and the README says where each file goes if you download it by hand.
 
 ## Main modules
 

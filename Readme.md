@@ -69,25 +69,11 @@ in `"plugins"`. See [Pipeline](Documentation/Pipeline.md).
 
 ### Step 1: Get the code (and, if you want, the example data)
 
-The repository holds the code and the light part of each example: scripts, notebooks,
-`.blend` files, viewers and images. The simulation data and the full backend output are too big
-for git and live in a public Google Drive folder instead:
+The repository holds only the code and the light part of each example: scripts, notebooks,
+small `.blend` files and settings (about 4 MB in all). The simulation data, the full backend
+output and the examples' web viewers are too big for git and live in a public Google Drive
+folder instead:
 **[AstroCanvas data](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing)**.
-
-#### Option A: Lightweight, code only (about 1 MB)
-
-Only the package, the docs and the tests, without the `Example/` folder:
-
-```bash
-git clone --depth 1 --filter=blob:none --sparse https://github.com/Stanley-Lee-glitch/AstroCanvas
-cd AstroCanvas
-git sparse-checkout add Backend Blender_Import Blender_Effect Viewer Tools tests Documentation
-pip install -e .
-```
-
-`git sparse-checkout disable` brings back `Example/` later.
-
-#### Option B: Code and examples (about 120 MB)
 
 ```bash
 git clone --depth 1 https://github.com/Stanley-Lee-glitch/AstroCanvas
@@ -99,7 +85,23 @@ same files.
 
 #### Step 1b: Put the example data in place
 
-Download what you need from the [Drive folder](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing) (each example has its own subfolder; in
+One command from the root of your clone downloads an example's data and its web viewer straight
+into the right folders (only the Python standard library is needed, nothing to install first):
+
+```bash
+python Tools/get_example_data.py stromgren        # 90 MB: snapshot + precomputed VDB (renders without the backend) + viewer
+python Tools/get_example_data.py planet_impact    # 3.6 GB: 300 SPH snapshots + viewer
+python Tools/get_example_data.py star_formation   # 8.8 GB: 29 Athena++ snapshots + viewer
+python Tools/get_example_data.py all              # everything
+python Tools/get_example_data.py all --viewer-only   # only the three web viewers (97 MB)
+python Tools/get_example_data.py --list           # sizes, and what you already have
+```
+
+Files that are already in place are skipped, so an interrupted download can be run again.
+`--data-only` skips the viewer, and `--only PATTERN` picks some snapshots, for example
+`python Tools/get_example_data.py star_formation --only '*00140*'` for one.
+
+To do it by hand instead, download what you need from the [Drive folder](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing) (each example has its own subfolder; in
 Drive, select files or a folder and choose **Download**) and put it into your clone like this:
 
 | Drive folder | What it holds | Put it in your clone at | Size |
@@ -111,6 +113,7 @@ Drive, select files or a folder and choose **Download**) and put it into your cl
 | `Stromgren_Ionization_Front/` | `Stromgren_Ionization_Front.blend` | `Example/Stromgren_Ionization_Front/` (already in the repo) | 90 KB |
 | `Planet_Impact/` | `demo_impact_n50_*.hdf5` (SPH snapshots of the impact) | `Example/Planet_Impact/Data/` (next to `demo_impact_n50.xmf`, which is in the repo) | ~13 MB each |
 | `Planet_Impact/` | `Planet_Impact.blend` | `Example/Planet_Impact/` (already in the repo) | 90 KB |
+| each example folder (`Stromgren_Ionization_Front/`, or `Viewer_zip_parts/` in the other two) | the web viewer as `<Example>_Viewer.zip` (split into `.part00`, `.part01`, … under 7 MB) | join the parts in order (`cat *.part* > Viewer.zip`, or `copy /b` on Windows) and unzip into `Example/<Example>/`, which makes `Viewer/` | 6 to 77 MB |
 
 The ANEOS tables for Planet Impact are fetched into `Data/EoS/` on the first run. Downloads of
 big folders come as several zip files; unzip them all into the same target folder.
@@ -123,13 +126,14 @@ Example/Stromgren_Ionization_Front/
 ├── Output/sequence.json                               <- from Drive (also in the repo)
 ├── Output/Stromgren/Stromgren_0000.vdb                <- from Drive
 ├── Output/Stromgren/Stromgren_0000.vdb.json           <- from Drive (also in the repo)
-├── Stromgren_Ionization_Front.blend, *.py, *.ipynb, Viewer/, Images/   <- in the repo
+├── Viewer/                                            <- from Drive (web viewer)
+├── Stromgren_Ionization_Front.blend, *.py, *.ipynb, look.json, Images/   <- in the repo
 ```
 
 With the Strömgren `Output/` in place you can open `Stromgren_Ionization_Front.blend` and render
 without running the backend (useful where `yt` cannot run, for example on Windows with
-Application Control). You only need the data for the examples you want to run; the viewers and
-the docs work without any of it.
+Application Control). You only need the data for the examples you want to run; the online
+viewers and the docs work without any of it.
 
 ### Step 2: Install the `astrocanvas` package (for the export step)
 
@@ -150,8 +154,8 @@ them: `pip install -r requirements.txt -e .`.
 
 #### Without cloning
 
-pip can install straight from GitHub (it downloads the ~120 MB repository with the examples;
-Option A above is the lightest way):
+pip can install straight from GitHub (it downloads the ~4 MB repository; the installed package
+holds only the code):
 
 ```bash
 pip install "git+https://github.com/Stanley-Lee-glitch/AstroCanvas"
@@ -264,7 +268,8 @@ everything else from a data folder, so the same page works for any data AstroCan
 Drag to orbit, scroll to zoom, W A S D Q E to fly. It ray-marches the same density bands / glass-band shells /
 impact look as the Blender scripts, in real time, but with simpler lighting than Cycles (no shadows or reflections),
 so use it to explore and tune, and Blender for final frames. Open the examples online at
-**https://stanley-lee-glitch.github.io/AstroCanvas/Viewers/**, or use the folders next to each example:
+**https://stanley-lee-glitch.github.io/AstroCanvas/Viewers/**, or download the viewer folders next to each
+example with `python Tools/get_example_data.py all --viewer-only`:
 
 | Viewer | What it shows |
 |---|---|
@@ -291,6 +296,11 @@ python Viewer/build_stromgren.py Example/Stromgren_Ionization_Front/Data/output_
 python Viewer/make_viewer.py strom strom.npz --out Example/Stromgren_Ionization_Front/Viewer
 python Viewer/make_viewer.py update Example/*/Viewer*   # put the newest viewer.html into built folders (data untouched)
 ```
+
+The example viewers are not in git. After rebuilding one that should be published (the docs site downloads them
+from Drive when it builds), run `python Tools/get_example_data.py --pack-viewer star_formation` (or `stromgren`,
+`planet_impact`): it zips the folder into parts under 7 MB in `viewer_upload/` and prints what to upload to Drive
+and which ids, size and checksum to put in `Tools/example_data.json`.
 
 `--inline` writes a single self-contained `index.html` instead (settings and data embedded). See the docstrings
 of `make_viewer.py` (field lines: `--lines`, or `bfield DIR <athdf files with Bcc1-3 and vel1-3>` to add animated lines to a built
