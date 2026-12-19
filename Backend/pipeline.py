@@ -11,8 +11,12 @@ stages, and every stage is a plugin picked by name:
     input   which files           {"dir": "Data", "pattern": "*.athdf"}
     load    file -> data          loader plugin: "volume" (AMR grids) or "particles" (SPH)
     ops     data -> data          op plugins, in order: "phase_fields", or your own
+    setup   once                  setup plugins on the first snapshot (after the ops)
+    compute data -> named results ops run every frame after setup: your plugin's calculations
+                                  ({name: array} per particle) and "deposit" onto named grids
     layers  data -> files         layer plugins, one entry per output object:
-                                  "volume" (VDB), "surface" (mesh), "particles"
+                                  "volume" (VDB), "surface" (mesh), "particles";
+                                  several per frame, each naming the grid or fields it uses
     space   data -> world units   {"scale": s} | {"center": true} | {"fit": L}
     output  where and how         {"dir": "Output", "workers": 4, "resume": true}
 
@@ -31,12 +35,14 @@ Your own plugin is a Python file named in ``"plugins"``; it registers functions:
 
     @register("op", "my_temperature")
     def my_temperature(data, options, context):
-        data.fields.data["T"] = ...      # add a field
-        return data
+        return {"T": ...}                # new particle field(s); "grid/field" for a grid field
 
 Plugin kinds: "loader", "derived" (field getters built from the first snapshot),
 "op", "setup" (run once on the first snapshot, results go into the context),
 "layer" (a class with ``options``, ``prepare`` and ``write``).
+Ops listed under "compute" run after setup, so they can use its results; a layer
+names what it writes ({"type": "volume", "grid": "gas"}, {"type": "particles",
+"where": "debris"}), so one frame can hold several objects.
 """
 
 import copy
@@ -104,6 +110,7 @@ DEFAULTS = {
     "load": {"type": "volume"},
     "ops": [],
     "setup": [],
+    "compute": [],
     "layers": [],
     "space": {},
     "output": {"dir": "Output", "workers": 1, "resume": False},
@@ -223,7 +230,7 @@ def check(config: Union[str, dict], raise_on_error: bool = False) -> List[str]:
                     problems.append(str(e.args[0]))
         except KeyError as e:
             problems.append(str(e.args[0]))
-        for section, kind, key in (("ops", "op", "op"), ("setup", "setup", "type")):
+        for section, kind, key in (("ops", "op", "op"), ("setup", "setup", "type"), ("compute", "op", "op")):
             for i, entry in enumerate(cfg[section]):
                 try:
                     _options(get_plugin(kind, entry.get(key)), entry, f"{section}[{i}] {entry.get(key)}", problems)
@@ -257,6 +264,32 @@ def check(config: Union[str, dict], raise_on_error: bool = False) -> List[str]:
 # One frame: load (+ ops + prepare each layer), then write each layer
 # ==================================================================
 
+def add_results(data, results: dict):
+    """
+    Store what an op returned: ``{name: array}`` adds particle fields, and
+    ``{"grid/field": array}`` sets a field of a named grid (``data.grids``, see "deposit").
+    """
+    for key, value in results.items():
+        if "/" in key:
+            g, f = key.split("/", 1)
+            grids = getattr(data, "grids", {})
+            if g not in grids:
+                raise KeyError(f"No grid {g!r} for {key!r}; grids so far: {sorted(grids)} (make one with \"deposit\").")
+            grids[g].fields[f] = np.asarray(value)
+        else:
+            data.fields.data[key] = np.asarray(value)
+    return data
+
+
+def run_ops(data, entries: list, context: dict):
+    """Run op entries in order. An op returns the data, or a dict of new fields (add_results)."""
+    for entry in entries:
+        op = get_plugin("op", entry["op"])
+        out = op(data, _options(op, entry, "op", []), context)
+        data = add_results(data, out) if isinstance(out, dict) else out
+    return data
+
+
 class Frame(dict):
     """{layer name: prepared data} for one snapshot, with its time."""
     time = None
@@ -282,9 +315,7 @@ def load_frame(cfg: dict, context: dict, path: str) -> Frame:
     _ensure_plugins(cfg)
     loader = get_plugin("loader", cfg["load"]["type"])
     data = loader(path, _options(loader, cfg["load"], "load", []), cfg, context)
-    for entry in cfg["ops"]:
-        op = get_plugin("op", entry["op"])
-        data = op(data, _options(op, entry, "op", []), context)
+    data = run_ops(data, cfg["ops"] + cfg["compute"], context)
     frame = Frame()
     frame.time = getattr(data, "time", None)
     for i, layer in enumerate(cfg["layers"]):
@@ -303,7 +334,7 @@ def write_frame(cfg: dict, context: dict, frame: Frame, frame_num: int, interpol
         name = _layer_name(cfg, i, layer)
         opts = _options(plugin, layer, "layer", [])
         out = plugin().write(frame[name], name, frame_num, opts, cfg, context) or {}
-        files += out.get("files", [])
+        files += [f for f in out.get("files", []) if f not in files]   # layers may share a file
         if out.get("facts"):
             facts[name] = out["facts"]
     logger.info(f"Frame {frame_num}: wrote {len(files)} file(s)" + (" (interpolated)" if interpolated else ""))
@@ -342,9 +373,7 @@ def run(config: Union[str, dict], **overrides) -> dict:
     if cfg["setup"]:
         loader = get_plugin("loader", cfg["load"]["type"])
         data = loader(_first_snapshot(cfg), _options(loader, cfg["load"], "load", []), cfg, context)
-        for entry in cfg["ops"]:
-            op = get_plugin("op", entry["op"])
-            data = op(data, _options(op, entry, "op", []), context)
+        data = run_ops(data, cfg["ops"], context)
         for entry in cfg["setup"]:
             plugin = get_plugin("setup", entry["type"])
             context.update(plugin(data, _options(plugin, entry, "setup", []), cfg) or {})

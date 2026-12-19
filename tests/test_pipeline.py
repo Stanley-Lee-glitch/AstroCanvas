@@ -190,3 +190,62 @@ def test_cli_check_and_set(tmp_path, capsys):
     o = {}
     _set(o, "output.workers=4"); _set(o, "name=Run2"); _set(o, "space.center=true")
     assert o == {"output": {"workers": 4}, "name": "Run2", "space": {"center": True}}
+
+
+def test_several_objects_per_frame_from_plugin_fields(tmp_path, snapshots):
+    """A plugin op only returns arrays; deposit builds a named grid; built-in layers write
+    a surface (with sampled attributes) and selected particles into one shared file."""
+    snapshots("par", numbers=(0, 1))
+    plugin = tmp_path / "calc.py"
+    plugin.write_text('''
+import numpy as np
+from astrocanvas.backend import register
+
+@register("setup", "middle")
+def middle(data, options, cfg):
+    return {"middle": [0.0, 0.0, 0.0]}
+middle.options = {}
+
+@register("op", "split")
+def split(p, o, context):
+    return {"inner": p.masses * p.fields["frac"], "hot": p.fields["frac"] > o["cut"]}
+split.options = {"cut": 0.5}
+
+@register("op", "double_grid")
+def double_grid(p, o, context):
+    return {"g/twice": 2 * p.grids["g"].fields["frac"]}
+double_grid.options = {}
+''')
+    cfg = _cfg(tmp_path, load={"type": "particles", "ptype": "io", "fields": ["frac"]},
+               setup=[{"type": "middle"}],
+               compute=[{"op": "split", "cut": 0.3},
+                        {"op": "deposit", "grid": "g", "field": "density", "res": 20,
+                         "box": {"center": "context:middle", "size": 1.6}, "blur": 0.5},
+                        {"op": "deposit", "grid": "g", "field": "frac"},
+                        {"op": "double_grid"}],
+               layers=[{"type": "surface", "name": "Surf", "grid": "g", "field": "density", "threshold": 0.5,
+                        "attributes": {"twice": "twice", "frac_in": {"field": "frac", "inward": 1.0}},
+                        "file": "Both"},
+                       {"type": "particles", "name": "Hot", "where": "hot", "origin": "context:middle",
+                        "fields": ["frac", "inner"], "file": "Both"}],
+               plugins=[str(plugin)])
+    assert pipeline.check(cfg) == []
+    r = pipeline.run(cfg)
+    rec = r["exports"][0]
+    assert len(rec["files"]) == 1 and rec["files"][0].endswith("Both_0000.h5")
+    objs = load_h5(str(tmp_path / "Output" / "Both" / "Both_0000.h5"))
+    surf, hot = objs["Surf"][0], objs["Hot"][0]
+    assert set(surf.attributes) >= {"twice", "frac_in"} and len(surf.attributes["twice"]) == len(surf.vertices)
+    assert hot.N > 0 and np.all(np.asarray(hot.fields["frac"]) > 0.3) and set(hot.fields.keys()) == {"frac", "inner"}
+
+
+def test_cli_sets_list_entries(tmp_path):
+    from astrocanvas.cli import _apply_list_sets, _set
+    p = tmp_path / "p.json"
+    p.write_text(json.dumps({"compute": [{"op": "a"}, {"op": "deposit", "box": {"center": [0, 0, 0], "size": 2}}],
+                             "layers": [{"type": "volume"}]}))
+    o = {}
+    _set(o, "compute.1.box.size=5"); _set(o, "layers.0.res=64"); _set(o, "output.dir=X")
+    o = _apply_list_sets(str(p), o)
+    assert o["compute"][1]["box"] == {"center": [0, 0, 0], "size": 5}
+    assert o["layers"] == [{"type": "volume", "res": 64}] and o["output"] == {"dir": "X"}

@@ -2,7 +2,7 @@
 Command line:
 
     astrocanvas run pipeline.json [--start N] [--end M] [--workers K] [--resume]
-                                  [--set output.dir=Out2 --set layers.0.res=128 ...]
+                                  [--set output.dir=Out2 --set layers.0.res=128 --set compute.1.res=128 ...]
     astrocanvas check pipeline.json
     astrocanvas plugins [pipeline.json]      (with a pipeline: its plugin files too)
 
@@ -29,16 +29,29 @@ def _set(cfg_overrides: dict, assignment: str) -> None:
     node[parts[-1]] = value
 
 
-def _apply_layer_sets(cfg_path, overrides):
-    """layers.N.option=value overrides edit a copy of the layer list (a list can't be merged by key)."""
-    layer_sets = overrides.pop("layers", None)
-    if not layer_sets:
-        return overrides
+def _deep_update(target: dict, changes: dict) -> None:
+    for k, v in changes.items():
+        if isinstance(v, dict) and isinstance(target.get(k), dict):
+            _deep_update(target[k], v)
+        else:
+            target[k] = v
+
+
+def _apply_list_sets(cfg_path, overrides):
+    """
+    section.N.option=value overrides (layers, compute, ops, setup) edit a copy of that
+    list in pipeline.json (a list can't be merged by key), e.g. compute.1.box.size=80.
+    """
     with open(cfg_path) as fh:
-        layers = json.load(fh).get("layers", [])
-    for idx, opts in layer_sets.items():
-        layers[int(idx)].update(opts)
-    overrides["layers"] = layers
+        given = json.load(fh)
+    for section, sets in list(overrides.items()):
+        if not (isinstance(given.get(section), list) and isinstance(sets, dict)
+                and all(str(k).isdigit() for k in sets)):
+            continue
+        entries = given[section]
+        for idx, opts in sets.items():
+            _deep_update(entries[int(idx)], opts)
+        overrides[section] = entries
     return overrides
 
 
@@ -83,7 +96,7 @@ def main(argv=None):
     overrides = {}
     for s in a.set:
         _set(overrides, s)
-    overrides = _apply_layer_sets(a.pipeline, overrides)
+    overrides = _apply_list_sets(a.pipeline, overrides)
     frames = {k: v for k, v in (("start", a.start), ("end", a.end)) if v is not None}
     if frames:
         overrides.setdefault("frames", {}).update(frames)
