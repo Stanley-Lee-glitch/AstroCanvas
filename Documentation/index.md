@@ -68,14 +68,12 @@ See the [README](https://github.com/Stanley-Lee-glitch/AstroCanvas#installation)
 git clone --depth 1 --filter=blob:none --sparse https://github.com/Stanley-Lee-glitch/AstroCanvas   # lightweight: code only (~1 MB)
 cd AstroCanvas
 git sparse-checkout add Backend Blender_Import Blender_Effect Viewer Tools tests Documentation   # or `git sparse-checkout disable` for the examples
-git lfs pull --include="Example/Stromgren_Ionization_Front/Data/*"               # optional: one example's data
 conda install -c conda-forge openvdb                                             # VDB export (not on PyPI)
 pip install -e .                                                                 # the AstroCanvas package + its dependencies
 ```
 
 AstroCanvas is a pip package (`pyproject.toml`); `pip install -e .` makes `import astrocanvas.backend` work from any folder.
-On Windows PowerShell, use `$env:GIT_LFS_SKIP_SMUDGE="1"` before the clone and `Remove-Item Env:GIT_LFS_SKIP_SMUDGE` after it.
-`GIT_LFS_SKIP_SMUDGE=1 pip install "git+https://github.com/Stanley-Lee-glitch/AstroCanvas"` installs the package without the LFS simulation data.
+`pip install "git+https://github.com/Stanley-Lee-glitch/AstroCanvas"` installs the package without cloning.
 AstroCanvas targets **Python 3.11** for the export step. The `Blender_Import` and `Blender_Effect` modules run inside
 Blender's Python (they need `bpy`) and only need `h5py` installed there. In Blender, run the clone's `local_import.py`
 (`import runpy; runpy.run_path(r"<clone>/local_import.py")`), then `import astrocanvas.api`.
@@ -136,7 +134,7 @@ The `Example/` folder has one notebook per example. Star Formation and Strömgre
 - `Stromgren_Ionization_Front/Stromgren_Ionization_Front.ipynb`: SPH snapshot, ion-fraction band VDB, glass-band render
 - `Planet_Impact/Planet_Impact.ipynb`: SPH impact with material states (ANEOS): gas as a volume, the planet as a mesh, debris as fragments; `Planet_Impact.blend` runs the Blender step from inside Blender
 
-The example data is in Git LFS; see the README for how to download it with or without the code.
+The example data (simulation snapshots and the full backend output) is in the public [AstroCanvas data](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing) Google Drive folder; the README says where each file goes in your clone.
 
 ## Main modules
 

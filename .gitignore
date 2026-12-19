@@ -17,12 +17,11 @@
 *.zip
 # Stromgren example outputs
 Example/Stromgren_Ionization_Front/Output/*
-# ...except the precomputed backend output for the shipped snapshot (the .vdb is in LFS),
-# so the .blend renders without running the backend
+# ...except the small JSON files of the precomputed backend output (the .vdb itself is on the
+# Google Drive, see the README)
 !Example/Stromgren_Ionization_Front/Output/sequence.json
 !Example/Stromgren_Ionization_Front/Output/Stromgren/
 Example/Stromgren_Ionization_Front/Output/Stromgren/*
-!Example/Stromgren_Ionization_Front/Output/Stromgren/Stromgren_0000.vdb
 !Example/Stromgren_Ionization_Front/Output/Stromgren/Stromgren_0000.vdb.json
 Example/Stromgren_Ionization_Front/Render/
 # Star Formation example outputs
@@ -34,9 +33,9 @@ Example/Planet_Impact/Blender_Plot/
 Example/Planet_Impact/Data/EoS/
 !Example/Planet_Impact/Planet_Impact.blend
 *.blend1
-# interactive viewer data (stored with LFS)
+# interactive viewer data
 !Example/*/Viewer*/data/*.png
-# light example .blend files (script embedded, no data; stored with LFS)
+# light example .blend files (script embedded, no data)
 !Example/Star_Formation/Star_Formation.blend
 !Example/Stromgren_Ionization_Front/Stromgren_Ionization_Front.blend
 

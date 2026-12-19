@@ -57,7 +57,7 @@ def out_of_date():
         blend_path = os.path.join(HERE, folder, blend)
         script_path = os.path.join(HERE, folder, script)
         if not os.path.isfile(blend_path) or os.path.getsize(blend_path) < 1024:   # missing or an LFS pointer
-            stale.append((folder, "missing (or only a git-lfs pointer)"))
+            stale.append((folder, "missing (or only a git-lfs pointer from an old clone)"))
             continue
         body = embedded_script(blend_path, script)
         if body is None:

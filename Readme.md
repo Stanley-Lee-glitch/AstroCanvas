@@ -53,22 +53,10 @@ Blender's Python normally doesn't have.)
 
 ### Step 1: Get the code (and, if you want, the example data)
 
-The code itself is small (under 1 MB). The examples' viewer data, images and `.blend` files are
-ordinary git files (about 110 MB); the simulation data is stored with **[Git LFS](https://git-lfs.com/)**
-(about 1.4 GB):
-
-| Example data | Path | Files | Size |
-|---|---|---|---|
-| Star Formation (Athena++ AMR, every 5th snapshot of the run, density only) | `Example/Star_Formation/Data/` | `DiskForm.hydro.00000` … `00140.athdf` (29 files) | ~1.3 GB |
-| Strömgren ionization front (SWIFT/CHIMES SPH, one trimmed snapshot) | `Example/Stromgren_Ionization_Front/Data/` | `output_7bin_HHeZdust_real_0060.hdf5` | ~28 MB |
-| Planet Impact | `Example/Planet_Impact/Data/` | `demo_impact_n50.xmf` only: download the `demo_impact_n50_*.hdf5` snapshots into `Data/` (the ANEOS tables are fetched into `Data/EoS/` on the first run) | ~1 MB |
-
-Install Git LFS once if you want any of the data (skip this for code only):
-
-```bash
-conda install -c conda-forge git-lfs     # or: apt install git-lfs / brew install git-lfs
-git lfs install
-```
+The repository holds the code and the light part of each example: scripts, notebooks,
+`.blend` files, viewers and images. The simulation data and the full backend output are too big
+for git and live in a public Google Drive folder instead:
+**[AstroCanvas data](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing)**.
 
 #### Option A: Lightweight, code only (about 1 MB)
 
@@ -81,69 +69,51 @@ git sparse-checkout add Backend Blender_Import Blender_Effect Viewer Tools tests
 pip install -e .
 ```
 
-`git sparse-checkout disable` brings back `Example/` later (its viewer data and `.blend` files,
-without the LFS simulation data unless Git LFS is installed).
+`git sparse-checkout disable` brings back `Example/` later.
 
-#### Option B: Code and examples, without the simulation data (about 120 MB)
-
-Clone without downloading any LFS data. The data files are replaced by small text "pointer" files
-(about 130 bytes each), which you can swap for the real files later. `--depth 1` downloads only
-the latest version. This gets the example scripts, notebooks, `.blend` files and viewers.
+#### Option B: Code and examples (about 120 MB)
 
 ```bash
-GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 https://github.com/Stanley-Lee-glitch/AstroCanvas
-cd AstroCanvas
-```
-
-On Windows PowerShell, set the variable for the clone, then remove it so later git commands
-download LFS files normally again:
-
-```powershell
-$env:GIT_LFS_SKIP_SMUDGE="1"
 git clone --depth 1 https://github.com/Stanley-Lee-glitch/AstroCanvas
-Remove-Item Env:GIT_LFS_SKIP_SMUDGE
 cd AstroCanvas
 ```
 
-Leave out `--depth 1` if you want the full history (for example to work on older versions).
-A shallow clone can still `git pull` updates, and `git fetch --unshallow` adds the history later.
-If Git LFS is not installed at all, a plain `git clone` also skips the simulation data (pointer files).
-GitHub's **Code → Download ZIP** is the same.
+Leave out `--depth 1` if you want the full history. GitHub's **Code → Download ZIP** gives the
+same files.
 
-#### Option C: Code and all example data
+#### Step 1b: Put the example data in place
 
-```bash
-git clone https://github.com/Stanley-Lee-glitch/AstroCanvas
-cd AstroCanvas
+Download what you need from the [Drive folder](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing) (each example has its own subfolder; in
+Drive, select files or a folder and choose **Download**) and put it into your clone like this:
+
+| Drive folder | What it holds | Put it in your clone at | Size |
+|---|---|---|---|
+| `Star_Formation/` | `DiskForm.hydro.00000` … `00140.athdf` (29 files: every 5th snapshot of the Athena++ AMR run, with density, velocity and magnetic field) | `Example/Star_Formation/Data/` | ~10 GB |
+| `Star_Formation/` | `Star_Formation.blend` | `Example/Star_Formation/` (already in the repo) | 90 KB |
+| `Stromgren_Ionization_Front/Data/` | `output_7bin_HHeZdust_real_0060.hdf5` (one trimmed SWIFT/CHIMES snapshot) | `Example/Stromgren_Ionization_Front/Data/` | ~28 MB |
+| `Stromgren_Ionization_Front/Output/` | the precomputed backend output: `sequence.json` and `Stromgren/Stromgren_0000.vdb` (+ `.vdb.json`) | `Example/Stromgren_Ionization_Front/Output/` (keep the `Stromgren/` subfolder) | ~60 MB |
+| `Stromgren_Ionization_Front/` | `Stromgren_Ionization_Front.blend` | `Example/Stromgren_Ionization_Front/` (already in the repo) | 90 KB |
+| `Planet_Impact/` | `demo_impact_n50_*.hdf5` (SPH snapshots of the impact) | `Example/Planet_Impact/Data/` (next to `demo_impact_n50.xmf`, which is in the repo) | ~13 MB each |
+| `Planet_Impact/` | `Planet_Impact.blend` | `Example/Planet_Impact/` (already in the repo) | 90 KB |
+
+The ANEOS tables for Planet Impact are fetched into `Data/EoS/` on the first run. Downloads of
+big folders come as several zip files; unzip them all into the same target folder.
+
+When it is in place an example folder looks like this (Strömgren shown):
+
+```text
+Example/Stromgren_Ionization_Front/
+├── Data/output_7bin_HHeZdust_real_0060.hdf5          <- from Drive
+├── Output/sequence.json                               <- from Drive (also in the repo)
+├── Output/Stromgren/Stromgren_0000.vdb                <- from Drive
+├── Output/Stromgren/Stromgren_0000.vdb.json           <- from Drive (also in the repo)
+├── Stromgren_Ionization_Front.blend, *.py, *.ipynb, Viewer/, Images/   <- in the repo
 ```
 
-#### Fetching the data later
-
-From inside a code-only clone (needs `git lfs install` once), download everything, one example,
-or a single file:
-
-```bash
-git lfs pull                                                          # all example data (~1.4 GB)
-git lfs pull --include="Example/Stromgren_Ionization_Front/Data/*"    # Stromgren only (~28 MB)
-git lfs pull --include="Example/Star_Formation/Data/*"                # Star Formation only (~1.3 GB)
-git lfs pull --include="Example/Star_Formation/Data/DiskForm.hydro.00120.athdf"   # one snapshot
-```
-
-To get everything for one example (its data plus its `.blend`, images and viewer data), use
-`git lfs pull --include="Example/<name>/**"`, for example:
-
-```bash
-git lfs pull --include="Example/Stromgren_Ionization_Front/**"
-```
-
-For Strömgren this also gets the precomputed backend output (`Output/`, 60 MB), so you can open
-`Stromgren_Ionization_Front.blend` and render without running the backend (useful where `yt` cannot run,
-for example on Windows with Application Control).
-
-These commands work the same in PowerShell and in a `--depth 1` clone.
-
-To check what you have, run `git lfs ls-files`: a `*` after the hash means the real file is
-downloaded, a `-` means it is still a pointer.
+With the Strömgren `Output/` in place you can open `Stromgren_Ionization_Front.blend` and render
+without running the backend (useful where `yt` cannot run, for example on Windows with
+Application Control). You only need the data for the examples you want to run; the viewers and
+the docs work without any of it.
 
 ### Step 2: Install the `astrocanvas` package (for the export step)
 
@@ -164,15 +134,12 @@ them: `pip install -r requirements.txt -e .`.
 
 #### Without cloning
 
-pip can install straight from GitHub. Skip the Git LFS download so pip does not fetch the
-1.4 GB of simulation data while it clones (pip still downloads the ~110 MB of example viewer
-files; Option A above is the lightest way):
+pip can install straight from GitHub (it downloads the ~120 MB repository with the examples;
+Option A above is the lightest way):
 
 ```bash
-GIT_LFS_SKIP_SMUDGE=1 pip install "git+https://github.com/Stanley-Lee-glitch/AstroCanvas"
+pip install "git+https://github.com/Stanley-Lee-glitch/AstroCanvas"
 ```
-
-On Windows PowerShell: `$env:GIT_LFS_SKIP_SMUDGE=1; pip install "git+https://github.com/Stanley-Lee-glitch/AstroCanvas"`.
 
 #### VDB export support (`openvdb`)
 
@@ -291,7 +258,6 @@ so use it to explore and tune, and Blender for final frames. Open the examples o
 Three ways to open a folder, none needs a server of ours:
 
 ```bash
-git lfs pull --include "Example/*/Viewer*/**"   # the example viewer data is stored with LFS
 cd Example/Star_Formation/Viewer && python -m http.server 8000   # 1. any static web server: open http://localhost:8000
 ```
 

@@ -1,7 +1,7 @@
 """The example .blend files must hold the same script as the *_Blender.py next to them.
 
 Needs Blender's Python module (pip install bpy==4.2.0 on Python 3.11); skipped without it, and
-skipped when the .blend files are only git-lfs pointers. Fix a failure with
+skipped when the .blend files are only git-lfs pointers (old clones). Fix a failure with
     python Example/build_example_blends.py
 """
 import os
@@ -30,7 +30,7 @@ def test_example_blends_match_scripts():
               if os.path.isdir(os.path.join(ROOT, "Example", d))
               for f in os.listdir(os.path.join(ROOT, "Example", d)) if f.endswith(".blend")]
     if any(_lfs_pointer(b) for b in blends):
-        pytest.skip("the .blend files are git-lfs pointers (run git lfs pull)")
+        pytest.skip("the .blend files are git-lfs pointers (old clone: download them again)")
     # separate process: bpy keeps global state and can crash on exit
     res = subprocess.run([sys.executable, TOOL, "--check"], capture_output=True, text=True)
     assert res.returncode == 0, res.stdout + res.stderr
