@@ -9,6 +9,11 @@ from typing import List, Dict, Union, Callable, Tuple
 import logging
 logger = logging.getLogger("astrocanvas")
 
+# On-disk field names tried in order (SWIFT first, then GADGET-family codes).
+SMOOTHING_LENGTH_NAMES = ("SmoothingLengths", "SmoothingLength")
+MASS_NAMES = ("Mass", "Masses")
+DENSITY_NAMES = ("Densities", "Density")
+
 @dataclass
 class SPHFields:
     data: Dict[str, np.ndarray] = field(default_factory=dict)
@@ -155,33 +160,46 @@ def load_particles(ds,
     logger.debug(f"Loading {coordinates.shape[0]} particles of type '{ptype}'.")
     logger.debug(f"{'-'*50}")
         
-    if (ptype, "SmoothingLengths") in ds.field_list:
-        smoothing_lengths = data_source[ptype, 'SmoothingLengths'].to_value()
-        logger.debug(f"  SmoothingLengths field found for {smoothing_lengths.shape[0]} particles.")
-    else:
-        smoothing_lengths = np.ones(coordinates.shape[0]) * 1  
-        warnings.warn(f"No ({ptype!r}, 'SmoothingLengths') field: every particle gets smoothing length 1 "
-                      "(code units). Deposited grids will not be physical.", stacklevel=2)
-    
-    if (ptype, "Mass") in ds.field_list:
-        masses = data_source[ptype, "Mass"].to_value()
-        logger.debug(f"  Mass field found for {masses.shape[0]} particles.")
-    else:
-        masses = np.ones(coordinates.shape[0]) * 1  
-        warnings.warn(f"No ({ptype!r}, 'Mass') field: every particle gets mass 1. "
+    # On-disk names differ between codes (SWIFT: SmoothingLengths/Mass/Densities;
+    # GADGET/GIZMO/AREPO: SmoothingLength/Masses/Density). Take the first one present,
+    # as stored (code units), like Coordinates.
+    def _first_field(names):
+        for name in names:
+            if (ptype, name) in ds.field_list:
+                values = data_source[ptype, name].to_value()
+                logger.debug(f"  {name} field found for {values.shape[0]} particles.")
+                return values
+        return None
+
+    n = coordinates.shape[0]
+    smoothing_lengths = _first_field(SMOOTHING_LENGTH_NAMES)
+    if smoothing_lengths is None:
+        smoothing_lengths = np.ones(n)
+        warnings.warn(f"No smoothing length field for {ptype!r} (tried {SMOOTHING_LENGTH_NAMES}): every "
+                      "particle gets smoothing length 1 (code units). Deposited grids will not be physical.",
+                      stacklevel=2)
+
+    masses = _first_field(MASS_NAMES)
+    if masses is None:
+        masses = np.ones(n)
+        warnings.warn(f"No mass field for {ptype!r} (tried {MASS_NAMES}): every particle gets mass 1. "
                       "Deposited density will not be physical.", stacklevel=2)
 
-    if (ptype, "Densities") in ds.field_list:
-        densities = data_source[ptype, "Densities"].to_value()
-        logger.debug(f"  Densities field found for {densities.shape[0]} particles.")
-    else:
-        densities = np.ones(coordinates.shape[0]) * 1  # Default density
-        warnings.warn(f"No ({ptype!r}, 'Densities') field: intensive fields will be mass-weighted "
-                      "averages instead of SPH volume-weighted ones.", stacklevel=2)
+    densities = _first_field(DENSITY_NAMES)
+    if densities is None:
+        densities = np.ones(n)
+        warnings.warn(f"No density field for {ptype!r} (tried {DENSITY_NAMES}): intensive fields will be "
+                      "mass-weighted averages instead of SPH volume-weighted ones.", stacklevel=2)
 
     left_edge = ds.domain_left_edge.to_value() if ds.domain_left_edge is not None else None
-    logger.debug(f"  Left edge: {left_edge}")
     right_edge = ds.domain_right_edge.to_value() if ds.domain_right_edge is not None else None
+    if region is not None:
+        # the grid made from these particles should span the region, not the whole domain
+        from .volume_data import _region_bbox
+        bbox = _region_bbox(region)
+        if bbox is not None:
+            left_edge, right_edge = bbox
+    logger.debug(f"  Left edge: {left_edge}")
     logger.debug(f"  Right edge: {right_edge}")
 
     field_data = {}
