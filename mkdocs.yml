@@ -12,17 +12,25 @@ docs_dir: Documentation
 
 nav:
   - Home: index.md
-  - Architecture: Architecture.md
-  - Pipeline (pipeline.json): Pipeline.md
-  - Interactive viewers: Viewers.md
+  - Getting started: Getting_started.md
+  - Examples: Examples.md
+  - Pipeline (pipeline.json):
+      - pipeline.json: Pipeline/pipeline_json.md
+      - Plugins: Pipeline/Plugins.md
+      - Internals: Pipeline/Internals.md
+      - Volume (AMR) data: Pipeline/Volume_Data.md
+      - Particle (SPH) data: Pipeline/Particle_Data.md
+      - Planetary material states: Pipeline/Planetary_EoS.md
+      - HDF5 save and load: Pipeline/Save_and_load.md
+  - Web viewer (view.json):
+      - view.json: Viewer/view_json.md
+      - Internals: Viewer/Internals.md
+      - Open the viewers: Viewers.md
+  - Blender (blender.json):
+      - blender.json: Blender/blender_json.md
+      - Internals: Blender/Internals.md
+      - Animation setup: Blender/Animation_setup.md
+      - Nodes and shading: Blender/Node_and_shading.md
+      - Objects and scene: Blender/Object_and_scene.md
   - Gallery: Gallery.md
-  - Backend:
-      - Particle Data: Backend/Particle_Data.md
-      - Volume Data: Backend/Volume_Data.md
-      - Save and Load: Backend/Save_and_load.md
-      - Planetary Material States: Backend/Planetary_EoS.md
-  - Blender:
-      - Scene settings (blender.json): Blender/Scene_settings.md
-      - Animation Setup: Blender/Animation_setup.md
-      - Node and Shading: Blender/Node_and_shading.md
-      - Object and Scene: Blender/Object_and_scene.md
+  - Architecture: Architecture.md

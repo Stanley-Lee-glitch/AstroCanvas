@@ -1,12 +1,6 @@
-# Blender scene settings: `blender.json`
+# `blender.json`: the Blender scene
 
-Each example is three JSON files and no code:
-
-| File | Read by | What it says |
-|---|---|---|
-| `pipeline.json` | `astrocanvas run pipeline.json` | the backend: snapshots → `Output/` (VDB, HDF5) + `Output/sequence.json` |
-| `blender.json` | `blender_scene.py` (top of the clone) | the Blender scene: objects and materials, camera, lights, render settings |
-| `view.json` | the web viewer | the viewer's look and camera |
+The Blender scene of each example is set by `blender.json` and built by one shared script, so there is no Blender code to write.
 
 `blender_scene.py` is one script for every example. Run it headless from the example folder:
 
@@ -80,6 +74,9 @@ Every object takes `"enabled": false` to leave it out.
 biased ray marching), `view_transform`, `look`, `resolution`, `resolution_percentage`, `filepath`.
 
 ## Adding a type
+
+How the file is turned into a scene: [Blender internals](Internals.md).
+
 
 The builders are plain functions in `Blender_Effect/scene_config.py`, registered in `CAMERAS`,
 `OBJECTS` and `MATERIALS`. A new look that needs code goes there once, and every example can then

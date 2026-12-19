@@ -24,18 +24,18 @@ Import the first four layers from `astrocanvas.backend` (normal Python) and the 
 
 ## Which function to use
 
-Every backend run is a `pipeline.json` (see [Pipeline](Pipeline.md)); the table says which loader and layer to put in it.
+Every run is a `pipeline.json` (see [pipeline.json](Pipeline/pipeline_json.md)) and a `blender.json` (see [blender.json](Blender/blender_json.md)); the table says what to put in each.
 
-| You want to… | `pipeline.json` | Blender |
+| You want to… | `pipeline.json` | `blender.json` |
 |---|---|---|
-| Render AMR/grid snapshots as a volume | `load: {"type": "volume", "layout": "levels"}`, `layers: [{"type": "volume"}]` | `setup_volume_animation(..., material=amr_level_band_material(...))` |
-| Follow a collapsing core with the camera | the same (each level sidecar stores the core) | `compute_core_track` + `setup_core_tracking_camera` |
-| Render SPH snapshots as a volume | `load: {"type": "particles"}`, `layers: [{"type": "volume", "res": 256}]` | `setup_volume_animation` + `create_band_material` / `create_field_volume_material` |
-| Render glass-like species shells | a `volume` layer with `bands`, `space: {"center": true, "fit": 1}` | `setup_volume_animation` → `render_glass_bands` |
-| Render an isosurface / ridge surface as a mesh | `layers: [{"type": "surface", "field": ..., "threshold": ...}]` (or `"ridge": true`) | `setup_animation` |
-| Animate raw particles | `layers: [{"type": "particles", "fields": [...]}]` | `setup_animation` |
-| Add your own calculation or output | a plugin file with an `op` or `layer` (see [Pipeline](Pipeline.md#your-own-plugin)) | |
-| Loop over snapshots in your own script | `export_sequence(input_dir, output_dir, load_fn, write_fn)` | |
+| Render AMR/grid snapshots as a volume | `load: {"type": "volume", "layout": "levels"}`, `layers: [{"type": "volume"}]` | `volume` object with an `amr_level_bands` material |
+| Follow a collapsing core with the camera | the same (each level sidecar stores the core) | `camera: {"type": "views", "view": "track"}` |
+| Render SPH snapshots as a volume | `load: {"type": "particles"}`, `layers: [{"type": "volume", "res": 256}]` | `volume` object with a `glow_gas` material |
+| Render glass-like species shells | a `volume` layer with `bands`, `space: {"center": true, "fit": 1}` | `glass_bands` object |
+| Render an isosurface / ridge surface as a mesh | `layers: [{"type": "surface", "field": ..., "threshold": ...}]` (or `"ridge": true`) | `mesh_sequence` object with a `glow_surface` material |
+| Animate raw particles | `layers: [{"type": "particles", "fields": [...]}]` | `mesh_sequence` object |
+| Add your own calculation or output | a plugin file with an `op` or `layer` (see [Plugins](Pipeline/Plugins.md)) | a new type in `scene_config.py` (see [Blender internals](Blender/Internals.md)) |
+| Loop over snapshots in your own script | `export_sequence(input_dir, output_dir, load_fn, write_fn)` | the functions in [Blender functions](Blender/Animation_setup.md) |
 
 ## The export loop: `export_sequence`
 
@@ -178,5 +178,5 @@ Pure numpy/scipy functions, shared by the plugins and usable on any 3D array.
 
 ## See also
 
-- [`Volume_Data`](Backend/Volume_Data.md) and [`Particle_Data`](Backend/Particle_Data.md): the load and convert layers in detail
+- [`Volume_Data`](Pipeline/Volume_Data.md) and [`Particle_Data`](Pipeline/Particle_Data.md): the load and convert layers in detail
 - [`Animation_setup`](Blender/Animation_setup.md) and [`Node_and_shading`](Blender/Node_and_shading.md): the Blender layer

@@ -1,4 +1,4 @@
-# Pipeline: one settings file for the whole backend
+# `pipeline.json`: the backend
 
 Every backend export is described by one file, `pipeline.json`, and run by one command:
 
@@ -43,6 +43,65 @@ space: one rule for code units -> Blender/world units, used by every layer
 Paths are relative to the folder of `pipeline.json`. Everything that is not given has a default. Keys that
 start with `_` (`"_comment"`, `"_res"`, ...) are notes and are ignored.
 
+## Options
+
+**Top level**
+
+| Key | Default | Choices |
+|---|---|---|
+| `name` | the example folder's name | name stem of the output files and Blender objects |
+| `input.dir` | `"Data"` | folder of snapshots |
+| `input.pattern` | `.athdf`, `.hdf5`, `.h5` | glob, e.g. `"*.athdf"`; set it for files with no extension |
+| `frames.start`, `frames.end` | all | positions in the sorted snapshot list (not snapshot numbers); `end` included |
+| `frames.interpolate` | `true` | fill missing or failed snapshots from their neighbours |
+| `frames.max_gap` | `3` | longest run of missing snapshots that is filled |
+| `space` | none (code units) | `{"scale": s}`, `{"center": true}`, `{"fit": L}`, or a mix: `{"center": true, "fit": 1}` puts the box in [-0.5, 0.5] |
+| `output.dir` | `"Output"` | where files and `sequence.json` go |
+| `output.workers` | `1` | snapshots exported at once (one process each) |
+| `output.resume` | `false` | skip frames an earlier run already wrote |
+| `ops` | `[]` | steps applied to every snapshot, in order, e.g. `[{"op": "phase_fields", "eos_dir": "Data/EoS"}]` |
+| `setup` | `[]` | steps run once on the first snapshot (e.g. pick a fixed box centre) |
+| `plugins` | `[]` | your own Python files that add loaders, ops, setups or layers |
+
+**`load`: read one snapshot** (`"type"` picks the loader)
+
+| Loader | Option | Default | Meaning |
+|---|---|---|---|
+| `volume` (grid/AMR: Athena++, Enzo, ...) | `fields` | `["density"]` | yt fields to read |
+| | `vtype` | `"gas"` | yt field type |
+| | `layout` | `"auto"` | `"levels"`: one seamless grid per AMR level; `"blocks"`: the code's own blocks; `"auto"`: levels when blocks overlap |
+| | `levels` | all | only these refinement levels |
+| | `yt` | `{}` | extra `yt.load` arguments, e.g. `{"units_override": {...}}` |
+| `particles` (SPH: SWIFT, GIZMO, ...) | `ptype` | `"PartType0"` | yt particle type (a wrong one stops the run and lists the types in the file) |
+| | `fields` | `[]` | extra particle fields (positions, masses, densities and smoothing lengths are always read) |
+| | `derived` | `[]` | computed fields, e.g. `[{"type": "species_fraction", "element": "N"}]` for `NI_fraction`, `NII_fraction`, ... |
+| | `yt` | `{}` | extra `yt.load` arguments |
+
+**`layers`: what to write**, one entry per object (`"type"` picks the layer; `"name"` sets its file and object name)
+
+| Layer | Option | Default | Meaning |
+|---|---|---|---|
+| `volume` → VDB | `fields` | all loaded (particles: `["density"]`) | fields to write, one VDB grid each |
+| | `log` | `false` | write log10 of the values |
+| | `split` | `"auto"` | AMR: `"levels"`, `"blocks"`, or `"single"` (one file) |
+| | `bands` | none | glass shells instead of fields: `[{"field", "mode": "contour" or "ridge", "level", "width"}]` |
+| | `band_options` | `{}` | `smooth_sigma`, `ridge_kwargs` |
+| | `half_float` | `false` | 16-bit floats, about 1/3 of the size |
+| | `core_field` | first field | AMR levels: field whose peak is stored as the core (for the tracking camera) |
+| `surface` → mesh `.h5` | `field` | `"density"` | field of the surface |
+| | `threshold` | (needed) | isosurface value |
+| | `ridge`, `ridge_options` | `false`, `{}` | a ridge surface instead of an isosurface |
+| `particles` → points `.h5` | `fields` | all loaded | values stored on each point |
+| particles in any layer | `res` | `256` | grid cells per side for the SPH deposit |
+| | `intensive` | `true` | kernel-weighted average (fractions, temperature) or per-volume deposit (mass) |
+| | `kernel_scale` | `1.0` | widen every particle's kernel |
+| | `box` | all particles | only a region: `{"center": [x, y, z], "size": L}` in code units |
+
+Built-in op: `phase_fields` (ANEOS temperature, phase, melt and vapour fractions for planetary SPH;
+options `eos_dir`, `materials`, `material_field`, `energy_field`, `vapour_threshold`).
+
+### Notes
+
 **Frames.** `start` and `end` are positions in the sorted snapshot list (not snapshot numbers); `end` is
 included. Files are sorted by the number at the end of their name. A missing number counts as a gap, and
 gaps of up to `max_gap` snapshots are filled by interpolating their neighbours when `interpolate` is
@@ -81,20 +140,6 @@ astrocanvas run pipeline.json --set output.dir=Output_test --quiet
 astrocanvas plugins [pipeline.json]                     # every plugin, its options and defaults
 ```
 
-## Built-in plugins
-
-| Kind | Name | Does |
-|---|---|---|
-| loader | `volume` | yt AMR or uniform-grid snapshot -> `FieldHierarchy`. Options: `fields`, `vtype`, `layout` (`"levels"`, `"blocks"`, `"auto"`), `levels`, `yt` (extra `yt.load` arguments) |
-| loader | `particles` | yt SPH snapshot -> `SPHParticleData`. Options: `ptype`, `fields`, `derived` (list of derived plugins), `yt` |
-| derived | `species_fraction` | SWIFT/CHIMES ion fractions (`NI_fraction`, `NII_fraction`, ...) of one `element` |
-| op | `phase_fields` | ANEOS temperature, phase state, melt and vapour fractions of planetary SPH particles ([Planetary material states](Backend/Planetary_EoS.md)) |
-| layer | `volume` | grids, or particles deposited on a grid (`res`, `intensive`, `kernel_scale`, `box`), written as VDB with `fields` and `log`, or as glass `bands`. AMR data: `split` = `"levels"` (one seamless grid per level), `"blocks"`, or `"single"` |
-| layer | `surface` | isosurface of `field` at `threshold`, or a ridge surface (`ridge: true`), written as a mesh sequence `<name>/<name>_NNNN.h5` |
-| layer | `particles` | particle positions (world units) and `fields`, written as `<name>/<name>_NNNN.h5` |
-
-Run `astrocanvas plugins` for every option and its default.
-
 ## What gets written
 
 ```text
@@ -120,67 +165,9 @@ end, so Blender (or `run.sh`) can render a frame as soon as it is listed. It hol
 Every `.vdb.json` sidecar still records each grid's name, value range, `log`, units, box and the extra
 values Blender needs. Version 1 manifests (from before `pipeline.json`) are still read.
 
-## Your own plugin
+## Next
 
-A plugin file registers functions or classes by name. List it in `"plugins"` and use the names:
-
-```python
-# my_steps.py
-import numpy as np
-from astrocanvas.backend import register
-
-@register("op", "temperature")
-def temperature(data, options, context):
-    """T = factor x internal energy (a new particle field)."""
-    data.fields.data["T"] = options["factor"] * np.asarray(data.fields["InternalEnergies"])
-    return data
-temperature.options = {"factor": 1.0}     # defaults; also the list of allowed keys
-```
-
-```json
-{
-  "plugins": ["my_steps.py"],
-  "load": {"type": "particles", "fields": ["InternalEnergies"]},
-  "ops": [{"op": "temperature", "factor": 72.0}],
-  "layers": [{"type": "volume", "fields": ["T"], "log": true}]
-}
-```
-
-| Kind | Signature | Returns |
-|---|---|---|
-| `loader` | `f(path, options, cfg, context)` | the data of one snapshot (with `.time` if known) |
-| `derived` | `f(ds, options)` (called once, on the first snapshot) | `{field name: getter}` added to the particle loader |
-| `op` | `f(data, options, context)` | the changed data |
-| `setup` | `f(data, options, cfg)` (once, on the first snapshot, after the ops) | a dict merged into `context` (e.g. `{"impact_center": [x, y, z]}`) |
-| `layer` | a class with `options`, `kind`, `interpolable`, `prepare(data, o, cfg, context)` and `write(obj, name, frame, o, cfg, context)` | `write` returns `{"files": [...], "facts": {...}}` |
-
-A layer's `prepare` runs in the load phase (heavy work, such as an SPH deposit, so interpolation happens on
-its result); `write` writes one frame. An optional `validate(o, cfg)` returns a list of problems for
-`check`. Options that a plugin does not declare are reported as mistakes. A setting given as
-`"context:key"` (for example a box centre) is read from what a setup plugin returned.
-`Example/Planet_Impact/planet_impact.py` is a complete example: a setup plugin that fixes the box on the
-target body, and a layer that writes a gas VDB, a surface mesh and debris particles per frame.
-
-## Without a pipeline
-
-The building blocks stay public for scripts and notebooks:
-
-```python
-from astrocanvas.backend import export_sequence, load_volume, write_volume
-import yt
-
-def load_fn(path):
-    return load_volume(yt.load(path), fields=["density"], layout="levels")
-
-def write_fn(hierarchy, frame, interpolated):
-    sidecars = write_volume(hierarchy, "Out/Cloud", frame=frame, fields="density", log=True,
-                            space={"scale": 100})
-    return {"files": [p[:-5] for p in sidecars]}
-
-export_sequence("Data", "Out", load_fn, write_fn, interp_field="density", workers=1)
-```
-
-`write_volume(data, stream, frame=None, fields=None, log=False, space=None, split="auto", bands=None,
-band_options=None, half_float=False, object_name=None, extra=None, units=None, core_field=None)`
-writes a `GridBlock` or a `FieldHierarchy` and returns the sidecar paths
-(details: [Volume data](Backend/Volume_Data.md)).
+- [Plugins](Plugins.md): the built-in loaders, ops and layers, and how to add your own.
+- [Pipeline internals](Internals.md): what `astrocanvas run` does step by step.
+- Details per data type: [volume (AMR) data](Volume_Data.md), [particle (SPH) data](Particle_Data.md),
+  [planetary material states](Planetary_EoS.md), [HDF5 files](Save_and_load.md).

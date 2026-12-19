@@ -189,5 +189,5 @@ sph_point_to_mesh("Dust", radius_attr="smoothing_length", material_name="Dust_me
 ## See also
 
 - [`Animation_setup`](Animation_setup.md) — import animated HDF5 and VDB data before applying these effects
-- [`Volume_Data`](../Backend/Volume_Data.md) — backend volume export paths that feed Blender volume materials
+- [`Volume_Data`](../Pipeline/Volume_Data.md) — backend volume export paths that feed Blender volume materials
 - [`Object_and_scene`](Object_and_scene.md) — practical usage guide for `object.py` and `scene.py`

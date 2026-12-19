@@ -191,7 +191,7 @@ astrocanvas plugins                 # every loader, op and layer, with its optio
 ```
 
 Your own steps go in a small Python file listed under `"plugins"`; see
-[Pipeline](Documentation/Pipeline.md) for how to write one.
+[Plugins](Documentation/Pipeline/Plugins.md) for how to write one.
 
 ### 2. `view.json`: the web viewer
 
@@ -318,7 +318,7 @@ Keys starting with `_` are comments; paths are relative to `blender.json`.
 `max_bounces`, `transparent_max_bounces`, `volume_step_rate`, `volume_max_steps`, `view_transform`,
 `look`, `resolution`, `resolution_percentage`, `filepath`.
 
-All details: [Blender scene settings](Documentation/Blender/Scene_settings.md).
+All details: [Blender scene settings](Documentation/Blender/blender_json.md).
 
 ## Quickstart
 
@@ -430,12 +430,10 @@ python -m pytest tests
 
 ## Next steps
 
-The documentation explains each layer and the lower-level functions behind the export presets:
+The [documentation](https://stanley-lee-glitch.github.io/AstroCanvas/) has a page for each JSON file and one on how each works inside:
 
-- [`Documentation/Architecture.md`](Documentation/Architecture.md): the five layers, the export loop and the `.vdb.json` sidecar format
-- [`Documentation/Backend/Volume_Data.md`](Documentation/Backend/Volume_Data.md): AMR/grid loading (`load_volume` layouts), VDB and surface export
-- [`Documentation/Backend/Particle_Data.md`](Documentation/Backend/Particle_Data.md): SPH loading, SPH → grid, band VDBs for glass bands
-- [`Documentation/Backend/Save_and_load.md`](Documentation/Backend/Save_and_load.md): the HDF5 exchange format
-- [`Documentation/Blender/Animation_setup.md`](Documentation/Blender/Animation_setup.md): importing sequences, the core-tracking camera
-- [`Documentation/Blender/Node_and_shading.md`](Documentation/Blender/Node_and_shading.md): materials (band materials, AMR level blending), glass bands, Geometry Nodes
-- [`Documentation/Blender/Object_and_scene.md`](Documentation/Blender/Object_and_scene.md): objects, camera, lights, render settings
+- [Getting started](Documentation/Getting_started.md) and [Examples](Documentation/Examples.md)
+- `pipeline.json`: [options](Documentation/Pipeline/pipeline_json.md), [plugins](Documentation/Pipeline/Plugins.md), [internals](Documentation/Pipeline/Internals.md)
+- `view.json`: [options](Documentation/Viewer/view_json.md), [internals](Documentation/Viewer/Internals.md)
+- `blender.json`: [options](Documentation/Blender/blender_json.md), [internals](Documentation/Blender/Internals.md)
+- [Architecture](Documentation/Architecture.md): the five layers (load, calculate, convert, sequence, Blender), the export loop and the file formats
