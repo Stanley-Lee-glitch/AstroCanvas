@@ -2,7 +2,7 @@
 Field calculations on uniform grids (numpy / scipy only: arrays in, arrays out).
 
 No file I/O, meshes or VDBs here. The converters in ``grid_to_surface.py`` and
-``grid_to_vdb.py`` call these functions, so the mesh path and the volume path
+``volume_export.py`` call these functions, so the mesh path and the volume path
 share one implementation.
 
 Ridge detection (used by ``grid_to_ridge_surface`` and the "ridge" band mode)
@@ -30,6 +30,9 @@ from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 from scipy import ndimage
+
+import logging
+logger = logging.getLogger("astrocanvas")
 
 BAND_MODES = ("contour", "ridge")
 
@@ -84,8 +87,8 @@ def hessian_ridge_mask(
     lambda_th = np.percentile(l3, lambda_pct)
     wide_surface_zone = (l3 < lambda_th) & (l3 < l2)
     if verbose:
-        print(f"  Threshold l3 : {lambda_th:.6f}  (percentile {lambda_pct})")
-        print(f"  Wide zone    : {wide_surface_zone.sum()} / {volume.size} voxels")
+        logger.debug(f"  Threshold l3 : {lambda_th:.6f}  (percentile {lambda_pct})")
+        logger.debug(f"  Wide zone    : {wide_surface_zone.sum()} / {volume.size} voxels")
 
     # NMS along the ridge normal (border voxels are skipped, as in the original loop)
     zone = wide_surface_zone.copy()
@@ -107,7 +110,7 @@ def hessian_ridge_mask(
     thin_ridge_mask = np.zeros(shape, dtype=bool)
     thin_ridge_mask[z[keep], y[keep], x[keep]] = True
     if verbose:
-        print(f"  Ridge voxels : {thin_ridge_mask.sum()}  (after NMS)")
+        logger.debug(f"  Ridge voxels : {thin_ridge_mask.sum()}  (after NMS)")
     return thin_ridge_mask, smoothed
 
 
@@ -124,21 +127,21 @@ def filter_ridge_components(
     sorted_sizes = np.sort(component_sizes[1:])[::-1]
 
     if print_components:
-        print(f"  Total components : {num_features}")
-        print(f"\n  {'Rank':>4}  {'Size (voxels)':>14}  {'Kept?':>6}")
-        print(f"  {'-'*30}")
+        logger.debug(f"  Total components : {num_features}")
+        logger.debug(f"\n  {'Rank':>4}  {'Size (voxels)':>14}  {'Kept?':>6}")
+        logger.debug(f"  {'-'*30}")
         for i, s in enumerate(sorted_sizes[:30]):
             kept = "YES" if s >= min_cluster_size else "no"
-            print(f"  #{i+1:>3}  {s:>14}  {kept:>6}")
+            logger.debug(f"  #{i+1:>3}  {s:>14}  {kept:>6}")
         if len(sorted_sizes) > 30:
-            print(f"  ... ({len(sorted_sizes)-30} more, all smaller than #{30})")
+            logger.debug(f"  ... ({len(sorted_sizes)-30} more, all smaller than #{30})")
 
     large_components = component_sizes >= min_cluster_size
     large_components[0] = False
     cleaned_mask = large_components[labeled]
     if verbose:
-        print(f"\n  Components kept  : {int(large_components[1:].sum())} / {num_features}")
-        print(f"  Voxels           : {mask.sum()} → {cleaned_mask.sum()}")
+        logger.debug(f"\n  Components kept  : {int(large_components[1:].sum())} / {num_features}")
+        logger.debug(f"  Voxels           : {mask.sum()} → {cleaned_mask.sum()}")
     return cleaned_mask
 
 
@@ -158,16 +161,15 @@ def detect_ridges(
       "smoothed" : the smoothed volume the ridges were found on
     """
     if verbose:
-        print(f"STEP 1: Ridge Detection")
-        print(f"  Volume shape : {np.shape(volume)}")
-        print(f"  Sigma        : {sigma}")
-        print(f"  Lambda pct   : {lambda_pct}")
+        logger.debug(f"STEP 1: Ridge Detection")
+        logger.debug(f"  Volume shape : {np.shape(volume)}")
+        logger.debug(f"  Sigma        : {sigma}")
+        logger.debug(f"  Lambda pct   : {lambda_pct}")
     raw_mask, smoothed = hessian_ridge_mask(volume, sigma=sigma, lambda_pct=lambda_pct, verbose=verbose,
                                            log_transform=log_transform)
     if verbose:
-        print(f"\n{'-'*50}")
-        print(f"STEP 2: Component Filtering")
-        print(f"  Min cluster size : {min_cluster_size}")
+        logger.debug(f"STEP 2: Component Filtering")
+        logger.debug(f"  Min cluster size : {min_cluster_size}")
     mask = filter_ridge_components(raw_mask, min_cluster_size, print_components=print_components, verbose=verbose)
     return {"mask": mask, "raw_mask": raw_mask, "smoothed": smoothed}
 
@@ -190,7 +192,7 @@ def ridge_relative_field(
     ridges = detect_ridges(volume, sigma=sigma, lambda_pct=lambda_pct, min_cluster_size=min_cluster_size)
     mask, smoothed = ridges["mask"], ridges["smoothed"]
     if not mask.any():
-        print("  Warning: no ridge found, ridge-relative field is empty.")
+        logger.warning("  Warning: no ridge found, ridge-relative field is empty.")
         return np.zeros(volume.shape, dtype=np.float32)
     dist, idx = ndimage.distance_transform_edt(~mask, return_indices=True)
     height = smoothed[tuple(idx)]
@@ -238,7 +240,7 @@ def band_fields(
         if smooth_sigma:
             a = ndimage.gaussian_filter(a, smooth_sigma)
         if mode == "ridge":
-            print(f"  Ridge-relative field for {layer['field']} ...")
+            logger.debug(f"  Ridge-relative field for {layer['field']} ...")
             a = ridge_relative_field(a, **ridge_kwargs)
         out[name] = a.astype(np.float32)
     return out

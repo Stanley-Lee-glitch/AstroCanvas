@@ -5,7 +5,7 @@
 #SBATCH --cpus-per-task=24
 #SBATCH --mem=32G
 
-# Stromgren, headless, in one job: the backend exports the snapshots in Data/ to
+# Stromgren, headless, in one job: the backend (pipeline.json) exports the snapshots in Data/ to
 # Output/Stromgren/ while Blender renders each frame as soon as it is ready.
 #   sbatch run.sh            (or: bash run.sh)
 # Renders go to Render/Stromgren_XXXX.png. Logs: Output/backend.log, Render/blender.log.
@@ -36,7 +36,7 @@ if [ "${SKIP_BACKEND:-0}" = "1" ]; then
 else
     # old frames would look finished to the loop below, so start from an empty output folder
     rm -rf "$OUT" Output/sequence.json Output/.export_done
-    ( "$PYTHON" -u Stromgren_Backend.py > Output/backend.log 2>&1; echo $? > Output/.export_done ) &
+    ( "$PYTHON" -u ../../cli.py run pipeline.json > Output/backend.log 2>&1; echo $? > Output/.export_done ) &
     BACKEND_PID=$!
     echo "Backend export started (pid $BACKEND_PID), log: Output/backend.log"
 fi

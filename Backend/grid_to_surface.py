@@ -7,6 +7,9 @@ from .surface_data import SurfaceData
 from .field_ops import detect_ridges
 from typing import Union, List, Dict
 
+import logging
+logger = logging.getLogger("astrocanvas")
+
 
 def _marching_cubes(volume, level, spacing=(1.0, 1.0, 1.0)):
     """scikit-image's marching cubes (Lewiner et al. 2003), imported only when needed."""
@@ -69,27 +72,26 @@ def grid_to_surface(
     if field is None:
         field = list(grid_data.fields.keys())[0] if len(grid_data.fields) == 1 else "density"
 
-    print(f"\n{'='*50}")
-    print(f"Running Isosurface Extraction for field {field} at threshold {threshold}...")
-    print(f"{'-'*50}")
+    logger.debug(f"Running Isosurface Extraction for field {field} at threshold {threshold}...")
+    logger.debug(f"{'-'*50}")
 
     try:
         verts, faces, normals, _ = _marching_cubes(grid_data.fields[field], level=threshold)
     except ValueError as e:
-        print(f"  [WARNING] marching_cubes failed for {field}: {e}")
+        logger.warning(f"  marching_cubes failed for {field}: {e}")
         return None
 
-    print(f"  Vertices  : {len(verts)}")
-    print(f"  Faces     : {len(faces)}")
+    logger.debug(f"  Vertices  : {len(verts)}")
+    logger.debug(f"  Faces     : {len(faces)}")
 
     verts = _place_vertices(verts, grid_data, scale=scale, center=center)
-    print(f"  Placed in the box {grid_data.left_edge} .. {grid_data.right_edge}"
+    logger.debug(f"  Placed in the box {grid_data.left_edge} .. {grid_data.right_edge}"
           f"{' (centred on the box centre)' if center else ''}, scale {scale}")
 
     if build_obj:
         obj_path = f"{field}_surface.obj"
         write_obj(obj_path, verts, faces, normals)
-        print(f"  Exported  : {obj_path}")
+        logger.debug(f"  Exported  : {obj_path}")
 
     if plot_surface:
         field_volume = grid_data.fields[field]
@@ -105,9 +107,9 @@ def grid_to_surface(
         output_path = path if path is not None else f"{field}_isosurface.png"
         plt.savefig(output_path, dpi=150)
         plt.show()
-        print(f"  Saved        : {output_path}")
+        logger.debug(f"  Saved        : {output_path}")
 
-    print(f"{'='*50}\n")
+    logger.debug(f"{'='*50}\n")
     return SurfaceData(vertices=verts, faces=faces, normals=normals)
 
 
@@ -143,8 +145,8 @@ def grid_to_surfaces(
         if result is not None:
             surfaces[field] = result
         else:
-            print(f"  [WARNING] Skipping '{field}' due to extraction failure.")
-            print(f"{'='*50}\n")
+            logger.warning(f"  Skipping '{field}' due to extraction failure.")
+            logger.debug(f"{'='*50}\n")
 
     return surfaces
 
@@ -208,11 +210,10 @@ def grid_to_ridge_surface(
     volume = grid_data.fields[field]
     shape = volume.shape
 
-    print(f"\n{'='*50}")
-    print(f"Running Ridge Surface Extraction for field {field}...")
-    print(f"{'-'*50}")
+    logger.debug(f"Running Ridge Surface Extraction for field {field}...")
+    logger.debug(f"{'-'*50}")
     # STEP 1 + 2: Ridge detection (Hessian + NMS) and component filtering, shared with
-    # the "ridge" band mode of grid_to_band_vdb (see field_ops.py)
+    # the "ridge" band mode of write_volume(bands=...) (see field_ops.py)
     ridges = detect_ridges(
         volume,
         sigma=sigma,
@@ -226,15 +227,14 @@ def grid_to_ridge_surface(
     smoothed = ridges["smoothed"]
 
     # STEP 3: Poisson Surface Reconstruction
-    print(f"\n{'-'*50}")
-    print(f"STEP 3: Poisson Reconstruction")
-    print(f"  Normal K     : {normal_k}")
-    print(f"  Grid sigma   : {grid_sigma}")
-    print(f"  Isovalue pct : {isovalue_pct}")
+    logger.debug(f"STEP 3: Poisson Reconstruction")
+    logger.debug(f"  Normal K     : {normal_k}")
+    logger.debug(f"  Grid sigma   : {grid_sigma}")
+    logger.debug(f"  Isovalue pct : {isovalue_pct}")
 
     z_pts, y_pts, x_pts = np.where(cleaned_mask)
     points = np.column_stack([x_pts, y_pts, z_pts]).astype(np.float32)
-    print(f"  Ridge points : {len(points)}")
+    logger.debug(f"  Ridge points : {len(points)}")
 
     tree      = cKDTree(points)
     _, idx    = tree.query(points, k=normal_k)
@@ -247,7 +247,7 @@ def grid_to_ridge_surface(
     outward   = points - points.mean(axis=0)
     flip_mask = np.einsum('ni,ni->n', normals, outward) < 0
     normals[flip_mask] *= -1
-    print(f"  Normals      : computed")
+    logger.debug(f"  Normals      : computed")
 
     xi, yi, zi = x_pts.astype(int), y_pts.astype(int), z_pts.astype(int)
     nx_grid = np.zeros(shape, dtype=np.float32)
@@ -259,7 +259,7 @@ def grid_to_ridge_surface(
     nx_grid = ndimage.gaussian_filter(nx_grid, sigma=grid_sigma)
     ny_grid = ndimage.gaussian_filter(ny_grid, sigma=grid_sigma)
     nz_grid = ndimage.gaussian_filter(nz_grid, sigma=grid_sigma)
-    print(f"  Normal field : splatted")
+    logger.debug(f"  Normal field : splatted")
 
     divergence = (np.gradient(nx_grid, axis=2) +
                   np.gradient(ny_grid, axis=1) +
@@ -275,26 +275,26 @@ def grid_to_ridge_surface(
     chi_fft          = div_fft / lap_eig
     chi_fft[0, 0, 0] = 0.0
     chi              = np.real(np.fft.ifftn(chi_fft)).astype(np.float32)
-    print(f"  Poisson      : solved, chi range [{chi.min():.4f}, {chi.max():.4f}]")
+    logger.debug(f"  Poisson      : solved, chi range [{chi.min():.4f}, {chi.max():.4f}]")
 
     isovalue = np.percentile(chi[zi, yi, xi], isovalue_pct)
-    print(f"  Isovalue     : {isovalue:.6f}  (percentile {isovalue_pct})")
+    logger.debug(f"  Isovalue     : {isovalue:.6f}  (percentile {isovalue_pct})")
 
     verts, faces, _, _ = _marching_cubes(chi, level=isovalue)
     verts = _place_vertices(verts, grid_data, scale=scale, center=center)
-    print(f"  Placed in the box {grid_data.left_edge} .. {grid_data.right_edge}, scale {scale}")
+    logger.debug(f"  Placed in the box {grid_data.left_edge} .. {grid_data.right_edge}, scale {scale}")
     
 
-    print(f"\n  {'-'*44}")
-    print(f"  Final Surface:")
-    print(f"  Vertices : {len(verts)}")
-    print(f"  Faces    : {len(faces)}")
-    print(f"  {'-'*44}\n")
+    logger.debug(f"\n  {'-'*44}")
+    logger.debug(f"  Final Surface:")
+    logger.debug(f"  Vertices : {len(verts)}")
+    logger.debug(f"  Faces    : {len(faces)}")
+    logger.debug(f"  {'-'*44}\n")
     
     if build_obj:
         obj_path = f"{field}_surface.obj"
         write_obj(obj_path, verts, faces)
-        print(f"  Exported     : {obj_path}")
+        logger.debug(f"  Exported     : {obj_path}")
 
     if plot_check:
         shape = volume.shape
@@ -331,7 +331,7 @@ def grid_to_ridge_surface(
         output_path = path if path is not None else f"{field}_ridge_surface.png"
         plt.savefig(output_path, dpi=150)
         plt.show()
-        print(f"  Saved        : {output_path}")
-        print(f"  {'='*50}\n")
+        logger.debug(f"  Saved        : {output_path}")
+        logger.debug(f"  {'='*50}\n")
 
     return SurfaceData(vertices=verts, faces=faces)

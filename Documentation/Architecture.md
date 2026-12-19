@@ -1,6 +1,6 @@
 # Architecture
 
-*Covers how the modules fit together, `Backend/workflow.py` (the export loop), `Backend/vdb_io.py` (the `.vdb.json` sidecar) and `Backend/field_ops.py` (the calculations).*
+*Covers how the modules fit together, `Backend/pipeline.py` (`pipeline.json`), `Backend/workflow.py` (the export loop), `Backend/vdb_io.py` (the `.vdb.json` sidecar) and `Backend/field_ops.py` (the calculations).*
 
 AstroCanvas is split into five layers. Each layer only uses the layers before it, so the science
 (loading, maths, file writing) runs in a normal Python environment and Blender only reads finished files.
@@ -15,8 +15,8 @@ AstroCanvas is split into five layers. Each layer only uses the layers before it
 |---|---|---|
 | 1. Load | `volume_data.py` (`load_volume`), `particle_data.py` (`load_particles`), `swift_species_map.py` | The only layer that uses `yt`. Returns plain containers: `FieldHierarchy` / `GridBlock` / `SPHParticleData`. |
 | 2. Calculate | `field_ops.py`, `sph_particle_to_grid.py` | numpy / scipy / numba only. Arrays in, arrays out; no files, no `yt`, no `bpy`. |
-| 3. Convert | `vdb_io.py`, `grid_to_vdb.py`, `grid_to_surface.py`, `save_load_hdf5.py` | Writes files. Only `vdb_io.write_vdb` imports `openvdb`, and it always writes the sidecar. |
-| 4. Sequence | `workflow.py` | One loop (`export_sequence`) over a snapshot folder. The `export_*_sequence` functions are presets that only say how to load one snapshot and write one frame. |
+| 3. Convert | `vdb_io.py`, `volume_export.py`, `grid_to_surface.py`, `save_load_hdf5.py` | Writes files. `volume_export.write_volume` writes any grid or hierarchy; only `vdb_io.write_vdb` imports `openvdb`, and it always writes the sidecar. |
+| 4. Sequence | `pipeline.py`, `builtin_plugins.py`, `workflow.py` | `run(pipeline.json)` picks a loader, ops and layers by name (plugins) and hands them to one loop (`export_sequence`) over a snapshot folder. |
 | 5. Blender | `Blender_Import/`, `Blender_Effect/` | Runs inside Blender. Reads the sidecar from each imported object (`astrovis_meta`), never parses file names for physics. |
 
 Import the first four layers from `astrocanvas.backend` (normal Python) and the Blender layer from
@@ -24,28 +24,36 @@ Import the first four layers from `astrocanvas.backend` (normal Python) and the 
 
 ## Which function to use
 
-| You want to… | Use |
-|---|---|
-| Render AMR/grid snapshots as a volume | `export_volume_vdb_sequence(..., layout="levels")` → `setup_volume_animation(..., material=amr_level_band_material(...))` |
-| Follow a collapsing core with the camera | `compute_core_track` + `setup_core_tracking_camera` on a `layout="levels"` export |
-| Render SPH snapshots as a volume | `export_particle_vdb_sequence` → `setup_volume_animation` + `create_band_material` / `create_field_volume_material` |
-| Render glass-like species shells | `export_particle_vdb_sequence(..., bands=LAYERS, normalize=True)` → `setup_volume_animation` → `render_glass_bands` |
-| Render an isosurface / ridge surface as a mesh | `export_volume_surface_sequence` or `export_particle_surface_sequence` → `setup_animation` |
-| Animate raw particles | `export_particle_particle_sequence` → `setup_animation` |
-| Write your own exporter for another file type | `export_sequence(input_dir, output_dir, load_fn, write_fn)` |
+Every backend run is a `pipeline.json` (see [Pipeline](Pipeline.md)); the table says which loader and layer to put in it.
+
+| You want to… | `pipeline.json` | Blender |
+|---|---|---|
+| Render AMR/grid snapshots as a volume | `load: {"type": "volume", "layout": "levels"}`, `layers: [{"type": "volume"}]` | `setup_volume_animation(..., material=amr_level_band_material(...))` |
+| Follow a collapsing core with the camera | the same (each level sidecar stores the core) | `compute_core_track` + `setup_core_tracking_camera` |
+| Render SPH snapshots as a volume | `load: {"type": "particles"}`, `layers: [{"type": "volume", "res": 256}]` | `setup_volume_animation` + `create_band_material` / `create_field_volume_material` |
+| Render glass-like species shells | a `volume` layer with `bands`, `space: {"center": true, "fit": 1}` | `setup_volume_animation` → `render_glass_bands` |
+| Render an isosurface / ridge surface as a mesh | `layers: [{"type": "surface", "field": ..., "threshold": ...}]` (or `"ridge": true`) | `setup_animation` |
+| Animate raw particles | `layers: [{"type": "particles", "fields": [...]}]` | `setup_animation` |
+| Add your own calculation or output | a plugin file with an `op` or `layer` (see [Pipeline](Pipeline.md#your-own-plugin)) | |
+| Loop over snapshots in your own script | `export_sequence(input_dir, output_dir, load_fn, write_fn)` | |
 
 ## The export loop: `export_sequence`
 
-### ```export_sequence(input_dir, output_dir, load_fn, write_fn, start_frame=None, end_frame=None, interpolate_missing=True, max_interp_gap=3, interp_field=None, patterns=None) -> dict```
+### ```export_sequence(input_dir, output_dir, load_fn, write_fn, start_frame=None, end_frame=None, interpolate_missing=True, max_interp_gap=3, interp_field=None, patterns=None, manifest=None, workers=1, resume=False) -> dict```
+
+`astrocanvas.run` calls this with the pipeline's loader and layers; call it yourself for a one-off script.
 
 | Param | Meaning |
 |---|---|
 | `load_fn(path)` | Loads one snapshot and returns its data (`FieldHierarchy`, `GridBlock` or particles). |
-| `write_fn(data, frame_num, interpolated)` | Writes one frame; may return a dict describing what it wrote. |
+| `write_fn(data, frame_num, interpolated)` | Writes one frame; may return `{"files": [...], "facts": {...}}`, which goes into `sequence.json`. |
 | `start_frame`, `end_frame` | **Positions in the sorted snapshot list**, not snapshot numbers. |
 | `interpolate_missing`, `max_interp_gap` | Fill gaps of at most this many missing or failed snapshots by linear interpolation of the neighbours. |
 | `interp_field` | Field to interpolate (`None` = every field). |
 | `patterns` | Glob pattern(s) for the snapshot files; default `.athdf`, `.hdf5`, `.h5`. |
+| `manifest` | Static entries for `sequence.json` (object name, layers, ...). |
+| `workers` | Export this many frames at once, one process each (`load_fn` and `write_fn` must be picklable: top-level functions or `functools.partial` of them). |
+| `resume` | Skip frames that an earlier run listed in `sequence.json` and whose files are all still there. |
 
 What it does:
 
@@ -57,19 +65,20 @@ What it does:
    gap are kept in memory, so long runs don't fill the RAM.
 4. Frame numbers are positions in the sorted list, so a missing snapshot keeps its frame slot.
 
-Returns `exports`, `interpolated_frames`, `unfilled_frames`, `failed_frames`,
+Returns `exports`, `interpolated_frames`, `unfilled_frames`, `failed_frames`, `resumed_frames`,
 `missing_snapshot_numbers`, `snapshot_count`, `irregular_gaps`, `output_dir`.
 
 ```python
 import yt
-from astrocanvas.backend import export_sequence, load_volume, grid_to_vdb
+from astrocanvas.backend import export_sequence, load_volume, write_volume
 
 def load_fn(path):
     return load_volume(yt.load(path), fields=["temperature"], layout="levels")
 
 def write_fn(hierarchy, frame, interpolated):
     level = hierarchy.levels[max(hierarchy.levels)]
-    grid_to_vdb(level.blocks[0], field="temperature", file_path=f"out/frame_{frame:04d}/T")
+    sidecars = write_volume(level.blocks[0], "out/T", frame=frame, fields="temperature")   # out/T/T_NNNN.vdb
+    return {"files": [p[:-5] for p in sidecars]}
 
 summary = export_sequence("snapshots", "out", load_fn, write_fn, interp_field="temperature")
 ```
@@ -83,24 +92,24 @@ A shortened example for one Star Formation AMR level:
 ```text
 {
   "astrovis_vdb": 1,
-  "vdb": "Star_Formation_frame_24_level_3.vdb",
+  "vdb": "Star_Formation_level_3_0024.vdb",
   "object_name": "Star_Formation",
   "grids": [
     {"name": "density", "field": "density", "log": true,
      "range": [-1.2, 6.4], "background": -2.2,
      "left_edge": [-6.25, -6.25, -6.25], "right_edge": [6.25, 6.25, 6.25],
-     "cell_size": [0.098, 0.098, 0.098], "dims": [128, 128, 128]}
+     "cell_size": [0.098, 0.098, 0.098], "dims": [128, 128, 128], "units": "code_mass/code_length**3"}
   ],
   "bounds": {"left_edge": [-6.25, -6.25, -6.25], "right_edge": [6.25, 6.25, 6.25]},
   "scale": 100.0,
   "extra": {"layout": "amr_level", "level": 3, "coarsest": false,
-            "child_bounds": {"left_edge": [...], "right_edge": [...]}, "core": {...}}
+            "child_bounds": {"left_edge": [...], "right_edge": [...]}, "core": {...}, "block_id": 0}
 }
 ```
 
 | Key | Meaning |
 |---|---|
-| `grids[]` | One entry per grid in the file. `name` is the Blender attribute name; `log` says the values are `log10(field)`; `range` is the written min/max; boxes are in world units (after `scale`). |
+| `grids[]` | One entry per grid in the file. `name` is the Blender attribute name; `log` says the values are `log10(field)`; `range` is the written min/max; boxes are in world units (after the `space` rule); `units` is the field's unit before `log`. |
 | `background` | VDB background value. Defaults to just below the grid minimum so every voxel is kept (a background equal to the minimum drops the uniform voxels and Blender shows the box edge). |
 | `bounds` | Union of all grid boxes. |
 | `extra` | Exporter-specific. AMR levels: `level`, `coarsest`, `child_bounds` (box of the next finer level), `core` (from `find_core`). Glass bands: `layout: "glass_bands"` and `layers`. |
@@ -122,18 +131,21 @@ In Blender, `setup_volume_animation` stores the sidecar on each object as the cu
 
 ## The sequence manifest: `sequence.json`
 
-Every `export_*_sequence` (through `export_sequence`) writes `output_dir/sequence.json`. It is
+Every export (`astrocanvas run`, or `export_sequence` directly) writes `output_dir/sequence.json` (`astrovis_sequence: 2`; version 1 files are still read). It is
 rewritten after every finished frame with `"complete": false`, and a last time with
 `"complete": true`, so a renderer running next to the export (the examples' `run.sh`) knows
 which frames are done.
 
 | Key | Meaning |
 |---|---|
-| `frames[]` | `frame`, `snapshot_number`, `source` (snapshot file), `time` (code units), `interpolated`, `files` (relative to the folder) |
-| `streams` | `{name: {dir, frames}}`: each stream is one numbered file sequence `<dir>/<name>_NNNN.vdb` (one AMR level, or one particle export) that Blender plays on one object |
-| `field`, `field_range`, `log`, `scale`, `layout`, `object_name` | What was exported; `field_range` is the global min/max over all frames |
+| `frames[]` | `frame`, `snapshot_number`, `source` (snapshot file), `time` (code units), `interpolated`, `files` (relative to the folder), `facts` (per layer: value `ranges`, AMR `core`, ...) |
+| `streams` | `{name: {dir, frames, format}}`: each stream is one numbered file sequence `<dir>/<name>_NNNN.vdb` or `.h5` (one AMR level, one volume, one mesh or particle layer) that Blender plays on one object |
+| `layers` | name, type and kind (`volume`, `surface`, `points`, ...) of each pipeline layer |
+| `field_ranges` | global min/max of every written field, per layer; `field` and `field_range` too when there is only one |
+| `object_name`, `kind`, `context` | the pipeline's name, `"pipeline"`, and what setup plugins found (e.g. a fixed box centre) |
 | `snapshot_step`, `missing_snapshot_numbers`, `failed_frames`, `unfilled_frames`, `irregular_gaps` | Gap bookkeeping |
-| `export` | The export call: `function`, `arguments`, `astrovis_commit`, `written` (UTC) |
+| `export` | The export call: `function` (`astrocanvas.run`), `arguments` (the whole pipeline, paths relative to the output folder), `astrovis_commit`, `written` (UTC) |
+| `versions` | astrocanvas version and commit, Python, numpy, scipy, yt, h5py, scikit-image, numba, openvdb |
 
 VDB exports use one folder per stream:
 
@@ -151,7 +163,7 @@ Older exports with `frame_XXXX/` folders still import the old way (one object pe
 
 ## Calculations: `field_ops.py`
 
-Pure numpy/scipy functions, shared by the exporters and usable on any 3D array.
+Pure numpy/scipy functions, shared by the plugins and usable on any 3D array.
 
 | Function | Meaning |
 |---|---|

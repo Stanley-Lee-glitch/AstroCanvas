@@ -1,4 +1,4 @@
-"""Stromgren SWIFT snapshot -> the 4 glass-band fields of Stromgren_Backend.py (saved as OUT.npz + OUT.json),
+"""Stromgren SWIFT snapshot -> the 4 glass-band fields of the Strömgren pipeline.json (saved as OUT.npz + OUT.json),
 for `make_viewer.py strom OUT.npz`.
     python build_stromgren.py SNAPSHOT.hdf5 OUT RES      (RES 256 ~ 1-2 min)"""
 import runpy, sys, time, json, pathlib, numpy as np
