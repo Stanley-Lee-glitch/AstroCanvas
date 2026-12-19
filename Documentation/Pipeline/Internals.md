@@ -82,11 +82,19 @@ particles.
 |---|---|---|
 | loader `volume` | `load_volume_snapshot` | `yt.load` then `volume_data.load_volume` ([Volume data](Volume_Data.md)) |
 | loader `particles` | `load_particle_snapshot` | `yt.load` then `particle_data.load_particles`, through yt's standard particle fields, so any yt SPH frontend works ([Particle data](Particle_Data.md)) |
-| derived `species_fraction` | `species_fraction` | ion fraction getters from `swift_species_map` |
-| op `phase_fields` | `phase_fields` | `planetary_eos.add_phase_fields` ([Planetary material states](Planetary_EoS.md)) |
 | layer `volume` | `VolumeLayer` | particles: `crop_particles` + `sph_to_grid` in `prepare`; then `volume_export.write_volume` |
 | layer `surface` | `SurfaceLayer` | `grid_to_surface`, merges AMR blocks (`merge_surfaces`, `drop_faces_inside`), writes `.h5` |
 | layer `particles` | `ParticlesLayer` | positions in world units (`space`) and fields, writes `.h5` |
+
+## `Backend/plugin/` (example plugins, named in `"plugins"`)
+
+| Plugin | File / function | Notes |
+|---|---|---|
+| derived `species_fraction` | `swift_chimes_species.species_fraction` | ion fraction getters (`generate_species_fraction_fields`) |
+| op `phase_fields` | `aneos_phase.phase_fields` | `add_phase_fields` ([Planetary material states](Planetary_EoS.md)) |
+
+`load_config` resolves a `"plugins"` entry that is a bare name (no path) and is not a file next to
+pipeline.json to `Backend/plugin/<name>.py`.
 
 `crop_particles(p, box, kernel_scale, context, mask)` is public: plugins use it to cut a region before
 depositing.

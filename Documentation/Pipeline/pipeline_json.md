@@ -107,9 +107,13 @@ start with `_` (`"_comment"`, `"_res"`, ...) are notes and are ignored.
 | | `kernel_scale` | `1.0` | widen every particle's kernel |
 | | `box` | all particles | only a region: `{"center": [x, y, z], "size": L}` in code units |
 
-Built-in ops: `phase_fields` (ANEOS temperature, phase, melt and vapour fractions for planetary SPH;
-options `eos_dir`, `materials`, `material_field`, `energy_field`, `vapour_threshold`) and `deposit`
-(below).
+Built-in op: `deposit` (below).
+
+Ops and derived fields tied to one code or material are example plugins in `Backend/plugin/`,
+named under `"plugins"` by file name: `"aneos_phase"` (op `phase_fields`: ANEOS temperature, phase,
+melt and vapour fractions; Planet Impact) and `"swift_chimes_species"` (derived `species_fraction`:
+SWIFT/CHIMES ion fractions; Strömgren). They show how to define your own arrays
+([Plugins](Plugins.md)).
 
 ### Several objects per frame
 

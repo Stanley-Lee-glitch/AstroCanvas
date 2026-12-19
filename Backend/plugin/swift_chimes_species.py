@@ -1,3 +1,15 @@
+"""
+Example plugin: SWIFT CHIMES ion fractions as particle fields (a "derived" plugin).
+
+SWIFT stores every CHIMES species in one array, SpeciesFractions[:, i]. This file maps
+species names to columns and returns {"NII_fraction": getter, ...}: functions that
+read the array and return a plain numpy array for each particle. That is all a
+"derived" plugin does, so copy this file to define fields for your own code.
+
+pipeline.json:
+  "plugins": ["swift_chimes_species"],
+  "load": {"type": "particles", "derived": [{"type": "species_fraction", "element": "N"}]}
+"""
 import numpy as np
 
 import logging
@@ -69,3 +81,18 @@ def generate_species_fraction_fields(ds, species):
         logger.warning(f"Warning: Species '{species}' not found in ELEMENT_MAP or MOLECULE_MAP. Please write the callable function manually.")
 
     return fields
+
+# ------------------------------------------------------------------
+# pipeline.json entry point
+# ------------------------------------------------------------------
+
+from astrocanvas.Backend.pipeline import register   # noqa: E402
+
+
+def species_fraction(ds, options):
+    """{"NI_fraction": getter, "NII_fraction": ...} for one CHIMES element (or molecule)."""
+    return generate_species_fraction_fields(ds, options["element"])
+
+
+species_fraction.options = {"element": "N"}
+register("derived", "species_fraction")(species_fraction)

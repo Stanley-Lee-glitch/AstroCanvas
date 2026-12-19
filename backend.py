@@ -45,7 +45,7 @@ from .Backend.vdb_io import (
 
 from .Backend.surface_data import SurfaceData
 
-from .Backend.planetary_eos import (
+from .Backend.plugin.aneos_phase import (
     PHASE_STATES,
     SWIFT_ANEOS,
     load_aneos_table,
@@ -79,7 +79,7 @@ from .Backend.field_ops import (
     find_core,
 )
 
-from .Backend.swift_species_map import (
+from .Backend.plugin.swift_chimes_species import (
     generate_species_fraction_fields
 )
 

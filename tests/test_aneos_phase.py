@@ -1,7 +1,7 @@
 import numpy as np
 
 from astrocanvas.Backend.particle_data import SPHFields, SPHParticleData
-from astrocanvas.Backend.planetary_eos import PHASE_STATES, add_phase_fields, aneos_lookup, phase_state
+from astrocanvas.Backend.plugin.aneos_phase import PHASE_STATES, add_phase_fields, aneos_lookup, phase_state
 from astrocanvas.Backend.save_load_hdf5 import load, save
 from astrocanvas.Backend.surface_data import SurfaceData
 
@@ -34,7 +34,7 @@ def test_lookup_inverts_energy_and_applies_lever_rule():
 
 
 def test_add_phase_fields_uses_code_units(monkeypatch):
-    import astrocanvas.Backend.planetary_eos as eos
+    import astrocanvas.Backend.plugin.aneos_phase as eos
     monkeypatch.setattr(eos, "load_aneos_table", lambda name, eos_dir=None: _table())
     # code units L = 1e8 cm, M = 1e27 g, t = 1 s: rho 5e-3 -> 5 g/cm3, u 1.5e-6 -> 1.5 MJ/kg
     p = SPHParticleData(coordinates=np.zeros((2, 3)), smoothing_lengths=np.ones(2), masses=np.ones(2),

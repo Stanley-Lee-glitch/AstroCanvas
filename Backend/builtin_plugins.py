@@ -1,11 +1,13 @@
 """
-The plugins that ship with AstroCanvas (see pipeline.py for how plugins work).
+The general plugins that ship with AstroCanvas (see pipeline.py for how plugins work).
 
 loader   volume      yt AMR or uniform grid data -> FieldHierarchy
          particles   yt SPH particles            -> SPHParticleData
-derived  species_fraction   SWIFT/CHIMES ion fractions, e.g. "NII_fraction"
-op       phase_fields       ANEOS temperature, phase, melt and vapour fractions
-         deposit            particle field(s) -> a named grid (data.grids), for layers to use
+op       deposit            particle field(s) -> a named grid (data.grids), for layers to use
+
+Plugins tied to one code or material (SWIFT CHIMES species, ANEOS phases) are in
+Backend/plugin/; a pipeline.json names them under "plugins" by file name.
+
 layer    volume      -> VDB sequence(s)          (grids as they are, or particles deposited on a grid)
          surface     -> mesh sequence (.h5)      (isosurface or ridge surface)
          particles   -> particle sequence (.h5)
@@ -81,46 +83,17 @@ load_particle_snapshot.options = {
     "fields": [],            # extra particle fields to read (coordinates, smoothing lengths,
                              # masses and densities are always read)
     "ptype": "PartType0",    # yt particle type; "gas" = the dataset's SPH type (any code)
-    "derived": [],           # field getters built from the first snapshot, e.g.
-                             # [{"type": "species_fraction", "element": "N"}]
+    "derived": [],           # field getters built from the first snapshot by a "derived"
+                             # plugin, e.g. [{"type": "species_fraction", "element": "N"}]
+                             # (Backend/plugin/swift_chimes_species.py)
     "yt": {},
 }
 register("loader", "particles")(load_particle_snapshot)
 
 
 # ==================================================================
-# Derived fields
-# ==================================================================
-
-def species_fraction(ds, options):
-    """{"NI_fraction": getter, "NII_fraction": ...} for one CHIMES element (SWIFT)."""
-    from .swift_species_map import generate_species_fraction_fields
-    return generate_species_fraction_fields(ds, options["element"])
-
-
-species_fraction.options = {"element": "N"}
-register("derived", "species_fraction")(species_fraction)
-
-
-# ==================================================================
 # Ops
 # ==================================================================
-
-def phase_fields(data, options, context):
-    """ANEOS phase fields on particles (planetary_eos.add_phase_fields)."""
-    from .planetary_eos import add_phase_fields
-    eos_dir = options["eos_dir"]
-    if eos_dir is not None and not os.path.isabs(eos_dir):
-        eos_dir = os.path.join(context.get("base_dir", ""), eos_dir)
-    materials = {int(k): v for k, v in options["materials"].items()} if options["materials"] else None
-    return add_phase_fields(data, material_field=options["material_field"], energy_field=options["energy_field"],
-                            materials=materials, eos_dir=eos_dir, vapour_threshold=options["vapour_threshold"])
-
-
-phase_fields.options = {"material_field": "MaterialIDs", "energy_field": "InternalEnergies",
-                        "materials": None, "eos_dir": None, "vapour_threshold": 0.9}
-register("op", "phase_fields")(phase_fields)
-
 
 def _is_particles(data):
     return hasattr(data, "smoothing_lengths")

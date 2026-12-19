@@ -1,6 +1,6 @@
 # Processing Particle Data
 
-*Covers `Backend/particle_data.py`, `Backend/sph_particle_to_grid.py`, and `Backend/swift_species_map.py`.*
+*Covers `Backend/particle_data.py`, `Backend/sph_particle_to_grid.py`, and `Backend/plugin/swift_chimes_species.py` (an example plugin).*
 
 Particle data refers to simulation snapshots produced by **Smoothed Particle Hydrodynamics (SPH)** codes, which represent a fluid as a set of discrete particles rather than a fixed grid. Each particle carries a position, mass, and a *smoothing length* — the radius over which its contribution is spread. [SWIFT](https://swift.strw.leidenuniv.nl/) is one example of an SPH code, and is used as the running example throughout this page.
 
@@ -196,7 +196,7 @@ The core rasterization is adapted from [`swiftsimio`](https://github.com/SWIFTSI
 
 ## Chemistry Species Helper for SWIFT
 
-Since `yt` doesn't natively support SWIFT's chemistry-species convention, `swift_species_map.py` provides lookup tables and a helper to expose them as loadable fields.
+Since `yt` doesn't natively support SWIFT's chemistry-species convention, `Backend/plugin/swift_chimes_species.py` (an example plugin, named in pipeline.json as `"plugins": ["swift_chimes_species"]`) provides lookup tables and a helper to expose them as loadable fields.
 
 ### Species map
 `ELEMENT_MAP` and `MOLECULE_MAP` are lookup tables encoding SWIFT's fixed `SpeciesFractions` column indexing.

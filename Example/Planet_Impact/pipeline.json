@@ -37,6 +37,6 @@
     {"type": "particles", "name": "Impact_debris", "where": "debris", "origin": "context:impact_center",
      "fields": ["T_K", "vel", "kernel", "melt", "fluidity", "pid"], "file": "Impact_mesh"}
   ],
-  "plugins": ["planet_impact.py"],
+  "plugins": ["aneos_phase", "planet_impact.py"],
   "output": {"dir": "Output"}
 }

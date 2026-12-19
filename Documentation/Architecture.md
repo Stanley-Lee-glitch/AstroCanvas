@@ -13,7 +13,7 @@ AstroCanvas is split into five layers. Each layer only uses the layers before it
 
 | Layer | Modules | Rule |
 |---|---|---|
-| 1. Load | `volume_data.py` (`load_volume`), `particle_data.py` (`load_particles`), `swift_species_map.py` | The only layer that uses `yt`. Returns plain containers: `FieldHierarchy` / `GridBlock` / `SPHParticleData`. |
+| 1. Load | `volume_data.py` (`load_volume`), `particle_data.py` (`load_particles`), `plugin/swift_chimes_species.py` (example plugin) | The only layer that uses `yt`. Returns plain containers: `FieldHierarchy` / `GridBlock` / `SPHParticleData`. |
 | 2. Calculate | `field_ops.py`, `sph_particle_to_grid.py` | numpy / scipy / numba only. Arrays in, arrays out; no files, no `yt`, no `bpy`. |
 | 3. Convert | `vdb_io.py`, `volume_export.py`, `grid_to_surface.py`, `save_load_hdf5.py` | Writes files. `volume_export.write_volume` writes any grid or hierarchy; only `vdb_io.write_vdb` imports `openvdb`, and it always writes the sidecar. |
 | 4. Sequence | `pipeline.py`, `builtin_plugins.py`, `workflow.py` | `run(pipeline.json)` picks a loader, ops and layers by name (plugins) and hands them to one loop (`export_sequence`) over a snapshot folder. |

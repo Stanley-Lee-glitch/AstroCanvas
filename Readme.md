@@ -190,10 +190,14 @@ are ignored. Paths are relative to the folder of `pipeline.json`.
 | | `kernel_scale` | `1.0` | widen every particle's kernel |
 | | `box` | all particles | only a region: `{"center": [x, y, z], "size": L}` in code units |
 
-Built-in ops: `phase_fields` (ANEOS temperature, phase, melt and vapour fractions for planetary SPH;
-options `eos_dir`, `materials`, `material_field`, `energy_field`, `vapour_threshold`) and `deposit`
-(particle `field` onto the named `grid`, as `as`, with `intensive`, `res`, `box`, `kernel_scale`,
+Built-in op: `deposit` (particle `field` onto the named `grid`, as `as`, with `intensive`, `res`, `box`, `kernel_scale`,
 `where`, `blur`, `scale`).
+
+Ops and derived fields tied to one code or material are example plugins in `Backend/plugin/`,
+named under `"plugins"` by file name: `"aneos_phase"` (op `phase_fields`: ANEOS temperature, phase,
+melt and vapour fractions; Planet Impact) and `"swift_chimes_species"` (derived `species_fraction`:
+SWIFT/CHIMES ion fractions; Strömgren). They show how to define your own arrays
+([Plugins](Documentation/Pipeline/Plugins.md)).
 
 **Several objects per frame.** A frame can hold any number of objects, each a built-in layer that
 names the grid or particle fields it is made from. Your plugin only calculates: its ops return

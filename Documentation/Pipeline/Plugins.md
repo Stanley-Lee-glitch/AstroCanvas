@@ -26,8 +26,6 @@ surface and particles), each a built-in layer.
 |---|---|---|
 | loader | `volume` | yt AMR or uniform-grid snapshot -> `FieldHierarchy`. Options: `fields`, `vtype`, `layout` (`"levels"`, `"blocks"`, `"auto"`), `levels`, `yt` (extra `yt.load` arguments) |
 | loader | `particles` | yt SPH snapshot -> `SPHParticleData`. Options: `ptype`, `fields`, `derived` (list of derived plugins), `yt` |
-| derived | `species_fraction` | SWIFT/CHIMES ion fractions (`NI_fraction`, `NII_fraction`, ...) of one `element` |
-| op | `phase_fields` | ANEOS temperature, phase state, melt and vapour fractions of planetary SPH particles ([Planetary material states](Planetary_EoS.md)) |
 | op | `deposit` | particle `field` (or a list) onto the named `grid`, as `as`: `intensive`, `res`, `box`, `kernel_scale`, `where` (a boolean particle field), `blur` (cells), `scale` (number or `"context:key"`). The first deposit into a grid sets its `res` and `box`; later ones add fields on the same cells |
 | layer | `volume` | grids, or particles deposited on a grid (`res`, `intensive`, `kernel_scale`, `box`), or a named `grid` from `deposit`, written as VDB with `fields`, `log` and `background` (a number or `{field: number}`), or as glass `bands`. AMR data: `split` = `"levels"` (one seamless grid per level), `"blocks"`, or `"single"` |
 | layer | `surface` | isosurface of `field` at `threshold` (of the data, or of a named `grid`), or a ridge surface (`ridge: true`). `attributes` samples grid fields onto the vertices (`{"logT": {"field": "logT", "inward": 1.5}}`), `flip_faces` reverses the winding. Written as `<name>/<name>_NNNN.h5` |
@@ -37,6 +35,34 @@ surface and particles), each a built-in layer.
 `<file>/<file>_NNNN.h5`, one object per layer name.
 
 Run `astrocanvas plugins` for every option and its default.
+
+## Example plugins (`Backend/plugin/`)
+
+The built-in plugins work for any simulation. Code tied to one simulation code or material is kept
+out of them, in `Backend/plugin/`, as ordinary plugin files written the same way as your own. A
+pipeline.json names one by file name, without a path:
+
+| File | Kind | Name | Does | Used by |
+|---|---|---|---|---|
+| `swift_chimes_species.py` | derived | `species_fraction` | SWIFT/CHIMES ion fractions (`NI_fraction`, `NII_fraction`, ...) of one `element` | Strömgren |
+| `aneos_phase.py` | op | `phase_fields` | ANEOS temperature, phase state, melt and vapour fractions of planetary SPH particles ([Planetary material states](Planetary_EoS.md)) | Planet Impact |
+
+```json
+"plugins": ["swift_chimes_species"],
+"load": {"type": "particles", "derived": [{"type": "species_fraction", "element": "N"}]}
+```
+
+They are the two ways to define your own arrays:
+
+- **Derived field** (`swift_chimes_species.py`): a function `f(ds, options)` that returns
+  `{"name": getter}`, where `getter(data)` reads the yt data and returns one numpy array. The loader
+  reads every named field through it, for every snapshot.
+- **Op** (`aneos_phase.py`): a function `f(particles, options, context)` that returns
+  `{"name": array}`, one value per particle. Here the arrays come from an external table
+  (downloaded once); later ops, `deposit` and layers use them by name.
+
+To write your own, copy one into your example folder, change the calculation and list the file
+(a path relative to pipeline.json) under `"plugins"`.
 
 ## Writing your own
 
@@ -105,7 +131,7 @@ def impact_center(first, options, cfg):
 impact_center.options = {}
 ```
 
-It runs after `ops`, so the `phase_state` field from the built-in `phase_fields` op is already there.
+It runs after `ops`, so the `phase_state` field from the `phase_fields` op (`Backend/plugin/aneos_phase.py`) is already there.
 
 **Ops that return arrays.** `impact_fields` splits every particle's mass into condensed and vapour
 mass and adds the fields the grids and the debris need; `gas_temperature` and `debris` work on the
@@ -129,7 +155,7 @@ grids with `deposit`, and declares each object with a built-in layer (shortened)
 
 ```json
 {
-  "plugins": ["planet_impact.py"],
+  "plugins": ["aneos_phase", "planet_impact.py"],
   "ops":   [{"op": "phase_fields", "eos_dir": "Data/EoS"}],
   "setup": [{"type": "impact_center"}],
   "compute": [

@@ -148,12 +148,23 @@ def load_config(config: Union[str, dict], overrides: Optional[dict] = None) -> d
     absolute = lambda p: p if p is None or os.path.isabs(p) else os.path.normpath(os.path.join(base, p))
     cfg["input"]["dir"] = absolute(cfg["input"]["dir"])
     cfg["output"]["dir"] = absolute(cfg["output"]["dir"])
-    cfg["plugins"] = [absolute(p) for p in cfg["plugins"]]
+    cfg["plugins"] = [_plugin_path(p, absolute) for p in cfg["plugins"]]
     cfg["_base"] = base
     if cfg["name"] is None:
         cfg["name"] = os.path.basename(os.path.dirname(cfg["output"]["dir"].rstrip(os.sep))) or "Object"
     _ensure_plugins(cfg)
     return cfg
+
+
+PLUGIN_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "plugin")
+
+
+def _plugin_path(p: str, absolute) -> str:
+    """A plugin file path (relative to pipeline.json), or the bare name of a file in Backend/plugin/."""
+    bundled = os.path.join(PLUGIN_DIR, p if p.endswith(".py") else p + ".py")
+    if os.sep not in p and "/" not in p and not os.path.exists(absolute(p)) and os.path.exists(bundled):
+        return bundled
+    return absolute(p)
 
 
 _loaded_plugin_files = set()
