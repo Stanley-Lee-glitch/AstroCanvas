@@ -11,10 +11,11 @@ field, is declared in pipeline.json:
     deposit (built in)          those fields onto the "planet" and "gas" grids
     gas_temperature             log T of the gas grid, 3 (1000 K) where it is empty
     debris                      condensed particles outside the surface
+    isosurface (built in)       the planet surface: condensed density 1 g/cm3, with logT, melt,
+                                vapour_fraction sampled at its vertices
   export objects (one file each per frame)
     volume "Impact_gas"         grids vapour, spray, logT              -> Impact_gas/Impact_gas_NNNN.vdb
-    surface "Impact_surface"    condensed density isosurface, with logT, melt, vapour_fraction
-                                                                       -> Impact_surface/Impact_surface_NNNN.h5
+    surface "Impact_surface"    the isosurface mesh                    -> Impact_surface/Impact_surface_NNNN.h5
     particles "Impact_debris"   debris particles                       -> Impact_debris/Impact_debris_NNNN.h5
 """
 import numpy as np

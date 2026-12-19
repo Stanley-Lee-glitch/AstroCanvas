@@ -1,7 +1,6 @@
-## Save/load FieldHierarchy, SPHParticleData, and SurfaceData to/from HDF5 files. 
+## Save/load SPHParticleData and SurfaceData to/from HDF5 files (volumes go to VDB: export/vdb.py).
 
 from ..load.particle_data import SPHParticleData, SPHFields
-from ..load.volume_data import GridBlock, GridLevel, FieldHierarchy
 import json
 
 import numpy as np
@@ -40,7 +39,7 @@ def _h5py():
     return h5py
 
 
-_VALID_TYPES = ("Volume", "Particles", "Surface")
+_VALID_TYPES = ("Particles", "Surface")
 
 
 # ---------------------------------------------------------------------------
@@ -79,15 +78,11 @@ def _create_dataset(group, name, arr, ds_kwargs):
     else:
         group.create_dataset(name, data=arr)
 
-## Sort keys like "frame_0", "frame_1", ... by the trailing integer,
-def _sorted_by_trailing_int(keys, sep="_"):
-    return sorted(keys, key=lambda s: int(s.split(sep)[-1]))
-
 # Public API — save / load
 
 def save(file_path, data, mode="w", compression="gzip", compression_opts=4):
     """
-    Save FieldHierarchy, SPHParticleData, and SurfaceData objects into a
+    Save SPHParticleData and SurfaceData objects into a
     single HDF5 file. Supports any number of named objects, each with any
     number of frames (for animation), mixed freely across types.
 
@@ -97,7 +92,7 @@ def save(file_path, data, mode="w", compression="gzip", compression_opts=4):
     data : dict
         Keys are object names, values are a single instance *or* a list of
         instances (one per animation frame). Each list may only contain one
-        type: FieldHierarchy, SPHParticleData, or SurfaceData.
+        type: SPHParticleData or SurfaceData.
     mode : str
         h5py file mode. "w" (default) overwrites the whole file. "a" opens
         for append/update — existing objects with the same name are replaced,
@@ -112,7 +107,6 @@ def save(file_path, data, mode="w", compression="gzip", compression_opts=4):
     -------
     save("scene.h5", {
         "Planet_Surface": [SurfaceData, ...],
-        "Emission_Gas":   [FieldHierarchy, ...],
         "Dust":           [SPHParticleData, ...],
     })
     """
@@ -139,29 +133,8 @@ def save(file_path, data, mode="w", compression="gzip", compression_opts=4):
             for frame_idx, item in enumerate(frame_datas):
                 frame_group = obj_group.create_group(f"frame_{frame_idx}")
 
-                # FieldHierarchy
-                if isinstance(item, FieldHierarchy):
-                    obj_type = "Volume"
-                    _dict_to_attr(frame_group, "unit", item.unit)
-                    _dict_to_attr(frame_group, "field_units", item.field_units)
-                    _dict_to_attr(frame_group, "field_ranges", item.field_ranges)
-                    frame_group.attrs["layout"] = getattr(item, "layout", "blocks")
-
-                    levels_group = frame_group.create_group("levels")
-                    for level_id, gridlevel in item.levels.items():
-                        lg = levels_group.create_group(f"level_{level_id}")
-                        lg.attrs["cell_size"] = np.array(gridlevel.cell_size, dtype=np.float64)
-
-                        blocks_group = lg.create_group("blocks")
-                        for block in gridlevel.blocks:
-                            bg = blocks_group.create_group(f"block_{block.block_id}")
-                            bg.attrs["left_edge"] = np.array(block.left_edge, dtype=np.float64)
-                            bg.attrs["right_edge"] = np.array(block.right_edge, dtype=np.float64)
-                            bg.attrs["dims"] = np.array(block.dims, dtype=np.int64)
-                            _write_fields(bg, block.fields, ds_kwargs)
-
                 # SPHParticleData
-                elif isinstance(item, SPHParticleData):
+                if isinstance(item, SPHParticleData):
                     obj_type = "Particles"
                     _create_dataset(frame_group, "coordinates", item.coordinates, ds_kwargs)
                     _create_dataset(frame_group, "masses", item.masses, ds_kwargs)
@@ -198,7 +171,7 @@ def save(file_path, data, mode="w", compression="gzip", compression_opts=4):
 
 def load(file_path, object_names=None):
     """
-    Load FieldHierarchy, SPHParticleData, and SurfaceData from an HDF5 file
+    Load SPHParticleData and SurfaceData from an HDF5 file
     produced by`save`.
 
     Parameters
@@ -211,7 +184,7 @@ def load(file_path, object_names=None):
     Returns
     -------
     dict
-        {object_name: [FieldHierarchy, ...] | [SPHParticleData, ...] | [SurfaceData, ...]}
+        {object_name: [SPHParticleData, ...] | [SurfaceData, ...]}
     """
     result = {}
 
@@ -236,36 +209,7 @@ def load(file_path, object_names=None):
             for i in range(num_frames):
                 frame_group = obj_group[f"frame_{i}"]
 
-                if obj_type == "Volume":
-                    unit = _attr_to_dict(frame_group, "unit")
-                    field_units = _attr_to_dict(frame_group, "field_units")
-                    field_ranges = _attr_to_dict(frame_group, "field_ranges") if "field_ranges" in frame_group.attrs else {}
-                    fh = FieldHierarchy(unit=unit, field_units=field_units, field_ranges=field_ranges,
-                                        layout=str(frame_group.attrs.get("layout", "blocks")))
-
-                    levels_group = frame_group["levels"]
-                    for level_key in _sorted_by_trailing_int(levels_group.keys()):
-                        level_id = int(level_key.split("_")[-1])
-                        lg = levels_group[level_key]
-                        cell_size = tuple(lg.attrs["cell_size"].tolist())
-                        fh.levels[level_id] = GridLevel(level=level_id, cell_size=cell_size)
-
-                        blocks_group = lg["blocks"]
-                        for block_key in _sorted_by_trailing_int(blocks_group.keys()):
-                            bg = blocks_group[block_key]
-                            block_id = int(block_key.split("_")[-1])
-                            block = GridBlock(
-                                block_id=block_id,
-                                left_edge=tuple(bg.attrs["left_edge"].tolist()),
-                                right_edge=tuple(bg.attrs["right_edge"].tolist()),
-                                dims=tuple(int(x) for x in bg.attrs["dims"].tolist()),
-                                fields=_read_fields(bg),
-                            )
-                            fh.levels[level_id].blocks.append(block)
-
-                    frames_out.append(fh)
-
-                elif obj_type == "Particles":
+                if obj_type == "Particles":
 
                     particle_data = SPHParticleData(
                         coordinates=frame_group["coordinates"][()],
@@ -292,22 +236,3 @@ def load(file_path, object_names=None):
             result[obj_name] = frames_out
 
     return result
-
-
-# ---------------------------------------------------------------------------
-# Format inspection / validation helpers
-# ---------------------------------------------------------------------------
-
-def get_summary(file_path):
-    """
-    Return {object_name: {"Type": ..., "Frames": ...}}
-    """
-    summary = {}
-    with _h5py().File(file_path, "r") as f:
-        for obj_name in f.keys():
-            obj_group = f[obj_name]
-            summary[obj_name] = {
-                "Type": obj_group.attrs.get("type", "?"),
-                "Frames": int(obj_group.attrs.get("frames", 0)),
-            }
-    return summary
