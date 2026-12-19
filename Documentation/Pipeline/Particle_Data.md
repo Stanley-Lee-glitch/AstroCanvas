@@ -7,7 +7,7 @@ Particle data refers to simulation snapshots produced by **Smoothed Particle Hyd
 ## Overview of the Particle Data Pipeline
 
 If you just want to go from a directory of SPH snapshots to Blender-ready files, write a `pipeline.json`
-with the `particles` loader and one or more layers (all keys: [Pipeline](../Pipeline.md)). See the
+with the `particles` loader and one or more layers (all keys: [Pipeline](pipeline_json.md)). See the
 [Readme Quickstart](https://github.com/Stanley-Lee-glitch/AstroCanvas#quickstart) for the Blender side.
 
 ```json

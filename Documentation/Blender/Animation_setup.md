@@ -179,7 +179,7 @@ setup_volume_animation("Output", object_name="Star_Formation", material=amr_leve
     centers, amplitudes=log_band_amplitudes(centers), fade=(22, 48), frame_fade=frame_fade))
 ```
 
-`Example/Star_Formation/blender.json` sets up the same scene without code (camera type `views`, material type `amr_level_bands`, see [Blender scene settings](Scene_settings.md)).
+`Example/Star_Formation/blender.json` sets up the same scene without code (camera type `views`, material type `amr_level_bands`, see [Blender scene settings](blender_json.md)).
 
 ## Magnetic field lines
 
@@ -205,5 +205,5 @@ In `blender.json` this is an object of type `field_lines` (`objects.field_lines`
 
 ## See also
 
-- [`Volume_Data`](../Backend/Volume_Data.md) — how grid data is loaded and exported to VDB
+- [`Volume_Data`](../Pipeline/Volume_Data.md) — how grid data is loaded and exported to VDB
 - [`Node_and_shading`](Node_and_shading.md) — assigning materials and adding Geometry Nodes effects after import
