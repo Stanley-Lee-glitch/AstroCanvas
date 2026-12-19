@@ -135,6 +135,11 @@ class FieldHierarchy:
                     if np.all(g1_left < g2_right) and np.all(g1_right > g2_left):
                         overlapping_pairs.append((lvl, int(grids[i].id), int(grids[j].id)))
 
+        # Codes that keep parent grids under their refined children (Enzo, FLASH, ...)
+        # overlap across levels: the parent's cells there would be drawn as well.
+        nested_pairs = _cross_level_overlaps(ds.index.grids)
+        overlapping_pairs += nested_pairs
+
         refine_by = int(np.atleast_1d(getattr(ds, "refine_by", 2))[0])
 
         return GridStructureReport(
@@ -298,7 +303,7 @@ class FieldHierarchy:
                 ax_img.set_xlabel(['x', 'y', 'z'][col_axis])
                 ax_img.set_ylabel(['x', 'y', 'z'][row_axis])
 
-                combined = np.concatenate([v for _, _, v in hits])
+                combined = np.concatenate([v.ravel() for _, _, v in hits])
                 ax_hist.hist(combined.ravel(), bins=50, range=(vmin, vmax), color='C0')
                 ax_hist.set_title("Value distribution")
                 ax_hist.set_xlabel("value")
@@ -427,6 +432,26 @@ def load_volume(
         print("  [WARN] layout='blocks' on overlapping grids: overlapping cells will be drawn twice.")
     return _load_amr_volume(ds, vtype=vtype, field_names=field_names, field_callables=field_callables,
                             levels=levels, region=region, verbose=bool(verbose), object_name=object_name)
+
+
+def _cross_level_overlaps(grids, chunk: int = 512) -> List[Tuple[int, int, int]]:
+    """(level of the finer grid, finer id, coarser id) for grids overlapping a grid of another level."""
+    if len(grids) < 2:
+        return []
+    le = np.array([g.LeftEdge.to("code_length").value for g in grids], dtype=np.float64)
+    re = np.array([g.RightEdge.to("code_length").value for g in grids], dtype=np.float64)
+    lv = np.array([int(g.Level) for g in grids])
+    ids = np.array([int(g.id) for g in grids])
+    tol = 1e-9 * float(np.max(re - le))
+    pairs = []
+    for start in range(0, len(grids), chunk):
+        sl = slice(start, start + chunk)
+        hit = (np.all(le[sl, None, :] < re[None, :, :] - tol, axis=2)
+               & np.all(re[sl, None, :] > le[None, :, :] + tol, axis=2)
+               & (lv[sl, None] > lv[None, :]))
+        for i, j in zip(*np.nonzero(hit)):
+            pairs.append((int(lv[start + i]), int(ids[start + i]), int(ids[j])))
+    return pairs
 
 
 def _resolve_field_units(ds, vtype, field_names, field_callables):
