@@ -1,7 +1,7 @@
 # Plugins
 
-Every stage of `pipeline.json` is a **plugin** picked by name: the `type` of `load`, each `op` in `ops`
-and `compute`, each `type` in `setup` and `layers`. AstroCanvas ships a few built-in ones; your own go in a small
+Every stage of `pipeline.json` is a **plugin** picked by name: the `type` of `loading`, each `op` in
+`calculation`, each `type` in `export.objects`. AstroCanvas ships a few built-in ones; your own go in a small
 Python file listed under `"plugins"`, and are then used by name exactly like the built-in ones.
 
 ```bash
@@ -9,16 +9,16 @@ astrocanvas plugins                  # every built-in plugin, with its options a
 astrocanvas plugins pipeline.json    # the same, plus the plugins of that pipeline's files
 ```
 
-There are five kinds, applied in this order to every snapshot:
+There are four kinds, applied in this order to every snapshot:
 
 ```text
-file ──loader──► data ──ops──► data ──compute ops──► fields and named grids ──layers──► files
-setup: once, on the first snapshot, after "ops" ──► context (used by "compute" and the layers)
+file ──loader──► data ──calculation steps (ops)──► fields and named grids ──export objects──► files
+a step with "once": true runs on the first snapshot only ──► context (read as "context:key" later)
 ```
 
-A plugin only needs to **calculate**: an op can return `{name: array}`, and pipeline.json then says
-which object is written from which field or grid. One frame can hold several objects (a volume, a
-surface and particles), each a built-in layer.
+A plugin only needs to **calculate**: an op returns `{name: array}`, and pipeline.json then says
+which object is written from which field or grid. Export objects only write; each writes its own
+file per frame.
 
 ## Built-in plugins
 
@@ -26,13 +26,14 @@ surface and particles), each a built-in layer.
 |---|---|---|
 | loader | `volume` | yt AMR or uniform-grid snapshot -> `FieldHierarchy`. Options: `fields`, `vtype`, `layout` (`"levels"`, `"blocks"`, `"auto"`), `levels`, `yt` (extra `yt.load` arguments) |
 | loader | `particles` | yt SPH snapshot -> `SPHParticleData`. Options: `ptype`, `fields`, `derived` (list of derived plugins), `yt` |
-| op | `deposit` | particle `field` (or a list) onto the named `grid`, as `as`: `intensive`, `res`, `box`, `kernel_scale`, `where` (a boolean particle field), `blur` (cells), `scale` (number or `"context:key"`). The first deposit into a grid sets its `res` and `box`; later ones add fields on the same cells |
-| layer | `volume` | grids, or particles deposited on a grid (`res`, `intensive`, `kernel_scale`, `box`), or a named `grid` from `deposit`, written as VDB with `fields`, `log` and `background` (a number or `{field: number}`), or as glass `bands`. AMR data: `split` = `"levels"` (one seamless grid per level), `"blocks"`, or `"single"` |
-| layer | `surface` | isosurface of `field` at `threshold` (of the data, or of a named `grid`), or a ridge surface (`ridge: true`). `attributes` samples grid fields onto the vertices (`{"logT": {"field": "logT", "inward": 1.5}}`), `flip_faces` reverses the winding. Written as `<name>/<name>_NNNN.h5` |
-| layer | `particles` | particle positions (world units) and `fields`, only those `where` a boolean field is true, shifted by `origin`, written as `<name>/<name>_NNNN.h5` |
+| op | `deposit` | particle `field` (or a list) onto the named `grid`, as `as`: `intensive`, `res`, `box`, `kernel_scale`, `where` (a boolean particle field), `blur` (cells), `scale` (number or `"context:key"`). The first deposit into a grid sets its `res` and `box`; later ones add fields on the same cells. The only way particles reach a grid |
+| op | `ridges` | ridge detection on `grid` fields: adds `f_ridge` (fraction of the nearest ridge's height) and, with `surface`, `f_ridge_surface` (isosurface at 0 = ridge surface) |
+| op | `bands` | glass-shell band fields (and gradients) of a `grid`: `bands` [{`field`, `mode`, `level`, `width`}], `smooth`, `gradients`, `as`; `"ridge"` bands use `f_ridge` |
+| object | `volume` | a named `grid` (or the loaded grids) written as `<name>/<name>_NNNN.vdb` with `fields`, `log`, `background`, `half_float`. AMR: `split` = `"single"` (one file) or `"levels"` (one file per level) |
+| object | `surface` | isosurface of `field` at `threshold` of a `grid` (or the loaded grids), normals outward; `attributes` samples grid fields onto the vertices (`{"logT": {"field": "logT", "inward": 1.5}}`). Written as `<name>/<name>_NNNN.h5` |
+| object | `particles` | particle positions (world units) and `fields`, only those `where` a boolean field is true, shifted by `origin`, written as `<name>/<name>_NNNN.h5` |
 
-`surface` and `particles` also take `file`: several layers with the same `file` go into one
-`<file>/<file>_NNNN.h5`, one object per layer name.
+The full option tables are in [pipeline.json](pipeline_json.md#exportobjects-the-full-object-settings).
 
 Run `astrocanvas plugins` for every option and its default.
 
@@ -49,7 +50,7 @@ pipeline.json names one by file name, without a path:
 
 ```json
 "plugins": ["swift_chimes_species"],
-"load": {"type": "particles", "derived": [{"type": "species_fraction", "element": "N"}]}
+"loading": {"type": "particles", "derived": [{"type": "species_fraction", "element": "N"}]}
 ```
 
 They are the two ways to define your own arrays:
@@ -59,7 +60,7 @@ They are the two ways to define your own arrays:
   reads every named field through it, for every snapshot.
 - **Op** (`aneos_phase.py`): a function `f(particles, options, context)` that returns
   `{"name": array}`, one value per particle. Here the arrays come from an external table
-  (downloaded once); later ops, `deposit` and layers use them by name.
+  (downloaded once); later steps, `deposit` and export objects use them by name.
 
 Your plugin can use the standard calculations in `Backend/calculate/` (for example
 `from astrocanvas.Backend.calculate.field_ops import detect_ridges` or `sph_to_grid`), the same
@@ -87,9 +88,10 @@ temperature.options = {"factor": 1.0}     # defaults; also the list of allowed k
 ```json
 {
   "plugins": ["my_steps.py"],
-  "load": {"type": "particles", "fields": ["InternalEnergies"]},
-  "ops": [{"op": "temperature", "factor": 72.0}],
-  "layers": [{"type": "volume", "fields": ["T"], "log": true}]
+  "loading": {"type": "particles", "fields": ["InternalEnergies"]},
+  "calculation": [{"op": "temperature", "factor": 72.0},
+                  {"op": "deposit", "field": "T"}],
+  "export": {"objects": [{"type": "volume", "grid": "grid", "fields": ["T"], "log": true}]}
 }
 ```
 
@@ -97,24 +99,23 @@ temperature.options = {"factor": 1.0}     # defaults; also the list of allowed k
 |---|---|---|
 | `loader` | `f(path, options, cfg, context)` | the data of one snapshot (with `.time` if known) |
 | `derived` | `f(ds, options)` (called once, on the first snapshot) | `{field name: getter}` added to the particle loader |
-| `op` | `f(data, options, context)` | `{name: array}`: new particle fields, or `{"grid/field": array}` for a field of a named grid (`data.grids`); or the changed data |
-| `setup` | `f(data, options, cfg)` (once, on the first snapshot, after the ops) | a dict merged into `context` (e.g. `{"impact_center": [x, y, z]}`) |
-| `layer` | a class with `options`, `kind`, `interpolable`, `prepare(data, o, cfg, context)` and `write(obj, name, frame, o, cfg, context)` | `write` returns `{"files": [...], "facts": {...}}` |
+| `op` | `f(data, options, context)` | `{name: array}`: new particle fields, or `{"grid/field": array}` for a field of a named grid (`data.grids`); or the changed data. Run with `"once": true`, the dict goes into `context` instead (e.g. `{"impact_center": [x, y, z]}`) |
+| `object` | a class with `options`, `kind`, `interpolable`, `prepare(data, o, cfg, context)` and `write(obj, name, frame, o, cfg, context)` | `write` returns `{"files": [...], "facts": {...}}` |
 
-A layer's `prepare` runs in the load phase (heavy work, such as an SPH deposit, so interpolation happens on
-its result); `write` writes one frame. An optional `validate(o, cfg)` returns a list of problems for
+An object's `prepare` runs in the load phase (it picks the grid or particles to write, so interpolation
+happens on them); `write` writes one file for one frame. An optional `validate(o, cfg)` returns a list of problems for
 `check`. Options that a plugin does not declare are reported as mistakes. A setting given as
-`"context:key"` (for example a box centre) is read from what a setup plugin returned.
+`"context:key"` (for example a box centre) is read from what a `"once"` step returned.
 
 ## Rules worth knowing
 
 - **Options are declared.** The `options` dict on a function or class lists every allowed key with
   its default. A key in `pipeline.json` that the plugin does not declare is reported by
   `astrocanvas check` as a mistake, with the known keys beside it.
-- **Interpolation.** A layer with `interpolable = False` (particles, or anything that is not a grid)
+- **Interpolation.** An object with `interpolable = False` (particles, or anything that is not a grid)
   switches gap filling off for the whole run, so missing snapshots stay missing.
 - **Parallel runs.** With `output.workers > 1` each snapshot runs in its own process, so a plugin must
-  not keep state between frames except what a setup plugin put in `context`.
+  not keep state between frames except what a `"once"` step put in `context`.
 - **Names.** Registering a name that already exists replaces it, so a plugin file can override a built-in.
 
 ## A full example: Planet Impact
@@ -122,12 +123,12 @@ its result); `write` writes one frame. An optional `validate(o, cfg)` returns a 
 `Example/Planet_Impact/planet_impact.py` only calculates; its `pipeline.json` says what is written.
 Each frame has three objects: a gas volume, the planet surface and debris particles.
 
-**A setup plugin** picks one fixed box for the whole animation, centred on the target body at the first
+**A `"once"` step** picks one fixed box for the whole animation, centred on the target body at the first
 snapshot, and stores it (plus the density unit) in the context:
 
 ```python
-@register("setup", "impact_center")
-def impact_center(first, options, cfg):
+@register("op", "impact_center")
+def impact_center(first, options, context):
     solid = first["phase_state"] == 0
     center = np.average(first.coordinates[solid], axis=0, weights=first.masses[solid])
     ...
@@ -135,7 +136,7 @@ def impact_center(first, options, cfg):
 impact_center.options = {}
 ```
 
-It runs after `ops`, so the `phase_state` field from the `phase_fields` op (`Backend/plugin/aneos_phase.py`) is already there.
+It is listed with `"once": true` after `phase_fields`, so the `phase_state` field from the `phase_fields` op (`Backend/plugin/aneos_phase.py`) is already there.
 
 **Ops that return arrays.** `impact_fields` splits every particle's mass into condensed and vapour
 mass and adds the fields the grids and the debris need; `gas_temperature` and `debris` work on the
@@ -154,15 +155,15 @@ def debris(p, o, context):
     return {"debris": (local < o["threshold"]) & (p["fv"] < 0.9)}
 ```
 
-**pipeline.json** runs them under `compute` (after setup, so `"context:..."` values exist), builds the
-grids with `deposit`, and declares each object with a built-in layer (shortened):
+**pipeline.json** runs them in one `calculation` list (after `impact_center`, so `"context:..."` values
+exist), builds the grids with `deposit`, and declares each object under `export.objects` (shortened):
 
 ```json
 {
   "plugins": ["aneos_phase", "planet_impact.py"],
-  "ops":   [{"op": "phase_fields", "eos_dir": "Data/EoS"}],
-  "setup": [{"type": "impact_center"}],
-  "compute": [
+  "calculation": [
+    {"op": "phase_fields", "eos_dir": "Data/EoS"},
+    {"op": "impact_center", "once": true},
     {"op": "impact_fields"},
     {"op": "deposit", "grid": "planet", "field": "m_cond", "as": "condensed", "intensive": false,
      "res": 384, "box": {"center": "context:impact_center", "size": 110.0},
@@ -174,18 +175,18 @@ grids with `deposit`, and declares each object with a built-in layer (shortened)
     {"op": "gas_temperature"},
     {"op": "debris", "threshold": 1.0}
   ],
-  "layers": [
+  "export": {"objects": [
     {"type": "volume", "name": "Impact_gas", "grid": "gas", "fields": ["vapour", "spray", "logT"],
      "background": {"vapour": 0.0, "spray": 0.0, "logT": 3.0}},
     {"type": "surface", "name": "Impact_surface", "grid": "planet", "field": "condensed", "threshold": 1.0,
      "attributes": {"logT": {"field": "logT", "inward": 1.5}, "melt": "melt", "vapour_fraction": "vapour_fraction"},
-     "flip_faces": true, "file": "Impact_mesh"},
+},
     {"type": "particles", "name": "Impact_debris", "where": "debris", "origin": "context:impact_center",
-     "fields": ["T_K", "vel", "kernel", "melt", "fluidity", "pid"], "file": "Impact_mesh"}
-  ]
+     "fields": ["T_K", "vel", "kernel", "melt", "fluidity", "pid"]}
+  ]}
 }
 ```
 
-Output per frame: `Impact_gas/Impact_gas_NNNN.vdb` and `Impact_mesh/Impact_mesh_NNNN.h5` (objects
-`Impact_surface` and `Impact_debris`). Blender reads them through `blender.json` objects (`volume` and
+Output per frame, one file per object: `Impact_gas/Impact_gas_NNNN.vdb`,
+`Impact_surface/Impact_surface_NNNN.h5` and `Impact_debris/Impact_debris_NNNN.h5`. Blender reads them through `blender.json` objects (`volume` and
 `mesh_sequence`) with no extra Blender code.

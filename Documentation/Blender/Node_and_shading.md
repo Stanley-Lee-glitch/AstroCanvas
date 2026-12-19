@@ -97,7 +97,7 @@ on its own with a white band material, normalised on its own, and the layers are
 **maximum** instead of a sum. A thin shell is brightest where you see it edge-on, so edges glow while faces stay
 see-through, and overlapping shells never add up to white.
 
-The layers come from the VDB sidecar written by a `volume` layer with `bands` (or `write_volume(..., bands=...)`),
+The layers come from the VDB sidecar written by a `volume` object of a `bands` grid (or `write_volume(..., bands=...)`),
 so after `setup_volume_animation` nothing else needs to be passed.
 
 ### ```render_glass_bands(output_path, layers=None, objects=None, samples=8, absorption=0.0, fade=(0.42, 0.5), tone=None, keep_layer_images=True) -> str```

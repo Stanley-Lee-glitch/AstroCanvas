@@ -518,6 +518,69 @@ def grid_to_surfaces(
     return surfaces
 
 
+def poisson_chi(mask: np.ndarray, normal_k: int = 20, grid_sigma: float = 1.5, isovalue_pct: float = 50):
+    """
+    Step 3 of the ridge surface: a smooth indicator field ``chi`` whose isosurface at
+    ``isovalue`` (returned with it) runs through the ridge voxels of ``mask``
+    (Poisson reconstruction from ridge normals, via FFT).
+    """
+    shape = mask.shape
+    logger.debug(f"STEP 3: Poisson Reconstruction")
+    logger.debug(f"  Normal K     : {normal_k}")
+    logger.debug(f"  Grid sigma   : {grid_sigma}")
+    logger.debug(f"  Isovalue pct : {isovalue_pct}")
+
+    z_pts, y_pts, x_pts = np.where(mask)
+    points = np.column_stack([x_pts, y_pts, z_pts]).astype(np.float32)
+    logger.debug(f"  Ridge points : {len(points)}")
+
+    tree      = cKDTree(points)
+    _, idx    = tree.query(points, k=normal_k)
+    neighbors = points[idx]
+    centered  = neighbors - neighbors.mean(axis=1, keepdims=True)
+    cov       = np.einsum('nki,nkj->nij', centered, centered)
+    _, eigvecs = np.linalg.eigh(cov)
+    normals   = eigvecs[:, :, 0].astype(np.float32)
+
+    outward   = points - points.mean(axis=0)
+    flip_mask = np.einsum('ni,ni->n', normals, outward) < 0
+    normals[flip_mask] *= -1
+    logger.debug(f"  Normals      : computed")
+
+    xi, yi, zi = x_pts.astype(int), y_pts.astype(int), z_pts.astype(int)
+    nx_grid = np.zeros(shape, dtype=np.float32)
+    ny_grid = np.zeros(shape, dtype=np.float32)
+    nz_grid = np.zeros(shape, dtype=np.float32)
+    np.add.at(nx_grid, (zi, yi, xi), normals[:, 0])
+    np.add.at(ny_grid, (zi, yi, xi), normals[:, 1])
+    np.add.at(nz_grid, (zi, yi, xi), normals[:, 2])
+    nx_grid = ndimage.gaussian_filter(nx_grid, sigma=grid_sigma)
+    ny_grid = ndimage.gaussian_filter(ny_grid, sigma=grid_sigma)
+    nz_grid = ndimage.gaussian_filter(nz_grid, sigma=grid_sigma)
+    logger.debug(f"  Normal field : splatted")
+
+    divergence = (np.gradient(nx_grid, axis=2) +
+                  np.gradient(ny_grid, axis=1) +
+                  np.gradient(nz_grid, axis=0))
+
+    div_fft          = np.fft.fftn(divergence)
+    kx               = np.fft.fftfreq(shape[2]) * 2 * np.pi
+    ky               = np.fft.fftfreq(shape[1]) * 2 * np.pi
+    kz               = np.fft.fftfreq(shape[0]) * 2 * np.pi
+    KZ, KY, KX       = np.meshgrid(kz, ky, kx, indexing='ij')
+    lap_eig          = -(KX**2 + KY**2 + KZ**2)
+    lap_eig[0, 0, 0] = 1.0
+    chi_fft          = div_fft / lap_eig
+    chi_fft[0, 0, 0] = 0.0
+    chi              = np.real(np.fft.ifftn(chi_fft)).astype(np.float32)
+    logger.debug(f"  Poisson      : solved, chi range [{chi.min():.4f}, {chi.max():.4f}]")
+
+    isovalue = float(np.percentile(chi[zi, yi, xi], isovalue_pct))
+    logger.debug(f"  Isovalue     : {isovalue:.6f}  (percentile {isovalue_pct})")
+    return chi, isovalue
+
+
+
 # Method 2: Ridge Surface Extraction
 
 def grid_to_ridge_surface(
@@ -592,58 +655,8 @@ def grid_to_ridge_surface(
     smoothed = ridges["smoothed"]
 
     # STEP 3: Poisson Surface Reconstruction
-    logger.debug(f"STEP 3: Poisson Reconstruction")
-    logger.debug(f"  Normal K     : {normal_k}")
-    logger.debug(f"  Grid sigma   : {grid_sigma}")
-    logger.debug(f"  Isovalue pct : {isovalue_pct}")
-
-    z_pts, y_pts, x_pts = np.where(cleaned_mask)
-    points = np.column_stack([x_pts, y_pts, z_pts]).astype(np.float32)
-    logger.debug(f"  Ridge points : {len(points)}")
-
-    tree      = cKDTree(points)
-    _, idx    = tree.query(points, k=normal_k)
-    neighbors = points[idx]
-    centered  = neighbors - neighbors.mean(axis=1, keepdims=True)
-    cov       = np.einsum('nki,nkj->nij', centered, centered)
-    _, eigvecs = np.linalg.eigh(cov)
-    normals   = eigvecs[:, :, 0].astype(np.float32)
-
-    outward   = points - points.mean(axis=0)
-    flip_mask = np.einsum('ni,ni->n', normals, outward) < 0
-    normals[flip_mask] *= -1
-    logger.debug(f"  Normals      : computed")
-
-    xi, yi, zi = x_pts.astype(int), y_pts.astype(int), z_pts.astype(int)
-    nx_grid = np.zeros(shape, dtype=np.float32)
-    ny_grid = np.zeros(shape, dtype=np.float32)
-    nz_grid = np.zeros(shape, dtype=np.float32)
-    np.add.at(nx_grid, (zi, yi, xi), normals[:, 0])
-    np.add.at(ny_grid, (zi, yi, xi), normals[:, 1])
-    np.add.at(nz_grid, (zi, yi, xi), normals[:, 2])
-    nx_grid = ndimage.gaussian_filter(nx_grid, sigma=grid_sigma)
-    ny_grid = ndimage.gaussian_filter(ny_grid, sigma=grid_sigma)
-    nz_grid = ndimage.gaussian_filter(nz_grid, sigma=grid_sigma)
-    logger.debug(f"  Normal field : splatted")
-
-    divergence = (np.gradient(nx_grid, axis=2) +
-                  np.gradient(ny_grid, axis=1) +
-                  np.gradient(nz_grid, axis=0))
-
-    div_fft          = np.fft.fftn(divergence)
-    kx               = np.fft.fftfreq(shape[2]) * 2 * np.pi
-    ky               = np.fft.fftfreq(shape[1]) * 2 * np.pi
-    kz               = np.fft.fftfreq(shape[0]) * 2 * np.pi
-    KZ, KY, KX       = np.meshgrid(kz, ky, kx, indexing='ij')
-    lap_eig          = -(KX**2 + KY**2 + KZ**2)
-    lap_eig[0, 0, 0] = 1.0
-    chi_fft          = div_fft / lap_eig
-    chi_fft[0, 0, 0] = 0.0
-    chi              = np.real(np.fft.ifftn(chi_fft)).astype(np.float32)
-    logger.debug(f"  Poisson      : solved, chi range [{chi.min():.4f}, {chi.max():.4f}]")
-
-    isovalue = np.percentile(chi[zi, yi, xi], isovalue_pct)
-    logger.debug(f"  Isovalue     : {isovalue:.6f}  (percentile {isovalue_pct})")
+    chi, isovalue = poisson_chi(cleaned_mask, normal_k=normal_k, grid_sigma=grid_sigma, isovalue_pct=isovalue_pct)
+    zi, yi, xi = np.where(cleaned_mask)
 
     verts, faces, _, _ = _marching_cubes(chi, level=isovalue)
     verts = _place_vertices(verts, grid_data, scale=scale, center=center)
