@@ -18,13 +18,13 @@
     },
     "surface": {
       "type": "mesh_sequence",
-      "dataset": "Impact_surface",
+      "object": "Impact_surface",
       "material": {"type": "glow_surface", "name": "Impact_surface", "attribute": "logT", "palette": "amber", "melt": "melt",
                    "solid_glow": 1.5, "melt_glow": 4.0, "rough_solid": 0.85, "rough_melt": 0.25, "specular": 0.2, "speckle_scale": 30.0}
     },
     "debris": {
       "type": "mesh_sequence",
-      "dataset": "Impact_debris",
+      "object": "Impact_debris",
       "fragments": {
         "radius_attr": "kernel", "velocity_attr": "vel", "id_attr": "pid", "melt_attr": "fluidity", "transfer": ["T_K"],
         "radius_scale": 0.11, "size_spread": 1.3, "max_pieces": 3, "trail_time": 450.0, "trail_samples": 24,

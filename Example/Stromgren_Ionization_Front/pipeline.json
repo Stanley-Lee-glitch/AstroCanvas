@@ -1,29 +1,43 @@
 {
-  "_comment": "Strömgren: SWIFT snapshots -> ion-fraction grids -> one glass-band VDB per snapshot. Run: astrocanvas run pipeline.json. Colours, gains and face fading are set in look.json, read by Stromgren_Blender.py.",
-  "name": "Stromgren",
-  "input": {"dir": "Data"},
-  "load": {
+  "_comment": "Strömgren: SWIFT snapshots -> ion-fraction grids -> one glass-band VDB per snapshot. Run: astrocanvas run pipeline.json. Colours, gains and face fading are set in blender.json, read by blender_scene.py.",
+  "plugins": ["swift_chimes_species"],
+  "_plugins": "Backend/plugin/swift_chimes_species.py defines the species_fraction fields used in loading.derived",
+
+  "snapshot": {
+    "name": "Stromgren",
+    "input": {"dir": "Data"}
+  },
+
+  "loading": {
     "type": "particles",
     "ptype": "PartType0",
     "derived": [{"type": "species_fraction", "element": "N", "_comment": "CHIMES element whose ions are shown (N, O, C, ...)"}]
   },
-  "layers": [
-    {
-      "type": "volume",
-      "res": 256,
-      "half_float": true,
-      "_res": "256 takes about 1 min per snapshot; half_float stores 16-bit floats (126 -> 47 MB, same render)",
-      "_bands": "each band lights one thin shell of one ion. contour: shell where the fraction == level. ridge: shell at level x the height of the nearest ridge. width: shell thickness. Outside -> in: NI rim (the front), NII shell, NIII body, NIV core",
-      "bands": [
-        {"field": "NI_fraction",   "mode": "contour", "level": 0.5, "width": 0.02},
-        {"field": "NII_fraction",  "mode": "ridge",   "level": 0.9, "width": 0.04},
-        {"field": "NIII_fraction", "mode": "ridge",   "level": 0.9, "width": 0.04},
-        {"field": "NIV_fraction",  "mode": "contour", "level": 0.6, "width": 0.03}
-      ]
-    }
+
+  "calculation": [
+    {"op": "deposit", "grid": "ions", "field": ["NI_fraction", "NII_fraction", "NIII_fraction", "NIV_fraction"], "res": 256,
+     "_res": "256 takes about 1 min per snapshot"},
+    {"op": "ridges", "grid": "ions", "field": ["NII_fraction", "NIII_fraction"],
+     "_comment": "adds NII_fraction_ridge and NIII_fraction_ridge: each fraction / the height of its nearest ridge"},
+    {"op": "bands", "grid": "ions",
+     "_bands": "each band lights one thin shell of one ion. contour: shell where the fraction == level. ridge: shell where <field>_ridge (from the ridges step) == level, i.e. at that fraction of the nearest ridge's height. width: shell thickness. Outside -> in: NI rim (the front), NII shell, NIII body, NIV core",
+     "bands": [
+       {"field": "NI_fraction",   "mode": "contour", "level": 0.5, "width": 0.02},
+       {"field": "NII_fraction",  "mode": "ridge",   "level": 0.9, "width": 0.04},
+       {"field": "NIII_fraction", "mode": "ridge",   "level": 0.9, "width": 0.04},
+       {"field": "NIV_fraction",  "mode": "contour", "level": 0.6, "width": 0.03}
+     ]}
   ],
-  "space": {"center": true, "fit": 1, "_comment": "the box becomes [-0.5, 0.5], so cameras and fades don't depend on units"},
-  "output": {"dir": "Output"},
-  "plugins": ["swift_chimes_species"],
-  "_plugins": "Backend/plugin/swift_chimes_species.py defines the species_fraction fields used in load.derived"
+
+  "export": {
+    "space": {"center": true, "fit": 1, "_comment": "the box becomes [-0.5, 0.5], so cameras and fades don't depend on units"},
+    "output": {"dir": "Output"},
+    "objects": [
+      {"type": "volume", "grid": "ions", "half_float": true,
+       "fields": ["NI_fraction", "NII_fraction_ridge", "NIII_fraction_ridge", "NIV_fraction",
+                  "NI_fraction_grad", "NII_fraction_ridge_grad", "NIII_fraction_ridge_grad", "NIV_fraction_grad"],
+       "_fields": "the shells made by bands (contour: the field itself; ridge: <field>_ridge) and their gradients (<shell>_grad)",
+       "_half_float": "16-bit floats (126 -> 47 MB, same render)"}
+    ]
+  }
 }
