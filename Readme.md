@@ -1,6 +1,9 @@
 # AstroCanvas
 
-**AstroCanvas** is a modular astrophysical visualization framework that turns simulation data into physically interpretable renders in Blender. It bridges scientific data libraries like `yt` with Blender's rendering engine, enabling automated, reproducible visualization workflows.
+**AstroCanvas** turns astrophysical simulation data into physically interpretable renders in Blender
+and into interactive 3D web viewers (one HTML page that runs in any browser). It bridges scientific
+data libraries like `yt` with Blender's rendering engine and WebGL, so the same data gives final
+ray-traced frames and a view you can explore and share, with automated, reproducible workflows.
 
 Comparison with other visualization tools:
 
@@ -18,173 +21,48 @@ Comparison with other visualization tools:
 See more in the documentation:
 https://stanley-lee-glitch.github.io/AstroCanvas/
 
-## Architecture
-
-AstroCanvas is split into five layers. Each layer only talks to the one after it, so the heavy
-science runs in a normal Python environment and Blender only reads finished files.
-
-```text
- snapshots ──► 1. Load ──► 2. Calculate ──► 3. Convert ──► .vdb + .vdb.json / .hdf5 ──► 5. Blender
-                 (yt)       (numpy/scipy)     (openvdb, h5py)                              (bpy)
-              └──────────────── 4. Sequence: one loop over all snapshots ────────────────┘
-```
-
-| Layer | Files | What it does |
-|---|---|---|
-| **1. Load** | `Backend/volume_data.py`, `Backend/particle_data.py`, `Backend/swift_species_map.py` | The only code that calls `yt`. `load_volume` reads AMR/grid snapshots into a `FieldHierarchy` (`layout="levels"`, `"blocks"` or `"auto"`); `load_particles` reads SPH snapshots into `SPHParticleData`. |
-| **2. Calculate** | `Backend/field_ops.py`, `Backend/sph_particle_to_grid.py` | Pure numpy/scipy maths on arrays: SPH → grid, ridge detection, band fields for glass bands, filling AMR levels from finer ones, finding the collapsing core. |
-| **3. Convert** | `Backend/vdb_io.py`, `Backend/volume_export.py`, `Backend/grid_to_surface.py`, `Backend/save_load_hdf5.py` | Writes files. `write_volume` writes any grid or AMR hierarchy; every `.vdb` goes through `vdb_io.write_vdb`, which always writes a `<name>.vdb.json` sidecar (grid names, value ranges, boxes, and extra data such as the AMR level box, the core position or the glass-band layers). Surfaces and particles go to HDF5. |
-| **4. Sequence** | `Backend/pipeline.py`, `Backend/workflow.py` | `astrocanvas run pipeline.json` runs the whole backend from one settings file (see [Pipeline](Documentation/Pipeline.md)). Underneath, `export_sequence` is the one loop over a snapshot folder: it finds gaps in the numbering, fills missing or failed snapshots by interpolating their neighbours, keeps only those neighbours in memory, and can run frames in parallel and resume a killed run. |
-| **5. Blender** | `Blender_Import/`, `Blender_Effect/` | Runs inside Blender. `setup_volume_animation` imports a VDB sequence and stores each sidecar on its object (`astrovis_meta`); materials (`amr_level_band_material`, `create_band_material`), the core-tracking camera and the glass-band renderer read that metadata instead of guessing from file names. |
-
-Two entry points collect the public functions:
-
-| | `astrocanvas.backend` | `astrocanvas.api` |
-|---|---|---|
-| Where you run it | **Normal Python** (terminal, Jupyter, a cluster job) | **Inside Blender** (Script Editor or `blender -b --python`) |
-| Needs | `pip install -e .` (see below); `openvdb` for any VDB export (`volume` layers, `write_volume`) | Blender's bundled Python + `h5py` |
-| What it's for | Step 1: turning simulation snapshots into `.vdb` / `.hdf5` files | Step 2: importing those files, building materials, cameras and the scene, rendering |
-
-In short: **export with `backend` outside Blender, then import and render with `api` inside Blender.**
-The backend is driven by one settings file per example, `pipeline.json`:
-
-```json
-{
-  "input":  {"dir": "Data", "pattern": "*.athdf"},
-  "load":   {"type": "volume", "fields": ["density"], "layout": "levels"},
-  "layers": [{"type": "volume", "log": true}],
-  "space":  {"scale": 100}
-}
-```
-
-```bash
-astrocanvas check pipeline.json     # list mistakes before anything runs
-astrocanvas run pipeline.json       # export every snapshot (--workers 4, --resume, --set layers.0.res=128)
-```
-
-Loaders, ops and layers are plugins picked by name; your own steps go in a small Python file listed
-in `"plugins"`. See [Pipeline](Documentation/Pipeline.md).
-
 ## Installation
 
-### Step 1: Get the code (and, if you want, the example data)
-
-The repository holds only the code and the light part of each example: scripts, notebooks,
-small `.blend` files and settings (about 4 MB in all). The simulation data, the full backend
-output and the examples' web viewers are too big for git and live in a public Google Drive
-folder instead:
+The repository is about 4 MB, with all the code, scripts, notebooks, small `.blend` files and settings.
+Example data can be downloaded separately from
 **[AstroCanvas data](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing)**.
+
+### Step 1: Get the code
 
 ```bash
 git clone --depth 1 https://github.com/Stanley-Lee-glitch/AstroCanvas
 cd AstroCanvas
 ```
 
-Leave out `--depth 1` if you want the full history. GitHub's **Code → Download ZIP** gives the
-same files.
+Leave out `--depth 1` if you want the full history.
 
-#### Step 1b: Put the example data in place
+### Step 2: Install the `astrocanvas` package
 
-One command from the root of your clone downloads an example's data and its web viewer straight
-into the right folders (only the Python standard library is needed, nothing to install first):
-
-```bash
-python Tools/get_example_data.py stromgren        # 90 MB: snapshot + precomputed VDB (renders without the backend) + viewer
-python Tools/get_example_data.py planet_impact    # 3.6 GB: 300 SPH snapshots + viewer
-python Tools/get_example_data.py star_formation   # 8.8 GB: 29 Athena++ snapshots + viewer
-python Tools/get_example_data.py all              # everything
-python Tools/get_example_data.py all --viewer-only   # only the three web viewers (97 MB)
-python Tools/get_example_data.py --list           # sizes, and what you already have
-```
-
-Files that are already in place are skipped, so an interrupted download can be run again.
-`--data-only` skips the viewer, and `--only PATTERN` picks some snapshots, for example
-`python Tools/get_example_data.py star_formation --only '*00140*'` for one.
-
-To do it by hand instead, download what you need from the [Drive folder](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing) (each example has its own subfolder; in
-Drive, select files or a folder and choose **Download**) and put it into your clone like this:
-
-| Drive folder | What it holds | Put it in your clone at | Size |
-|---|---|---|---|
-| `Star_Formation/` | `DiskForm.hydro.00000` … `00140.athdf` (29 files: every 5th snapshot of the Athena++ AMR run, with density, velocity and magnetic field) | `Example/Star_Formation/Data/` | ~10 GB |
-| `Star_Formation/` | `Star_Formation.blend` | `Example/Star_Formation/` (already in the repo) | 90 KB |
-| `Stromgren_Ionization_Front/Data/` | `output_7bin_HHeZdust_real_0060.hdf5` (one trimmed SWIFT/CHIMES snapshot) | `Example/Stromgren_Ionization_Front/Data/` | ~28 MB |
-| `Stromgren_Ionization_Front/Output/` | the precomputed backend output: `sequence.json` and `Stromgren/Stromgren_0000.vdb` (+ `.vdb.json`) | `Example/Stromgren_Ionization_Front/Output/` (keep the `Stromgren/` subfolder) | ~60 MB |
-| `Stromgren_Ionization_Front/` | `Stromgren_Ionization_Front.blend` | `Example/Stromgren_Ionization_Front/` (already in the repo) | 90 KB |
-| `Planet_Impact/` | `demo_impact_n50_*.hdf5` (SPH snapshots of the impact) | `Example/Planet_Impact/Data/` (next to `demo_impact_n50.xmf`, which is in the repo) | ~13 MB each |
-| `Planet_Impact/` | `Planet_Impact.blend` | `Example/Planet_Impact/` (already in the repo) | 90 KB |
-| each example folder (`Stromgren_Ionization_Front/`, or `Viewer_zip_parts/` in the other two) | the web viewer as `<Example>_Viewer.zip` (split into `.part00`, `.part01`, … under 7 MB) | join the parts in order (`cat *.part* > Viewer.zip`, or `copy /b` on Windows) and unzip into `Example/<Example>/`, which makes `Viewer/` | 6 to 77 MB |
-
-The ANEOS tables for Planet Impact are fetched into `Data/EoS/` on the first run. Downloads of
-big folders come as several zip files; unzip them all into the same target folder.
-
-When it is in place an example folder looks like this (Strömgren shown):
-
-```text
-Example/Stromgren_Ionization_Front/
-├── Data/output_7bin_HHeZdust_real_0060.hdf5          <- from Drive
-├── Output/sequence.json                               <- from Drive (also in the repo)
-├── Output/Stromgren/Stromgren_0000.vdb                <- from Drive
-├── Output/Stromgren/Stromgren_0000.vdb.json           <- from Drive (also in the repo)
-├── Viewer/                                            <- from Drive (web viewer)
-├── Stromgren_Ionization_Front.blend, *.ipynb, pipeline.json, blender.json, Images/   <- in the repo
-```
-
-With the Strömgren `Output/` in place you can open `Stromgren_Ionization_Front.blend` and render
-without running the backend (useful where `yt` cannot run, for example on Windows with
-Application Control). You only need the data for the examples you want to run; the online
-viewers and the docs work without any of it.
-
-### Step 2: Install the `astrocanvas` package (for the export step)
-
-AstroCanvas is a pip package. It targets **Python 3.11** (3.9 or newer works). This is the Python
-you use for the export step, outside Blender. From inside your clone:
+AstroCanvas is a pip package. It targets **Python 3.11** (3.9 or newer works). From inside your clone:
 
 ```bash
 pip install -e .
 ```
 
 This installs `astrocanvas` and its dependencies (`numpy`, `scipy`, `h5py`, `matplotlib`,
-`scikit-image`, `numba`, `yt`). `-e` (editable) means the installed package *is* your clone, so
-changes to the code (or a `git pull`) take effect without reinstalling. After this,
-`import astrocanvas.backend` works from any folder; no `sys.path` lines are needed.
+`scikit-image`, `numba`, `yt`).
 
-`requirements.txt` still lists the exact versions AstroCanvas was tested with, if you want to pin
-them: `pip install -r requirements.txt -e .`.
+`requirements.txt` lists the exact tested versions: `pip install -r requirements.txt -e .`.
 
-#### Without cloning
-
-pip can install straight from GitHub (it downloads the ~4 MB repository; the installed package
-holds only the code):
-
-```bash
-pip install "git+https://github.com/Stanley-Lee-glitch/AstroCanvas"
-```
-
-#### VDB export support (`openvdb`)
-
-Needed for every volume render, i.e. any `volume` layer or `write_volume`
-call (every bundled example uses it). It is not on PyPI, so pip cannot install it as a
-dependency. Install it with conda, into the same environment as AstroCanvas:
+**VDB export (`openvdb`)** is needed for every volume render (any `volume` layer or `write_volume`).
+Install it with conda into the same environment:
 
 ```bash
 conda install -c conda-forge openvdb
 ```
 
-Without it, the surface and particle (HDF5) exports still work, and `import astrocanvas.backend`
-still works (`openvdb` is only imported when a VDB is written).
+Without it, surface and particle (HDF5) exports still work.
 
 ### Step 3: Set up Blender's Python
 
-**Blender does not use your system Python**; it has its own bundled interpreter.
-AstroCanvas supports Blender 4.2 LTS and 5.x: CI (`.github/workflows/tests.yml`) runs a headless
-smoke test of the Blender side with both (`tests/blender_smoke.py`).
+Blender has its own bundled Python. AstroCanvas supports Blender 4.2 LTS and 5.x.
 
-#### (A) Make `astrocanvas` importable in Blender
-
-The pip install from Step 2 is not visible to Blender, which has its own Python. The cloned
-folder *is* the `astrocanvas` package; its `local_import.py` registers it under that name,
-whatever the folder is called (git clones it as `AstroCanvas/`). In Blender's **Scripting** tab:
+**(A) Make `astrocanvas` importable in Blender.** In the **Scripting** tab:
 
 ```python
 import runpy
@@ -192,31 +70,255 @@ runpy.run_path(r"C:\path\to\AstroCanvas\local_import.py")   # inside your clone
 import astrocanvas.api
 ```
 
-If the last line runs without an error, the package is found. The example scripts do this
-for you with `runpy.run_path("../../local_import.py")`.
+**(B) Install `h5py` into Blender's Python** (only needed to import `.h5` files; VDB workflows run in stock Blender):
 
-#### (B) Install `h5py` into Blender's Python
+```bash
+"<path-to-blender-python>" -m ensurepip
+"<path-to-blender-python>" -m pip install h5py
+```
 
-`astrocanvas.api` needs `numpy` (already bundled with Blender) and, to import astrocanvas `.h5` files, `h5py`.
-VDB workflows (for example the Strömgren `.blend` with its shipped `Output/`) run in stock Blender
-without `h5py`, so you can skip this step if you only use those. Common colormaps (viridis,
-plasma, inferno, magma, cividis, turbo, coolwarm, twilight) are built in; install `matplotlib` too
-only if you want another matplotlib colormap name.
+Blender's Python is by default under `<blender_install>/<version>/python/bin/`
+(Windows: `C:\Program Files\Blender Foundation\Blender <version>\<version>\python\bin\python.exe`).
 
-1. Find Blender's bundled Python executable. Typical locations:
-   - **Windows:** `C:\Program Files\Blender Foundation\Blender <version>\<version>\python\bin\python.exe`
-   - **macOS:** `/Applications/Blender.app/Contents/Resources/<version>/python/bin/python3.x`
-   - **Linux:** `<blender_install_dir>/<version>/python/bin/python3.x`
-2. Install through that interpreter:
-   ```bash
-   "<path-to-blender-python>" -m ensurepip
-   "<path-to-blender-python>" -m pip install h5py
-   ```
-3. Restart Blender and check in the Python console:
-   ```python
-   import numpy, h5py
-   print(numpy.__version__, h5py.__version__)
-   ```
+### Step 4: Get the example data (optional)
+
+Run the following from the root of the cloned repo:
+
+```bash
+python Tools/get_example_data.py stromgren        # 90 MB: snapshot + precomputed VDB + viewer
+python Tools/get_example_data.py planet_impact    # 3.6 GB: 300 SPH snapshots + viewer
+python Tools/get_example_data.py star_formation   # 8.8 GB: 29 Athena++ snapshots + viewer
+python Tools/get_example_data.py all              # everything
+python Tools/get_example_data.py all --viewer-only   # only the three web viewers (97 MB)
+python Tools/get_example_data.py --list           # sizes, and what you already have
+```
+
+`--data-only` skips the viewer, `--only PATTERN` picks some snapshots.
+
+## Architecture: Three JSON files control everything
+
+The pipeline for visualization:
+
+```text
+snapshots --pipeline.json--> Output/ (.vdb, .h5, sequence.json) --blender.json-----> renders
+                                     \-------------------------view.json-----------> web viewer
+```
+
+| File | Controls | Run with |
+|---|---|---|
+| `pipeline.json` | the backend: which snapshots, which fields, what to compute and write | `astrocanvas run pipeline.json` |
+| `view.json` | the web viewer's look: title, colour bands, camera views | reload the viewer page |
+| `blender.json` | the Blender scene: objects and materials, camera, lights, render | `blender_scene.py` (shared, no code to write) |
+
+### 1. `pipeline.json`: the backend
+
+Reads the raw simulation snapshots and produces a sequence of files and metadata in `Output/`,
+which are rendered in Blender or the web viewer.
+
+```json
+{
+  "name": "Star_Formation",
+  "input":  {"dir": "Data", "pattern": "*.athdf"},
+  "load":   {"type": "volume", "fields": ["density"], "layout": "levels"},
+  "layers": [{"type": "volume", "log": true}],
+  "space":  {"scale": 100},
+  "output": {"dir": "Output"}
+}
+```
+
+Every key except `input` and `layers` is optional. Keys starting with `_` (`"_comment"`) are notes and
+are ignored. Paths are relative to the folder of `pipeline.json`.
+
+**Top level**
+
+| Key | Default | Choices |
+|---|---|---|
+| `name` | the example folder's name | name stem of the output files and Blender objects |
+| `input.dir` | `"Data"` | folder of snapshots |
+| `input.pattern` | `.athdf`, `.hdf5`, `.h5` | glob, e.g. `"*.athdf"`; set it for files with no extension |
+| `frames.start`, `frames.end` | all | positions in the sorted snapshot list (not snapshot numbers); `end` included |
+| `frames.interpolate` | `true` | fill missing or failed snapshots from their neighbours |
+| `frames.max_gap` | `3` | longest run of missing snapshots that is filled |
+| `space` | none (code units) | `{"scale": s}`, `{"center": true}`, `{"fit": L}`, or a mix: `{"center": true, "fit": 1}` puts the box in [-0.5, 0.5] |
+| `output.dir` | `"Output"` | where files and `sequence.json` go |
+| `output.workers` | `1` | snapshots exported at once (one process each) |
+| `output.resume` | `false` | skip frames an earlier run already wrote |
+| `ops` | `[]` | steps applied to every snapshot, in order, e.g. `[{"op": "phase_fields", "eos_dir": "Data/EoS"}]` |
+| `setup` | `[]` | steps run once on the first snapshot (e.g. pick a fixed box centre) |
+| `plugins` | `[]` | your own Python files that add loaders, ops, setups or layers |
+
+**`load`: read one snapshot** (`"type"` picks the loader)
+
+| Loader | Option | Default | Meaning |
+|---|---|---|---|
+| `volume` (grid/AMR: Athena++, Enzo, ...) | `fields` | `["density"]` | yt fields to read |
+| | `vtype` | `"gas"` | yt field type |
+| | `layout` | `"auto"` | `"levels"`: one seamless grid per AMR level; `"blocks"`: the code's own blocks; `"auto"`: levels when blocks overlap |
+| | `levels` | all | only these refinement levels |
+| | `yt` | `{}` | extra `yt.load` arguments, e.g. `{"units_override": {...}}` |
+| `particles` (SPH: SWIFT, GIZMO, ...) | `ptype` | `"PartType0"` | yt particle type (a wrong one stops the run and lists the types in the file) |
+| | `fields` | `[]` | extra particle fields (positions, masses, densities and smoothing lengths are always read) |
+| | `derived` | `[]` | computed fields, e.g. `[{"type": "species_fraction", "element": "N"}]` for `NI_fraction`, `NII_fraction`, ... |
+| | `yt` | `{}` | extra `yt.load` arguments |
+
+**`layers`: what to write**, one entry per object (`"type"` picks the layer; `"name"` sets its file and object name)
+
+| Layer | Option | Default | Meaning |
+|---|---|---|---|
+| `volume` → VDB | `fields` | all loaded (particles: `["density"]`) | fields to write, one VDB grid each |
+| | `log` | `false` | write log10 of the values |
+| | `split` | `"auto"` | AMR: `"levels"`, `"blocks"`, or `"single"` (one file) |
+| | `bands` | none | glass shells instead of fields: `[{"field", "mode": "contour" or "ridge", "level", "width"}]` |
+| | `band_options` | `{}` | `smooth_sigma`, `ridge_kwargs` |
+| | `half_float` | `false` | 16-bit floats, about 1/3 of the size |
+| | `core_field` | first field | AMR levels: field whose peak is stored as the core (for the tracking camera) |
+| `surface` → mesh `.h5` | `field` | `"density"` | field of the surface |
+| | `threshold` | (needed) | isosurface value |
+| | `ridge`, `ridge_options` | `false`, `{}` | a ridge surface instead of an isosurface |
+| `particles` → points `.h5` | `fields` | all loaded | values stored on each point |
+| particles in any layer | `res` | `256` | grid cells per side for the SPH deposit |
+| | `intensive` | `true` | kernel-weighted average (fractions, temperature) or per-volume deposit (mass) |
+| | `kernel_scale` | `1.0` | widen every particle's kernel |
+| | `box` | all particles | only a region: `{"center": [x, y, z], "size": L}` in code units |
+
+Built-in op: `phase_fields` (ANEOS temperature, phase, melt and vapour fractions for planetary SPH;
+options `eos_dir`, `materials`, `material_field`, `energy_field`, `vapour_threshold`).
+
+```bash
+astrocanvas check pipeline.json     # lists mistakes before anything runs
+astrocanvas run pipeline.json       # --workers 4, --resume, --start/--end, --set layers.0.res=128
+astrocanvas plugins                 # every loader, op and layer, with its options
+```
+
+Your own steps go in a small Python file listed under `"plugins"`; see
+[Pipeline](Documentation/Pipeline.md) for how to write one.
+
+### 2. `view.json`: the web viewer
+
+```json
+{
+  "title": "Star formation",
+  "camera": {"fov": 35, "direction": [1, 0.75, 0.6], "views": {"full": 165, "mid": 22, "inner": 2.6}},
+  "bands": {"centers": [-1.0, 0.4, 2.0, 4.2, 6.2], "cmap_range": [-1.3, 7.3], "width": 0.09}
+}
+```
+
+Every key is optional: a missing key gets an automatic default from the data. Edit it and reload the
+page. `view.json` sits next to the viewer's `index.html` and `data.json` (the data description, which you
+rebuild rather than edit).
+
+**All viewers**
+
+| Key | Default | Choices |
+|---|---|---|
+| `title`, `subtitle`, `note`, `description` | from the data | texts shown on the page |
+| `theme` | `"night"` (`"ember"` for impacts) | page colours |
+| `camera.fov` | `35` (glass `30`, impact `25`) | field of view in degrees |
+| `camera.direction` | `[1, 0.75, 0.6]` | the direction the camera looks from |
+| `camera.views` | e.g. `{"full", "mid", "inner"}` | named camera distances, one button each |
+
+**Volume with density bands** (Star Formation)
+
+| Key | Default | Choices |
+|---|---|---|
+| `bands.centers` | 10 evenly spaced in the data range | log10 value of each glowing shell |
+| `bands.count` | `10` | number of bands when `centers` is not given |
+| `bands.cmap_range` | centres ± 0.3 | value range of the colour map |
+| `bands.width` | `0.09` | thickness of each band (in log10) |
+| `bands.base`, `bands.slope` | `0.003`, `0.55` | brightness per band: `base x 10^(slope x center)` |
+| `camera.follow_views` | `["inner"]` when cores are stored | views that follow the collapsing core |
+| `camera.auto.form_value`, `camera.auto.zoom_snapshots` | `3.3`, `40` | when the auto camera starts flying in, and how long it takes (rebuild with `make_viewer.py camera`) |
+| `lines` | from the data | per field-line set: `name`, `bmin`, `bmax` (colour range), `radius` |
+| `lines_visible` | `true` | show the magnetic field lines at start (`?bfield=0` or `1` in the URL overrides it) |
+
+**Glass shells** (Strömgren)
+
+| Key | Default | Choices |
+|---|---|---|
+| `shells` | colours from a turbo map | per shell (matched by `field`): `label`, `color` (RGB 0-1), `gain`, `fade_faces` |
+| `tone` | `percentile 99.95, soft 0.45, saturation 1.1, exposure 1.3, gamma 1.07, face_keep 0.57, edge_lo 0.25, edge_hi 0.6` | how the shells are combined into the image |
+| `fade` | `[0.42, 0.5]` | soft edge of the box, as a fraction of its size |
+
+**Impact** (Planet Impact)
+
+| Key | Default | Choices |
+|---|---|---|
+| `impact.t_range` | data range | temperature range of the colours |
+| `impact.point_radius` | `0.04` | debris point size |
+| `camera.elevation`, `camera.azimuth`, `camera.distance`, `camera.target` | `55`, `-90`, first view, `[0, 0, 0]` | starting camera |
+| `camera.zoom_limits` | from the box size | closest and farthest zoom |
+
+### 3. `blender.json`: the Blender scene
+
+Read by one shared script, `blender_scene.py` (top of the clone), for every example: no Blender code
+to write. Run it headless from the example folder, or open the example's `.blend` and press
+**Run Script** (it reads `blender.json` next to the `.blend`; edit and run again, no rebuild):
+
+```bash
+blender -b --factory-startup --python ../../blender_scene.py -o "//Blender_Plot/frame_" -a -- blender.json
+blender -b --factory-startup --python ../../blender_scene.py -f 20 -- blender.json --set camera.view=mid --set render.samples=16
+```
+
+Blender's own options go before `--`; the settings file and `--set key=value` (one run only) after it.
+`python blender_scene.py --describe` (with `bpy` installed) lists every type and option.
+
+```json
+{
+  "output": "Output",
+  "frames": {"start": 0, "end": null},
+  "palettes": {"amber": {"range": [3.25, 4.1], "stops": [[0.0, [0.05, 0.008, 0.002]], [1.0, [1, 0.95, 0.85]]]}},
+  "camera": {"type": "orbit", "target": [0, 0, 0], "dist": 100, "elev": 35, "az": -90},
+  "objects": {
+    "gas": {"type": "volume", "material": {"type": "glow_gas", "densities": {"vapour": 3.0}, "palette": "amber", "attribute": "logT"}}
+  },
+  "lights": [{"type": "SUN", "energy": 2.0, "color": [1, 0.75, 0.5], "angle": 0.1, "rotation_deg": [40, 0, -40]}],
+  "world": {"color": [0, 0, 0, 1], "strength": 0},
+  "render": {"engine": "CYCLES", "samples": 64, "view_transform": "AgX", "resolution": [1920, 1080], "resolution_percentage": 50}
+}
+```
+
+Keys starting with `_` are comments; paths are relative to `blender.json`.
+
+**Top level**
+
+| Key | Choices |
+|---|---|
+| `output` | the backend's output folder (`"Output"`) |
+| `frames` | `start`, `end`: which frames to import |
+| `palettes` | named colour maps: `{"range": [lo, hi], "stops": [[position, [r, g, b]], ...]}` |
+| `world` | background `color` and `strength` |
+| `lights` | list of lights: `type` (`SUN`, `POINT`, `AREA`, ...), `energy`, `color`, `angle`, `rotation_deg` |
+
+**`camera`** (`"type"` picks it; all take `clip_start`, `clip_end`)
+
+| Type | Keys |
+|---|---|
+| `look_at` | `location`, `look_at`, `lens` |
+| `orbit` | `target`, `dist`, `elev` (degrees above the xy plane), `az` (degrees from +x), `lens` |
+| `views` | `views` (`name: [distance, [fade r0, r1]]`), `view` (one of them, or `track`), `direction`; for `track` (core-tracking camera): `far`, `near`, `form_value`, `zoom_snapshots`, `smooth_snapshots`, `snapshot_step` |
+
+**`objects`** (one entry per object, `"type"` picks it; every object takes `"enabled": false`)
+
+| Type | Imports | Keys |
+|---|---|---|
+| `volume` | the VDB sequence in `Output/` (one object per AMR level for level exports) | `material` |
+| `mesh_sequence` | per-frame meshes from the `.h5` files | `dataset`, `material`, `fragments` (debris fragments with their own `material`) |
+| `glass_bands` | the VDB as glass-like shells | `layers` (per field: `color`, `gain`, `fade_faces`, `live_gain`, `live_face`), `tone`, `live`, `fade`, `absorption`, `samples`, `render` (`none` / `live` / `composite`), `reuse_layers`, `render_dir`, `prefix` |
+| `field_lines` | tracked magnetic field lines from a built viewer folder | `dir`, `sets`, `frames_per_snapshot`, `scale`, `strength`, `radius_scale`, `resolution` |
+
+**Materials** (`"type"` picks it; every material takes `name`)
+
+| Type | Look | Keys |
+|---|---|---|
+| `amr_level_bands` | Gaussian bands in log density across AMR levels | `centers`, `widths`, `amplitudes` (`{"base", "slope"}` or a list), `cmap`, `vmin`, `vmax`, `fade` (`[r0, r1]` or `"camera"`), `absorption`, `blend` |
+| `glow_gas` | emitting volume coloured by a palette | `densities` (`{grid: weight}`), `glow`, `color`, `attribute`, `log10`, `palette` |
+| `glow_surface` | glowing surface coloured by a palette | `attribute`, `log10`, `palette`, `melt`, `solid_glow`, `melt_glow`, `rough_solid`, `rough_melt` (or `roughness`, `glow`), `specular`, `speckle_scale` |
+
+**`render`**: `engine`, `device` (GPU falls back to CPU), `samples`, `denoise`, `volume_bounces`,
+`max_bounces`, `transparent_max_bounces`, `volume_step_rate`, `volume_max_steps`, `view_transform`,
+`look`, `resolution`, `resolution_percentage`, `filepath`.
+
+All details: [Blender scene settings](Documentation/Blender/Scene_settings.md).
 
 ## Quickstart
 
@@ -239,16 +341,7 @@ cd Example/Star_Formation
 astrocanvas run pipeline.json               # writes Output/Star_Formation_level_<L>/*_NNNN.vdb + Output/sequence.json
                                             # (without pip install: python ../../cli.py run pipeline.json)
 blender -b --factory-startup -E CYCLES --python ../../blender_scene.py -o "//Blender_Plot/frame_" -s 0 -e 28 -a -- blender.json
-                                            # Blender's options go before "--"; after it: the settings file and
-                                            # --set camera.view=mid (any blender.json key) for one run
 ```
-
-`blender.json` describes the whole Blender scene: `objects` (each with a `type`: `volume`,
-`mesh_sequence`, `glass_bands`, `field_lines`, and a `material`: `amr_level_bands`, `glow_gas`,
-`glow_surface`), `camera` (`look_at`, `orbit`, or `views` with the core-tracking camera),
-`lights`, `world` and `render`. Keys starting with `_` are comments. `blender_scene.py` at the top
-of the clone reads it for every example (`python blender_scene.py --describe` with `bpy`
-installed lists every type and option; the code is `Blender_Effect/scene_config.py`).
 
 Or open the example's `.blend` in Blender (`Star_Formation.blend`, `Stromgren_Ionization_Front.blend`, `Planet_Impact.blend`):
 it holds no data, only `blender_scene.py` in the Scripting tab, which reads `blender.json` next to the .blend. Run step 1 first so `Output/`
