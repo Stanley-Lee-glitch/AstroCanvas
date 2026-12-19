@@ -14,7 +14,8 @@
 #   BLENDER        path to the Blender 4.2+ executable
 #   PYTHON         Python with yt + openvdb for the backend
 #   SNAPSHOT_STEP  snapshots per frame (5 for the Data/ in the repo, 1 for the full run)
-#   VIEW, FORM_VALUE, ZOOM_SNAPSHOTS   passed to Star_Formation_Blender.py
+#   VIEW, FORM_VALUE, ZOOM_SNAPSHOTS   change camera.view / form_value / zoom_snapshots of blender.json
+#   BLENDER_SET    more blender.json changes for this run, e.g. BLENDER_SET="objects.field_lines.enabled=true"
 #   SKIP_BACKEND=1 only render frames that are already in Output/
 
 set -u
@@ -25,6 +26,13 @@ PYTHON=${PYTHON:-python}
 export SNAPSHOT_STEP=${SNAPSHOT_STEP:-5}
 export PYTHONUNBUFFERED=1
 mkdir -p Output Blender_Plot
+
+# blender.json changes from the environment (--set key=value for ../../blender_scene.py)
+BSET=(--set "camera.snapshot_step=$SNAPSHOT_STEP")
+[ -n "${VIEW:-}" ] && BSET+=(--set "camera.view=$VIEW")
+[ -n "${FORM_VALUE:-}" ] && BSET+=(--set "camera.form_value=$FORM_VALUE")
+[ -n "${ZOOM_SNAPSHOTS:-}" ] && BSET+=(--set "camera.zoom_snapshots=$ZOOM_SNAPSHOTS")
+for s in ${BLENDER_SET:-}; do BSET+=(--set "$s"); done
 
 # The camera path is smoothed over about 6 snapshots on each side, so a frame is rendered
 # once the frames up to LOOKAHEAD after it are complete (or the export has finished).
@@ -64,7 +72,7 @@ while true; do
     fi
     echo "Rendering frame $frame"
     FRAME_START=$frame FRAME_END=$frame GALLIUM_DRIVER=llvmpipe "$BLENDER" -b --factory-startup -E CYCLES \
-        --python Star_Formation_Blender.py -o "//Blender_Plot/frame_" -f "$frame" >> Blender_Plot/blender.log 2>&1 \
+        --python ../../blender_scene.py -o "//Blender_Plot/frame_" -f "$frame" -- blender.json "${BSET[@]}" >> Blender_Plot/blender.log 2>&1 \
         || echo "  Blender failed on frame $frame (see Blender_Plot/blender.log)"
     frame=$((frame + 1))
 done

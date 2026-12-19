@@ -1,0 +1,52 @@
+{
+  "_help": "Blender look of Planet Impact, read by ../../blender_scene.py (also inside Planet_Impact.blend). Gas as a volume, the condensed planet surface as a mesh, the debris as molten fragments. States come from the ANEOS tables (see pipeline.json): solid crust = rough, dark, faint glow (melt 0); melt = glossy, bright amber glow (melt 1); vapour = glowing gas coloured by T; spray = faint haze; debris = fragments in the same amber palette.",
+  "output": "Output",
+  "palettes": {
+    "amber": {
+      "range": [3.25, 4.1],
+      "stops": [[0.0, [0.05, 0.008, 0.002]], [0.2, [0.35, 0.05, 0.008]], [0.4, [0.9, 0.22, 0.03]],
+                [0.6, [1.0, 0.5, 0.1]], [0.8, [1.0, 0.78, 0.4]], [1.0, [1.0, 0.95, 0.85]]],
+      "_comment": "log10 T [K] -> dark red ... white"
+    }
+  },
+  "camera": {"type": "orbit", "target": [-15, -3, 0], "dist": 100, "elev": 35, "az": -90, "lens": 50, "clip_end": 10000},
+  "objects": {
+    "gas": {
+      "type": "volume",
+      "material": {"type": "glow_gas", "name": "Impact_gas", "densities": {"vapour": 3.0, "spray": 4.0}, "glow": 4.0,
+                   "color": [0.25, 0.08, 0.02], "attribute": "logT", "palette": "amber"}
+    },
+    "surface": {
+      "type": "mesh_sequence",
+      "dataset": "Impact_surface",
+      "material": {"type": "glow_surface", "name": "Impact_surface", "attribute": "logT", "palette": "amber", "melt": "melt",
+                   "solid_glow": 1.5, "melt_glow": 4.0, "rough_solid": 0.85, "rough_melt": 0.25, "specular": 0.2, "speckle_scale": 30.0}
+    },
+    "debris": {
+      "type": "mesh_sequence",
+      "dataset": "Impact_debris",
+      "fragments": {
+        "radius_attr": "kernel", "velocity_attr": "vel", "id_attr": "pid", "melt_attr": "fluidity", "transfer": ["T_K"],
+        "radius_scale": 0.11, "size_spread": 1.3, "max_pieces": 3, "trail_time": 450.0, "trail_samples": 24,
+        "solid_stretch": 0.15, "curl": 0.35, "wiggle": 0.4, "voxel_size": 0.035,
+        "_comment": "fragment size = radius_scale x smoothing length; each particle splits into 1..max_pieces; trail_time: seconds of motion each piece drags behind it",
+        "material": {"type": "glow_surface", "name": "Impact_debris", "attribute": "T_K", "log10": true, "palette": "amber",
+                     "roughness": 0.5, "specular": 0.2, "glow": 1.2, "speckle_scale": 60.0}
+      }
+    }
+  },
+  "lights": [{"name": "Key", "type": "SUN", "energy": 2.0, "color": [1.0, 0.75, 0.5], "angle": 0.1, "rotation_deg": [40, 0, -40]}],
+  "world": {"color": [0, 0, 0, 1], "strength": 0},
+  "render": {
+    "engine": "CYCLES",
+    "device": "GPU",
+    "samples": 64,
+    "denoise": true,
+    "max_bounces": 4,
+    "volume_step_rate": 1.0,
+    "view_transform": "AgX",
+    "look": "AgX - Punchy",
+    "resolution": [1920, 1080],
+    "resolution_percentage": 50
+  }
+}
