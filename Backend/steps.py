@@ -349,7 +349,7 @@ class VolumeObject:
         fields, log, background = o["fields"], o["log"], o["background"]
         extra = dict(getattr(grid, "extra", None) or {})
         if getattr(grid, "band_layers", None):     # a grid made by "bands"
-            fields, log, background = None, False, 0.0
+            log, background = False, 0.0
             extra.update(layout="glass_bands", layers=grid.band_layers)
         split = o["split"] or ("levels" if getattr(grid, "layout", None) == "levels" else "single")
         units = _units_of(grid, fields or getattr(grid, "field_units", {}) or [])

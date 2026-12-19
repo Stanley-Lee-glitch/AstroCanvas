@@ -203,6 +203,10 @@ Built-in steps:
 | `smooth` | `0.8` | contour bands: Gaussian smoothing (cells) first |
 | `gradients` | `true` | also make each band's gradient (Blender fades face-on parts with it) |
 
+Field names `bands` puts on the grid: one shell field per band, `f` for a contour band and `f_ridge` for a
+ridge band, and with `gradients` one `<shell>_grad` each (e.g. `NII_fraction_ridge`,
+`NII_fraction_ridge_grad`). The volume object writes them; list them in its `fields` to make them visible.
+
 Steps tied to one code or material are example plugins in `Backend/plugin/`, named under
 `"plugins"` by file name: `"aneos_phase"` (step `phase_fields`: ANEOS temperature, phase, melt and
 vapour fractions; Planet Impact) and `"swift_chimes_species"` (derived `species_fraction`: SWIFT/CHIMES
