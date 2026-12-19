@@ -239,6 +239,7 @@ from a `deposit` step.
 | | `half_float` | `false` | 16-bit floats, about 1/3 of the size |
 | | `split` | `"levels"` when `loading.layout` is `"levels"`, else `"single"` | AMR: `"single"` (all blocks in one file) or `"levels"` (one file per level, which Blender blends) |
 | | `core_field` | first field | `split: "levels"`: field whose peak is stored as the core (for the tracking camera) |
+| | `emission_bands` | none | bands that Blender (`amr_level_bands` material) and the web viewer draw on this field in the shader: `levels` (band centres, in the written values, so log10 with `log: true`), `width` (`0.09`), `cmap` (`"turbo"`), `cmap_range` (levels ± 0.3), `amplitude` `{"base": 0.003, "slope": 0.55}` (band i glows `base x 10^(slope x (level_i - lowest level))`). Written to every sidecar as `extra.emission_bands`, so both read the same numbers |
 | `surface` → mesh `.h5` | `grid` | the loaded grids | a grid made by `deposit` |
 | | `field` | `"density"` | field of the surface |
 | | `threshold` | (needed) | isosurface value; normals always point outward (from high values to low). A ridge surface is `"field": "f_ridge_surface", "threshold": 0` after a `ridges` step with `surface: true` |
@@ -266,7 +267,7 @@ Your own steps go in a small Python file listed under `"plugins"`; see
 {
   "title": "Star formation",
   "camera": {"fov": 35, "direction": [1, 0.75, 0.6], "views": {"full": 165, "mid": 22, "inner": 2.6}},
-  "bands": {"centers": [-1.0, 0.4, 2.0, 4.2, 6.2], "cmap_range": [-1.3, 7.3], "width": 0.09}
+  "lines_visible": true
 }
 ```
 
@@ -288,11 +289,7 @@ rebuild rather than edit).
 
 | Key | Default | Choices |
 |---|---|---|
-| `bands.centers` | 10 evenly spaced in the data range | log10 value of each glowing shell |
-| `bands.count` | `10` | number of bands when `centers` is not given |
-| `bands.cmap_range` | centres ± 0.3 | value range of the colour map |
-| `bands.width` | `0.09` | thickness of each band (in log10) |
-| `bands.base`, `bands.slope` | `0.003`, `0.55` | brightness per band: `base x 10^(slope x center)` |
+| (bands) | from `pipeline.json` | the bands are declared once, as `emission_bands` on the volume export object, and `make_viewer.py sf --bands Output` copies them from the sidecar into `data.json`; Blender reads the same sidecar. Sliders on the page still nudge width, slope and shift for a look |
 | `camera.follow_views` | `["inner"]` when cores are stored | views that follow the collapsing core |
 | `camera.auto.form_value`, `camera.auto.zoom_snapshots` | `3.3`, `40` | when the auto camera starts flying in, and how long it takes (rebuild with `make_viewer.py camera`) |
 | `lines` | from the data | per field-line set: `name`, `bmin`, `bmax` (colour range), `radius` |
@@ -377,7 +374,7 @@ Keys starting with `_` are comments; paths are relative to `blender.json`.
 
 | Type | Look | Keys |
 |---|---|---|
-| `amr_level_bands` | Gaussian bands in log density across AMR levels | `centers`, `widths`, `amplitudes` (`{"base", "slope"}` or a list), `cmap`, `vmin`, `vmax`, `fade` (`[r0, r1]` or `"camera"`), `absorption`, `blend` |
+| `amr_level_bands` | Gaussian bands in log density across AMR levels; the bands come from `emission_bands` in pipeline.json (via the sidecar) | `fade` (`[r0, r1]` or `"camera"`), `absorption`, `blend`, `object` (export object to take the bands from) |
 | `glow_gas` | emitting volume coloured by a palette | `densities` (`{grid: weight}`), `glow`, `color`, `attribute`, `log10`, `palette` |
 | `glow_surface` | glowing surface coloured by a palette | `attribute`, `log10`, `palette`, `melt`, `solid_glow`, `melt_glow`, `rough_solid`, `rough_melt` (or `roughness`, `glow`), `specular`, `speckle_scale` |
 

@@ -177,6 +177,7 @@ from a `deposit` step.
 | | `half_float` | `false` | 16-bit floats, about 1/3 of the size |
 | | `split` | `"levels"` when `loading.layout` is `"levels"`, else `"single"` | AMR: `"single"` (all blocks in one file) or `"levels"` (one file per level, which Blender blends) |
 | | `core_field` | first field | `split: "levels"`: field whose peak is stored as the core (for the tracking camera) |
+| | `emission_bands` | none | bands that Blender (`amr_level_bands` material) and the web viewer draw on this field in the shader: `levels` (band centres, in the written values, so log10 with `log: true`), `width` (`0.09`), `cmap` (`"turbo"`), `cmap_range` (levels ± 0.3), `amplitude` `{"base": 0.003, "slope": 0.55}` (band i glows `base x 10^(slope x (level_i - lowest level))`). Written to every sidecar as `extra.emission_bands`, so both read the same numbers |
 | `surface` → mesh `.h5` | `grid` | the loaded grids | a grid made by `deposit` |
 | | `field` | `"density"` | field of the surface |
 | | `threshold` | (needed) | isosurface value; normals always point outward (from high values to low). A ridge surface is `"field": "f_ridge_surface", "threshold": 0` after a `ridges` step with `surface: true` |

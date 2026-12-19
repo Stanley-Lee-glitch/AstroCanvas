@@ -8,7 +8,7 @@ tone, and camera views.
 {
   "title": "Star formation",
   "camera": {"fov": 35, "direction": [1, 0.75, 0.6], "views": {"full": 165, "mid": 22, "inner": 2.6}},
-  "bands": {"centers": [-1.0, 0.4, 2.0, 4.2, 6.2], "cmap_range": [-1.3, 7.3], "width": 0.09}
+  "lines_visible": true
 }
 ```
 
@@ -30,11 +30,7 @@ rebuild rather than edit).
 
 | Key | Default | Choices |
 |---|---|---|
-| `bands.centers` | 10 evenly spaced in the data range | log10 value of each glowing shell |
-| `bands.count` | `10` | number of bands when `centers` is not given |
-| `bands.cmap_range` | centres ± 0.3 | value range of the colour map |
-| `bands.width` | `0.09` | thickness of each band (in log10) |
-| `bands.base`, `bands.slope` | `0.003`, `0.55` | brightness per band: `base x 10^(slope x center)` |
+| (bands) | from `pipeline.json` | the bands are declared once, as `emission_bands` on the volume export object, and `make_viewer.py sf --bands Output` copies them from the sidecar into `data.json`; Blender reads the same sidecar. Sliders on the page still nudge width, slope and shift for a look |
 | `camera.follow_views` | `["inner"]` when cores are stored | views that follow the collapsing core |
 | `camera.auto.form_value`, `camera.auto.zoom_snapshots` | `3.3`, `40` | when the auto camera starts flying in, and how long it takes (rebuild with `make_viewer.py camera`) |
 | `lines` | from the data | per field-line set: `name`, `bmin`, `bmax` (colour range), `radius` |

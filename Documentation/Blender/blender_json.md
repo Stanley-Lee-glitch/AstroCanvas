@@ -61,7 +61,7 @@ Every object takes `"enabled": false` to leave it out.
 
 | `type` | Look | Keys |
 |---|---|---|
-| `amr_level_bands` | Gaussian bands in log density across AMR levels | `centers`, `widths`, `amplitudes` (`{"base", "slope"}` or a list), `cmap`, `vmin`, `vmax`, `fade` (`[r0, r1]` or `"camera"`), `absorption`, `blend` |
+| `amr_level_bands` | Gaussian bands in log density across AMR levels; the bands come from `emission_bands` in pipeline.json (via the sidecar) | `fade` (`[r0, r1]` or `"camera"`), `absorption`, `blend`, `object` (export object to take the bands from) |
 | `glow_gas` | emitting volume, coloured by a palette | `densities` (`{grid: weight}`), `glow`, `color`, `attribute`, `log10`, `palette` |
 | `glow_surface` | Principled surface coloured and glowing by a palette | `attribute`, `log10`, `palette`, `melt` (attribute: solid → melt), `solid_glow`, `melt_glow`, `rough_solid`, `rough_melt`, or without `melt`: `roughness`, `glow`; `specular`, `speckle_scale` |
 

@@ -243,6 +243,30 @@ def read_sequence_manifest(folder: str, required: bool = False) -> Optional[dict
     return meta
 
 
+def read_emission_bands(folder: str, obj: Optional[str] = None) -> dict:
+    """
+    The emission bands (extra.emission_bands, declared on a volume object in pipeline.json) of an
+    export folder: read from the first sidecar of the first frame in its sequence.json. ``obj``
+    picks one export object by name (default: the first volume with bands). Blender and the web
+    viewer both read the bands here, so they always draw the same ones.
+    """
+    manifest = read_sequence_manifest(folder, required=True)
+    base = os.path.dirname(folder) if folder.lower().endswith(".json") else folder
+    for rec in manifest.get("frames", []):
+        for f in rec.get("files", []):
+            if not f.endswith(".vdb"):
+                continue
+            if obj is not None and not os.path.basename(f).startswith(obj):
+                continue
+            meta = read_vdb_metadata(os.path.join(base, f), required=False) or {}
+            bands = (meta.get("extra") or {}).get("emission_bands")
+            if bands:
+                return bands
+        break
+    raise KeyError(f"No emission_bands in the sidecars of {folder}. Declare them on the volume object "
+                   f"in pipeline.json (export.objects[].emission_bands) and run it again.")
+
+
 # ===========================================================================
 # Grids -> VDB files
 # ===========================================================================

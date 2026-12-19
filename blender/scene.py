@@ -274,14 +274,19 @@ def material_glow_gas(ctx, m, name):
 
 
 def material_amr_level_bands(ctx, m, name):
-    """Gaussian density bands for AMR level exports (amr_level_band_material). Options: centers,
-    widths, amplitudes ({base, slope} for log_band_amplitudes, or a list), cmap, vmin, vmax,
-    fade ([r0, r1], or "camera": from a "views" camera), absorption, blend."""
+    """Gaussian density bands for AMR level exports (amr_level_band_material). The bands themselves
+    (levels, width, cmap, cmap_range, amplitude) come from the sidecars, where pipeline.json's
+    export object "emission_bands" puts them, so Blender and the web viewer draw the same ones.
+    Options here are only the Blender look: fade ([r0, r1], or "camera": from a "views" camera),
+    absorption, blend, fade_center, object (export object to read the bands of)."""
     from .material import amr_level_band_material, log_band_amplitudes
-    centers = m["centers"]
-    amp = m.get("amplitudes", {})
-    if isinstance(amp, dict):
-        amp = log_band_amplitudes(centers, base=amp.get("base", 0.003), slope=amp.get("slope", 0.55))
+    from ..backend.export.vdb import read_emission_bands
+    stale = sorted(k for k in ("centers", "widths", "amplitudes", "cmap", "vmin", "vmax") if k in m)
+    if stale:
+        raise SystemExit(f"blender.json {name}: {stale} moved to pipeline.json (export object \"emission_bands\").")
+    b = read_emission_bands(ctx.output, m.get("object"))
+    centers = b["levels"]
+    amp = log_band_amplitudes(centers, base=b["amplitude"]["base"], slope=b["amplitude"]["slope"])
     fade = m.get("fade", "camera")
     frame_fade = None
     if fade == "camera":
@@ -289,8 +294,8 @@ def material_amr_level_bands(ctx, m, name):
     kw = {k: m[k] for k in ("absorption", "fade_center") if k in m}
     if "blend" in m:
         kw["blend"] = tuple(m["blend"])
-    return amr_level_band_material(centers=centers, widths=m.get("widths", 0.09), amplitudes=amp,
-                                   cmap_name=m.get("cmap", "turbo"), vmin=m.get("vmin"), vmax=m.get("vmax"),
+    return amr_level_band_material(centers=centers, widths=b["width"], amplitudes=amp,
+                                   cmap_name=b["cmap"], vmin=b["cmap_range"][0], vmax=b["cmap_range"][1],
                                    fade=None if fade is None else tuple(fade), frame_fade=frame_fade, **kw)
 
 

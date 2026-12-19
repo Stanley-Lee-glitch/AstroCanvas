@@ -329,3 +329,27 @@ def test_ridges_step_feeds_bands_and_a_ridge_surface(tmp_path, snapshots):
     problems = pipeline.check(_cfg(tmp_path, calculation=[{"op": "bands", "ridge": {}}],
                                    objects=[{"type": "particles"}]))
     assert any("['ridge']" in p for p in problems)
+
+
+def test_emission_bands_go_to_every_sidecar(tmp_path, snapshots):
+    pytest.importorskip("openvdb")
+    from astrocanvas.backend.export.vdb import read_emission_bands
+    snapshots("amr", numbers=(0,))
+    bands = {"levels": [-1.0, 0.4], "width": 0.09, "cmap": "turbo", "cmap_range": [-1.3, 7.3],
+             "amplitude": {"base": 0.003, "slope": 0.55}, "_comment": "ignored"}
+    pipeline.run(_cfg(tmp_path, loading={"type": "volume", "layout": "levels"},
+                      objects=[{"type": "volume", "log": True, "emission_bands": bands}]))
+    want = {k: v for k, v in bands.items() if not k.startswith("_")}
+    for lev in (0, 1):
+        side = json.load(open(tmp_path / "Output" / f"Obj_level_{lev}" / f"Obj_level_{lev}_0000.vdb.json"))
+        assert side["extra"]["emission_bands"] == want
+    assert read_emission_bands(str(tmp_path / "Output")) == want
+
+
+def test_emission_bands_are_checked(tmp_path):
+    (tmp_path / "Data").mkdir()
+    bad = _cfg(tmp_path, loading={"type": "volume"},
+               objects=[{"type": "volume", "emission_bands": {"levels": [1.0], "colour": "x"}}])
+    assert any("emission_bands: " in p and "colour" in p for p in pipeline.check(bad))
+    ok = _cfg(tmp_path, loading={"type": "volume"}, objects=[{"type": "volume", "emission_bands": {"levels": [1.0, 2.0]}}])
+    assert pipeline.check(ok) == []
