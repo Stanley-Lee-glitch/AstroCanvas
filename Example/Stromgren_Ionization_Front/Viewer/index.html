@@ -158,8 +158,8 @@ function compose(D, V){
   M.fov = cam.fov ?? (D.mode === 'glass' ? 30 : 35);
   const cores = D.frames.every(f => f.core);
   M.views = cam.views ?? (D.mode === 'glass' ? {default: 4*h, close: 2*h, inside: 0.6*h}
-                          : Object.assign({full: 2.58*h, mid: 0.34*h}, cores ? {inner: 0.04*h, core: 0.007*h} : {}));
-  M.coreViews = cam.follow_views ?? (cores && D.mode !== 'glass' ? ['inner', 'core'].filter(v => v in M.views) : []);
+                          : Object.assign({full: 2.58*h, mid: 0.34*h}, cores ? {inner: 0.04*h} : {}));
+  M.coreViews = cam.follow_views ?? (cores && D.mode !== 'glass' ? ['inner'].filter(v => v in M.views) : []);
   if (D.mode === 'glass'){
     const S = V.shells || [], tn = V.tone || {};
     M.layers = D.layers.map((l, i) => { const s = S.find(x => x.field && x.field === l.field) || S[i] || {};
@@ -213,12 +213,13 @@ $('time').innerHTML = `    <button id="play">Play</button>
     <span id="dls" style="font-size:13px;color:var(--dim);white-space:nowrap"></span>`;
 $('aside').innerHTML = `  <h2>Views</h2>
   <div class="views" id="views"></div>
+  <div id="lpanel"></div>
   <div id="panel"></div>
   <h2>Render</h2>
   <label>Quality (steps per cell) <output id="o_qual"></output><input id="qual" type="range" min="0.5" max="4" step="0.1" value="1"></label>
   <label>Field of view <output id="o_fov"></output><input id="fov" type="range" min="15" max="90" step="1" value="${META.fov}"></label>
   <div class="views" style="margin-top:12px"><button id="shot" title="Render the current view at 2× resolution and download it as a PNG">Save PNG (2×)</button></div>
-  <p class="note">${META.note}</p>`;
+  ${META.note ? `<p class="note">${META.note}</p>` : ''}`;
 const cv = $('c'), gl = cv.getContext('webgl2', {antialias: false});
 if (!gl) { $('load').textContent = 'This viewer needs WebGL2.'; return; }
 const GLASS = META.mode === 'glass';
@@ -260,14 +261,14 @@ $('panel').innerHTML = `<h2>${GLASS ? 'Ion shells' : 'Density bands'}</h2>` +
  <p class="note">${GLASS ? 'Click a shell to hide it.' : 'Click a band (or the histogram) to hide it. Numbers are log10 density.'}</p>` +
  sliders.map(([id,t,a,b,s,v]) => `<label>${t} <output id="o_${id}"></output><input id="${id}" type="range" min="${a}" max="${b}" step="${s}" value="${v}"></label>`).join('') +
  (GLASS ? '<label class="chk"><input id="auto" type="checkbox" checked> Auto exposure per view (as in Blender)</label>' : '') +
- (META.frames.length > 1 ? '<label class="chk"><input id="blend" type="checkbox" checked> Blend between snapshots</label>' : '') +
- (META.lines ? `<h2>Magnetic field lines</h2>
-   <label class="chk"><input id="lshow" type="checkbox"${META.linesVisible ? ' checked' : ''}> Show magnetic field lines <span class="note">(B)</span></label>
-   <div id="lopts"${META.linesVisible ? '' : ' hidden'}><div id="lsets" class="views">${META.lines.map((s,i) => `<button data-l="${i}" class="on">${s.name}</button>`).join('')}</div>
+ (META.frames.length > 1 ? '<label class="chk"><input id="blend" type="checkbox" checked> Blend between snapshots</label>' : '');
+// magnetic field lines: shown with the views, since they are part of what the camera looks at
+$('lpanel').innerHTML = (META.lines ? `
+   <label class="chk" style="margin-top:12px"><input id="lshow" type="checkbox"${META.linesVisible ? ' checked' : ''}> Magnetic field lines <span class="note">(B)</span></label>
+   <div id="lopts"${META.linesVisible ? '' : ' hidden'}><div id="lsets" class="views" style="margin-top:8px">${META.lines.map((s,i) => `<button data-l="${i}" class="on">${s.name}</button>`).join('')}</div>
    <label class="chk"><input id="lauto" type="checkbox" checked> Show the set that fits the zoom</label>
    <label>Line opacity <output id="o_lalpha"></output><input id="lalpha" type="range" min="0" max="1" step="0.01" value="0.35"></label>
-   <label>Line width × <output id="o_lwid"></output><input id="lwid" type="range" min="0.1" max="3" step="0.05" value="0.5"></label>
-   <p class="note">Traced through the AMR levels from Bcc1-3 (flux-weighted seeds), coloured by log |B|: blue weak, gold and white strong.</p></div>` : '');
+   <label>Line width × <output id="o_lwid"></output><input id="lwid" type="range" min="0.1" max="3" step="0.05" value="0.5"></label></div>` : '');
 const swatch = (l, i) => GLASS ? l.color : cmap((l.center - META.bands.vmin)/(META.bands.vmax - META.bands.vmin));
 function paintBands(){ $('bands').innerHTML = L.map((l,i) => { const [r,g,b] = swatch(l,i).map(v => Math.round(v*255)), y = 0.2126*r + 0.7152*g + 0.0722*b;
   return `<span data-i="${i}" class="${on[i] ? '' : 'off'}" style="background:rgb(${r},${g},${b});color:${y < 110 ? '#fff' : '#000'}">${l.label}</span>`; }).join(''); }
@@ -287,7 +288,7 @@ function drawHist(){ const c = $('hist'); if (!c) return; const g = c.getContext
     g.stroke(); });
   g.fillStyle = '#93a0bd'; g.font = '20px system-ui'; g.textBaseline = 'bottom';
   for (let v = Math.ceil(lo); v <= hi; v += Math.max(1, Math.round((hi - lo) / 6))){ g.fillText(v, Math.min(W - 24, X(v)), Hh); } }
-function histOf(raw){ const h = new Float64Array(256); for (let i = 0; i < raw.length; i++) h[raw[i]]++; h[0] = 0; return h; }
+function histOf(raw){ const h = new Float64Array(256); for (let i = 0; i < raw.length; i++) h[raw[i]]++; h[0] = 0; return h; }   // also used in the workers
 $('hist')?.addEventListener('click', e => { const r = e.target.getBoundingClientRect(), v = META.lo + (e.clientX - r.left) / r.width * (META.hi - META.lo);
   let best = -1, bd = 1e9; META.bands.centers.forEach((c, i) => { const d = Math.abs(c + val('shift') - v); if (d < bd){ bd = d; best = i; } });
   if (best >= 0) toggleBand(best); });
@@ -296,16 +297,14 @@ const VIEWS = META.views;
 const AUTO = META.autocam && META.frames.length > 1 ? META.autocam.path : null;
 $('views').innerHTML = (AUTO ? '<button id="autocam" class="on" title="Follow the collapsing core like the Blender example (VIEW=track). Zoom, pan or fly to take over.">Auto camera</button>' : '') +
   Object.keys(VIEWS).map(v => `<button data-v="${v}">${v[0].toUpperCase()+v.slice(1)}</button>`).join('') +
-  '<button id="spin">Turntable</button>' +
-  (META.lines ? `<button id="bbtn" class="${META.linesVisible ? 'on' : ''}" title="Show or hide the magnetic field lines (B)">B-field lines</button>` : '');
+  '<button id="spin">Turntable</button>';
 const val = id => parseFloat($(id).value);
 const ids = [...sliders.map(s => s[0]), 'qual', 'fov', ...(META.lines ? ['lalpha','lwid'] : [])];
 function outputs(){ for (const id of ids) $('o_'+id).textContent = id === 'fov' ? val(id)+'°' : (+val(id)).toFixed(2); }
 ids.forEach(id => $(id).addEventListener('input', () => { outputs(); if (id === 'width' || id === 'shift') drawHist(); req(true); }));
 for (const id of ['auto','blend','lauto']) $(id)?.addEventListener('change', () => req());
-function setLines(v){ const c = $('lshow'); if (!c) return; c.checked = v; $('lopts').hidden = !v; $('bbtn').classList.toggle('on', v); req(); }
+function setLines(v){ const c = $('lshow'); if (!c) return; c.checked = v; $('lopts').hidden = !v; req(); }
 $('lshow')?.addEventListener('change', e => setLines(e.target.checked));
-$('bbtn')?.addEventListener('click', () => setLines(!$('lshow').checked));
 const lon = (META.lines || []).map(() => true);
 $('lsets')?.addEventListener('click', e => { const b = e.target.closest('[data-l]'); if (!b) return; const i = +b.dataset.l;
   lon[i] = !lon[i]; b.classList.toggle('on', lon[i]); $('lauto').checked = false; req(); });
@@ -340,7 +339,7 @@ vec3 frame${X}(vec4 bx[8], float NL, vec3 p, inout float cell, inout vec3 g){
       if (w > 1e-3){
         vec3 t = (p - bx[l].xyz) / (2.0*bx[l].w) + 0.5;
         t.z = (float(l) + clamp(t.z, 0.5/N, 1.0 - 0.5/N)) / NL;
-        e += w * emit(LO + (HI - LO) * textureLod(v${X}, t, 0.0).r);
+        e += w * emit(textureLod(v${X}, t, 0.0).r);
         if (edge > 0.0){
           float dx = 1.0/N, dz = 1.0/(N*NL);
           vec3 d = vec3(textureLod(v${X}, t + vec3(dx,0,0), 0.0).r - textureLod(v${X}, t - vec3(dx,0,0), 0.0).r,
@@ -352,17 +351,18 @@ vec3 frame${X}(vec4 bx[8], float NL, vec3 p, inout float cell, inout vec3 g){
     }
   }
   return e; }`;
+const LUTN = 2048;
 const FS_AMR = HEAD + `
 out vec4 o;
 uniform sampler3D vA, vB; uniform float NLA, NLB, LO, HI, gain, width, r0, r1, mixT;
 uniform vec4 bA[8], bB[8]; uniform vec3 fc;
 uniform sampler2D lineC, lineD; uniform float hasL;
 uniform float edge;
-uniform int nb; uniform float bc[16]; uniform vec3 bcol[16]; uniform float bamp[16];
+uniform highp sampler2D lut;   // emission of all bands vs normalised log density (LO..HI), built in JS by bandLUT()
 float m(float q){ return 1.0 - smoothstep(0.80, 0.95, q); }
-vec3 emit(float v){ vec3 c = vec3(0);
-  for (int b = 0; b < 16; b++){ if (b >= nb) break; float d = (v - bc[b]) / width; c += bamp[b] * bcol[b] * exp(-0.5*d*d); }
-  return c; }
+vec3 emit(float r){             // one table read instead of a Gaussian per band per sample (interpolated by hand: float textures need not filter)
+  float x = clamp(r, 0.0, 1.0) * ${LUTN - 1}.0; int i = min(int(x), ${LUTN - 2});
+  return mix(texelFetch(lut, ivec2(i, 0), 0).rgb, texelFetch(lut, ivec2(i + 1, 0), 0).rgb, x - float(i)); }
 float qbox(vec3 p, vec4 b){ vec3 a = abs(p - b.xyz); return max(max(a.x,a.y),a.z) / b.w; }
 ${frameFn('A')}
 ${frameFn('B')}
@@ -371,6 +371,9 @@ void main(){
   vec3 acc = vec3(0), accB = vec3(0);
   vec4 LC = hasL > 0.5 ? textureLod(lineC, uv*0.5 + 0.5, 0.0) : vec4(0); float dL = hasL > 0.5 ? textureLod(lineD, uv*0.5 + 0.5, 0.0).r : 1e9;
   if (box(a, z, dir)){
+    // nothing is drawn beyond the fade radius r1 around fc, so march only where the ray is inside that sphere
+    vec3 oc = eye - fc; float bq = dot(oc, dir), dq = bq*bq - dot(oc, oc) + r1*r1;
+    if (dq > 0.0){ float sq = sqrt(dq); a = max(a, -bq - sq); z = min(z, -bq + sq); } else z = a;
     float t = a;
     for (int i = 0; i < 6000; i++){
       if (t >= z) break;
@@ -394,20 +397,22 @@ void main(){
   vec3 c = vf + (1.0 - vf) * (LC.rgb + (1.0 - LC.a) * vb);
   o = vec4(pow(c, vec3(1.0/2.2)), 1.0); }`;
 const LINE_VS = `#version 300 es
-in vec3 pos; in vec3 tng; in float side; in float bv; in float taper;
-uniform mat4 vp; uniform vec3 eye, fc, ctr; uniform float scl, wid, bmin, bmax, r0, r1, pxw;
+in vec3 pos0; in vec3 pos1; in vec3 tng0; in vec3 tng1; in float side; in vec2 bv2; in float taper; in vec2 al2;
+uniform mat4 vp; uniform vec3 eye, fc, ctr0, ctr1; uniform float scl, wid, bmin, bmax, r0, r1, pxw, w;
 out float vb; out float va; out float vd; out float vs;
-void main(){
-  vec3 p = pos * scl + ctr; vec3 T = normalize(tng); vec3 V = normalize(eye - p);
+void main(){                                               // tracked lines: positions blend from frame a (w=0) to b (w=1)
+  vec3 pos = mix(pos0, pos1, w);
+  vec3 p = pos * scl + mix(ctr0, ctr1, w); vec3 T = normalize(mix(tng0, tng1, w) + 1e-7); vec3 V = normalize(eye - p);
   vec3 S = normalize(cross(T, V) + 1e-6);
   float d = length(eye - p);
-  float w = max(wid * scl * taper, pxw * d);               // at least ~1 px wide
-  vec3 q = p + S * side * w;
+  float wd = max(wid * scl * taper, pxw * d);              // at least ~1 px wide
+  vec3 q = p + S * side * wd;
   gl_Position = vp * vec4(q, 1.0);
   float rr = length(pos); float fl = clamp((0.85 - rr)/0.2, 0.0, 1.0); fl = fl*fl*(3.0 - 2.0*fl);
   float fv = 1.0 - smoothstep(r0, r1, length(p - fc));
+  float bv = mix(bv2.x, bv2.y, w);
   vb = clamp((log(bv) - log(bmin))/(log(bmax) - log(bmin)), 0.0, 1.0);
-  va = fl * fv * min(1.0, wid*scl*taper/(pxw*d)) ; vd = d; vs = side; }`;
+  va = fl * fv * mix(al2.x, al2.y, w) * min(1.0, wid*scl*taper/(pxw*d)) ; vd = d; vs = side; }`;
 const LINE_FS = `#version 300 es
 precision highp float; in float vb; in float va; in float vd; in float vs; out vec4 o;
 uniform float alpha, depthPass;
@@ -466,43 +471,68 @@ const LS = [];
 let PL = null, lfb = null;
 if (META.lines){
   gl.getExtension('EXT_color_buffer_float');
-  try { PL = program(LINE_FS, LINE_VS, ['pos','tng','side','bv','taper']); } catch (e) { $('load').textContent = 'Line shader error (please send me this): ' + e.message; throw e; }
+  try { PL = program(LINE_FS, LINE_VS, ['pos0','pos1','tng0','tng1','side','bv2','taper','al2']); } catch (e) { $('load').textContent = 'Line shader error (please send me this): ' + e.message; throw e; }
   // per-set arrays: points (xyz, units of R) and bmag, base64 float32, or int16 (x/32767) / float16 when *_dtype says so
   const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer;
   const h2f = h => { const e = (h >> 10) & 31, m = h & 1023, sg = h & 32768 ? -1 : 1;
     return sg * (e === 0 ? m * 2**-24 : e === 31 ? (m ? NaN : Infinity) : (1 + m/1024) * 2**(e - 15)); };
   const arr = (s, dt) => { if (dt === 'i2') return Float32Array.from(new Int16Array(bytes(s)), x => x/32767);
     if (dt === 'f2') return Float32Array.from(new Uint16Array(bytes(s)), h2f); return new Float32Array(bytes(s)); };
-  function lineVAO(d){
-    const P = arr(d.points, d.points_dtype), B = arr(d.bmag, d.bmag_dtype), off = d.offsets, n = P.length/3;
-    const pos = new Float32Array(n*6), tng = new Float32Array(n*6), side = new Float32Array(n*2), bv = new Float32Array(n*2), tp = new Float32Array(n*2), idx = [];
-    for (let l = 0; l + 1 < off.length; l++){ const a = off[l], b = off[l+1];
-      for (let i = a; i < b; i++){ const ip = Math.max(a, i-1), inx = Math.min(b-1, i+1), e = Math.min(i - a, b - 1 - i);
-        for (let k = 0; k < 2; k++){ const o = 2*i + k;
-          for (let c = 0; c < 3; c++){ pos[o*3+c] = P[i*3+c]; tng[o*3+c] = P[inx*3+c] - P[ip*3+c]; }
-          side[o] = k ? 1 : -1; bv[o] = B[i]; tp[o] = Math.min(1, Math.max(0.2, e/8)); }
-        if (i + 1 < b){ const o = 2*i; idx.push(o, o+1, o+2, o+1, o+3, o+2); } } }
+  const unpack = d => d && (d._u || (d._u = {P: arr(d.points, d.points_dtype), B: arr(d.bmag, d.bmag_dtype), off: d.offsets, ids: d.ids, c: d.centre || [0,0,0]}));
+  // One VAO for frame a, or for the pair (a, b) of tracked frames: lines with the same id in both move from their
+  // a shape to their b shape; lines only in a fade out where they are, lines only in b fade in.
+  function lineVAO(da, db){
+    const A = unpack(da), Bf = unpack(db), L = [];
+    if (Bf && A.ids && Bf.ids){
+      const ib = new Map(Bf.ids.map((id, j) => [id, j])), seen = new Set();
+      A.ids.forEach((id, i) => { const j = ib.get(id);
+        if (j !== undefined && A.off[i+1] - A.off[i] === Bf.off[j+1] - Bf.off[j]){ seen.add(j); L.push([A, i, Bf, j, 1, 1]); }
+        else L.push([A, i, A, i, 1, 0]); });
+      Bf.ids.forEach((id, j) => { if (!seen.has(j)) L.push([Bf, j, Bf, j, 0, 1]); });
+    } else for (let i = 0; i + 1 < A.off.length; i++) L.push([A, i, A, i, 1, 1]);
+    let n = 0; for (const [X, i] of L) n += X.off[i+1] - X.off[i];
+    const pos0 = new Float32Array(n*6), pos1 = new Float32Array(n*6), tng0 = new Float32Array(n*6), tng1 = new Float32Array(n*6),
+      side = new Float32Array(n*2), bv = new Float32Array(n*4), tp = new Float32Array(n*2), al = new Float32Array(n*4), idx = [];
+    let o0 = 0;
+    for (const [X, i, Y, j, a0, a1] of L){
+      const xa = X.off[i], m = X.off[i+1] - xa, ya = Y.off[j];
+      for (let q = 0; q < m; q++){ const qp = Math.max(0, q-1), qn = Math.min(m-1, q+1), e = Math.min(q, m - 1 - q);
+        for (let k = 0; k < 2; k++){ const o = 2*(o0 + q) + k;
+          for (let c = 0; c < 3; c++){
+            pos0[o*3+c] = X.P[(xa+q)*3+c]; tng0[o*3+c] = X.P[(xa+qn)*3+c] - X.P[(xa+qp)*3+c];
+            pos1[o*3+c] = Y.P[(ya+q)*3+c]; tng1[o*3+c] = Y.P[(ya+qn)*3+c] - Y.P[(ya+qp)*3+c]; }
+          side[o] = k ? 1 : -1; bv[o*2] = X.B[xa+q]; bv[o*2+1] = Y.B[ya+q]; tp[o] = Math.min(1, Math.max(0.2, e/8));
+          al[o*2] = a0; al[o*2+1] = a1; }
+        if (q + 1 < m){ const o = 2*(o0 + q); idx.push(o, o+1, o+2, o+1, o+3, o+2); } }
+      o0 += m; }
     const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
-    [[pos,3],[tng,3],[side,1],[bv,1],[tp,1]].forEach(([d,k], i) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    [[pos0,3],[pos1,3],[tng0,3],[tng1,3],[side,1],[bv,2],[tp,1],[al,2]].forEach(([d,k], i) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
       gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, k, gl.FLOAT, false, 0, 0); });
     const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(idx), gl.STATIC_DRAW);
-    gl.bindVertexArray(null); return {vao, count: idx.length, c: d.centre || [0,0,0]}; }
+    gl.bindVertexArray(null); return {vao, count: idx.length, c0: A.c, c1: (Bf || A).c}; }
   for (const s of META.lines){
-    if (s.frames){        // animated: {frame index: arrays}; built on first use, cross-faded between traced frames
+    if (s.frames){        // animated: {frame index: arrays}; built on first use
       const keys = Object.keys(s.frames).map(Number).sort((x, y) => x - y), cache = new Map();
-      const get = i => { if (!cache.has(i)) cache.set(i, lineVAO(s.frames[i])); return cache.get(i); };
-      LS.push({s, at(t, blend){
+      const tracked = keys.every(k => s.frames[k].ids);        // same lines followed over time: move them, don't cross-fade
+      const get = (i, j) => { const key = j === undefined ? i : i + ':' + j;
+        if (!cache.has(key)){ if (cache.size > 24) for (const k of [...cache.keys()].slice(0, 8)) cache.delete(k);
+          cache.set(key, lineVAO(s.frames[i], j === undefined ? null : s.frames[j])); }
+        return cache.get(key); };
+      LS.push({s, tracked, at(t, blend){
         const k0 = keys[0], k1 = keys[keys.length - 1];
         if (t < k0 || t > k1){      // no traced snapshot here: fade out over one frame, then hide
           const k = t < k0 ? k0 : k1, w = 1 - Math.abs(t - k);
-          return w > 0.002 && blend ? [[get(k), w]] : []; }
+          return w > 0.002 && blend ? [[get(k), w, 0]] : []; }
         let a = k0, b = k1;
         for (const k of keys){ if (k <= t) a = k; if (k >= t){ b = k; break; } }
-        if (b <= a) return [[get(a), 1]];
+        if (b <= a) return [[get(a), 1, 0]];
         const w = (t - a)/(b - a);
-        if (!blend) return [[get(w < 0.5 ? a : b), 1]];
-        return [[get(a), 1 - w], [get(b), w]].filter(x => x[1] > 0.002); }});
-    } else { const one = lineVAO(s); LS.push({s, at: () => [[one, 1]]}); }
+        if (!blend) return [[get(w < 0.5 ? a : b), 1, 0]];
+        if (tracked) return [[get(a, b), 1, w]];
+        return [[get(a), 1 - w, 0], [get(b), w, 0]].filter(x => x[1] > 0.002); },
+        prep(t){ const a = keys.filter(k => k <= t).pop(), b = keys.find(k => k > t);       // build ahead of playback
+          if (a !== undefined && b !== undefined){ if (tracked) get(a, b); else { get(a); get(b); } } }});
+    } else { const one = lineVAO(s); LS.push({s, at: () => [[one, 1, 0]]}); }
   }
 }
 function lineFB(w, h){ if (lfb && lfb.w === w && lfb.h === h) return lfb;
@@ -535,13 +565,28 @@ function drawLines(w, h){
       if (a < 0.01) return;
       gl.uniform1f(u('scl'), l.s.R); gl.uniform1f(u('wid'), l.s.radius * val('lwid'));
       gl.uniform1f(u('bmin'), l.s.bmin); gl.uniform1f(u('bmax'), l.s.bmax);
-      for (const [g, wgt] of l.at(tcur, $('blend')?.checked ?? true)){
-        gl.uniform1f(u('alpha'), a * wgt); gl.uniform3fv(u('ctr'), g.c);
+      for (const [g, wgt, w] of l.at(tcur, $('blend')?.checked ?? true)){
+        gl.uniform1f(u('alpha'), a * wgt); gl.uniform1f(u('w'), w); gl.uniform3fv(u('ctr0'), g.c0); gl.uniform3fv(u('ctr1'), g.c1);
         gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, 0); } });
   }
   gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND); gl.bindVertexArray(quadVAO); gl.clearColor(0,0,0,0);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   return L; }
+
+// ---------- band emission table (FS_AMR emit): rebuilt only when a band setting changes ----------
+const lutTex = GLASS ? null : gl.createTexture(); let lutKey = '';
+function bandLUT(){
+  const B = META.bands, wd = val('width'), sh = val('shift'), sl = val('slope'), c0 = Math.min(...B.centers);
+  const key = [on.join(), $('cmap')?.value, wd, sh, sl].join('|'); if (key === lutKey) return; lutKey = key;
+  const bands = []; B.centers.forEach((c, i) => { if (on[i]) bands.push([c + sh, cmap((c - B.vmin)/(B.vmax - B.vmin)), B.base * 10**(sl*(c - c0))]); });
+  const d = new Float32Array(LUTN*4);
+  for (let k = 0; k < LUTN; k++){ const v = META.lo + (META.hi - META.lo)*k/(LUTN - 1);
+    for (const [c, col, amp] of bands){ const x = (v - c)/wd; if (x*x > 80) continue; const e = amp*Math.exp(-0.5*x*x);
+      d[k*4] += e*col[0]; d[k*4+1] += e*col[1]; d[k*4+2] += e*col[2]; }
+    d[k*4+3] = 1; }
+  gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, lutTex);
+  for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.NEAREST);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, LUTN, 1, 0, gl.RGBA, gl.FLOAT, d); }
 
 // ---------- camera ----------
 const v0 = VIEWS[Object.keys(VIEWS)[0]];
@@ -601,8 +646,8 @@ function dlStat(){ const e = $('dls'); if (!e || nF < 2) return;
 async function downloadAll(){   // runs once after the first snapshot is on screen; the queue still serves the slider first
   for (let i = 0; i < nF; i++) await Promise.race([downloadFrame(i).catch(() => {}), new Promise(r => setTimeout(r, 50))]);
 }
-async function decodePart(src, fr){
-  const b = await getBytes(src, fr);
+// PNG (8-bit grey) -> pixels. Also runs inside the decode workers (pasted there with toString), so it must stay self-contained.
+async function pngGray(b){
   const dv = new DataView(b.buffer, b.byteOffset); let p = 8, W = 0, Hh = 0; const idat = [];
   while (p < b.length){ const len = dv.getUint32(p), type = String.fromCharCode(...b.subarray(p+4, p+8));
     if (type === 'IHDR'){ W = dv.getUint32(p+8); Hh = dv.getUint32(p+12); if (b[p+16] !== 8 || b[p+17] !== 0) throw new Error('unexpected PNG format'); }
@@ -630,17 +675,43 @@ function noteWait(i){ noteFor = i; showNote(); }
 function drawBuf(){ const b = $('buf'); if (!b || nF < 2) return;
   if (b.children.length !== nF) b.innerHTML = F.map(() => '<span></span>').join('');
   [...b.children].forEach((s, i) => s.classList.toggle('r', dl.has(i) || ready.has(i))); }
-async function decodeFrame(f){
-  const N = META.N, NN = N*N, out = new Uint8Array(f.planes * NN), C = f.cols;
-  const fi = F.indexOf(f), imgs = await Promise.all(f.parts.map(s => decodePart(s, fi))); dl.add(fi); dlStat();
+// PNG mosaics of one frame -> volume bytes (+ histogram). Self-contained too: it runs in the workers.
+async function decodeVolume(parts, [N, planes, per, C, glass]){
+  const NN = N*N, out = new Uint8Array(planes * NN), imgs = await Promise.all(parts.map(pngGray));
   imgs.forEach((im, j) => { const d = im.data, W = im.width;
-    for (let s = 0; s < f.per && j*f.per + s < f.planes; s++){
-      const ox = (s % C)*N, oy = (s / C | 0)*N, base = (j*f.per + s)*NN;
+    for (let s = 0; s < per && j*per + s < planes; s++){
+      const ox = (s % C)*N, oy = (s / C | 0)*N, base = (j*per + s)*NN;
       for (let y = 0; y < N; y++) out.set(d.subarray((oy + y)*W + ox, (oy + y)*W + ox + N), base + y*N); } });
-  if (!GLASS) return out;
-  const P = f.planes / N, rgba = new Uint8Array(N*NN*4);   // planar channels -> interleaved RGBA
+  if (!glass) return {raw: out, hist: histOf(out)};
+  const P = planes / N, rgba = new Uint8Array(N*NN*4);   // planar channels -> interleaved RGBA
   for (let c = 0; c < P; c++){ const src = out.subarray(c*N*NN, (c+1)*N*NN); for (let i = 0; i < src.length; i++) rgba[i*4 + c] = src[i]; }
-  return rgba;
+  return {raw: rgba, hist: null};
+}
+// Decoding (inflate + PNG filters + slicing, ~100 ms for a 7-level snapshot) runs in two workers so playback,
+// orbiting and the slider never wait for it. If workers are unavailable the same code runs on the page.
+let pool = null, jobId = 0;
+function decoders(){
+  if (pool) return pool;
+  try {
+    const src = [pngGray, histOf, decodeVolume].map(f => f.toString()).join('\n') + `
+self.onmessage = async e => { try { const r = await decodeVolume(e.data.parts, e.data.args);
+  self.postMessage({id: e.data.id, raw: r.raw, hist: r.hist}, [r.raw.buffer].concat(r.hist ? [r.hist.buffer] : [])); }
+  catch (err){ self.postMessage({id: e.data.id, error: String(err && err.message || err)}); } };`;
+    const url = URL.createObjectURL(new Blob([src], {type: 'text/javascript'}));
+    pool = [0, 1].map(() => { const w = new Worker(url); w.jobs = new Map();
+      w.onmessage = e => { const j = w.jobs.get(e.data.id); if (!j) return; w.jobs.delete(e.data.id); e.data.error ? j.no(new Error(e.data.error)) : j.ok(e.data); };
+      w.onerror = e => { e.preventDefault?.(); console.warn('Decode worker failed; decoding on the page instead.');
+        pool = []; for (const j of w.jobs.values()) j.no(new Error('worker')); w.jobs.clear(); };
+      return w; });
+  } catch (e){ console.warn('No decode workers; decoding on the page.', e); pool = []; }
+  return pool; }
+async function decodeFrame(f){
+  const fi = F.indexOf(f), parts = await Promise.all(f.parts.map(s => getBytes(s, fi))); dl.add(fi); dlStat();
+  const args = [META.N, f.planes, f.per, f.cols, GLASS], P = decoders();
+  if (P.length){ const w = P.reduce((x, y) => x.jobs.size <= y.jobs.size ? x : y), id = ++jobId;
+    try { return await new Promise((ok, no) => { w.jobs.set(id, {ok, no}); w.postMessage({id, parts, args}); }); }   // parts are copied: the page keeps its compressed copy
+    catch (e){ if (e.message !== 'worker') throw e; } }
+  return decodeVolume(parts, args);
 }
 const raws = new Map(), ready = new Set();
 function getRaw(i){
@@ -652,12 +723,17 @@ function getRaw(i){
 }
 async function upload(s, i){
   if (slot[s].frame === i) return;
-  const raw = await getRaw(i), N = META.N;
-  gl.bindTexture(gl.TEXTURE_3D, slot[s].tex); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-  if (GLASS) gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, N, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, raw);
-  else { const nl = F[i].boxes.length; gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, N, N, N*nl, 0, gl.RED, gl.UNSIGNED_BYTE, raw);
-    if (s === 0){ hist = histOf(raw); drawHist(); } }
-  slot[s].frame = i;
+  if (slot[1 - s].frame === i){ [slot[0], slot[1]] = [slot[1], slot[0]]; }      // already on the GPU in the other slot (playback: b becomes a): swap, no upload
+  else {
+    const r = await getRaw(i), N = META.N, depth = GLASS ? N : N*F[i].boxes.length;
+    if (slot[s].frame === i) return;
+    gl.bindTexture(gl.TEXTURE_3D, slot[s].tex); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    const [ifmt, fmt] = GLASS ? [gl.RGBA8, gl.RGBA] : [gl.R8, gl.RED];
+    if (slot[s].depth === depth) gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, N, N, depth, fmt, gl.UNSIGNED_BYTE, r.raw);
+    else { gl.texImage3D(gl.TEXTURE_3D, 0, ifmt, N, N, depth, 0, fmt, gl.UNSIGNED_BYTE, r.raw); slot[s].depth = depth; }
+    slot[s].frame = i; slot[s].hist = r.hist;
+  }
+  if (s === 0 && !GLASS && hist !== slot[0].hist){ hist = slot[0].hist; drawHist(); }
 }
 
 // ---------- time ----------
@@ -683,6 +759,7 @@ function setTime(t){
     await upload(0, a); if (mix) await upload(1, i1);
     if (my !== token) return;
     mixT = mix ? k : 0; tlabel(); req(playing);
+    if (LS.length && $('lshow')?.checked) setTimeout(() => LS.forEach(l => l.prep?.(Math.floor(t) + 1)), 0);
   }).catch(e => { if (my !== token) return; noteFor = -1; showNote();
     $('tlabel').textContent = 'Could not load ' + F[a].label + ': ' + e.message + ' (move the slider to retry)'; });
 }
@@ -722,16 +799,23 @@ function percentileNorm(w, h){ // 99.95th percentile of each layer image, like c
   return out; }
 
 // ---------- draw ----------
-let scale = 1, idle, pending = false;
-function req(moving){ if (moving){ scale = 0.5; clearTimeout(idle); idle = setTimeout(() => { scale = 1; req(); }, 200); }
+// While the view moves (play, orbit, zoom) frames are drawn at moveScale of full resolution and redrawn sharp
+// 200 ms after it stops. moveScale adapts to the GPU: lower when moving frames come slower than ~20 per
+// second, higher (up to 0.75) when they keep up with the display.
+let scale = 1, idle, pending = false, moveScale = 0.5, lastMove = 0, moveMs = 0;
+function req(moving){ if (moving){ scale = moveScale; clearTimeout(idle); idle = setTimeout(() => { scale = 1; req(); }, 200); }
   if (!pending){ pending = true; requestAnimationFrame(() => { pending = false; draw(); }); } }
 function common(prog, w, h){
   const {eye, fw, rt, up} = basis(), u = prog.u;
   gl.uniform3fv(u('eye'), eye); gl.uniform3fv(u('fw'), fw); gl.uniform3fv(u('rt'), rt); gl.uniform3fv(u('up'), up);
   gl.uniform1f(u('aspect'), w/h); gl.uniform1f(u('tanf'), Math.tan(val('fov')*Math.PI/360));
   gl.uniform1f(u('qual'), val('qual')); gl.uniform1f(u('H'), META.half); }
+function adaptMove(){ const now = performance.now(), dt = now - lastMove; lastMove = now;
+  if (dt > 250) return; moveMs = moveMs ? 0.85*moveMs + 0.15*dt : dt;
+  if (moveMs > 50) moveScale = Math.max(0.25, moveScale*0.94); else if (moveMs < 22) moveScale = Math.min(0.75, moveScale*1.03); }
 function draw(){
   if (slot[0].frame < 0) return;
+  if (scale < 1) adaptMove();
   const w = Math.max(1, Math.round(cv.clientWidth*devicePixelRatio*scale)), h = Math.max(1, Math.round(cv.clientHeight*devicePixelRatio*scale));
   if (cv.width !== w || cv.height !== h){ cv.width = w; cv.height = h; }
   gl.useProgram(P.p); common(P, w, h); const u = P.u;
@@ -770,11 +854,7 @@ function draw(){
   gl.uniform1f(u('gain'), 10**val('gain')); gl.uniform1f(u('width'), val('width')); gl.uniform1f(u('edge'), val('edge'));
   const fr = val('fade') * cam.dist; gl.uniform1f(u('r0'), fr*0.46); gl.uniform1f(u('r1'), fr);
   gl.uniform3fv(u('fc'), cam.target);
-  const B = META.bands, cs = [], cols = [], amps = [], c0 = Math.min(...B.centers);
-  B.centers.forEach((c,i) => { if (!on[i]) return; cs.push(c + val('shift'));
-    cols.push(...cmap((c - B.vmin)/(B.vmax - B.vmin))); amps.push(B.base * 10**(val('slope')*(c - c0))); });
-  gl.uniform1i(u('nb'), cs.length);
-  if (cs.length){ gl.uniform1fv(u('bc'), cs); gl.uniform3fv(u('bcol'), cols); gl.uniform1fv(u('bamp'), amps); }
+  bandLUT(); gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, lutTex); gl.uniform1i(u('lut'), 4);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
 
@@ -842,7 +922,9 @@ cv.addEventListener('webglcontextlost', e => { e.preventDefault(); const d = doc
   setTime(tcur); while (slot[0].frame < 0) await new Promise(r => setTimeout(r, 50));
   if (nF > 1){ dlStat(); downloadAll(); }
   $('load').remove(); tlabel(); req();
-  window.__ready = true; window.__raw = getRaw;
+  window.__ready = true; window.__raw = getRaw; window.__setTime = setTime; window.__view = v => go(v);
+  window.__bench = n => { const px = new Uint8Array(4), one = () => { draw(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };
+    one(); const t = performance.now(); for (let i = 0; i < n; i++) one(); return (performance.now() - t)/n; };
   window.__draw = () => { scale = 1; const t = performance.now(); draw(); gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4)); return performance.now() - t; };
 })().catch(e => { const l = $('load'); if (l) l.textContent = 'Could not load the volume: ' + e.message; console.error(e); });
 }
@@ -865,7 +947,7 @@ $('aside').innerHTML = `  <h2>Views</h2>
   <h2>Render</h2>
   <label>Quality (steps per cell) <output id="o_qual"></output><input id="qual" type="range" min="0.5" max="3" step="0.1" value="1"></label>
   <label>Field of view <output id="o_fov"></output><input id="fov" type="range" min="10" max="80" step="1" value="${META.fov}"></label>
-  <p class="note">${META.note}</p>`;
+  ${META.note ? `<p class="note">${META.note}</p>` : ''}`;
 const cv = $('c'), gl = cv.getContext('webgl2', {antialias: false});
 if (!gl || !gl.getExtension('EXT_color_buffer_float')) { $('load').textContent = 'This viewer needs WebGL2 with float render targets.'; return; }
 const TLO = META.look.t_range[0].toFixed(4), THI = META.look.t_range[1].toFixed(4), PT_R = META.look.point_radius.toFixed(5);
@@ -1058,11 +1140,16 @@ function ensureFB(w, h){ if (fbo && fbW === w && fbH === h) return; fbW = w; fbH
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
   fbo = {tex, depth, fb}; }
 const sunDir = (() => { const v = [-0.413, -0.492, 0.766], n = Math.hypot(...v); return v.map(x => x/n); })();
-let scale = 1, idle, pending = false;
-function req(moving){ if (moving){ scale = 0.5; clearTimeout(idle); idle = setTimeout(() => { scale = 1; req(); }, 200); }
+// moving frames at moveScale of full resolution, adapted to the GPU (as in runVolume)
+let scale = 1, idle, pending = false, moveScale = 0.5, lastMove = 0, moveMs = 0;
+function req(moving){ if (moving){ scale = moveScale; clearTimeout(idle); idle = setTimeout(() => { scale = 1; req(); }, 200); }
   if (!pending){ pending = true; requestAnimationFrame(() => { pending = false; draw(); }); } }
+function adaptMove(){ const now = performance.now(), dt = now - lastMove; lastMove = now;
+  if (dt > 250) return; moveMs = moveMs ? 0.85*moveMs + 0.15*dt : dt;
+  if (moveMs > 50) moveScale = Math.max(0.25, moveScale*0.94); else if (moveMs < 22) moveScale = Math.min(0.75, moveScale*1.03); }
 function draw(){
   if (!geo) return;
+  if (scale < 1) adaptMove();
   const w = Math.max(1, Math.round(cv.clientWidth*devicePixelRatio*scale)), h = Math.max(1, Math.round(cv.clientHeight*devicePixelRatio*scale));
   if (cv.width !== w || cv.height !== h){ cv.width = w; cv.height = h; }
   const b = basis(), tanf = Math.tan(val('fov')*Math.PI/360), VP = viewProj(b, w/h, tanf), f = F[cur];

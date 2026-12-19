@@ -1140,11 +1140,16 @@ function ensureFB(w, h){ if (fbo && fbW === w && fbH === h) return; fbW = w; fbH
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
   fbo = {tex, depth, fb}; }
 const sunDir = (() => { const v = [-0.413, -0.492, 0.766], n = Math.hypot(...v); return v.map(x => x/n); })();
-let scale = 1, idle, pending = false;
-function req(moving){ if (moving){ scale = 0.5; clearTimeout(idle); idle = setTimeout(() => { scale = 1; req(); }, 200); }
+// moving frames at moveScale of full resolution, adapted to the GPU (as in runVolume)
+let scale = 1, idle, pending = false, moveScale = 0.5, lastMove = 0, moveMs = 0;
+function req(moving){ if (moving){ scale = moveScale; clearTimeout(idle); idle = setTimeout(() => { scale = 1; req(); }, 200); }
   if (!pending){ pending = true; requestAnimationFrame(() => { pending = false; draw(); }); } }
+function adaptMove(){ const now = performance.now(), dt = now - lastMove; lastMove = now;
+  if (dt > 250) return; moveMs = moveMs ? 0.85*moveMs + 0.15*dt : dt;
+  if (moveMs > 50) moveScale = Math.max(0.25, moveScale*0.94); else if (moveMs < 22) moveScale = Math.min(0.75, moveScale*1.03); }
 function draw(){
   if (!geo) return;
+  if (scale < 1) adaptMove();
   const w = Math.max(1, Math.round(cv.clientWidth*devicePixelRatio*scale)), h = Math.max(1, Math.round(cv.clientHeight*devicePixelRatio*scale));
   if (cv.width !== w || cv.height !== h){ cv.width = w; cv.height = h; }
   const b = basis(), tanf = Math.tan(val('fov')*Math.PI/360), VP = viewProj(b, w/h, tanf), f = F[cur];
