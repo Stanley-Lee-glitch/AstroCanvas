@@ -6,6 +6,9 @@ from .surface_data import SurfaceData
 import json
 
 import numpy as np
+
+import logging
+logger = logging.getLogger("astrocanvas")
 try:
     import h5py
 except ImportError:   # stock Blender has no h5py; only reading/writing .h5 files needs it
@@ -172,7 +175,7 @@ def save(file_path, data, mode="w", compression="gzip", compression_opts=4):
             obj_group.attrs["type"] = obj_type
             obj_group.attrs["frames"] = len(frame_datas)
 
-    print(f"Saved to {file_path}")
+    logger.debug(f"Saved to {file_path}")
 
 
 def load(file_path, object_names=None):

@@ -18,10 +18,9 @@ def _infer_vdb_object_name(vdb_dir: str) -> Optional[str]:
     may just be a generic output/zip folder unrelated to the object -- e.g.
     "Output" or "Output.zip" -> extracted "Output/").
 
-    Handles both filename conventions grid_to_vdb produces:
+    Handles both filename conventions of older exports:
       - "{object_name}_frame_{frame_number}.vdb"                      (single-block / particle case)
-      - "{object_name}_frame_{frame_number}_l{level}_b{block_id}.vdb"  (AMR hierarchy case, from
-                                                     hierarchy_to_multiple_vdbs)
+      - "{object_name}_frame_{frame_number}_l{level}_b{block_id}.vdb"  (AMR hierarchy case)
 
     Searches the first directory level (flat layout, or the first frame_*/
     subfolder for partitioned layout) that actually contains .vdb files.

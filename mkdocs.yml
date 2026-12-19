@@ -13,6 +13,7 @@ docs_dir: Documentation
 nav:
   - Home: index.md
   - Architecture: Architecture.md
+  - Pipeline (pipeline.json): Pipeline.md
   - Interactive viewers: Viewers.md
   - Gallery: Gallery.md
   - Backend:
@@ -23,4 +24,4 @@ nav:
   - Blender:
       - Animation Setup: Blender/Animation_setup.md
       - Node and Shading: Blender/Node_and_shading.md
-      - Object and Scene: Blender/Object_and_scene.md
+      - Object and Scene: Blender/Object_and_scene.md

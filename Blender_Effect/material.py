@@ -407,7 +407,7 @@ def create_combined_grid_material(
     Create combined volume materials, each merging all grids from one VDB volume
     using an AddShader binary tree reduction.
 
-    Legacy: only needed for the single-file block layout (hierarchy_to_vdb). For AMR
+    Legacy: only needed for the single-file block layout (write_volume(split="single")). For AMR
     data prefer layout="levels" with amr_level_band_material, which has no seams.
 
     Args:
@@ -881,7 +881,7 @@ def create_band_material(
 
     bands       : dicts with "grid", "level", "width" and optional "amplitude" (1)
                   and "color" (white). Build them with `gaussian_bands`, or use the
-                  glass-band layers from a grid_to_band_vdb sidecar.
+                  glass-band layers from a write_volume(bands=...) sidecar.
     fade        : (r0, r1): emission fades smoothly to 0 between these distances from
                   `fade_center` (object coordinates). Hides the box edge.
     level_box / child_box : box of this AMR level and of the next finer one, as
@@ -986,7 +986,7 @@ def amr_level_band_material(
     absorption: float = 0.0,
 ):
     """
-    Material builder for AMR level exports (export_volume_vdb_sequence(layout="levels")),
+    Material builder for AMR level exports (a volume layer loaded with layout "levels"),
     to pass as `setup_volume_animation(..., material=amr_level_band_material(...))`.
 
     For each imported level it reads the sidecar (grid name, level box, next finer
@@ -1002,7 +1002,7 @@ def amr_level_band_material(
 
     def build(obj, meta, frame):
         if not meta:
-            raise ValueError(f"{obj.name}: no AstroCanvas metadata; export with export_volume_vdb_sequence(layout='levels').")
+            raise ValueError(f"{obj.name}: no AstroCanvas metadata; export with a volume layer loaded with layout \"levels\".")
         extra = meta.get("extra", {})
         bands = gaussian_bands(centers, widths, amplitudes, colors, cmap_name, vmin, vmax,
                                grid=meta["grids"][0]["name"])

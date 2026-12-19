@@ -10,6 +10,9 @@ from .particle_data import SPHParticleData
 from .volume_data import GridBlock
 from typing import Union, List
 
+import logging
+logger = logging.getLogger("astrocanvas")
+
 # Taken from Dehnen & Aly 2012
 kernel_gamma = 1.936492
 kernel_constant = 21.0 * 0.31830988618379067154 / 2.0
@@ -302,17 +305,16 @@ def sph_to_grid(
         if "density" not in fields:
             fields.append("density")
 
-    print(f"\n{'='*50}")
-    print(f"Converting SPH particle data to grid with resolution {res} and field(s) {fields}...")
-    print(f"{'-'*50}")
+    logger.debug(f"Converting SPH particle data to grid with resolution {res} and field(s) {fields}...")
+    logger.debug(f"{'-'*50}")
 
     domain_left = np.asarray(particle_data.left_edge, dtype=np.float64)
     domain_right = np.asarray(particle_data.right_edge, dtype=np.float64)
     boxsize = domain_right - domain_left
     side = float(boxsize.max())
     if not np.allclose(boxsize, side):
-        print(f"  Domain {boxsize} is not cubic; using a cube of side {side:.6g}.")
-    print(f"  Boxsize: {boxsize}")
+        logger.debug(f"  Domain {boxsize} is not cubic; using a cube of side {side:.6g}.")
+    logger.debug(f"  Boxsize: {boxsize}")
 
     # positions in [0, 1] of the cube that starts at the domain's left edge
     rel = (np.asarray(particle_data.coordinates, dtype=np.float64) - domain_left) / side
@@ -322,7 +324,7 @@ def sph_to_grid(
     h = (np.asarray(particle_data.smoothing_lengths, dtype=np.float64) / side).astype(np.float32)
     outside = np.any((rel < 0.0) | (rel > 1.0), axis=1).sum()
     if outside:
-        print(f"  [WARN] {outside} particles lie outside the domain and are only partly deposited.")
+        logger.warning(f"  {outside} particles lie outside the domain and are only partly deposited.")
 
     m_particle = np.asarray(particle_data.masses, dtype=np.float32)
     # scatter works in unit-cube coordinates: divide by side^3 for physical volume
@@ -339,17 +341,17 @@ def sph_to_grid(
     for f in fields:
         if f == 'density':
             attribute_grid = scatter(x, y, z, m_particle, h, res) * inv_volume
-            print(f"  Density field computed successfully.")
+            logger.debug(f"  Density field computed successfully.")
         else:
             field_values = np.asarray(particle_data[f], dtype=np.float32)  ## Allow both attribute of SPH particle and Field Data
             if intensive:
                 num = scatter(x, y, z, m_particle * field_values / rho, h, res)
                 attribute_grid = np.zeros_like(num)
                 attribute_grid[den_mask] = num[den_mask] / den[den_mask]
-                print(f"  Intensive field '{f}' computed successfully.")
+                logger.debug(f"  Intensive field '{f}' computed successfully.")
             else:
                 attribute_grid = scatter(x, y, z, field_values, h, res) * inv_volume
-                print(f"  Extensive field '{f}' computed successfully.")
+                logger.debug(f"  Extensive field '{f}' computed successfully.")
 
         field_grids[f] = attribute_grid
 
@@ -358,12 +360,12 @@ def sph_to_grid(
     if center:
         shift = (left_edge + right_edge) / 2.0
         left_edge, right_edge = left_edge - shift, right_edge - shift
-        print(f"\n  Centering grid: left_edge={left_edge}, right_edge={right_edge}")
+        logger.debug(f"\n  Centering grid: left_edge={left_edge}, right_edge={right_edge}")
     else:
-        print(f"\n  Grid edges: left_edge={left_edge}, right_edge={right_edge}")
+        logger.debug(f"\n  Grid edges: left_edge={left_edge}, right_edge={right_edge}")
 
-    print(f"  Conversion completed successfully.")
-    print(f"{'='*50}")
+    logger.debug(f"  Conversion completed successfully.")
+    logger.debug(f"{'='*50}")
 
     return GridBlock(
         block_id=0,
