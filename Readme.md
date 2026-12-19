@@ -1,6 +1,9 @@
 # AstroCanvas
 
-**AstroCanvas** is a modular astrophysical visualization framework that turns simulation data into physically interpretable renders in Blender. It bridges scientific data libraries like `yt` with Blender's rendering engine, enabling automated, reproducible visualization workflows.
+**AstroCanvas** turns astrophysical simulation data into physically interpretable renders in Blender
+and into interactive 3D web viewers (one HTML page that runs in any browser). It bridges scientific
+data libraries like `yt` with Blender's rendering engine and WebGL, so the same data gives final
+ray-traced frames and a view you can explore and share, with automated, reproducible workflows.
 
 Comparison with other visualization tools:
 
@@ -18,56 +21,12 @@ Comparison with other visualization tools:
 See more in the documentation:
 https://stanley-lee-glitch.github.io/AstroCanvas/
 
-## Architecture
-
-AstroCanvas is split into five layers. Each layer only talks to the one after it, so the heavy
-science runs in a normal Python environment and Blender only reads finished files.
-
-```text
- snapshots ──► 1. Load ──► 2. Calculate ──► 3. Convert ──► .vdb + .vdb.json / .hdf5 ──► 5. Blender
-                 (yt)       (numpy/scipy)     (openvdb, h5py)                              (bpy)
-              └──────────────── 4. Sequence: one loop over all snapshots ────────────────┘
-```
-
-| Layer | Files | What it does |
-|---|---|---|
-| **1. Load** | `Backend/volume_data.py`, `Backend/particle_data.py`, `Backend/swift_species_map.py` | The only code that calls `yt`. `load_volume` reads AMR/grid snapshots into a `FieldHierarchy` (`layout="levels"`, `"blocks"` or `"auto"`); `load_particles` reads SPH snapshots into `SPHParticleData`. |
-| **2. Calculate** | `Backend/field_ops.py`, `Backend/sph_particle_to_grid.py` | Pure numpy/scipy maths on arrays: SPH → grid, ridge detection, band fields for glass bands, filling AMR levels from finer ones, finding the collapsing core. |
-| **3. Convert** | `Backend/vdb_io.py`, `Backend/volume_export.py`, `Backend/grid_to_surface.py`, `Backend/save_load_hdf5.py` | Writes files. `write_volume` writes any grid or AMR hierarchy; every `.vdb` goes through `vdb_io.write_vdb`, which always writes a `<name>.vdb.json` sidecar (grid names, value ranges, boxes, and extra data such as the AMR level box, the core position or the glass-band layers). Surfaces and particles go to HDF5. |
-| **4. Sequence** | `Backend/pipeline.py`, `Backend/workflow.py` | `astrocanvas run pipeline.json` runs the whole backend from one settings file (see [Pipeline](Documentation/Pipeline.md)). Underneath, `export_sequence` is the one loop over a snapshot folder: it finds gaps in the numbering, fills missing or failed snapshots by interpolating their neighbours, keeps only those neighbours in memory, and can run frames in parallel and resume a killed run. |
-| **5. Blender** | `Blender_Import/`, `Blender_Effect/` | Runs inside Blender. `setup_volume_animation` imports a VDB sequence and stores each sidecar on its object (`astrovis_meta`); materials (`amr_level_band_material`, `create_band_material`), the core-tracking camera and the glass-band renderer read that metadata instead of guessing from file names. |
-
-Two entry points collect the public functions:
-
-| | `astrocanvas.backend` | `astrocanvas.api` |
-|---|---|---|
-| Where you run it | **Normal Python** (terminal, Jupyter, a cluster job) | **Inside Blender** (Script Editor or `blender -b --python`) |
-| Needs | `pip install -e .` (see below); `openvdb` for any VDB export (`volume` layers, `write_volume`) | Blender's bundled Python + `h5py` |
-| What it's for | Step 1: turning simulation snapshots into `.vdb` / `.hdf5` files | Step 2: importing those files, building materials, cameras and the scene, rendering |
-
-In short: **export with `backend` outside Blender, then import and render with `api` inside Blender.**
-The backend is driven by one settings file per example, `pipeline.json`:
-
-```json
-{
-  "input":  {"dir": "Data", "pattern": "*.athdf"},
-  "load":   {"type": "volume", "fields": ["density"], "layout": "levels"},
-  "layers": [{"type": "volume", "log": true}],
-  "space":  {"scale": 100}
-}
-```
-
-```bash
-astrocanvas check pipeline.json     # list mistakes before anything runs
-astrocanvas run pipeline.json       # export every snapshot (--workers 4, --resume, --set layers.0.res=128)
-```
-
-Loaders, ops and layers are plugins picked by name; your own steps go in a small Python file listed
-in `"plugins"`. See [Pipeline](Documentation/Pipeline.md).
-
 ## Installation
 
-### Step 1: Get the code (and, if you want, the example data)
+The repository is light (about 4 MB: code, scripts, notebooks, small `.blend` files and settings),
+so clone all of it. Example data is downloaded later, only for the examples you want.
+
+### Step 1: Get the code
 
 The repository holds only the code and the light part of each example: scripts, notebooks,
 small `.blend` files and settings (about 4 MB in all). The simulation data, the full backend
@@ -82,58 +41,6 @@ cd AstroCanvas
 
 Leave out `--depth 1` if you want the full history. GitHub's **Code → Download ZIP** gives the
 same files.
-
-#### Step 1b: Put the example data in place
-
-One command from the root of your clone downloads an example's data and its web viewer straight
-into the right folders (only the Python standard library is needed, nothing to install first):
-
-```bash
-python Tools/get_example_data.py stromgren        # 90 MB: snapshot + precomputed VDB (renders without the backend) + viewer
-python Tools/get_example_data.py planet_impact    # 3.6 GB: 300 SPH snapshots + viewer
-python Tools/get_example_data.py star_formation   # 8.8 GB: 29 Athena++ snapshots + viewer
-python Tools/get_example_data.py all              # everything
-python Tools/get_example_data.py all --viewer-only   # only the three web viewers (97 MB)
-python Tools/get_example_data.py --list           # sizes, and what you already have
-```
-
-Files that are already in place are skipped, so an interrupted download can be run again.
-`--data-only` skips the viewer, and `--only PATTERN` picks some snapshots, for example
-`python Tools/get_example_data.py star_formation --only '*00140*'` for one.
-
-To do it by hand instead, download what you need from the [Drive folder](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing) (each example has its own subfolder; in
-Drive, select files or a folder and choose **Download**) and put it into your clone like this:
-
-| Drive folder | What it holds | Put it in your clone at | Size |
-|---|---|---|---|
-| `Star_Formation/` | `DiskForm.hydro.00000` … `00140.athdf` (29 files: every 5th snapshot of the Athena++ AMR run, with density, velocity and magnetic field) | `Example/Star_Formation/Data/` | ~10 GB |
-| `Star_Formation/` | `Star_Formation.blend` | `Example/Star_Formation/` (already in the repo) | 90 KB |
-| `Stromgren_Ionization_Front/Data/` | `output_7bin_HHeZdust_real_0060.hdf5` (one trimmed SWIFT/CHIMES snapshot) | `Example/Stromgren_Ionization_Front/Data/` | ~28 MB |
-| `Stromgren_Ionization_Front/Output/` | the precomputed backend output: `sequence.json` and `Stromgren/Stromgren_0000.vdb` (+ `.vdb.json`) | `Example/Stromgren_Ionization_Front/Output/` (keep the `Stromgren/` subfolder) | ~60 MB |
-| `Stromgren_Ionization_Front/` | `Stromgren_Ionization_Front.blend` | `Example/Stromgren_Ionization_Front/` (already in the repo) | 90 KB |
-| `Planet_Impact/` | `demo_impact_n50_*.hdf5` (SPH snapshots of the impact) | `Example/Planet_Impact/Data/` (next to `demo_impact_n50.xmf`, which is in the repo) | ~13 MB each |
-| `Planet_Impact/` | `Planet_Impact.blend` | `Example/Planet_Impact/` (already in the repo) | 90 KB |
-| each example folder (`Stromgren_Ionization_Front/`, or `Viewer_zip_parts/` in the other two) | the web viewer as `<Example>_Viewer.zip` (split into `.part00`, `.part01`, … under 7 MB) | join the parts in order (`cat *.part* > Viewer.zip`, or `copy /b` on Windows) and unzip into `Example/<Example>/`, which makes `Viewer/` | 6 to 77 MB |
-
-The ANEOS tables for Planet Impact are fetched into `Data/EoS/` on the first run. Downloads of
-big folders come as several zip files; unzip them all into the same target folder.
-
-When it is in place an example folder looks like this (Strömgren shown):
-
-```text
-Example/Stromgren_Ionization_Front/
-├── Data/output_7bin_HHeZdust_real_0060.hdf5          <- from Drive
-├── Output/sequence.json                               <- from Drive (also in the repo)
-├── Output/Stromgren/Stromgren_0000.vdb                <- from Drive
-├── Output/Stromgren/Stromgren_0000.vdb.json           <- from Drive (also in the repo)
-├── Viewer/                                            <- from Drive (web viewer)
-├── Stromgren_Ionization_Front.blend, *.py, *.ipynb, look.json, Images/   <- in the repo
-```
-
-With the Strömgren `Output/` in place you can open `Stromgren_Ionization_Front.blend` and render
-without running the backend (useful where `yt` cannot run, for example on Windows with
-Application Control). You only need the data for the examples you want to run; the online
-viewers and the docs work without any of it.
 
 ### Step 2: Install the `astrocanvas` package (for the export step)
 
@@ -217,6 +124,119 @@ only if you want another matplotlib colormap name.
    import numpy, h5py
    print(numpy.__version__, h5py.__version__)
    ```
+
+### Step 4: Get the example data (when you need it)
+
+One command from the root of your clone downloads an example's data and its web viewer straight
+into the right folders (only the Python standard library is needed, nothing to install first):
+
+```bash
+python Tools/get_example_data.py stromgren        # 90 MB: snapshot + precomputed VDB (renders without the backend) + viewer
+python Tools/get_example_data.py planet_impact    # 3.6 GB: 300 SPH snapshots + viewer
+python Tools/get_example_data.py star_formation   # 8.8 GB: 29 Athena++ snapshots + viewer
+python Tools/get_example_data.py all              # everything
+python Tools/get_example_data.py all --viewer-only   # only the three web viewers (97 MB)
+python Tools/get_example_data.py --list           # sizes, and what you already have
+```
+
+Files that are already in place are skipped, so an interrupted download can be run again.
+`--data-only` skips the viewer, and `--only PATTERN` picks some snapshots, for example
+`python Tools/get_example_data.py star_formation --only '*00140*'` for one.
+
+To do it by hand instead, download what you need from the [Drive folder](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing) (each example has its own subfolder; in
+Drive, select files or a folder and choose **Download**) and put it into your clone like this:
+
+| Drive folder | What it holds | Put it in your clone at | Size |
+|---|---|---|---|
+| `Star_Formation/` | `DiskForm.hydro.00000` … `00140.athdf` (29 files: every 5th snapshot of the Athena++ AMR run, with density, velocity and magnetic field) | `Example/Star_Formation/Data/` | ~10 GB |
+| `Star_Formation/` | `Star_Formation.blend` | `Example/Star_Formation/` (already in the repo) | 90 KB |
+| `Stromgren_Ionization_Front/Data/` | `output_7bin_HHeZdust_real_0060.hdf5` (one trimmed SWIFT/CHIMES snapshot) | `Example/Stromgren_Ionization_Front/Data/` | ~28 MB |
+| `Stromgren_Ionization_Front/Output/` | the precomputed backend output: `sequence.json` and `Stromgren/Stromgren_0000.vdb` (+ `.vdb.json`) | `Example/Stromgren_Ionization_Front/Output/` (keep the `Stromgren/` subfolder) | ~60 MB |
+| `Stromgren_Ionization_Front/` | `Stromgren_Ionization_Front.blend` | `Example/Stromgren_Ionization_Front/` (already in the repo) | 90 KB |
+| `Planet_Impact/` | `demo_impact_n50_*.hdf5` (SPH snapshots of the impact) | `Example/Planet_Impact/Data/` (next to `demo_impact_n50.xmf`, which is in the repo) | ~13 MB each |
+| `Planet_Impact/` | `Planet_Impact.blend` | `Example/Planet_Impact/` (already in the repo) | 90 KB |
+| each example folder (`Stromgren_Ionization_Front/`, or `Viewer_zip_parts/` in the other two) | the web viewer as `<Example>_Viewer.zip` (split into `.part00`, `.part01`, … under 7 MB) | join the parts in order (`cat *.part* > Viewer.zip`, or `copy /b` on Windows) and unzip into `Example/<Example>/`, which makes `Viewer/` | 6 to 77 MB |
+
+The ANEOS tables for Planet Impact are fetched into `Data/EoS/` on the first run. Downloads of
+big folders come as several zip files; unzip them all into the same target folder.
+
+When it is in place an example folder looks like this (Strömgren shown):
+
+```text
+Example/Stromgren_Ionization_Front/
+├── Data/output_7bin_HHeZdust_real_0060.hdf5          <- from Drive
+├── Output/sequence.json                               <- from Drive (also in the repo)
+├── Output/Stromgren/Stromgren_0000.vdb                <- from Drive
+├── Output/Stromgren/Stromgren_0000.vdb.json           <- from Drive (also in the repo)
+├── Viewer/                                            <- from Drive (web viewer)
+├── Stromgren_Ionization_Front.blend, *.py, *.ipynb, look.json, Images/   <- in the repo
+```
+
+With the Strömgren `Output/` in place you can open `Stromgren_Ionization_Front.blend` and render
+without running the backend (useful where `yt` cannot run, for example on Windows with
+Application Control). You only need the data for the examples you want to run; the online
+viewers and the docs work without any of it.
+
+## Three JSON files control everything
+
+You don't need to write Python to use AstroCanvas. Each project is driven by three settings files,
+one per stage:
+
+```text
+snapshots --pipeline.json--> Output/ (.vdb, .h5, sequence.json) --Blender settings--> renders
+                                     \-------------------------view.json-----------> web viewer
+```
+
+| File | Controls | Run with |
+|---|---|---|
+| `pipeline.json` | the backend: which snapshots, which fields, what to compute and write | `astrocanvas run pipeline.json` |
+| `view.json` | the web viewer's look: title, colour bands, camera views | reload the viewer page |
+| Blender settings | the Blender look: materials, colours, camera, render | the example's `*_Blender.py` (today; see below) |
+
+### 1. `pipeline.json`: the backend
+
+```json
+{
+  "name": "Star_Formation",
+  "input":  {"dir": "Data", "pattern": "*.athdf"},
+  "load":   {"type": "volume", "fields": ["density"], "layout": "levels"},
+  "layers": [{"type": "volume", "log": true}],
+  "space":  {"scale": 100},
+  "output": {"dir": "Output"}
+}
+```
+
+- `input`: the folder and file pattern of your snapshots.
+- `load`: `"volume"` for grid/AMR data (Athena++, Enzo, ...) or `"particles"` for SPH (SWIFT, GIZMO, ...), and the fields to read.
+- `layers`: what to write, one entry per object: `"volume"` (VDB), `"surface"` (mesh), `"particles"`.
+- `space`: code units to world units (`{"scale": 100}`, or `{"center": true, "fit": 1}`).
+
+```bash
+astrocanvas check pipeline.json     # lists mistakes before anything runs
+astrocanvas run pipeline.json       # --workers 4, --resume, --start/--end, --set layers.0.res=128
+astrocanvas plugins                 # every loader, op and layer, with its options
+```
+
+Your own calculations go in a small Python file listed under `"plugins"`. Every key is in
+[Pipeline](Documentation/Pipeline.md).
+
+### 2. `view.json`: the web viewer
+
+```json
+{
+  "title": "Star formation",
+  "camera": {"fov": 35, "direction": [1, 0.75, 0.6], "views": {"full": 165, "mid": 22, "inner": 2.6}},
+  "bands": {"centers": [-1.0, 0.4, 2.0, 4.2, 6.2], "cmap_range": [-1.3, 7.3], "width": 0.09}
+}
+```
+
+Every key is optional and has a default. Edit it and reload the page. See [Interactive viewer](#interactive-viewer-no-blender).
+
+### 3. Blender settings
+
+For now each example's Blender look is set in its `*_Blender.py` script (Strömgren already keeps
+its colours and tone in `look.json`). A single Blender settings file, read by one generic script,
+is the next step, so the Blender side will be set the same way as the other two.
 
 ## Quickstart
 
