@@ -40,11 +40,13 @@ written it. Its settings are environment variables listed at the top of each `ru
 
 Output: `Output/Star_Formation_level_<L>/Star_Formation_level_<L>_NNNN.vdb`. Each sidecar stores the
 level's box, the next finer box and the density peak (the "core"), which Blender uses to blend levels
-and to follow the core.
+and to follow the core. Each sidecar also stores the distribution of log density (percentiles and a
+histogram), from which Blender and the viewer pick their band levels automatically.
 
 **`blender.json`** uses a `views` camera with `"view": "track"` (frame the cloud, fly in once the peak log
-density reaches `form_value`, then follow the core) and an `amr_level_bands` material with ten
-Gaussian bands in log density. Set `objects.field_lines.enabled` to `true` to add the magnetic field
+density reaches `form_value`, then follow the core) and an `amr_level_bands` material with the ten
+hand-tuned log-density bands (0.09 dex wide, turbo colours), blended across AMR levels; leave out
+`levels` for the automatic ones. Set `objects.field_lines.enabled` to `true` to add the magnetic field
 lines as glowing tubes.
 
 **`view.json`** sets the same bands and camera views for the browser, plus the field-line sets and

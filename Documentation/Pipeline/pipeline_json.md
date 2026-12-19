@@ -177,6 +177,7 @@ from a `deposit` step.
 | | `half_float` | `false` | 16-bit floats, about 1/3 of the size |
 | | `split` | `"levels"` when `loading.layout` is `"levels"`, else `"single"` | AMR: `"single"` (all blocks in one file) or `"levels"` (one file per level, which Blender blends) |
 | | `core_field` | first field | `split: "levels"`: field whose peak is stored as the core (for the tracking camera) |
+| | `emission_bands` | automatic | optional. Every volume sidecar stores `extra.distribution` of the written field (min, max, percentiles, a 64-bin histogram), and Blender and the web viewer pick shader band levels from it: 10 levels evenly over 10–90% of [lowest 1st percentile, highest max] of the whole sequence, width 0.12 × the level spacing, turbo colours over levels ± 0.3, amplitude `0.003 × 10^(0.55 × (level − lowest level))`. Give any of `levels`, `count`, `width`, `cmap`, `cmap_range`, `amplitude {base, slope}` here to fix it for both; `blender.json` and `view.json` can still override each key |
 | `surface` → mesh `.h5` | `grid` | the loaded grids | a grid made by `deposit` |
 | | `field` | `"density"` | field of the surface |
 | | `threshold` | (needed) | isosurface value; normals always point outward (from high values to low). A ridge surface is `"field": "f_ridge_surface", "threshold": 0` after a `ridges` step with `surface: true` |

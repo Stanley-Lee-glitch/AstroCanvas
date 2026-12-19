@@ -95,8 +95,11 @@ def split_meta(meta, title="", sub="", note="", search="", fov=None):
         view["tone"] = meta["tone"]; view["fade"] = meta["fade"]
     else:
         b = meta["bands"]
-        view["bands"] = dict(centers=b["centers"], cmap_range=[b["vmin"], b["vmax"]], base=b["base"],
-                             width=b.get("width", 0.09), slope=b.get("slope", 0.55))
+        if "levels" in b:        # emission_bands from the backend sidecar: data, read by viewer.html
+            data["bands"] = b
+        else:                    # old baked pages
+            view["bands"] = dict(centers=b["centers"], cmap_range=[b["vmin"], b["vmax"]], base=b["base"],
+                                 width=b.get("width", 0.09), slope=b.get("slope", 0.55))
     if meta.get("lines"):
         data["lines"], view["lines"] = [], []
         for i, s in enumerate(meta["lines"]):
@@ -295,8 +298,17 @@ def add_bfield(out, files=None, traced=None, inline=False, track=True):
     for f in pathlib.Path(out, "data").glob("lines_*_f*.json"): f.unlink()
     return write_folder(out, data, view, inline)
 
-def star_formation(files, out, inline, lines=None, form_value=3.3, zoom_snapshots=40.0, bfield=None):
+def sf_bands(bands_from):
+    """The emission bands of the backend export (Output/ folder or its sequence.json): automatic from
+    the data, or as pipeline.json fixed them. view.json "bands" can override any key, like blender.json."""
+    from backend.export.vdb import read_emission_bands
+    return read_emission_bands(str(bands_from))
+
+
+def star_formation(files, out, inline, lines=None, form_value=3.3, zoom_snapshots=40.0, bfield=None,
+                   bands_from=HERE.parent / "Example" / "Star_Formation" / "Output"):
     import h5py
+    bands = sf_bands(bands_from)
     from amr_levels import build, LO, HI
     frames, blobs = [], []
     for fn in files:
@@ -311,7 +323,7 @@ def star_formation(files, out, inline, lines=None, form_value=3.3, zoom_snapshot
         blobs.append(pack(q, 128)); print(fn, sum(map(len, blobs[-1]['parts'])) / 1e6, "MB")
     meta = dict(mode="amr", N=128, maxLevels=8, half=64.0, lo=LO, hi=HI, frames=frames,
                 start=len(frames) - 1 if len(frames) > 1 else 0,
-                bands=dict(centers=[-1.0, -0.3, 0.4, 1.2, 2.0, 3.0, 4.2, 5.4, 6.2, 7.0], vmin=-1.3, vmax=7.3, base=0.003),
+                bands=bands,
                 views=dict(full=165, mid=22, inner=2.6), coreViews=["inner"], camdir=[1, 0.75, 0.6])
     add_auto_camera(meta, form_value, zoom_snapshots)
     if lines:
@@ -394,10 +406,12 @@ if __name__ == "__main__":
     ap.add_argument("--zoom-snapshots", type=float, default=40.0, help="sf: snapshots the auto camera takes to reach the inner view")
     ap.add_argument("--crossfade", action="store_true", help="bfield: independent lines per snapshot, cross-faded (no velocity needed)")
     ap.add_argument("--look", default=str(HERE.parent / "Example" / "Stromgren_Ionization_Front" / "blender.json"))
+    ap.add_argument("--bands", default=str(HERE.parent / "Example" / "Star_Formation" / "Output"),
+                    help="sf: backend export folder whose sidecars hold the emission_bands of pipeline.json")
     ap.add_argument("--out")
     a = ap.parse_args()
     if a.kind == "sf":
-        p = star_formation(sorted(a.inputs), a.out, a.inline, a.lines, a.form_value, a.zoom_snapshots, a.bfield)
+        p = star_formation(sorted(a.inputs), a.out, a.inline, a.lines, a.form_value, a.zoom_snapshots, a.bfield, a.bands)
     elif a.kind == "bfield":
         p = add_bfield(a.inputs[0], sorted(a.inputs[1:]), track=not a.crossfade)
     elif a.kind == "camera":
