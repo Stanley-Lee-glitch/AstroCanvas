@@ -56,11 +56,12 @@ register("loader", "volume")(load_volume_snapshot)
 
 def load_particle_snapshot(path, options, cfg, context):
     """SPH particle snapshot -> SPHParticleData (fields from "fields" plus "derived")."""
-    from .particle_data import load_particles
+    from .particle_data import load_particles, resolve_ptype
     from .pipeline import _derived_getters
     ds = _yt_load(path, options)
     ptypes = sorted({t for t, _ in ds.field_list})
-    if options["ptype"] not in ptypes:
+    ptype = resolve_ptype(ds, options["ptype"])
+    if ptype not in ptypes:
         from .workflow import ConfigError
         raise ConfigError(f"load.ptype {options['ptype']!r} is not in {os.path.basename(path)}; "
                           f"its particle/field types are {ptypes}")
@@ -68,17 +69,17 @@ def load_particle_snapshot(path, options, cfg, context):
     getters = _derived_getters(cfg, ds) if options.get("derived") else {}
     if getters:
         # plain names are read by a getter too, so one dict carries everything
-        spec = {f: (lambda data=None, f=f: data[options["ptype"], f].to_value()) for f in fields}
+        spec = {f: (lambda data=None, f=f: data[ptype, f].to_value()) for f in fields}
         spec.update(getters)
     else:
         spec = fields or None
-    return load_particles(ds, ptype=options["ptype"], fields=spec)
+    return load_particles(ds, ptype=ptype, fields=spec)
 
 
 load_particle_snapshot.options = {
     "fields": [],            # extra particle fields to read (coordinates, smoothing lengths,
                              # masses and densities are always read)
-    "ptype": "PartType0",    # yt particle type
+    "ptype": "PartType0",    # yt particle type; "gas" = the dataset's SPH type (any code)
     "derived": [],           # field getters built from the first snapshot, e.g.
                              # [{"type": "species_fraction", "element": "N"}]
     "yt": {},

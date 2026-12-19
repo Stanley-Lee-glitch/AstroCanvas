@@ -26,16 +26,26 @@ class _Arr:
 
 
 class _DS:
-    """A particle dataset with GADGET/GIZMO-style on-disk names."""
+    """A GIZMO-like particle dataset: yt gives the standard fields whatever the on-disk names."""
+    _sph_ptypes = ("PartType0",)
+
     def __init__(self, n=50):
         rng = np.random.default_rng(0)
         self._data = {
             ("PartType0", "Coordinates"): rng.uniform(0, 1, (n, 3)),
-            ("PartType0", "SmoothingLength"): np.full(n, 0.1),
             ("PartType0", "Masses"): np.full(n, 2.0),
-            ("PartType0", "Density"): np.full(n, 3.0),
+            ("PartType4", "Coordinates"): rng.uniform(0, 1, (5, 3)),
         }
         self.field_list = list(self._data)
+        self._data.update({
+            ("PartType0", "particle_position"): self._data["PartType0", "Coordinates"],
+            ("PartType0", "smoothing_length"): np.full(n, 0.1),
+            ("PartType0", "particle_mass"): np.full(n, 2.0),
+            ("PartType0", "density"): np.full(n, 3.0),
+            ("PartType4", "particle_position"): self._data["PartType4", "Coordinates"],
+        })
+        self.derived_field_list = list(self._data)
+        self.particle_types = ("PartType0", "PartType4")
         self.domain_left_edge = _Arr([0, 0, 0])
         self.domain_right_edge = _Arr([1, 1, 1])
         self.length_unit = self.mass_unit = self.time_unit = _Arr(1.0)
@@ -45,11 +55,28 @@ class _DS:
         return {k: _Arr(v) for k, v in self._data.items()}
 
 
-def test_load_particles_reads_gadget_family_names():
+def test_load_particles_reads_yt_standard_fields():
     p = load_particles(_DS(), ptype="PartType0")
+    assert p.N == 50
     assert np.all(p.smoothing_lengths == 0.1)
     assert np.all(p.masses == 2.0)
     assert np.all(p.densities == 3.0)
+
+
+def test_gas_means_the_sph_particle_type():
+    p = load_particles(_DS(), ptype="gas")
+    assert p.N == 50 and np.all(p.masses == 2.0)
+
+
+def test_missing_standard_fields_fall_back_with_warnings():
+    with pytest.warns(UserWarning):
+        p = load_particles(_DS(), ptype="PartType4")
+    assert p.N == 5 and np.all(p.masses == 1.0) and np.all(p.smoothing_lengths == 1.0)
+
+
+def test_unknown_ptype_names_the_ones_there():
+    with pytest.raises(KeyError, match="PartType4"):
+        load_particles(_DS(), ptype="stars")
 
 
 class _Grid:
