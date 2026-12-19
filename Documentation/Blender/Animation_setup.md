@@ -43,58 +43,35 @@ setup_mesh_animation(surface_frames, object="ShockSurface", target_size=150)
 
 ## Volume animation
 
-### ```setup_volume_animation(vdb_folder, object_name="Volume", material=None, suppress_vdb_warnings=True, start_frame=0, end_frame=None)```
+### ```setup_volume_animation(vdb_folder, material=None, start_frame=0, end_frame=None)```
 
-Imports a VDB time series. With a `sequence.json` in the folder (every AstroCanvas export), each stream (one AMR level, one particle export) becomes one volume object that plays its numbered files as a Blender VDB sequence. Older exports with `frame_*` folders import as one collection per frame, with per-frame visibility keyframes.
+Imports the VDB streams listed in the folder's `sequence.json` (written by every `astrocanvas run`): each stream
+(one AMR level, one volume export object) becomes one volume object that plays its numbered files
+`<stream>/<stream>_NNNN.vdb` as a Blender VDB sequence, with `frame_start`, `frame_offset` and `frame_duration`
+set so file N shows on scene frame N. Frames inside a stream's range that have no file (unfilled gaps) are hidden
+with keyframes. The first sidecar is stored on the object as `astrovis_meta` (read it with
+`json.loads(obj["astrovis_meta"])`). Returns `{frame: [volume objects]}`.
 
 | Param | Default | Meaning |
 |---|---|---|
-| `vdb_folder` | — | An export folder with `sequence.json`, or (older exports) a flat VDB sequence or `frame_*` subfolders. |
-| `object_name` | `"Volume"` | Prefix for each created Blender volume object name. |
-| `material` | `None` | A material assigned through `blender.objects.set_object_shader`, or a callable `material(obj, meta, frame) -> Material` that builds one per object from its sidecar metadata. For sequences, a callable with a `for_sequence(obj, {frame: meta})` method (e.g. `amr_level_band_material(...)`) builds one material per stream and keyframes the per-frame values as object properties. |
-| `suppress_vdb_warnings` | `True` | Temporarily silences terminal warnings emitted by Blender/OpenVDB while each VDB file is imported. |
-
-### Layouts
-
-1. **Stream sequences (current exports)** — `sequence.json` plus one folder per stream, `<stream>/<stream>_NNNN.vdb`. One object per stream: `volume.is_sequence` is on, with `frame_start`, `frame_offset` and `frame_duration` set so file N shows on scene frame N. Frames inside a stream's range that have no file (unfilled gaps) are hidden with keyframes.
-2. **Flat sequence (older)** — `.vdb` files directly under `vdb_folder`, one file per frame.
-3. **Partitioned sequence (older)** — `frame_*/` subfolders, each containing one or more `.vdb` files for that frame.
-
-The methodology below is the one for the older layouts.
-
-### Methodology
-
-For each detected frame:
-
-1. A Blender collection named `frame_{NNN}` is created.
-2. Every `.vdb` file for that frame is imported through Blender's native `bpy.ops.object.volume_import` path, then moved into the frame collection.
-3. The `.vdb.json` sidecar is stored on the object as the custom property `astrovis_meta` (read it with `json.loads(obj["astrovis_meta"])`), and the material is assigned (or built from that metadata).
-4. Visibility is keyframed so those objects are hidden before the frame, visible on their frame, then hidden again immediately after.
-
-This means the full sequence exists in the scene at once, with playback driven purely by hide/unhide keyframes.
-
-When `suppress_vdb_warnings=True`, AstroCanvas temporarily captures terminal stderr during the operator call, suppresses only the repeated warning `unsupported VDB file format ... got version 225`, and replays any other diagnostics. If stderr capture is unavailable in the current Blender environment, AstroCanvas falls back to the normal unsuppressed operator call.
-
-AstroCanvas also resets imported VDB objects back to zero location and zero rotation after the operator import so the result does not depend on the current 3D cursor or add-object orientation settings. If Blender's native operator does not return exactly one new volume object, AstroCanvas falls back to direct `bpy.data.volumes` creation for compatibility.
+| `vdb_folder` | — | The pipeline's output folder (with `sequence.json`). |
+| `material` | `None` | A `bpy` Material for every object, or a callable `material(obj, {frame: sidecar}) -> Material` that builds one per object (e.g. `amr_level_band_material(...)`, which keyframes the per-frame level boxes and fade as object properties). |
+| `start_frame`, `end_frame` | `0`, `None` | Only import these frames. |
 
 ```python
 from astrocanvas.blender.volume import setup_volume_animation
+from astrocanvas.blender.material import amr_level_band_material
+from astrocanvas.backend.export.vdb import read_emission_bands
 
-frames = setup_volume_animation("path/to/vdb_frames/", object_name="Gas", material=gas_material)
-# frames == {frame_number: [volume objects]}
-
-# AMR levels exported by a pipeline with load.layout "levels": one band material per level,
-# blended into its neighbours using the level boxes from the sidecars
-from astrocanvas.blender.material import amr_level_band_material, log_band_amplitudes
-centers = [-1.0, 0.4, 2.0, 4.2, 6.2]
-setup_volume_animation("Output", material=amr_level_band_material(
-    centers, widths=0.09, amplitudes=log_band_amplitudes(centers), fade=(22, 48)))
+# AMR levels exported by a pipeline with loading.layout "levels": the backend's band list,
+# drawn per level and blended into its neighbours using the level boxes from the sidecars
+bands = read_emission_bands("Output")["bands"]
+frames = setup_volume_animation("Output", material=amr_level_band_material(bands, fade=(22, 48)))
 ```
 
 ### Known limitations
 
-- All frame objects remain loaded simultaneously, so memory usage scales with the total frame count and number of partitions.
-- VDB objects keep the world coordinates written by the exporter (`scale` / `normalize` in the backend); there is no auto-scaling on import.
+- VDB objects keep the world coordinates written by the exporter (`export.space` in pipeline.json); there is no auto-scaling on import.
 
 ## Core-tracking camera
 
@@ -126,19 +103,18 @@ start follows the distance, and Eevee's volumetric range follows it through a fr
 Returns `{frame: (center, (r0, r1))}`, to pass as `frame_fade` to `amr_level_band_material`, so the fade sphere moves with the camera.
 
 ```python
-from astrocanvas.blender.scene_manager import SceneManager
+from astrocanvas.blender.scene import set_camera
 from astrocanvas.blender.camera import compute_core_track, setup_core_tracking_camera
 from astrocanvas.blender.volume import setup_volume_animation
-from astrocanvas.blender.material import amr_level_band_material, log_band_amplitudes
+from astrocanvas.blender.material import amr_level_band_material
+from astrocanvas.backend.export.vdb import read_emission_bands
 
-scene = SceneManager()
-scene.set_camera(location=(165, 0, 0), look_at=(0, 0, 0))
+set_camera((165, 0, 0), (0, 0, 0))
 track = compute_core_track("Output", form_value=5.0, zoom_frames=4, smooth=0.4)   # every 5th snapshot
 frame_fade = setup_core_tracking_camera(track, far=(165, (22, 48)), near=(2.6, (0.9, 1.6)))
 
-centers = [-1.0, 0.4, 2.0, 4.2, 6.2]
-setup_volume_animation("Output", object_name="Star_Formation", material=amr_level_band_material(
-    centers, amplitudes=log_band_amplitudes(centers), fade=(22, 48), frame_fade=frame_fade))
+bands = read_emission_bands("Output")["bands"]
+setup_volume_animation("Output", material=amr_level_band_material(bands, fade=(22, 48), frame_fade=frame_fade))
 ```
 
 `Example/Star_Formation/blender.json` sets up the same scene without code (camera type `views`, material type `amr_level_bands`, see [Blender scene settings](blender_json.md)).

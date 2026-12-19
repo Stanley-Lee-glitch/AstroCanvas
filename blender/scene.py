@@ -78,11 +78,10 @@ def load_config(path: str, sets=()) -> dict:
 
 
 class Context:
-    """What the builders share: the config, the SceneManager, the frame range and results."""
+    """What the builders share: the config, the frame range and results."""
 
-    def __init__(self, cfg, scene):
+    def __init__(self, cfg):
         self.cfg = cfg
-        self.scene = scene
         self.dir = cfg["_dir"]
         self.output = os.path.join(self.dir, cfg.get("output", "Output"))
         frames = cfg.get("frames", {})
@@ -107,12 +106,67 @@ class Context:
 
 
 # --------------------------------------------------------------------------------------------
+# scene basics: clear, camera, world
+# --------------------------------------------------------------------------------------------
+def clear_scene():
+    """Remove every object, collection and unused data block, but keep the open .blend (and its
+    script), so blender.json can be run again from the Scripting tab."""
+    from .mesh import remove_existing_handler
+    for obj in list(bpy.data.objects):
+        remove_existing_handler(obj.name)
+        bpy.data.objects.remove(obj, do_unlink=True)
+    for col in list(bpy.data.collections):
+        bpy.data.collections.remove(col)
+    vl = bpy.context.view_layer
+    vl.active_layer_collection = vl.layer_collection
+    blocks = [bpy.data.materials, bpy.data.meshes, bpy.data.volumes, bpy.data.lights,
+              bpy.data.cameras, bpy.data.curves]
+    if hasattr(bpy.data, "pointclouds"):
+        blocks.append(bpy.data.pointclouds)
+    for ids in blocks:
+        for block in list(ids):
+            if block.users == 0:
+                ids.remove(block)
+
+
+def set_camera(location, look_at, lens=50.0):
+    """The scene camera at `location`, looking at `look_at`."""
+    sc = bpy.context.scene
+    cam = sc.camera
+    if cam is None:
+        cam = bpy.data.objects.new("Camera", bpy.data.cameras.new("Camera"))
+        sc.collection.objects.link(cam)
+        sc.camera = cam
+    direction = Vector(look_at) - Vector(location)
+    if direction.length == 0:
+        raise ValueError("camera location must differ from look_at")
+    cam.location = location
+    cam.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+    cam.data.lens = lens
+    cam.data.clip_start, cam.data.clip_end = 0.1, 10000.0
+    return cam
+
+
+def set_world(color=(0.0, 0.0, 0.0, 1.0), strength=0.0):
+    """A plain background colour."""
+    sc = bpy.context.scene
+    world = sc.world or bpy.data.worlds.new("World")
+    sc.world = world
+    world.use_nodes = True
+    nt = world.node_tree
+    nt.nodes.clear()
+    bg = nt.nodes.new("ShaderNodeBackground")
+    bg.inputs["Color"].default_value = color
+    bg.inputs["Strength"].default_value = strength
+    nt.links.new(bg.outputs["Background"], nt.nodes.new("ShaderNodeOutputWorld").inputs["Surface"])
+
+
+# --------------------------------------------------------------------------------------------
 # camera
 # --------------------------------------------------------------------------------------------
 def _camera_look_at(ctx, c):
     """Fixed camera at `location` looking at `look_at`. Options: location, look_at, lens."""
-    cam = ctx.scene.set_camera(location=tuple(c.get("location", (0, 0, 10))),
-                               look_at=tuple(c.get("look_at", (0, 0, 0))), lens=c.get("lens", 50))
+    cam = set_camera(tuple(c.get("location", (0, 0, 10))), tuple(c.get("look_at", (0, 0, 0))), c.get("lens", 50))
     _camera_clip(cam, c)
 
 
@@ -121,9 +175,7 @@ def _camera_orbit(ctx, c):
     target = Vector(c.get("target", (0, 0, 0)))
     el, az = math.radians(c.get("elev", 30.0)), math.radians(c.get("az", 0.0))
     eye = target + c.get("dist", 10.0) * Vector((math.cos(el) * math.cos(az), math.cos(el) * math.sin(az), math.sin(el)))
-    ctx.scene.set_camera(location=tuple(eye), look_at=tuple(target))
-    cam = bpy.context.scene.camera
-    cam.data.lens = c.get("lens", 50)
+    cam = set_camera(tuple(eye), tuple(target), c.get("lens", 50))
     _camera_clip(cam, c)
 
 
@@ -136,7 +188,7 @@ def _camera_views(ctx, c):
     direction = tuple(c.get("direction", (1.0, 0.75, 0.6)))
     if view == "track":
         far, near = views[c.get("far", "full")], views[c.get("near", "inner")]
-        ctx.scene.set_camera(location=(far[0], 0, 0), look_at=(0, 0, 0))
+        set_camera((far[0], 0, 0), (0, 0, 0))
         step = float(c.get("snapshot_step", 1))
         track = compute_core_track(ctx.output, form_value=c.get("form_value", 5.0),
                                    zoom_frames=max(1, round(c.get("zoom_snapshots", 20) / step)),
@@ -148,7 +200,7 @@ def _camera_views(ctx, c):
             raise ValueError(f"camera view {view!r}: use track or one of {sorted(views)}")
         dist, ctx.fade = views[view]
         cam = Vector(direction).normalized() * dist
-        ctx.scene.set_camera(location=tuple(cam), look_at=(0, 0, 0))
+        set_camera(tuple(cam), (0, 0, 0))
         bpy.context.scene.camera.data.clip_start = dist * 1e-3
     _camera_clip(bpy.context.scene.camera, c)
 
@@ -279,16 +331,11 @@ def material_amr_level_bands(ctx, m, name):
     data, or as pipeline.json's "emission_bands" fixed them (read_emission_bands). Any of those keys
     given here overrides it for Blender. Other options: fade ([r0, r1], or "camera": from a
     "views" camera), absorption, blend, fade_center, object (export object to read the bands of)."""
-    from .material import amr_level_band_material, log_band_amplitudes
+    from .material import amr_level_band_material
     from ..backend.export.vdb import read_emission_bands
-    old = sorted(k for k in ("centers", "widths", "amplitudes", "vmin", "vmax") if k in m)
-    if old:
-        raise SystemExit(f"blender.json {name}: {old} are now levels, width, amplitude {{base, slope}}, cmap_range.")
     override = {k: m[k] for k in ("levels", "count", "width", "cmap", "cmap_range", "amplitude") if k in m}
     b = read_emission_bands(ctx.output, m.get("object"), override)
     print(f"{name}: emission bands {b['levels']} (width {b['width']}; automatic: {b['auto'] or 'none'})")
-    centers = b["levels"]
-    amp = log_band_amplitudes(centers, base=b["amplitude"]["base"], slope=b["amplitude"]["slope"])
     fade = m.get("fade", "camera")
     frame_fade = None
     if fade == "camera":
@@ -296,9 +343,8 @@ def material_amr_level_bands(ctx, m, name):
     kw = {k: m[k] for k in ("absorption", "fade_center") if k in m}
     if "blend" in m:
         kw["blend"] = tuple(m["blend"])
-    return amr_level_band_material(centers=centers, widths=b["width"], amplitudes=amp,
-                                   cmap_name=b["cmap"], vmin=b["cmap_range"][0], vmax=b["cmap_range"][1],
-                                   fade=None if fade is None else tuple(fade), frame_fade=frame_fade, **kw)
+    return amr_level_band_material(b["bands"], fade=None if fade is None else tuple(fade),
+                                   frame_fade=frame_fade, **kw)
 
 
 MATERIALS = {"glow_surface": material_glow_surface, "glow_gas": material_glow_gas,
@@ -366,9 +412,7 @@ def object_mesh_sequence(ctx, o, name):
     surface or particles object in pipeline.json's export.objects (default: this blender.json
     object's own name). Options: object, material, fragments (particle_fragments options + material)."""
     from .mesh import setup_mesh_animation
-    from .nodes import particle_fragments
-    if "dataset" in o:
-        raise SystemExit(f"blender.json objects.{name}: \"dataset\" is now \"object\" (the export object's name in pipeline.json)")
+    from .fragments import particle_fragments
     key = o.get("object", name)
     data, frames = _h5_series(ctx, key)
     frag = o.get("fragments")
@@ -398,7 +442,7 @@ def object_field_lines(ctx, o, name):
 
 def object_glass_bands(ctx, o, name):
     """Glass-like shells (glass_bands.py) on the VDB sequence: per-layer look by field, tone and
-    live viewport look. Options: layers {field: {color, gain, fade_faces, live_gain, live_face}},
+    live viewport look. Options: layers {field: {color, gain, fade_faces}},
     tone, live, fade [r0, r1], absorption, samples, render ("none" | "live" | "composite"),
     reuse_layers, render_dir, prefix."""
     from .volume import setup_volume_animation
@@ -420,15 +464,16 @@ def _glass_mode(ctx):
 
 
 def _glass_live(ctx):
-    from .glass_bands import setup_live_composite_view, setup_live_glass_view, _visible_volume_objects
+    """The live viewport look: the composite done by the viewport compositor (up to 4 layers)."""
+    from .glass_bands import setup_live_composite_view, _visible_volume_objects
     g = ctx.glass
-    live = g.get("live", {})
-    kw = dict(objects=_visible_volume_objects(), layers=g["layer_list"], fade=tuple(g.get("fade", (0.42, 0.5))),
-              tone=g.get("tone", {}), live=live)
-    if live.get("mode", "composite") == "composite" and len(g["layer_list"]) <= 4:
-        setup_live_composite_view(**kw)
-    else:
-        setup_live_glass_view(**kw)
+    if len(g["layer_list"]) > 4:
+        print(f"glass_bands: the live look packs at most 4 layers into one image, this has "
+              f"{len(g['layer_list'])}; render the composite instead (render: composite).")
+        return
+    setup_live_composite_view(objects=_visible_volume_objects(), layers=g["layer_list"],
+                              fade=tuple(g.get("fade", (0.42, 0.5))), tone=g.get("tone", {}),
+                              live=g.get("live", {}))
 
 
 OBJECTS = {"volume": object_volume, "mesh_sequence": object_mesh_sequence,
@@ -488,14 +533,10 @@ def apply_render(ctx, r):
 # --------------------------------------------------------------------------------------------
 def build_scene(cfg) -> Context:
     """Clear the scene and build it from a loaded blender.json (see load_config)."""
-    from .scene_manager import SceneManager
     if isinstance(cfg, str):
         cfg = load_config(cfg)
-    scene = SceneManager()
-    scene.clear_scene(use_empty=False)    # keeps the open .blend (and its script) when run from it
-    vl = bpy.context.view_layer
-    vl.active_layer_collection = vl.layer_collection
-    ctx = Context(cfg, scene)
+    clear_scene()
+    ctx = Context(cfg)
 
     cam = cfg.get("camera")
     if cam:
@@ -518,7 +559,7 @@ def build_scene(cfg) -> Context:
     add_lights(cfg.get("lights", []))
     if "world" in cfg:
         w = cfg["world"]
-        scene.set_world_background(color=tuple(w.get("color", (0, 0, 0, 1))), strength=w.get("strength", 0.0))
+        set_world(tuple(w.get("color", (0, 0, 0, 1))), w.get("strength", 0.0))
     apply_render(ctx, cfg.get("render", {}))
     if ctx.glass is None:
         bpy.context.scene.frame_set(ctx.frame_start)

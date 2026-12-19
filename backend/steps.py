@@ -222,18 +222,12 @@ def bands(data, options, context):
     Glass-shell band fields of a grid: each band lights one thin shell of one field
     ("contour": where the field == level; "ridge": where f_ridge from a "ridges" step ==
     level, i.e. at that fraction of the nearest ridge's height). The grid ``as`` (default:
-    the same grid, whose fields are replaced) then holds one field per band (and its
-    gradient), and remembers the band list, which the volume object writes into the
-    sidecar for Blender.
+    the same grid, whose fields are replaced) then holds one field per band, and remembers
+    the band list, which the volume object writes into the sidecar for Blender.
     """
     from scipy.ndimage import gaussian_filter
-    from .export.vdb import space_transform, data_bounds
-    from .calculate.field_ops import band_grid_name, band_gradient_fields, band_gradient_name, band_crossings
+    from .calculate.field_ops import band_grid_name
     g = _named_grid(data, options["grid"])
-    lo, hi = data_bounds(g)
-    s, _ = space_transform(lo, hi, context.get("space") or {})
-    first = next(iter(g.fields.values()))
-    cell = float(((hi - lo) / np.asarray(np.shape(first)[:3])).max()) * s   # world units, as written
     arrays = {}
     for b in options["bands"]:
         name = band_grid_name(b)
@@ -252,11 +246,6 @@ def bands(data, options, context):
         else:
             raise ValueError(f"bands: mode {b.get('mode')!r}; use \"contour\" or \"ridge\".")
     layers = [dict(b, grid=band_grid_name(b)) for b in options["bands"]]
-    if options["gradients"]:
-        grads = band_gradient_fields(arrays, options["bands"], cell)
-        cross = band_crossings(arrays, grads, options["bands"], cell)
-        arrays.update(grads)
-        layers = [dict(b, gradient=band_gradient_name(b), crossings=cross[b["grid"]]) for b in layers]
     out = copy.copy(g)
     out.fields, out.band_layers = arrays, layers
     data.grids[options["as"] or options["grid"]] = out
@@ -268,7 +257,6 @@ bands.options = {
     "as": None,              # name of the band grid (default: replace the fields of "grid")
     "bands": [],             # [{"field", "mode": "contour" | "ridge", "level", "width"}]
     "smooth": 0.8,           # contour bands: Gaussian smoothing (cells) first
-    "gradients": True,       # also write each band's gradient (Blender uses it to fade face-on parts)
 }
 register("op", "bands")(bands)
 

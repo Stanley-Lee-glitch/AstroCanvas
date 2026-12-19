@@ -201,11 +201,9 @@ Built-in steps:
 | `as` | same grid | name of the band grid (by default the grid's fields are replaced by the band fields) |
 | `bands` | `[]` | `[{"field", "mode", "level", "width"}]`; `mode` `"contour"`: shell where field = `level`; `"ridge"`: shell where `field_ridge` (from a `ridges` step) = `level`; `width`: shell thickness |
 | `smooth` | `0.8` | contour bands: Gaussian smoothing (cells) first |
-| `gradients` | `true` | also make each band's gradient (Blender fades face-on parts with it) |
 
 Field names `bands` puts on the grid: one shell field per band, `f` for a contour band and `f_ridge` for a
-ridge band, and with `gradients` one `<shell>_grad` each (e.g. `NII_fraction_ridge`,
-`NII_fraction_ridge_grad`). The volume object writes them; list them in its `fields` to make them visible.
+ridge band (e.g. `NII_fraction_ridge`). The volume object writes them; list them in its `fields` to make them visible.
 
 Steps tied to one code or material are example plugins in `backend/plugin/`, named under
 `"plugins"` by file name: `"aneos_phase"` (step `phase_fields`: ANEOS temperature, phase, melt and
@@ -239,7 +237,7 @@ from a `deposit` step.
 | | `half_float` | `false` | 16-bit floats, about 1/3 of the size |
 | | `split` | `"levels"` when `loading.layout` is `"levels"`, else `"single"` | AMR: `"single"` (all blocks in one file) or `"levels"` (one file per level, which Blender blends) |
 | | `core_field` | first field | `split: "levels"`: field whose peak is stored as the core (for the tracking camera) |
-| | `emission_bands` | automatic | optional. Every volume sidecar stores `extra.distribution` of the written field (min, max, percentiles, a 64-bin histogram), and Blender and the web viewer pick shader band levels from it: 10 levels evenly over 10–90% of [lowest 1st percentile, highest max] of the whole sequence, width 0.12 × the level spacing, turbo colours over levels ± 0.3, amplitude `0.003 × 10^(0.55 × (level − lowest level))`. Give any of `levels`, `count`, `width`, `cmap`, `cmap_range`, `amplitude {base, slope}` here to fix it for both; `blender.json` and `view.json` can still override each key |
+| | `emission_bands` | automatic | optional. Every volume sidecar stores `extra.distribution` of the written field (min, max, percentiles, a 64-bin histogram), and Blender and the web viewer pick shader band levels from it: 10 levels evenly over 10–90% of [lowest 1st percentile, highest max] of the whole sequence, width 0.12 × the level spacing, turbo colours over levels ± 0.3, amplitude `0.003 × 10^(0.55 × (level − lowest level))`. Give any of `levels`, `count`, `width`, `cmap`, `cmap_range`, `amplitude {base, slope}` here to fix it for both; `blender.json` and `view.json` can still override each key. The result, with the finished band list (`bands`: level, width, amplitude, colour, which Blender only draws), is written to `sequence.json` under `emission_bands.<object>` |
 | `surface` → mesh `.h5` | `grid` | the loaded grids | a grid made by `deposit` |
 | | `field` | `"density"` | field of the surface |
 | | `threshold` | (needed) | isosurface value; normals always point outward (from high values to low). A ridge surface is `"field": "f_ridge_surface", "threshold": 0` after a `ridges` step with `surface: true` |
@@ -367,7 +365,7 @@ Keys starting with `_` are comments; paths are relative to `blender.json`.
 |---|---|---|
 | `volume` | the VDB sequence in `Output/` (one object per AMR level for level exports) | `material` |
 | `mesh_sequence` | per-frame meshes from `Output/<object>/<object>_NNNN.h5` | `object` (the export object's name in pipeline.json), `material`, `fragments` (debris fragments with their own `material`) |
-| `glass_bands` | the VDB as glass-like shells | `layers` (per field: `color`, `gain`, `fade_faces`, `live_gain`, `live_face`), `tone`, `live`, `fade`, `absorption`, `samples`, `render` (`none` / `live` / `composite`), `reuse_layers`, `render_dir`, `prefix` |
+| `glass_bands` | the VDB as glass-like shells | `layers` (per field: `color`, `gain`, `fade_faces`), `tone`, `live`, `fade`, `absorption`, `samples`, `render` (`none` / `live` / `composite`), `reuse_layers`, `render_dir`, `prefix` |
 | `field_lines` | tracked magnetic field lines from a built viewer folder | `dir`, `sets`, `frames_per_snapshot`, `scale`, `strength`, `radius_scale`, `resolution` |
 
 **Materials** (`"type"` picks it; every material takes `name`)

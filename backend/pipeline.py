@@ -512,6 +512,19 @@ def run(config: Union[str, dict], **overrides) -> dict:
         only = next(iter(ranges.values()))
         if len(only) == 1:
             static["field"], static["field_range"] = next(iter(only.items()))
+    # suggested emission bands of every volume object (automatic from the data, or as
+    # emission_bands fixed them); blender.json and view.json override them key by key
+    from .export.vdb import read_emission_bands
+    bands = {}
+    for o in objects:
+        if o["kind"] == "volume":
+            try:
+                b = read_emission_bands(out, o["name"])
+            except KeyError:           # no value distribution (e.g. glass band layers)
+                continue
+            bands[o["name"]] = {k: b[k] for k in ("levels", "width", "cmap", "cmap_range", "amplitude", "auto", "bands")}
+    if bands:
+        static["emission_bands"] = bands
     finish_manifest(out, result, static)
     result.update({"object_name": name, "field_ranges": ranges})
     logger.info(f"Done: {len(result['exports'])} frame(s) in {out}"

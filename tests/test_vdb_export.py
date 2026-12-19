@@ -6,7 +6,7 @@ import pytest
 
 openvdb = pytest.importorskip("openvdb")
 
-from astrocanvas.backend.export.vdb import add_band_gradients, write_volume
+from astrocanvas.backend.export.vdb import write_volume
 from astrocanvas.backend.export.vdb import read_vdb_metadata
 from astrocanvas.backend.load.volume_data import FieldHierarchy, GridBlock
 
@@ -33,60 +33,6 @@ def test_write_volume_sidecar_and_placement(tmp_path):
     grid = openvdb.read(str(tmp_path / "b.vdb"), "density")
     np.testing.assert_allclose(grid.transform.indexToWorld((0, 0, 0)), [-10.0, 0.0, 20.0])
 
-
-def test_band_vdb(tmp_path):
-    n = 24
-    z, y, x = np.mgrid[:n, :n, :n] - (n - 1) / 2
-    frac = np.clip(1 - np.sqrt(x * x + y * y + z * z) / 10, 0, 1)
-    block = GridBlock(block_id=0, left_edge=np.zeros(3), right_edge=np.full(3, 2.0),
-                      dims=np.array([n, n, n]), fields={"NI_fraction": frac})
-    layers = [dict(field="NI_fraction", mode="contour", level=0.5, width=0.02, color=(0, 1, 1))]
-    write_volume(block, str(tmp_path / "bands"), bands=layers, space={"center": True, "fit": 1})
-    meta = read_vdb_metadata(str(tmp_path / "bands.vdb"))
-    assert meta["extra"]["layout"] == "glass_bands"
-    assert meta["extra"]["layers"][0]["grid"] == "NI_fraction"
-    g = meta["grids"][0]
-    assert g["background"] == 0.0 and not g["log"]
-    np.testing.assert_allclose(g["left_edge"], [-0.5] * 3)
-    np.testing.assert_allclose(meta["bounds"]["right_edge"], [0.5] * 3)
-
-
-
-def _sphere_block(n=24):
-    z, y, x = np.mgrid[:n, :n, :n] - (n - 1) / 2
-    frac = np.clip(1 - np.sqrt(x * x + y * y + z * z) / 10, 0, 1)
-    return GridBlock(block_id=0, left_edge=np.zeros(3), right_edge=np.full(3, 2.0),
-                     dims=np.array([n, n, n]), fields={"NI_fraction": frac})
-
-
-def test_band_vdb_writes_sparse_gradient_grid(tmp_path):
-    layers = [dict(field="NI_fraction", mode="contour", level=0.5, width=0.05)]
-    write_volume(_sphere_block(), str(tmp_path / "bands"), bands=layers, space={"center": True, "fit": 1})
-    meta = read_vdb_metadata(str(tmp_path / "bands.vdb"))
-    layer = meta["extra"]["layers"][0]
-    assert layer["gradient"] == "NI_fraction_grad" and 1.5 < layer["crossings"] < 2.5
-    g = {e["name"]: e for e in meta["grids"]}["NI_fraction_grad"]
-    assert g["type"] == "vec3" and g["dims"] == [24, 24, 24]
-    grid = openvdb.read(str(tmp_path / "bands.vdb"), "NI_fraction_grad")
-    assert 0 < grid.activeVoxelCount() < 24 ** 3 / 2          # only near the shell
-    a = np.zeros((24, 24, 24, 3), np.float32)
-    grid.copyToArray(a)
-    # |d frac / dr| = 1 / 10 per voxel = 2.4 per (normalised) world unit
-    lens = np.linalg.norm(a, axis=-1)
-    np.testing.assert_allclose(np.median(lens[lens > 0]), 2.4, rtol=0.15)
-
-
-def test_add_band_gradients_to_old_export(tmp_path):
-    layers = [dict(field="NI_fraction", mode="contour", level=0.5, width=0.05)]
-    path = str(tmp_path / "bands.vdb")
-    write_volume(_sphere_block(), path[:-4], bands=layers, band_options={"gradients": False},
-                 space={"center": True, "fit": 1})
-    assert "gradient" not in read_vdb_metadata(path)["extra"]["layers"][0]
-    add_band_gradients(path)
-    meta = read_vdb_metadata(path)
-    assert meta["extra"]["layers"][0]["gradient"] == "NI_fraction_grad"
-    assert [e["name"] for e in meta["grids"]] == ["NI_fraction", "NI_fraction_grad"]
-    assert meta["extra"]["layout"] == "glass_bands"
 
 def test_levels_hierarchy_sidecars(tmp_path):
     fh = FieldHierarchy(unit={}, object_name="Cloud", layout="levels")
@@ -129,3 +75,22 @@ def test_blocks_and_single_file_splits(tmp_path):
     # center: the middle of the whole hierarchy (x 0..8) goes to the origin
     centred = write_volume(fh, str(tmp_path / "C" / "Cloud"), frame=0, split="single", space={"center": True})
     np.testing.assert_allclose(json.load(open(centred[0]))["bounds"]["left_edge"], [-4, -2, -2])
+
+
+def test_band_fields_written_as_they_are(tmp_path):
+    """Glass bands: calculate the band fields, then write_volume only writes them (and the layer list)."""
+    import dataclasses
+    from astrocanvas.backend.calculate.field_ops import band_fields, band_grid_name
+    n = 24
+    z, y, x = np.mgrid[:n, :n, :n] - (n - 1) / 2
+    frac = np.clip(1 - np.sqrt(x * x + y * y + z * z) / 10, 0, 1)
+    grid = GridBlock(block_id=0, left_edge=np.zeros(3), right_edge=np.full(3, 2.0),
+                     dims=np.array([n, n, n]), fields={"NI_fraction": frac})
+    layers = [dict(field="NI_fraction", mode="contour", level=0.5, width=0.02)]
+    bands = dataclasses.replace(grid, fields=band_fields(grid.fields, layers, smooth_sigma=0))
+    glass = {"layout": "glass_bands", "layers": [dict(l, grid=band_grid_name(l)) for l in layers]}
+    write_volume(bands, str(tmp_path / "bands"), background=0.0, extra=glass, space={"center": True, "fit": 1})
+    meta = read_vdb_metadata(str(tmp_path / "bands.vdb"))
+    assert meta["extra"]["layout"] == "glass_bands" and meta["extra"]["layers"][0]["grid"] == "NI_fraction"
+    assert [g["name"] for g in meta["grids"]] == ["NI_fraction"] and meta["grids"][0]["background"] == 0.0
+    np.testing.assert_allclose(meta["bounds"]["right_edge"], [0.5] * 3)
