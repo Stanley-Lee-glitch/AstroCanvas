@@ -58,7 +58,7 @@ built so far.
 | object `volume` | `setup_volume_animation` on `Output/` (one object per AMR level) | [Animation setup](Animation_setup.md) |
 | object `mesh_sequence` | reads the `.h5` series listed in `sequence.json`, then `setup_mesh_animation`; debris `fragments` via `particle_fragments` (Geometry Nodes) | [Animation setup](Animation_setup.md), [Nodes and shading](Node_and_shading.md#geometry-nodes-effects) |
 | object `glass_bands` | `setup_volume_animation`, then the live viewport look or `render_glass_bands` (final composite) | [Nodes and shading](Node_and_shading.md#glass-bands) |
-| object `field_lines` | `import_field_lines` from a built viewer folder | [Animation setup](Animation_setup.md) |
+| object `field_lines` | `import_field_lines` from the pipeline's `lines` files | [Animation setup](Animation_setup.md) |
 | material `amr_level_bands` | `amr_level_band_material` | [Nodes and shading](Node_and_shading.md#shader-factories) |
 | material `glow_gas`, `glow_surface` | node trees built in `blender/scene.py` from a palette (colour ramp over a log attribute) | this page |
 | `lights`, `world`, `render` | `add_lights`, `set_world_background`, `apply_render` | [Objects and scene](Object_and_scene.md) |
