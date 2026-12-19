@@ -14,7 +14,7 @@ File layout
           the step from the previous frame as JSON (see backend.calculate.field_lines.gap_report)
 
 read_lines() turns a whole sequence back into dense arrays for Blender (blender/field_lines.py) and
-the web viewer (Viewer/make_viewer.py bfield).
+the web viewer (Viewer/make_viewer.py).
 """
 import glob
 import json

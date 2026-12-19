@@ -6,15 +6,16 @@
 #SBATCH --mem=100G
 
 # Star Formation, headless, in one job: the backend (pipeline.json) exports the snapshots in Data/ to
-# Output/Star_Formation_level_<L>/ while Blender renders each frame as soon as it is ready.
+# Output/Star_Formation_level_<L>/ while Blender renders each frame as soon as it is ready (with the
+# tracking camera, once the whole export is done: the automatic camera track needs every frame).
 #   sbatch run.sh            (or: bash run.sh)
 # Renders go to Blender_Plot/frame_XXXX.png. Logs: Output/backend.log, Blender_Plot/blender.log.
 #
 # Settings (environment variables):
 #   BLENDER        path to the Blender 4.2+ executable
 #   PYTHON         Python with yt + openvdb for the backend
-#   SNAPSHOT_STEP  snapshots per frame (5 for the Data/ in the repo, 1 for the full run)
-#   VIEW, FORM_VALUE, ZOOM_SNAPSHOTS   change camera.view / form_value / zoom_snapshots of blender.json
+#   VIEW           camera.view of blender.json (track, or a fixed view: full, mid, inner, core)
+#   FORM_VALUE, ZOOM_SNAPSHOTS   override the automatic camera track (sequence.json camera_track)
 #   BLENDER_SET    more blender.json changes for this run, e.g. BLENDER_SET="objects.field_lines.enabled=true"
 #   SKIP_BACKEND=1 only render frames that are already in Output/
 
@@ -23,21 +24,19 @@ cd "$(dirname "$0")"
 
 BLENDER=${BLENDER:-../../../code/blender-4.2.0-linux-x64/blender}
 PYTHON=${PYTHON:-python}
-export SNAPSHOT_STEP=${SNAPSHOT_STEP:-5}
 export PYTHONUNBUFFERED=1
 mkdir -p Output Blender_Plot
 
 # blender.json changes from the environment (--set key=value for ../../blender_scene.py)
-BSET=(--set "camera.snapshot_step=$SNAPSHOT_STEP")
+BSET=()
 [ -n "${VIEW:-}" ] && BSET+=(--set "camera.view=$VIEW")
 [ -n "${FORM_VALUE:-}" ] && BSET+=(--set "camera.form_value=$FORM_VALUE")
 [ -n "${ZOOM_SNAPSHOTS:-}" ] && BSET+=(--set "camera.zoom_snapshots=$ZOOM_SNAPSHOTS")
 for s in ${BLENDER_SET:-}; do BSET+=(--set "$s"); done
 
-# The camera path is smoothed over about 6 snapshots on each side, so a frame is rendered
-# once the frames up to LOOKAHEAD after it are complete (or the export has finished).
-# That gives the same camera as rendering after the whole export.
-LOOKAHEAD=$(( (6 + SNAPSHOT_STEP - 1) / SNAPSHOT_STEP ))
+# The pipeline writes the camera track (sequence.json camera_track) when the export ends, and its
+# automatic settings depend on every frame, so the tracking camera renders after the export.
+TRACK=1; [ -n "${VIEW:-}" ] && [ "$VIEW" != "track" ] && TRACK=0
 
 # The export rewrites Output/sequence.json after every finished frame.
 done_frames() { "$PYTHON" -c "import json; print(' '.join(str(f['frame']) for f in json.load(open('Output/sequence.json'))['frames']))" 2>/dev/null; }
@@ -58,7 +57,7 @@ export_running() { [ -n "$BACKEND_PID" ] && [ ! -f Output/.export_done ]; }
 
 frame=0
 while true; do
-    if export_running && ! frame_done $((frame + LOOKAHEAD)); then
+    if export_running && { [ "$TRACK" = 1 ] || ! frame_done $frame; }; then
         sleep 10
         continue
     fi

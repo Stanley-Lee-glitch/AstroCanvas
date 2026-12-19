@@ -22,10 +22,11 @@ All four are the **same generic page** (`Viewer/viewer.html`) pointed at differe
 ## Auto camera (Star Formation)
 
 With **Auto camera** on (the default; button or `C`), the camera position follows the time slider: the whole cloud
-while nothing has collapsed, then, once the peak log10 density reaches 3.3 (snapshot ~30), a slow fly-in over 40
-snapshots onto the collapsing core, which it then follows. Orbiting keeps it on, so you can choose the angle;
-zooming, panning, flying or a view preset hands the camera to you, and **Auto camera** glides back onto the path.
+while nothing has collapsed, then, once the core has formed (snapshot ~30), a slow fly-in onto the collapsing core,
+which it then follows. Orbiting keeps it on, so you can choose the angle; zooming, panning, flying or a view preset
+hands the camera to you, and **Auto camera** glides back onto the path.
 
-The path is the one the Blender example renders with `VIEW=track`: both come from `backend/calculate/camera_path.py`
-(`core_track`, `auto_camera_path`), with the same `FORM_VALUE` / `ZOOM_SNAPSHOTS` settings. To retune it in a built
-page without the snapshots: `python Viewer/make_viewer.py camera Example/Star_Formation/Viewer --form-value 5 --zoom-snapshots 20`.
+The path is the one the Blender example renders with `VIEW=track`: the pipeline computes it once per run and writes
+it into `Output/sequence.json` (`camera_track`), with settings chosen from the data (the fly-in starts when the peak
+density has made a quarter of its rise, and lasts a third of the snapshots left). `camera.auto` in `view.json`
+overrides them (rebuild with `make_viewer.py`).

@@ -250,6 +250,7 @@ from a `deposit` step.
 | | `log` | `false` | write log10 of the values |
 | | `background` | min - 1 | value outside the data: a number or `{field: number}` |
 | | `half_float` | `false` | 16-bit floats, about 1/3 of the size |
+| | `npz` | `false` | also write each `.vdb`'s arrays as `.npz` next to it, so the web viewer can be built where `openvdb` is not installed |
 | | `split` | `"levels"` when `loading.layout` is `"levels"`, else `"single"` | AMR: `"single"` (all blocks in one file) or `"levels"` (one file per level, which Blender blends) |
 | | `core_field` | first field | `split: "levels"`: field whose peak is stored as the core (for the tracking camera) |
 | | `emission_bands` | automatic | optional. Every volume sidecar stores `extra.distribution` of the written field (min, max, percentiles, a 64-bin histogram), and Blender and the web viewer pick shader band levels from it: 10 levels evenly over 10–90% of [lowest 1st percentile, highest max] of the whole sequence, width 0.12 × the level spacing, turbo colours over levels ± 0.3, amplitude `0.003 × 10^(0.55 × (level − lowest level))`. Give any of `levels`, `count`, `width`, `cmap`, `cmap_range`, `amplitude {base, slope}` here to fix it for both; `blender.json` and `view.json` can still override each key |
@@ -303,9 +304,10 @@ rebuild rather than edit).
 
 | Key | Default | Choices |
 |---|---|---|
-| `bands` | automatic, from the backend sidecars | any of `levels`, `count`, `width`, `cmap`, `cmap_range`, `amplitude {base, slope}` overrides the bands that `make_viewer.py sf --bands Output` copied into `data.json` (automatic from the data, or set by `emission_bands` in pipeline.json). Blender's `amr_level_bands` material takes the same keys. Sliders on the page still nudge width, slope and shift |
+| `bands` | automatic, from the backend sidecars | any of `levels`, `count`, `width`, `cmap`, `cmap_range`, `amplitude {base, slope}` overrides the bands that `make_viewer.py` copied into `data.json` (automatic from the data, or set by `emission_bands` in pipeline.json). Blender's `amr_level_bands` material takes the same keys. Sliders on the page still nudge width, slope and shift |
 | `camera.follow_views` | `["inner"]` when cores are stored | views that follow the collapsing core |
-| `camera.auto.form_value`, `camera.auto.zoom_snapshots` | `3.3`, `40` | when the auto camera starts flying in, and how long it takes (rebuild with `make_viewer.py camera`) |
+| `camera.far`, `camera.near` | `full`, `inner` | the views the auto camera flies between |
+| `camera.auto` | automatic, from `Output/sequence.json` `camera_track` | `form_value` (peak log ρ at which the fly-in starts), `zoom_snapshots` (its length), `smooth_snapshots` (path smoothing): any of them overrides the pipeline's automatic track (rebuild with `make_viewer.py`) |
 | `lines` | from the data | per field-line set: `name`, `bmin`, `bmax` (colour range), `radius` |
 | `lines_visible` | `true` | show the magnetic field lines at start (`?bfield=0` or `1` in the URL overrides it) |
 
@@ -321,8 +323,10 @@ rebuild rather than edit).
 
 | Key | Default | Choices |
 |---|---|---|
-| `impact.t_range` | data range | temperature range of the colours |
+| `impact.t_range` | `[3.25, 4.1]` | log10 T range of the colours |
 | `impact.point_radius` | `0.04` | debris point size |
+| `impact.vapour_density`, `impact.vapour_emission` | `[[2.9, 3], [5.8, 1.5]]`, `[[2.9, 12], [5.8, 3]]` | vapour opacity and glow over time, `[[hours, value], ...]`, linear in between |
+| `impact.spray_density` | `4` | how much denser spray looks than vapour |
 | `camera.elevation`, `camera.azimuth`, `camera.distance`, `camera.target` | `55`, `-90`, first view, `[0, 0, 0]` | starting camera |
 | `camera.zoom_limits` | from the box size | closest and farthest zoom |
 
@@ -373,7 +377,7 @@ Keys starting with `_` are comments; paths are relative to `blender.json`.
 |---|---|
 | `look_at` | `location`, `look_at`, `lens` |
 | `orbit` | `target`, `dist`, `elev` (degrees above the xy plane), `az` (degrees from +x), `lens` |
-| `views` | `views` (`name: [distance, [fade r0, r1]]`), `view` (one of them, or `track`), `direction`; for `track` (core-tracking camera): `far`, `near`, `form_value`, `zoom_snapshots`, `smooth_snapshots`, `snapshot_step` |
+| `views` | `views` (`name: [distance, [fade r0, r1]]`), `view` (one of them, or `track`), `direction`; for `track` (core-tracking camera, along `Output/sequence.json` `camera_track`): `far`, `near`, and to override the automatic track `form_value`, `zoom_snapshots`, `smooth_snapshots` |
 
 **`objects`** (one entry per object, `"type"` picks it; every object takes `"enabled": false`)
 
@@ -468,23 +472,28 @@ cd Example/Star_Formation/Viewer && python -m http.server 8000   # 1. any static
 3. Double-click `index.html`: browsers do not let a page opened from disk read the files next to it, so the page
    asks you to drop or pick the folder, and reads it locally (nothing is uploaded).
 
-To build a viewer folder from data (only `numpy h5py scipy pillow`; Stromgren also needs the backend):
+A viewer is built from the pipeline's output, so run `astrocanvas run pipeline.json` first. The builder calculates
+nothing itself: levels, bands, shells, field lines and the camera track all come from `Output/` (`sequence.json`
+and the `.vdb` / `.vdb.json` / `.h5` files); it only resamples and packs them for the browser. The look comes from
+the example's `view.json`, which is copied next to the page:
 
 ```bash
-python Viewer/make_viewer.py sf Example/Star_Formation/Data/*.athdf --out Example/Star_Formation/Viewer
-python Viewer/build_stromgren.py Example/Stromgren_Ionization_Front/Data/output_7bin_HHeZdust_real_0060.hdf5 strom 256
-python Viewer/make_viewer.py strom strom.npz --out Example/Stromgren_Ionization_Front/Viewer
+python Viewer/make_viewer.py Example/Star_Formation/Output --out Example/Star_Formation/Viewer
+python Viewer/make_viewer.py Example/Stromgren_Ionization_Front/Output --out Example/Stromgren_Ionization_Front/Viewer
+python Viewer/make_viewer.py Example/Planet_Impact/Output --out Example/Planet_Impact/Viewer
 python Viewer/make_viewer.py update Example/*/Viewer*   # put the newest viewer.html into built folders (data untouched)
 ```
+
+It reads the `.vdb` files with `openvdb`; where that is not installed, set `"npz": true` on the volume object in
+`pipeline.json` and it reads the `.npz` copies instead (then only `numpy scipy h5py pillow` are needed).
 
 The example viewers are not in git. After rebuilding one that should be published (the docs site downloads them
 from Drive when it builds), run `python Tools/get_example_data.py --pack-viewer star_formation` (or `stromgren`,
 `planet_impact`): it zips the folder into parts under 7 MB in `viewer_upload/` and prints what to upload to Drive
 and which ids, size and checksum to put in `Tools/example_data.json`.
 
-`--inline` writes a single self-contained `index.html` instead (settings and data embedded). See the docstrings
-of `make_viewer.py` (field lines: `bfield DIR OUTPUT_DIR` adds the lines the pipeline wrote to a built
-Star Formation viewer) and `build_impact.py` for the other options.
+`--inline` writes a single self-contained `index.html` instead (settings and data embedded), `--res` sets the size
+of the viewer's cubes. See the docstring of `make_viewer.py` for what each kind of output becomes.
 
 The field lines are calculated by the pipeline (`field_lines` step and `lines` object in
 `Example/Star_Formation/pipeline.json`), *tracked*: each line's seed is carried with the gas velocity from
@@ -495,8 +504,11 @@ from the retraced ones. The same files go into Blender as glowing tubes (`object
 `view.json` and `blender.json`.
 
 The Star Formation animation opens with an **Auto camera** (button or `C`): the camera frames the cloud, flies in
-as the core collapses and follows it, the same path as the Blender example's `camera.view` `track` (`backend/calculate/camera_path.py`).
-Retune it without the snapshots: `python Viewer/make_viewer.py camera Example/Star_Formation/Viewer --form-value 3.3 --zoom-snapshots 40`.
+as the core collapses and follows it, the same path as the Blender example's `camera.view` `track`. The pipeline
+computes that track once per run and writes it into `Output/sequence.json` (`camera_track`), with settings chosen
+from the data: the fly-in starts when the peak density has made a quarter of its rise from the first frame to its
+highest value, and lasts a third of the snapshots left after that. `camera.auto` in `view.json` (and `form_value`,
+`zoom_snapshots`, `smooth_snapshots` in `blender.json` `camera`) override them.
 
 ## Tests
 

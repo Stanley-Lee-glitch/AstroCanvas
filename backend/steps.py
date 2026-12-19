@@ -447,6 +447,7 @@ class VolumeObject:
         "log": False,            # write log10 of the values
         "background": None,      # value outside the data: a number or {field: number} (default: min - 1)
         "half_float": False,     # 16-bit floats, about 1/3 of the file size
+        "npz": False,            # also write each .vdb's arrays as .npz (for the web viewer without openvdb)
         "split": None,           # AMR: "single" (every block a grid in one file) or "levels" (one file
                                  # per level); default "levels" for loading layout "levels", else "single"
         "core_field": None,      # split "levels": field whose peak is the "core" (default: first field)
@@ -492,7 +493,7 @@ class VolumeObject:
         units = _units_of(grid, fields or getattr(grid, "field_units", {}) or [])
         sidecars = write_volume(grid, os.path.join(cfg["export"]["output"]["dir"], name), frame=frame, fields=fields,
                                 log=log, space=cfg["export"]["space"], split=split,
-                                half_float=o["half_float"], object_name=name,
+                                half_float=o["half_float"], npz=o["npz"], object_name=name,
                                 units=units, core_field=o["core_field"], background=background,
                                 extra=extra or None)
         ranges, core = {}, None

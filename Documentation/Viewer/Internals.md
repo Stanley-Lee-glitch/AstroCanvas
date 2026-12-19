@@ -1,12 +1,12 @@
 # Viewer internals
 
-*How the web viewer is built and drawn: `Viewer/viewer.html`, `Viewer/make_viewer.py`, the other
-builders in `Viewer/`, and `Tools/record_viewer.js`.*
+*How the web viewer is built and drawn: `Viewer/viewer.html`, `Viewer/make_viewer.py` and
+`Tools/record_viewer.js`.*
 
 ## One page, many data folders
 
 ```text
-snapshots / Output/ ──make_viewer.py──► <folder>/index.html   copy of Viewer/viewer.html (drawing code only)
+pipeline Output/ ──make_viewer.py──►     <folder>/index.html   copy of Viewer/viewer.html (drawing code only)
                                                   data.json    what the data is (written by the builder)
                                                   view.json    how it looks (edit and reload)
                                                   data/        volumes as PNG mosaics, lines and meshes as JSON
@@ -28,7 +28,7 @@ Written by the builder; rebuild rather than edit.
 | boxes | the box of every AMR level per frame, and the core position for the auto camera |
 | quantisation | the value range each 8-bit PNG maps back to |
 | files | the PNG mosaics and JSON files under `data/`, per frame |
-| camera path | the precomputed auto camera (Star Formation) |
+| camera path | the auto camera track from `sequence.json` (Star Formation) |
 | line sets | the field-line sets and which frames they cover |
 
 Volumes are stored as **grayscale PNG mosaics**: each 3D grid is cut into slices that are tiled into
@@ -57,33 +57,36 @@ simpler than Cycles: no shadows or reflections.
 
 | Command | Builds |
 |---|---|
-| `make_viewer.py sf <athdf files> --out DIR` | Star Formation: AMR snapshots as an animation (one file = a still). `--lines` adds field-line sets, `--bfield OUTPUT_DIR` adds the pipeline's field lines |
-| `make_viewer.py strom <band .npz> --out DIR` | Strömgren glass shells, colours and tone taken from the example's `blender.json` |
-| `make_viewer.py bfield DIR OUTPUT_DIR` | adds the field lines the pipeline wrote (`OUTPUT_DIR/B_lines/`) to a built Star Formation folder |
-| `make_viewer.py camera DIR --form-value 3.3 --zoom-snapshots 40` | recomputes the auto camera path without the snapshots |
+| `make_viewer.py OUTPUT_DIR --out DIR` | the viewer of a pipeline output folder (`sequence.json` + one folder per export object); the look from `view.json` next to `OUTPUT_DIR` (or `--view`) |
 | `make_viewer.py update DIR ...` | copies the current `viewer.html` into built folders; data untouched |
 
-`--inline` writes one self-contained `index.html` (data embedded) that opens with a double-click.
+`--inline` writes one self-contained `index.html` (data embedded) that opens with a double-click; `--res` sets
+the size of the viewer's cubes.
+
+The builder calculates nothing from the data. Everything comes from the pipeline output, and it only encodes:
+
+| Export objects | Viewer | Read from the output | Encoding done here |
+|---|---|---|---|
+| volume, AMR `levels` | nested levels with density bands (Star Formation) | one `.vdb` per level, its box, `extra.core`, `extra.distribution` (bands), `field_ranges`, `camera_track` | each level resampled onto a cube around its box (box-averaged where coarser; outside the level's data, the coarser cube), 8 bits over the whole run's value range |
+| volume from a `bands` step | glass shells (Strömgren) | the shell fields and `extra.layers` (field, mode, level, width) | one 8-bit channel per shell |
+| volume + surface + particles | Planet Impact | `vapour`, `spray`, `logT` grids, the surface mesh with its `logT` / `melt` attributes, the debris | grids halved, vapour and spray as two channels (the page mixes them with `view.json` `impact`), temperatures in 8 bits over the gas cells' range |
+| lines | field lines over a volume | `<name>/<name>_NNNN.h5` | points as int16 in units of each set's radius |
+
+Volumes are read with `openvdb` (`read_volume_arrays` in `backend/export/vdb.py`); without it, from the `.npz`
+copies the pipeline writes when the volume object has `"npz": true`.
 
 **Field lines.** The pipeline calculates and tracks them (`field_lines` step, `lines` object; see
-[pipeline.json](../Pipeline/pipeline_json.md)); `bfield` only converts `OUTPUT_DIR/B_lines/*.h5` to the page's
-JSON, matching pipeline frames to viewer frames by snapshot number. The tracking accuracy per gap is in
-`OUTPUT_DIR/sequence.json` (frame facts). `view.json` `lines` sets each set's name, ribbon `radius` and
-|B| colour range `bmin`/`bmax` (default: 5th–99th percentile over all frames).
+[pipeline.json](../Pipeline/pipeline_json.md)). The tracking accuracy per gap is in `OUTPUT_DIR/sequence.json`
+(frame facts). `view.json` `lines` sets each set's name, ribbon `radius` and |B| colour range `bmin`/`bmax`
+(default: 5th–99th percentile over all frames).
 
-**Auto camera.** `backend/calculate/camera_path.py` (`core_track`, `auto_camera_path`) computes one path from
-the core positions stored in the data: frame the cloud, fly in over `zoom_snapshots` once the peak log
-density reaches `form_value`, then follow the core. Blender's `"view": "track"` camera uses the same
-functions, so the viewer and the render move the same way.
-
-## Other builders
-
-| Script | Does |
-|---|---|
-| `Viewer/build_stromgren.py SNAPSHOT OUT RES` | computes the four Strömgren band fields from a snapshot, for `make_viewer.py strom` |
-| `Viewer/build_impact.py FRAMES_DIR OUT_DIR` | Planet Impact viewer from per-frame surface, debris and gas arrays |
-| `Viewer/vdb_to_npz.py` | VDB grids to numpy arrays (needs `openvdb`), for `build_impact.py` |
-| `Viewer/amr_levels.py` | helpers for nested AMR level boxes |
+**Auto camera.** The pipeline computes the track after the snapshot loop and writes it into `sequence.json`
+(`camera_track`: per frame the target and the fly-in progress 0..1; `backend/calculate/camera_path.py`). Its
+settings are automatic from the stored core peaks: the fly-in starts when the peak has made a quarter of its rise
+(`form_value`), lasts a third of the snapshots left (`zoom_snapshots`), and the path is smoothed over 1.5% of the run
+(`smooth_snapshots`). `view.json` `camera.auto` overrides any of them (the builder then computes the track again from
+the stored cores); the page turns progress into a distance between the views `camera.far` and `camera.near`.
+Blender's `"view": "track"` camera reads the same track, so the viewer and the render move the same way.
 
 ## Publishing and recording
 

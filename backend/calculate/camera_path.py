@@ -1,8 +1,10 @@
 """
 Automatic camera path for a collapsing core (pure Python, no Blender, no numpy).
 
-Shared by the Blender camera (blender/camera.py) and the WebGL viewer
-(Viewer/make_viewer.py), so both move the camera the same way:
+The pipeline computes the track once for a whole run (camera_track, after the snapshot loop)
+and writes it into sequence.json as "camera_track"; Blender and the WebGL viewer read it
+(read_camera_track), so both move the camera the same way. Its settings are automatic from the
+data (auto_track_settings); blender.json / view.json can override any of them.
 
 * before the core forms, the camera looks at `home` from the `far` distance (the whole cloud);
 * once the peak value first reaches `form_value`, it eases onto the core over `zoom_frames`
@@ -96,24 +98,92 @@ def zoom_distance(progress: float, far: float, near: float) -> float:
     return far ** (1.0 - progress) * near ** progress
 
 
-def auto_camera_path(
-    cores: dict,
-    far: float,
-    near: float,
-    form_value: float = 3.3,
-    zoom_frames: float = 8,
-    smooth: float = 0.4,
-    home: tuple = (0.0, 0.0, 0.0),
-    zoom: bool = True,
-    verbose: bool = True,
-) -> dict:
+# ------------------------------------------------------------------
+# Automatic track of a whole sequence (written into sequence.json)
+# ------------------------------------------------------------------
+
+TRACK_KEYS = ("form_value", "zoom_snapshots", "smooth_snapshots")
+
+
+def auto_track_settings(cores: dict, snapshot_step: float = 1.0) -> dict:
     """
-    {frame: {"target": (x, y, z), "distance": d, "progress": p}}: where the camera should look and
-    how far away it should be on each frame (the viewing direction is up to the caller).
-    With zoom=False the camera keeps the `far` distance and only re-aims.
+    Track settings chosen from the data, so nobody has to know the peaks beforehand.
+
+    cores: {frame: {"max": peak, ...}} (frames sorted by snapshot). snapshot_step: snapshots per frame.
+      form_value       = a quarter of the way (in the peak's own units, log for a log export) from the
+                         first frame's peak to the highest peak: the core counts as formed once the
+                         peak has made a quarter of its whole rise
+      zoom_snapshots   = a third of the snapshots left after formation (the fly-in)
+      smooth_snapshots = 1.5% of the snapshots in the run (path smoothing)
     """
-    out = {}
-    for f, t in core_track(cores, form_value, zoom_frames, smooth, home, verbose).items():
-        p = t["progress"] if zoom else 0.0
-        out[f] = {"target": t["center"], "distance": zoom_distance(p, far, near), "progress": t["progress"]}
-    return out
+    frames = sorted(cores)
+    peaks = [float(cores[f]["max"]) for f in frames]
+    first, top = peaks[0], max(peaks)
+    form = first + 0.25 * (top - first)
+    i0 = next((i for i, p in enumerate(peaks) if p >= form), len(peaks) - 1)
+    left = max(1, len(frames) - 1 - i0)
+    return {"form_value": round(form, 3),
+            "zoom_snapshots": round(max(1.0, left / 3.0) * snapshot_step, 2),
+            "smooth_snapshots": round(0.015 * max(1, len(frames) - 1) * snapshot_step, 2)}
+
+
+def camera_track(cores: dict, snapshot_step: float = 1.0, override: dict = None) -> dict:
+    """
+    The camera track of a sequence: settings automatic from the data (auto_track_settings), any of
+    them replaced by ``override`` (blender.json / view.json). Returns
+      {"form_value", "zoom_snapshots", "smooth_snapshots", "auto": [keys chosen automatically],
+       "formed_frame": first frame at or above form_value (None if never),
+       "frames": {frame: {"target": [x, y, z], "progress": p}}}
+    target is where the camera looks (home before formation, then the smoothed core); progress goes
+    from 0 (whole view) to 1 (locked on the core). The distance is up to the reader (zoom_distance
+    between its own far and near views), so it stays a matter of look.
+    """
+    if not cores:
+        return {}
+    given = {k: v for k, v in (override or {}).items() if k in TRACK_KEYS and v is not None}
+    s = dict(auto_track_settings(cores, snapshot_step), **given)
+    step = max(float(snapshot_step), 1e-9)
+    tr = core_track(cores, form_value=float(s["form_value"]), zoom_frames=float(s["zoom_snapshots"]) / step,
+                    smooth=float(s["smooth_snapshots"]) / step, verbose=False)
+    formed = next((f for f in sorted(cores) if cores[f]["max"] >= float(s["form_value"])), None)
+    return dict(s, auto=[k for k in TRACK_KEYS if k not in given], formed_frame=formed,
+                frames={f: {"target": [round(float(x), 6) for x in t["center"]], "progress": round(t["progress"], 6)}
+                        for f, t in tr.items()})
+
+
+def sequence_cores(manifest: dict) -> dict:
+    """{frame: core} from sequence.json: the "core" fact of the first object that has one."""
+    cores = {}
+    for rec in manifest.get("frames", []):
+        core = next((f["core"] for f in (rec.get("facts") or {}).values() if isinstance(f, dict) and f.get("core")), None)
+        if core:
+            cores[int(rec["frame"])] = core
+    return cores
+
+
+def snapshot_step(manifest: dict) -> float:
+    """Snapshots per frame of a sequence (from the frames' snapshot numbers; 1 if unknown)."""
+    fr = sorted((int(r["frame"]), r.get("snapshot_number")) for r in manifest.get("frames", []))
+    fr = [(f, s) for f, s in fr if s is not None]
+    if len(fr) < 2 or fr[-1][0] == fr[0][0]:
+        return 1.0
+    return max(1e-9, (fr[-1][1] - fr[0][1]) / (fr[-1][0] - fr[0][0]))
+
+
+def read_camera_track(folder: str, override: dict = None) -> dict:
+    """
+    The camera track of a pipeline output (folder with sequence.json, or the file itself): the one the
+    pipeline wrote ("camera_track"), or, when ``override`` changes a setting (form_value, zoom_snapshots,
+    smooth_snapshots, e.g. from blender.json or view.json), the track computed again with it. Frames
+    are ints. {} when the sequence has no core positions (no AMR "levels" volume).
+    """
+    import json
+    import os
+    path = folder if folder.lower().endswith(".json") else os.path.join(folder, "sequence.json")
+    with open(path) as fh:
+        manifest = json.load(fh)
+    stored = manifest.get("camera_track") or {}
+    given = {k: v for k, v in (override or {}).items() if k in TRACK_KEYS and v is not None}
+    if stored and all(stored.get(k) == v for k, v in given.items()):
+        return dict(stored, frames={int(f): t for f, t in stored.get("frames", {}).items()})
+    return camera_track(sequence_cores(manifest), snapshot_step(manifest), override=given)

@@ -51,8 +51,8 @@ level's box, the next finer box and the density peak (the "core"), which Blender
 and to follow the core. Each sidecar also stores the distribution of log density (percentiles and a
 histogram), from which Blender and the viewer pick their band levels automatically.
 
-**`blender.json`** uses a `views` camera with `"view": "track"` (frame the cloud, fly in once the peak log
-density reaches `form_value`, then follow the core) and an `amr_level_bands` material with the ten
+**`blender.json`** uses a `views` camera with `"view": "track"` (frame the cloud, fly in once the core forms,
+then follow the core, along the track the pipeline wrote into `Output/sequence.json`) and an `amr_level_bands` material with the ten
 hand-tuned log-density bands (0.09 dex wide, turbo colours), blended across AMR levels; leave out
 `levels` for the automatic ones. Set `objects.field_lines.enabled` to `true` to add the magnetic field
 lines from `Output/B_lines/` as glowing tubes (`field_lines.sets` only sets their tube radius and colour range).
@@ -60,7 +60,7 @@ lines from `Output/B_lines/` as glowing tubes (`field_lines.sets` only sets thei
 **`view.json`** sets the same bands and camera views for the browser, plus the field-line sets and
 whether they show at start.
 
-The shipped data is every 5th snapshot, so frame *N* is snapshot 5*N* (`camera.snapshot_step: 5`).
+The shipped data is every 5th snapshot, so frame *N* is snapshot 5*N*.
 
 ## Strömgren ionisation front
 
