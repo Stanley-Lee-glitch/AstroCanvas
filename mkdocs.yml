@@ -15,6 +15,7 @@ nav:
   - Architecture: Architecture.md
   - Pipeline (pipeline.json): Pipeline.md
   - Interactive viewers: Viewers.md
+  - Gallery: Gallery.md
   - Backend:
       - Particle Data: Backend/Particle_Data.md
       - Volume Data: Backend/Volume_Data.md
