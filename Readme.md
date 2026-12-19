@@ -23,75 +23,46 @@ https://stanley-lee-glitch.github.io/AstroCanvas/
 
 ## Installation
 
-The repository is light (about 4 MB: code, scripts, notebooks, small `.blend` files and settings),
-so clone all of it. Example data is downloaded later, only for the examples you want.
+The repository is about 4 MB, with all the code, scripts, notebooks, small `.blend` files and settings.
+Example data can be downloaded separately from
+**[AstroCanvas data](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing)**.
 
 ### Step 1: Get the code
-
-The repository holds only the code and the light part of each example: scripts, notebooks,
-small `.blend` files and settings (about 4 MB in all). The simulation data, the full backend
-output and the examples' web viewers are too big for git and live in a public Google Drive
-folder instead:
-**[AstroCanvas data](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing)**.
 
 ```bash
 git clone --depth 1 https://github.com/Stanley-Lee-glitch/AstroCanvas
 cd AstroCanvas
 ```
 
-Leave out `--depth 1` if you want the full history. GitHub's **Code → Download ZIP** gives the
-same files.
+Leave out `--depth 1` if you want the full history.
 
-### Step 2: Install the `astrocanvas` package (for the export step)
+### Step 2: Install the `astrocanvas` package
 
-AstroCanvas is a pip package. It targets **Python 3.11** (3.9 or newer works). This is the Python
-you use for the export step, outside Blender. From inside your clone:
+AstroCanvas is a pip package. It targets **Python 3.11** (3.9 or newer works). From inside your clone:
 
 ```bash
 pip install -e .
 ```
 
 This installs `astrocanvas` and its dependencies (`numpy`, `scipy`, `h5py`, `matplotlib`,
-`scikit-image`, `numba`, `yt`). `-e` (editable) means the installed package *is* your clone, so
-changes to the code (or a `git pull`) take effect without reinstalling. After this,
-`import astrocanvas.backend` works from any folder; no `sys.path` lines are needed.
+`scikit-image`, `numba`, `yt`).
 
-`requirements.txt` still lists the exact versions AstroCanvas was tested with, if you want to pin
-them: `pip install -r requirements.txt -e .`.
+`requirements.txt` lists the exact tested versions: `pip install -r requirements.txt -e .`.
 
-#### Without cloning
-
-pip can install straight from GitHub (it downloads the ~4 MB repository; the installed package
-holds only the code):
-
-```bash
-pip install "git+https://github.com/Stanley-Lee-glitch/AstroCanvas"
-```
-
-#### VDB export support (`openvdb`)
-
-Needed for every volume render, i.e. any `volume` layer or `write_volume`
-call (every bundled example uses it). It is not on PyPI, so pip cannot install it as a
-dependency. Install it with conda, into the same environment as AstroCanvas:
+**VDB export (`openvdb`)** is needed for every volume render (any `volume` layer or `write_volume`).
+Install it with conda into the same environment:
 
 ```bash
 conda install -c conda-forge openvdb
 ```
 
-Without it, the surface and particle (HDF5) exports still work, and `import astrocanvas.backend`
-still works (`openvdb` is only imported when a VDB is written).
+Without it, surface and particle (HDF5) exports still work.
 
 ### Step 3: Set up Blender's Python
 
-**Blender does not use your system Python**; it has its own bundled interpreter.
-AstroCanvas supports Blender 4.2 LTS and 5.x: CI (`.github/workflows/tests.yml`) runs a headless
-smoke test of the Blender side with both (`tests/blender_smoke.py`).
+Blender has its own bundled Python. AstroCanvas supports Blender 4.2 LTS and 5.x.
 
-#### (A) Make `astrocanvas` importable in Blender
-
-The pip install from Step 2 is not visible to Blender, which has its own Python. The cloned
-folder *is* the `astrocanvas` package; its `local_import.py` registers it under that name,
-whatever the folder is called (git clones it as `AstroCanvas/`). In Blender's **Scripting** tab:
+**(A) Make `astrocanvas` importable in Blender.** In the **Scripting** tab:
 
 ```python
 import runpy
@@ -99,39 +70,22 @@ runpy.run_path(r"C:\path\to\AstroCanvas\local_import.py")   # inside your clone
 import astrocanvas.api
 ```
 
-If the last line runs without an error, the package is found. The example scripts do this
-for you with `runpy.run_path("../../local_import.py")`.
-
-#### (B) Install `h5py` into Blender's Python
-
-`astrocanvas.api` needs `numpy` (already bundled with Blender) and, to import astrocanvas `.h5` files, `h5py`.
-VDB workflows (for example the Strömgren `.blend` with its shipped `Output/`) run in stock Blender
-without `h5py`, so you can skip this step if you only use those. Common colormaps (viridis,
-plasma, inferno, magma, cividis, turbo, coolwarm, twilight) are built in; install `matplotlib` too
-only if you want another matplotlib colormap name.
-
-1. Find Blender's bundled Python executable. Typical locations:
-   - **Windows:** `C:\Program Files\Blender Foundation\Blender <version>\<version>\python\bin\python.exe`
-   - **macOS:** `/Applications/Blender.app/Contents/Resources/<version>/python/bin/python3.x`
-   - **Linux:** `<blender_install_dir>/<version>/python/bin/python3.x`
-2. Install through that interpreter:
-   ```bash
-   "<path-to-blender-python>" -m ensurepip
-   "<path-to-blender-python>" -m pip install h5py
-   ```
-3. Restart Blender and check in the Python console:
-   ```python
-   import numpy, h5py
-   print(numpy.__version__, h5py.__version__)
-   ```
-
-### Step 4: Get the example data (when you need it)
-
-One command from the root of your clone downloads an example's data and its web viewer straight
-into the right folders (only the Python standard library is needed, nothing to install first):
+**(B) Install `h5py` into Blender's Python** (only needed to import `.h5` files; VDB workflows run in stock Blender):
 
 ```bash
-python Tools/get_example_data.py stromgren        # 90 MB: snapshot + precomputed VDB (renders without the backend) + viewer
+"<path-to-blender-python>" -m ensurepip
+"<path-to-blender-python>" -m pip install h5py
+```
+
+Blender's Python is by default under `<blender_install>/<version>/python/bin/`
+(Windows: `C:\Program Files\Blender Foundation\Blender <version>\<version>\python\bin\python.exe`).
+
+### Step 4: Get the example data (optional)
+
+Run the following from the root of the cloned repo:
+
+```bash
+python Tools/get_example_data.py stromgren        # 90 MB: snapshot + precomputed VDB + viewer
 python Tools/get_example_data.py planet_impact    # 3.6 GB: 300 SPH snapshots + viewer
 python Tools/get_example_data.py star_formation   # 8.8 GB: 29 Athena++ snapshots + viewer
 python Tools/get_example_data.py all              # everything
@@ -139,48 +93,11 @@ python Tools/get_example_data.py all --viewer-only   # only the three web viewer
 python Tools/get_example_data.py --list           # sizes, and what you already have
 ```
 
-Files that are already in place are skipped, so an interrupted download can be run again.
-`--data-only` skips the viewer, and `--only PATTERN` picks some snapshots, for example
-`python Tools/get_example_data.py star_formation --only '*00140*'` for one.
+`--data-only` skips the viewer, `--only PATTERN` picks some snapshots.
 
-To do it by hand instead, download what you need from the [Drive folder](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing) (each example has its own subfolder; in
-Drive, select files or a folder and choose **Download**) and put it into your clone like this:
+## Architecture: Three JSON files control everything
 
-| Drive folder | What it holds | Put it in your clone at | Size |
-|---|---|---|---|
-| `Star_Formation/` | `DiskForm.hydro.00000` … `00140.athdf` (29 files: every 5th snapshot of the Athena++ AMR run, with density, velocity and magnetic field) | `Example/Star_Formation/Data/` | ~10 GB |
-| `Star_Formation/` | `Star_Formation.blend` | `Example/Star_Formation/` (already in the repo) | 90 KB |
-| `Stromgren_Ionization_Front/Data/` | `output_7bin_HHeZdust_real_0060.hdf5` (one trimmed SWIFT/CHIMES snapshot) | `Example/Stromgren_Ionization_Front/Data/` | ~28 MB |
-| `Stromgren_Ionization_Front/Output/` | the precomputed backend output: `sequence.json` and `Stromgren/Stromgren_0000.vdb` (+ `.vdb.json`) | `Example/Stromgren_Ionization_Front/Output/` (keep the `Stromgren/` subfolder) | ~60 MB |
-| `Stromgren_Ionization_Front/` | `Stromgren_Ionization_Front.blend` | `Example/Stromgren_Ionization_Front/` (already in the repo) | 90 KB |
-| `Planet_Impact/` | `demo_impact_n50_*.hdf5` (SPH snapshots of the impact) | `Example/Planet_Impact/Data/` (next to `demo_impact_n50.xmf`, which is in the repo) | ~13 MB each |
-| `Planet_Impact/` | `Planet_Impact.blend` | `Example/Planet_Impact/` (already in the repo) | 90 KB |
-| each example folder (`Stromgren_Ionization_Front/`, or `Viewer_zip_parts/` in the other two) | the web viewer as `<Example>_Viewer.zip` (split into `.part00`, `.part01`, … under 7 MB) | join the parts in order (`cat *.part* > Viewer.zip`, or `copy /b` on Windows) and unzip into `Example/<Example>/`, which makes `Viewer/` | 6 to 77 MB |
-
-The ANEOS tables for Planet Impact are fetched into `Data/EoS/` on the first run. Downloads of
-big folders come as several zip files; unzip them all into the same target folder.
-
-When it is in place an example folder looks like this (Strömgren shown):
-
-```text
-Example/Stromgren_Ionization_Front/
-├── Data/output_7bin_HHeZdust_real_0060.hdf5          <- from Drive
-├── Output/sequence.json                               <- from Drive (also in the repo)
-├── Output/Stromgren/Stromgren_0000.vdb                <- from Drive
-├── Output/Stromgren/Stromgren_0000.vdb.json           <- from Drive (also in the repo)
-├── Viewer/                                            <- from Drive (web viewer)
-├── Stromgren_Ionization_Front.blend, *.py, *.ipynb, look.json, Images/   <- in the repo
-```
-
-With the Strömgren `Output/` in place you can open `Stromgren_Ionization_Front.blend` and render
-without running the backend (useful where `yt` cannot run, for example on Windows with
-Application Control). You only need the data for the examples you want to run; the online
-viewers and the docs work without any of it.
-
-## Three JSON files control everything
-
-You don't need to write Python to use AstroCanvas. Each project is driven by three settings files,
-one per stage:
+The pipeline for visualization:
 
 ```text
 snapshots --pipeline.json--> Output/ (.vdb, .h5, sequence.json) --Blender settings--> renders
@@ -194,6 +111,9 @@ snapshots --pipeline.json--> Output/ (.vdb, .h5, sequence.json) --Blender settin
 | Blender settings | the Blender look: materials, colours, camera, render | the example's `*_Blender.py` (today; see below) |
 
 ### 1. `pipeline.json`: the backend
+
+Reads the raw simulation snapshots and produces a sequence of files and metadata in `Output/`,
+which are rendered in Blender or the web viewer.
 
 ```json
 {
