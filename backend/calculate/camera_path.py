@@ -1,7 +1,7 @@
 """
 Automatic camera path for a collapsing core (pure Python, no Blender, no numpy).
 
-Shared by the Blender camera (Blender_Import/core_tracking.py) and the WebGL viewer
+Shared by the Blender camera (blender/camera.py) and the WebGL viewer
 (Viewer/make_viewer.py), so both move the camera the same way:
 
 * before the core forms, the camera looks at `home` from the `far` distance (the whole cloud);

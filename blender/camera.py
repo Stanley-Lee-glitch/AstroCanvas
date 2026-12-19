@@ -9,7 +9,7 @@ first reaches `form_value`), then eases onto the core over `zoom_frames` frames
 and follows it, smoothed in time so it does not jump between dense clumps.
 `setup_core_tracking_camera` keyframes the scene camera along that path and
 returns the per-frame fade sphere to hand to `amr_level_band_material(frame_fade=...)`.
-The path itself is computed by Backend/calculate/camera_path.py, which the WebGL viewer
+The path itself is computed by backend/calculate/camera_path.py, which the WebGL viewer
 (Viewer/make_viewer.py) uses too, so both cameras move the same way.
 """
 
@@ -23,7 +23,7 @@ from mathutils import Vector
 def _read_cores(data_path: str) -> dict:
     """{frame: core} from sequence.json (per-frame facts, or the first sidecar of each
     frame that has one), or the frame_XXXX/ folders of older exports."""
-    from ..Backend.export.vdb import read_sequence_manifest
+    from ..backend.export.vdb import read_sequence_manifest
     manifest = read_sequence_manifest(data_path)
     if manifest is not None:
         cores = {}
@@ -82,7 +82,7 @@ def compute_core_track(
     from 0 (looking at home) to 1 (locked on the core). Frames with no core
     information are left out.
     """
-    from ..Backend.calculate.camera_path import core_track
+    from ..backend.calculate.camera_path import core_track
     cores = {f: c for f, c in _read_cores(data_path).items()
              if (start_frame is None or f >= start_frame) and (end_frame is None or f <= end_frame)}
     if not cores:
@@ -113,7 +113,7 @@ def setup_core_tracking_camera(
     follows it through a frame-change handler.
     Returns {frame: (center, (r0, r1))} for amr_level_band_material(frame_fade=...).
     """
-    from ..Backend.calculate.camera_path import zoom_distance
+    from ..backend.calculate.camera_path import zoom_distance
     scene = bpy.context.scene
     cam = camera or scene.camera
     if cam is None:

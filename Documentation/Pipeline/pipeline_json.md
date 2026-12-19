@@ -109,7 +109,7 @@ start with `_` (`"_comment"`, `"_res"`, ...) are notes and are ignored.
 
 Built-in op: `deposit` (below).
 
-Ops and derived fields tied to one code or material are example plugins in `Backend/plugin/`,
+Ops and derived fields tied to one code or material are example plugins in `backend/plugin/`,
 named under `"plugins"` by file name: `"aneos_phase"` (op `phase_fields`: ANEOS temperature, phase,
 melt and vapour fractions; Planet Impact) and `"swift_chimes_species"` (derived `species_fraction`:
 SWIFT/CHIMES ion fractions; Strömgren). They show how to define your own arrays

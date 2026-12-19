@@ -6,8 +6,8 @@ No yt needed: tiny stand-ins for the yt objects.
 import numpy as np
 import pytest
 
-from astrocanvas.Backend.load.particle_data import load_particles
-from astrocanvas.Backend.load.volume_data import (
+from astrocanvas.backend.load.particle_data import load_particles
+from astrocanvas.backend.load.volume_data import (
     FieldHierarchy, GridBlock, _cross_level_overlaps,
 )
 

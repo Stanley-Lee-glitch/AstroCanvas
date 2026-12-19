@@ -4,7 +4,7 @@ Planet Impact plugin for astrocanvas run (named in pipeline.json under "plugins"
 This file only does the calculations. What is written each frame, and from which
 field, is declared in pipeline.json:
 
-  ops      phase_fields (Backend/plugin/aneos_phase.py) material state of every particle from the ANEOS tables
+  ops      phase_fields (backend/plugin/aneos_phase.py) material state of every particle from the ANEOS tables
   setup    impact_center             box centred on the target body, density unit in g/cm3
   compute  impact_fields             per particle: condensed and vapour mass, log T, spray, ...
            deposit (built in)        those fields onto the "planet" and "gas" grids
@@ -17,7 +17,7 @@ field, is declared in pipeline.json:
 import numpy as np
 from scipy.ndimage import map_coordinates
 
-from astrocanvas.backend import register
+from astrocanvas import register
 
 
 @register("setup", "impact_center")

@@ -62,11 +62,11 @@ def _args():
 
 
 runpy.run_path(os.path.join(_clone(), "local_import.py"))   # makes `import astrocanvas` work from this clone
-from astrocanvas.Blender_Effect import scene_config
+from astrocanvas.blender import scene
 
 settings, sets, describe = _args()
 if describe:
-    print(scene_config.describe())
+    print(scene.describe())
 else:
-    ctx = scene_config.build_scene(scene_config.load_config(settings, sets))
-    scene_config.render_frames(ctx)
+    ctx = scene.build_scene(scene.load_config(settings, sets))
+    scene.render_frames(ctx)

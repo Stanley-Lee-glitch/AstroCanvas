@@ -67,7 +67,7 @@ Blender has its own bundled Python. AstroCanvas supports Blender 4.2 LTS and 5.x
 ```python
 import runpy
 runpy.run_path(r"C:\path\to\AstroCanvas\local_import.py")   # inside your clone
-import astrocanvas.api
+import astrocanvas.blender.scene
 ```
 
 **(B) Install `h5py` into Blender's Python** (only needed to import `.h5` files; VDB workflows run in stock Blender):
@@ -193,7 +193,7 @@ are ignored. Paths are relative to the folder of `pipeline.json`.
 Built-in op: `deposit` (particle `field` onto the named `grid`, as `as`, with `intensive`, `res`, `box`, `kernel_scale`,
 `where`, `blur`, `scale`).
 
-Ops and derived fields tied to one code or material are example plugins in `Backend/plugin/`,
+Ops and derived fields tied to one code or material are example plugins in `backend/plugin/`,
 named under `"plugins"` by file name: `"aneos_phase"` (op `phase_fields`: ANEOS temperature, phase,
 melt and vapour fractions; Planet Impact) and `"swift_chimes_species"` (derived `species_fraction`:
 SWIFT/CHIMES ion fractions; Strömgren). They show how to define your own arrays
@@ -436,7 +436,7 @@ over and how far the advected lines drift from the retraced ones. The same lines
 `import_field_lines` (`objects.field_lines` in `Example/Star_Formation/blender.json`, off by default).
 
 The Star Formation animation opens with an **Auto camera** (button or `C`): the camera frames the cloud, flies in
-as the core collapses and follows it, the same path as the Blender example's `camera.view` `track` (`Backend/calculate/camera_path.py`).
+as the core collapses and follows it, the same path as the Blender example's `camera.view` `track` (`backend/calculate/camera_path.py`).
 Retune it without the snapshots: `python Viewer/make_viewer.py camera Example/Star_Formation/Viewer --form-value 3.3 --zoom-snapshots 40`.
 
 ## Tests

@@ -1,6 +1,6 @@
 # Processing Particle Data
 
-*Covers `Backend/load/particle_data.py`, `Backend/calculate/sph_to_grid.py`, and `Backend/plugin/swift_chimes_species.py` (an example plugin).*
+*Covers `backend/load/particle_data.py`, `backend/calculate/sph_to_grid.py`, and `backend/plugin/swift_chimes_species.py` (an example plugin).*
 
 Particle data refers to simulation snapshots produced by **Smoothed Particle Hydrodynamics (SPH)** codes, which represent a fluid as a set of discrete particles rather than a fixed grid. Each particle carries a position, mass, and a *smoothing length* — the radius over which its contribution is spread. [SWIFT](https://swift.strw.leidenuniv.nl/) is one example of an SPH code, and is used as the running example throughout this page.
 
@@ -196,7 +196,7 @@ The core rasterization is adapted from [`swiftsimio`](https://github.com/SWIFTSI
 
 ## Chemistry Species Helper for SWIFT
 
-Since `yt` doesn't natively support SWIFT's chemistry-species convention, `Backend/plugin/swift_chimes_species.py` (an example plugin, named in pipeline.json as `"plugins": ["swift_chimes_species"]`) provides lookup tables and a helper to expose them as loadable fields.
+Since `yt` doesn't natively support SWIFT's chemistry-species convention, `backend/plugin/swift_chimes_species.py` (an example plugin, named in pipeline.json as `"plugins": ["swift_chimes_species"]`) provides lookup tables and a helper to expose them as loadable fields.
 
 ### Species map
 `ELEMENT_MAP` and `MOLECULE_MAP` are lookup tables encoding SWIFT's fixed `SpeciesFractions` column indexing.
@@ -216,5 +216,5 @@ particles = load_particles(ds, ptype="gas", fields=fields)
 ```
 
 ## See also
-- [`Animation`](../Blender/Animation_setup.md) — `setup_animation`, the entry point for bringing an exported `.h5`/`.vdb` sequence into Blender
+- [`Animation`](../Blender/Animation_setup.md) — `setup_mesh_animation` and `setup_volume_animation`, which bring an exported `.h5`/`.vdb` sequence into Blender
 - [`Volume_data`](Volume_Data.md) — the AMR/grid-native counterpart to this module, for datasets that aren't SPH

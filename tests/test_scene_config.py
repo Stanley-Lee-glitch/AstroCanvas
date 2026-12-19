@@ -16,7 +16,7 @@ EXAMPLES = ["Star_Formation", "Stromgren_Ionization_Front", "Planet_Impact"]
 CHECK = r"""
 import json, os, runpy, sys
 runpy.run_path(os.path.join(sys.argv[1], "local_import.py"))
-from astrocanvas.Blender_Effect import scene_config as sc
+from astrocanvas.blender import scene as sc
 for ex in sys.argv[2:]:
     path = os.path.join(sys.argv[1], "Example", ex, "blender.json")
     cfg = sc.load_config(path, ["render.samples=3", "camera.lens=35"])

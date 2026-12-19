@@ -6,7 +6,7 @@ loader   volume      yt AMR or uniform grid data -> FieldHierarchy
 op       deposit            particle field(s) -> a named grid (data.grids), for layers to use
 
 Plugins tied to one code or material (SWIFT CHIMES species, ANEOS phases) are in
-Backend/plugin/; a pipeline.json names them under "plugins" by file name.
+backend/plugin/; a pipeline.json names them under "plugins" by file name.
 
 layer    volume      -> VDB sequence(s)          (grids as they are, or particles deposited on a grid)
          surface     -> mesh sequence (.h5)      (isosurface or ridge surface)
@@ -86,7 +86,7 @@ load_particle_snapshot.options = {
     "ptype": "PartType0",    # yt particle type; "gas" = the dataset's SPH type (any code)
     "derived": [],           # field getters built from the first snapshot by a "derived"
                              # plugin, e.g. [{"type": "species_fraction", "element": "N"}]
-                             # (Backend/plugin/swift_chimes_species.py)
+                             # (backend/plugin/swift_chimes_species.py)
     "yt": {},
 }
 register("loader", "particles")(load_particle_snapshot)

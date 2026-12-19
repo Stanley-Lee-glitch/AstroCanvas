@@ -31,7 +31,7 @@ Everything not given has a default (``DEFAULTS`` below and each plugin's ``optio
 
 Your own plugin is a Python file named in ``"plugins"``; it registers functions:
 
-    from astrocanvas.backend import register
+    from astrocanvas import register
 
     @register("op", "my_temperature")
     def my_temperature(data, options, context):
@@ -183,7 +183,7 @@ PLUGIN_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "plugin")
 
 
 def _plugin_path(p: str, absolute) -> str:
-    """A plugin file path (relative to pipeline.json), or the bare name of a file in Backend/plugin/."""
+    """A plugin file path (relative to pipeline.json), or the bare name of a file in backend/plugin/."""
     bundled = os.path.join(PLUGIN_DIR, p if p.endswith(".py") else p + ".py")
     if os.sep not in p and "/" not in p and not os.path.exists(absolute(p)) and os.path.exists(bundled):
         return bundled

@@ -267,7 +267,7 @@ def add_phase_fields(particles, material_field: str = "MaterialIDs", energy_fiel
 # pipeline.json entry point
 # ------------------------------------------------------------------
 
-from astrocanvas.Backend.pipeline import register   # noqa: E402
+from astrocanvas.backend.pipeline import register   # noqa: E402
 
 
 def phase_fields(data, options, context):

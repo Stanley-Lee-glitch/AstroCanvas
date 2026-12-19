@@ -25,5 +25,5 @@
   "space": {"center": true, "fit": 1, "_comment": "the box becomes [-0.5, 0.5], so cameras and fades don't depend on units"},
   "output": {"dir": "Output"},
   "plugins": ["swift_chimes_species"],
-  "_plugins": "Backend/plugin/swift_chimes_species.py defines the species_fraction fields used in load.derived"
+  "_plugins": "backend/plugin/swift_chimes_species.py defines the species_fraction fields used in load.derived"
 }

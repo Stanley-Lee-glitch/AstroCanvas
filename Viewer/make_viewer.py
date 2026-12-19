@@ -11,11 +11,11 @@ sf    : Athena++ AMR snapshots (one or many: many = animation with play/scrub). 
         field-line sets traced with the field-line tool (points in units of R, R in code units).
         Animations get an automatic camera (on by default in the page): it frames the whole cloud,
         flies in once the peak log10 density reaches --form-value and follows the collapsing core,
-        the same path as the Blender example's VIEW=track (Backend/calculate/camera_path.py).
+        the same path as the Blender example's VIEW=track (backend/calculate/camera_path.py).
 camera: recompute that camera path in an already built sf viewer and refresh its page from viewer.html
         (no snapshots needed; peaks are read back from the data PNGs).
 bfield: add animated magnetic field lines to an already built sf viewer: Cloud/Core/Disk line sets
-        (Backend/calculate/field_lines.py). Tracked by default: each line's seed is carried with the gas velocity
+        (backend/calculate/field_lines.py). Tracked by default: each line's seed is carried with the gas velocity
         from snapshot to snapshot, so the same lines are followed and the page moves them smoothly in
         between (files need Bcc1-3 and vel1-3; DIR/data/lines_accuracy.json says how well each gap went).
         --crossfade: the older way, independent lines per snapshot cross-faded (Bcc1-3 only).
@@ -36,7 +36,7 @@ import numpy as np
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent))
-from Backend.calculate.camera_path import auto_camera_path
+from backend.calculate.camera_path import auto_camera_path
 
 # Line sets of the Star Formation viewer: name, radius R (code units), centre, flux seeds,
 # extra seeds in dense gas (fraction), minimum line separation (x R). Matches the snapshot-100 v2 look.
@@ -212,9 +212,9 @@ def add_auto_camera(meta, form_value=3.3, zoom_snapshots=40.0, smooth_snapshots=
 
 def trace_bfield(files, snaps, track=True, report=None):
     """{viewer frame index: line sets} for the files whose snapshot number is a viewer frame.
-    track=True: Backend.calculate.field_lines.track_line_sets (same lines followed over time, ids per line);
+    track=True: backend.calculate.field_lines.track_line_sets (same lines followed over time, ids per line);
     report = path to write the per-gap accuracy table (JSON). track=False: trace_line_sets per file."""
-    from Backend.calculate.field_lines import trace_line_sets, track_line_sets, gap_report
+    from backend.calculate.field_lines import trace_line_sets, track_line_sets, gap_report
     use = sorted((int(re.findall(r"(\d+)\.athdf", str(fn))[0]), fn) for fn in files)
     use = [(n, fn) for n, fn in use if n in snaps]
     if not use:

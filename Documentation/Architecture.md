@@ -1,6 +1,6 @@
 # Architecture
 
-*Covers how the modules fit together, `Backend/pipeline.py` (`pipeline.json`), `Backend/snapshot_loop.py` (the export loop), `Backend/export/vdb.py` (the `.vdb.json` sidecar) and `Backend/calculate/field_ops.py` (the calculations).*
+*Covers how the modules fit together, `backend/pipeline.py` (`pipeline.json`), `backend/snapshot_loop.py` (the export loop), `backend/export/vdb.py` (the `.vdb.json` sidecar) and `backend/calculate/field_ops.py` (the calculations).*
 
 AstroCanvas is split into five layers. Each layer only uses the layers before it, so the science
 (loading, maths, file writing) runs in a normal Python environment and Blender only reads finished files.
@@ -14,7 +14,7 @@ The Backend folders follow the layers:
 ```
 
 ```text
-Backend/
+backend/
 ├── pipeline.py        runs pipeline.json: register, load_config, check, run; logging
 ├── snapshot_loop.py   the loop over snapshots: export_sequence, gaps, interpolation, sequence.json
 ├── steps.py           the general steps pipeline.json can name: loaders, op deposit, layers
@@ -41,10 +41,12 @@ Backend/
 | 2. Calculate | `calculate/` | numpy / scipy / numba only. Arrays in, arrays out; no files, no `bpy`. |
 | 3. Export | `export/` | Writes and reads files. `write_volume` writes any grid or hierarchy; only `write_vdb` imports `openvdb`, and it always writes the sidecar. Meshes and particles go to `.h5`. |
 | 4. Sequence | `pipeline.py`, `steps.py`, `snapshot_loop.py` | `run(pipeline.json)` picks a loader, ops and layers by name (plugins) and hands them to one loop (`export_sequence`) over a snapshot folder. |
-| 5. Blender | `Blender_Import/`, `Blender_Effect/` | Runs inside Blender. Reads the sidecar from each imported object (`astrovis_meta`), never parses file names for physics. |
+| 5. Blender | `blender/` | Runs inside Blender. Reads the sidecar from each imported object (`astrovis_meta`), never parses file names for physics. |
 
-Import the first four layers from `astrocanvas.backend` (normal Python) and the Blender layer from
-`astrocanvas.api` (inside Blender).
+Import each function from the module that holds it, for example
+`from astrocanvas.backend.export.vdb import write_volume` (normal Python) or
+`from astrocanvas.blender.material import create_band_material` (inside Blender).
+Plugins only need `from astrocanvas import register`.
 
 ## Which function to use
 
@@ -58,7 +60,7 @@ Every run is a `pipeline.json` (see [pipeline.json](Pipeline/pipeline_json.md)) 
 | Render glass-like species shells | a `volume` layer with `bands`, `space: {"center": true, "fit": 1}` | `glass_bands` object |
 | Render an isosurface / ridge surface as a mesh | `layers: [{"type": "surface", "field": ..., "threshold": ...}]` (or `"ridge": true`) | `mesh_sequence` object with a `glow_surface` material |
 | Animate raw particles | `layers: [{"type": "particles", "fields": [...]}]` | `mesh_sequence` object |
-| Add your own calculation or output | a plugin file with an `op` or `layer` (see [Plugins](Pipeline/Plugins.md)) | a new type in `scene_config.py` (see [Blender internals](Blender/Internals.md)) |
+| Add your own calculation or output | a plugin file with an `op` or `layer` (see [Plugins](Pipeline/Plugins.md)) | a new type in `blender/scene.py` (see [Blender internals](Blender/Internals.md)) |
 | Loop over snapshots in your own script | `export_sequence(input_dir, output_dir, load_fn, write_fn)` | the functions in [Blender functions](Blender/Animation_setup.md) |
 
 ## The export loop: `export_sequence`
@@ -94,7 +96,9 @@ Returns `exports`, `interpolated_frames`, `unfilled_frames`, `failed_frames`, `r
 
 ```python
 import yt
-from astrocanvas.backend import export_sequence, load_volume, write_volume
+from astrocanvas.backend.snapshot_loop import export_sequence
+from astrocanvas.backend.load.volume_data import load_volume
+from astrocanvas.backend.export.vdb import write_volume
 
 def load_fn(path):
     return load_volume(yt.load(path), fields=["temperature"], layout="levels")
@@ -141,7 +145,7 @@ A shortened example for one Star Formation AMR level:
 Voxel `(i, j, k)` is centred at `left_edge + (i + 0.5) * cell_size`, so the VDB covers exactly
 `[left_edge, right_edge]`.
 
-Functions (`Backend/export/vdb.py`):
+Functions (`backend/export/vdb.py`):
 
 | Function | Meaning |
 |---|---|
@@ -151,7 +155,7 @@ Functions (`Backend/export/vdb.py`):
 | `sidecar_path(vdb_path)` | `x.vdb` → `x.vdb.json`. |
 
 In Blender, `setup_volume_animation` stores the sidecar on each object as the custom property
-`astrovis_meta`; read it back with `get_vdb_metadata(obj)`.
+`astrovis_meta`; read it back with `json.loads(obj["astrovis_meta"])`.
 
 ## The sequence manifest: `sequence.json`
 

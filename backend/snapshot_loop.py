@@ -1,5 +1,5 @@
 """
-Backend/snapshot_loop.py
+backend/snapshot_loop.py
 
 The snapshot loop behind astrocanvas.run (pipeline.py), usable on its own too:
 

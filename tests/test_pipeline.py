@@ -8,8 +8,8 @@ import pytest
 
 yt = pytest.importorskip("yt")
 
-from astrocanvas.Backend import pipeline
-from astrocanvas.Backend.export.h5 import load as load_h5
+from astrocanvas.backend import pipeline
+from astrocanvas.backend.export.h5 import load as load_h5
 
 
 def _particles(i, n=3000):
@@ -107,7 +107,7 @@ def test_custom_plugin_file(tmp_path, snapshots):
     plugin = tmp_path / "my_plugin.py"
     plugin.write_text('''
 import os, json
-from astrocanvas.backend import register
+from astrocanvas import register
 
 @register("op", "double_frac")
 def double_frac(data, options, context):
@@ -199,7 +199,7 @@ def test_several_objects_per_frame_from_plugin_fields(tmp_path, snapshots):
     plugin = tmp_path / "calc.py"
     plugin.write_text('''
 import numpy as np
-from astrocanvas.backend import register
+from astrocanvas import register
 
 @register("setup", "middle")
 def middle(data, options, cfg):
