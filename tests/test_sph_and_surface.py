@@ -4,9 +4,9 @@ import pytest
 
 pytest.importorskip("numba")
 
-from astrocanvas.Backend.load.particle_data import SPHParticleData, SPHFields
-from astrocanvas.Backend.calculate.sph_to_grid import sph_to_grid
-from astrocanvas.Backend.load.volume_data import FieldHierarchy, GridBlock
+from astrocanvas.backend.load.particle_data import SPHParticleData, SPHFields
+from astrocanvas.backend.calculate.sph_to_grid import sph_to_grid
+from astrocanvas.backend.load.volume_data import FieldHierarchy, GridBlock
 
 
 def _particles(left=(10.0, 10.0, 10.0), size=(1.0, 1.0, 1.0), n=12, mass=2.0, temp=None):
@@ -68,7 +68,7 @@ def _sphere_block(le, n=32, r=0.25):
 
 def test_surface_vertices_are_in_world_units():
     pytest.importorskip("skimage")
-    from astrocanvas.Backend.calculate.field_ops import grid_to_surface
+    from astrocanvas.backend.calculate.field_ops import grid_to_surface
     block = _sphere_block((3.0, 4.0, 5.0))
     s = grid_to_surface(block, threshold=0.25, field="density", center=False, plot_surface=False)
     np.testing.assert_allclose(s.vertices.mean(axis=0), [3.6, 4.5, 5.4], atol=0.01)
@@ -80,7 +80,7 @@ def test_surface_vertices_are_in_world_units():
 
 def test_builtin_colormaps_match_matplotlib():
     import importlib.util, os
-    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Blender_Effect", "colormaps.py")
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "blender", "colormaps.py")
     spec = importlib.util.spec_from_file_location("astrovis_colormaps", path)
     cmaps = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(cmaps)    # no bpy needed

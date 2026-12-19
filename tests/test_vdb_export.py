@@ -6,9 +6,9 @@ import pytest
 
 openvdb = pytest.importorskip("openvdb")
 
-from astrocanvas.Backend.export.vdb import add_band_gradients, write_volume
-from astrocanvas.Backend.export.vdb import read_vdb_metadata
-from astrocanvas.Backend.load.volume_data import FieldHierarchy, GridBlock
+from astrocanvas.backend.export.vdb import add_band_gradients, write_volume
+from astrocanvas.backend.export.vdb import read_vdb_metadata
+from astrocanvas.backend.load.volume_data import FieldHierarchy, GridBlock
 
 
 def _read(path, name, dims):

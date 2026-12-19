@@ -1,6 +1,6 @@
 # Blender Object and Scene Utilities
 
-*Covers `Blender_Effect/object.py` and `Blender_Effect/scene.py`.*
+*Covers `blender/objects.py` and `blender/scene_manager.py`.*
 
 This page summarizes the practical Blender-side helpers that AstroCanvas uses after data has already been imported. These utilities are the small building blocks for:
 
@@ -29,7 +29,7 @@ Accepts either:
 This is the standard entry point used by many AstroCanvas helpers.
 
 ```python
-from astrocanvas.api import resolve_object
+from astrocanvas.blender.objects import resolve_object
 
 gas_obj = resolve_object("Gas_density_l0_b0")
 ```
@@ -39,7 +39,7 @@ gas_obj = resolve_object("Gas_density_l0_b0")
 Creates a fresh mesh object in the active collection. If an object or mesh of the same name already exists, it is removed first.
 
 ```python
-from astrocanvas.api import create_object
+from astrocanvas.blender.objects import create_object
 
 obj = create_object("DebugMesh")
 ```
@@ -49,7 +49,7 @@ obj = create_object("DebugMesh")
 Creates a new object linked to the original object's data block.
 
 ```python
-from astrocanvas.api import duplicate_object
+from astrocanvas.blender.objects import duplicate_object
 
 dense_obj = duplicate_object("ImpactParticles", "ImpactParticles_copy")
 ```
@@ -63,25 +63,21 @@ Assign a material to an object.
 - if it is omitted, AstroCanvas tries to find the first material whose name contains the object name.
 
 ```python
-from astrocanvas.api import set_object_shader
+from astrocanvas.blender.objects import set_object_shader
 
 set_object_shader("Gas_density_l0_b0", "Gas_volmat")
 ```
 
-### Modifier helpers
+### Modifier helper
 
-- `list_modifiers(obj)`
-- `delete_modifier(obj, mod_name)`
-- `move_modifier(obj, mod_name, direction="up")`
 - `add_gn_modifer(obj, mod_name)`
 
-These are useful when building Geometry Nodes workflows incrementally.
+This is useful when building Geometry Nodes workflows incrementally.
 
 ```python
-from astrocanvas.api import add_gn_modifer, list_modifiers
+from astrocanvas.blender.objects import add_gn_modifer
 
 modifier, node_group = add_gn_modifer("ImpactParticles", "ImpactParticles_select")
-list_modifiers("ImpactParticles")
 ```
 
 ## Controlling the Scene
@@ -97,7 +93,7 @@ If you omit `export_dir`, AstroCanvas uses a user-writable default:
 ```
 
 ```python
-from astrocanvas.api import SceneManager
+from astrocanvas.blender.scene_manager import SceneManager
 
 scene = SceneManager(scene_name="ShockScene", export_dir=r"C:\renders")
 ```
@@ -233,7 +229,8 @@ output_path = scene.get_export_path("frame_0100.png")
 ## Typical workflow
 
 ```python
-from astrocanvas.api import SceneManager, set_object_shader
+from astrocanvas.blender.scene_manager import SceneManager
+from astrocanvas.blender.objects import set_object_shader
 
 scene = SceneManager(scene_name="VolumeScene", export_dir=r"C:\renders")
 scene.clear_scene(use_empty=False)

@@ -1,7 +1,7 @@
 # Pipeline internals
 
-*How `astrocanvas run pipeline.json` works inside: `cli.py`, `Backend/pipeline.py`,
-`Backend/steps.py` and `Backend/snapshot_loop.py`.*
+*How `astrocanvas run pipeline.json` works inside: `cli.py`, `backend/pipeline.py`,
+`backend/steps.py` and `backend/snapshot_loop.py`.*
 
 ## From the command to the loop
 
@@ -28,7 +28,7 @@ astrocanvas run pipeline.json --set calculation.3.res=128
 lists can't be merged by key.
 Without a pip install, `python <clone>/cli.py run pipeline.json` does the same.
 
-## `Backend/pipeline.py`
+## `backend/pipeline.py`
 
 ### The plugin registry
 
@@ -39,7 +39,7 @@ Without a pip install, `python <clone>/cli.py run pipeline.json` does the same.
 | `available(kind=None)` | the registered names, per kind |
 | `load_plugin_file(path)` | imports a plugin file, which registers its plugins as it is imported |
 
-The built-in plugins register themselves when `Backend/steps.py` is imported.
+The built-in plugins register themselves when `backend/steps.py` is imported.
 
 ### Settings
 
@@ -79,7 +79,7 @@ frames: for particles, the deposited grid is interpolated, not the particles.
    the manifest: the objects, the context, and the whole pipeline with paths relative to the output folder.
 5. Compute the global value range of every written field and finish `sequence.json`.
 
-## `Backend/steps.py`
+## `backend/steps.py`
 
 | Plugin | Function / class | Notes |
 |---|---|---|
@@ -92,7 +92,7 @@ frames: for particles, the deposited grid is interpolated, not the particles.
 | object `surface` | `SurfaceObject` | `grid_to_surface` with faces turned outward, merges AMR blocks (`merge_surfaces`, `drop_faces_inside`), writes `.h5` |
 | object `particles` | `ParticlesObject` | positions in world units (`export.space`) and fields, writes `.h5` |
 
-## `Backend/plugin/` (example plugins, named in `"plugins"`)
+## `backend/plugin/` (example plugins, named in `"plugins"`)
 
 | Plugin | File / function | Notes |
 |---|---|---|
@@ -100,12 +100,12 @@ frames: for particles, the deposited grid is interpolated, not the particles.
 | op `phase_fields` | `aneos_phase.phase_fields` | `add_phase_fields` ([Planetary material states](Planetary_EoS.md)) |
 
 `load_config` resolves a `"plugins"` entry that is a bare name (no path) and is not a file next to
-pipeline.json to `Backend/plugin/<name>.py`.
+pipeline.json to `backend/plugin/<name>.py`.
 
 `crop_particles(p, box, kernel_scale, context, mask)` is public: plugins use it to cut a region before
 depositing.
 
-## `Backend/snapshot_loop.py`
+## `backend/snapshot_loop.py`
 
 `export_sequence` is the loop every run goes through: it sorts the snapshots, runs frames in parallel
 when `workers > 1`, fills gaps, skips finished frames with `resume`, and rewrites `sequence.json` after
@@ -117,7 +117,9 @@ every frame. Its arguments, the gap rules and the `sequence.json` and `.vdb.json
 The building blocks stay public for scripts and notebooks:
 
 ```python
-from astrocanvas.backend import export_sequence, load_volume, write_volume
+from astrocanvas.backend.snapshot_loop import export_sequence
+from astrocanvas.backend.load.volume_data import load_volume
+from astrocanvas.backend.export.vdb import write_volume
 import yt
 
 def load_fn(path):

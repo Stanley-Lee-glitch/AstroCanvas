@@ -65,13 +65,13 @@ simpler than Cycles: no shadows or reflections.
 
 `--inline` writes one self-contained `index.html` (data embedded) that opens with a double-click.
 
-**Field lines.** `bfield` traces lines with `Backend/calculate/field_lines.py`. By default they are *tracked*:
+**Field lines.** `bfield` traces lines with `backend/calculate/field_lines.py`. By default they are *tracked*:
 each seed is carried with the gas velocity from one snapshot to the next and the line is traced again,
 so the same lines are followed. `DIR/data/lines_accuracy.json` reports, per gap and set, how many lines
 carried over and how far the carried lines drift from retraced ones. `--crossfade` traces each
 snapshot on its own instead.
 
-**Auto camera.** `Backend/calculate/camera_path.py` (`core_track`, `auto_camera_path`) computes one path from
+**Auto camera.** `backend/calculate/camera_path.py` (`core_track`, `auto_camera_path`) computes one path from
 the core positions stored in the data: frame the cloud, fly in over `zoom_snapshots` once the peak log
 density reaches `form_value`, then follow the core. Blender's `"view": "track"` camera uses the same
 functions, so the viewer and the render move the same way.

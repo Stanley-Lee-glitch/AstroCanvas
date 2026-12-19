@@ -40,7 +40,7 @@ files do this for you. In your own scripts, in the **Scripting** tab:
 ```python
 import runpy
 runpy.run_path(r"C:\path\to\AstroCanvas\local_import.py")   # inside your clone
-import astrocanvas.api
+import astrocanvas.blender.scene
 ```
 
 **Install `h5py` into Blender's Python** (only to import `.h5` meshes and particles; VDB volumes work in stock Blender):

@@ -86,7 +86,7 @@ def generate_species_fraction_fields(ds, species):
 # pipeline.json entry point
 # ------------------------------------------------------------------
 
-from astrocanvas.Backend.pipeline import register   # noqa: E402
+from astrocanvas.backend.pipeline import register   # noqa: E402
 
 
 def species_fraction(ds, options):

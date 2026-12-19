@@ -4,8 +4,10 @@ for `make_viewer.py strom OUT.npz`.
 import runpy, sys, time, json, pathlib, numpy as np
 runpy.run_path(str(pathlib.Path(__file__).resolve().parents[1] / "local_import.py"))   # import astrocanvas from this clone
 import yt
-from astrocanvas.backend import generate_species_fraction_fields, sph_to_grid, load_particles
-from astrocanvas.Backend.calculate.field_ops import band_fields
+from astrocanvas.backend.plugin.swift_chimes_species import generate_species_fraction_fields
+from astrocanvas.backend.calculate.sph_to_grid import sph_to_grid
+from astrocanvas.backend.load.particle_data import load_particles
+from astrocanvas.backend.calculate.field_ops import band_fields
 
 path, out, res = sys.argv[1], sys.argv[2], int(sys.argv[3])
 LAYERS = [

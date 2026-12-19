@@ -54,7 +54,7 @@ class SceneManager:
         return self.scene
 
     def _remove_animation_handler(self, obj_name):
-        from ..Blender_Import.mesh_animation import remove_existing_handler
+        from .mesh import remove_existing_handler
 
         remove_existing_handler(obj_name)
 

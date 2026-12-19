@@ -37,10 +37,10 @@ The full option tables are in [pipeline.json](pipeline_json.md#exportobjects-the
 
 Run `astrocanvas plugins` for every option and its default.
 
-## Example plugins (`Backend/plugin/`)
+## Example plugins (`backend/plugin/`)
 
 The built-in plugins work for any simulation. Code tied to one simulation code or material is kept
-out of them, in `Backend/plugin/`, as ordinary plugin files written the same way as your own. A
+out of them, in `backend/plugin/`, as ordinary plugin files written the same way as your own. A
 pipeline.json names one by file name, without a path:
 
 | File | Kind | Name | Does | Used by |
@@ -62,8 +62,8 @@ They are the two ways to define your own arrays:
   `{"name": array}`, one value per particle. Here the arrays come from an external table
   (downloaded once); later steps, `deposit` and export objects use them by name.
 
-Your plugin can use the standard calculations in `Backend/calculate/` (for example
-`from astrocanvas.Backend.calculate.field_ops import detect_ridges` or `sph_to_grid`), the same
+Your plugin can use the standard calculations in `backend/calculate/` (for example
+`from astrocanvas.backend.calculate.field_ops import detect_ridges` or `sph_to_grid`), the same
 code the built-in steps call.
 
 To write your own, copy one into your example folder, change the calculation and list the file
@@ -76,7 +76,7 @@ A plugin file registers functions or classes by name. List it in `"plugins"` and
 ```python
 # my_steps.py
 import numpy as np
-from astrocanvas.backend import register
+from astrocanvas import register
 
 @register("op", "temperature")
 def temperature(data, options, context):
@@ -136,7 +136,7 @@ def impact_center(first, options, context):
 impact_center.options = {}
 ```
 
-It is listed with `"once": true` after `phase_fields`, so the `phase_state` field from the `phase_fields` op (`Backend/plugin/aneos_phase.py`) is already there.
+It is listed with `"once": true` after `phase_fields`, so the `phase_state` field from the `phase_fields` op (`backend/plugin/aneos_phase.py`) is already there.
 
 **Ops that return arrays.** `impact_fields` splits every particle's mass into condensed and vapour
 mass and adds the fields the grids and the debris need; `gas_temperature` and `debris` work on the

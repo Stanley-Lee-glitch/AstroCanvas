@@ -1,6 +1,6 @@
 # Processing Volume Data
 
-*Covers `Backend/load/volume_data.py`, `Backend/calculate/field_ops.py`, and `Backend/export/vdb.py`.*
+*Covers `backend/load/volume_data.py`, `backend/calculate/field_ops.py`, and `backend/export/vdb.py`.*
 
 Volume data refers to simulation snapshots produced by **grid-based** codes, often using an **Adaptive Mesh Refinement (AMR)** algorithm, which represent the fluid on a hierarchy of nested rectangular grid blocks — finer blocks are added on top of coarser ones wherever extra resolution is needed. [Athena++](https://www.athena-astro.app/) is one example of a grid-based (Godunov) hydrodynamics code, and is used as the running example throughout this page.
 
@@ -44,7 +44,7 @@ reads this file instead of guessing from file names.
 
 What a run does:
 
-1. `export_sequence()` (in `Backend/snapshot_loop.py`, see [Architecture](../Architecture.md#the-export-loop-export_sequence)) walks the snapshot list: it finds gaps in the
+1. `export_sequence()` (in `backend/snapshot_loop.py`, see [Architecture](../Architecture.md#the-export-loop-export_sequence)) walks the snapshot list: it finds gaps in the
    numbering, loads each snapshot, and fills missing or failed snapshots (up to `frames.max_gap`
    in a row) by linear interpolation of their neighbours. Only those neighbours stay in memory.
    With `output.workers` it exports several snapshots at once; with `output.resume` it skips
@@ -57,8 +57,8 @@ What a run does:
 
 ```python
 import yt
-from astrocanvas.Backend.load.volume_data import load_volume
-from astrocanvas.backend import write_volume
+from astrocanvas.backend.load.volume_data import load_volume
+from astrocanvas.backend.export.vdb import write_volume
 
 # 1) load a single snapshot
 snapshot = "snapshot_000.hdf5"

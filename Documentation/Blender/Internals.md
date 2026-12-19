@@ -1,7 +1,7 @@
 # Blender internals
 
 *How `blender.json` becomes a scene: `blender_scene.py` (top of the clone) and
-`Blender_Effect/scene_config.py`, and which lower-level functions each type calls.*
+`blender/scene.py`, and which lower-level functions each type calls.*
 
 ## From the command to the scene
 
@@ -9,9 +9,9 @@
 blender -b --python blender_scene.py -a -- blender.json --set camera.view=mid
   blender_scene.py        find the clone, run local_import.py (so `import astrocanvas` works),
                           read the arguments after "--"
-  scene_config.load_config  read blender.json, drop "_" keys, apply every --set
-  scene_config.build_scene  clear the scene -> camera -> objects -> lights -> world -> render settings
-  scene_config.render_frames  only for glass_bands with "render": "live" or "composite"
+  scene.load_config  read blender.json, drop "_" keys, apply every --set
+  scene.build_scene  clear the scene -> camera -> objects -> lights -> world -> render settings
+  scene.render_frames  only for glass_bands with "render": "live" or "composite"
   Blender's own -f / -a   render the animation
 ```
 
@@ -23,9 +23,9 @@ Run from inside a `.blend` (Run Script), `blender_scene.py` finds the clone two 
 
 A thin wrapper of about 70 lines and the same file for every example; the `.blend` files hold a copy
 in their Scripting tab (`Example/build_example_blends.py` refreshes the copies). It only finds the
-clone, parses `[settings file] [--set key=value ...] [--describe]`, and calls `scene_config`.
+clone, parses `[settings file] [--set key=value ...] [--describe]`, and calls `blender/scene.py`.
 
-## `Blender_Effect/scene_config.py`
+## `blender/scene.py`
 
 ### Reading the settings
 
@@ -54,13 +54,13 @@ built so far.
 | Type | Calls | Documented in |
 |---|---|---|
 | camera `look_at`, `orbit` | `SceneManager.set_camera` | [Objects and scene](Object_and_scene.md#camera-setup) |
-| camera `views` (`"view": "track"`) | `compute_core_track`, `setup_core_tracking_camera` (path from `Backend/calculate/camera_path.py`) | [Animation setup](Animation_setup.md) |
+| camera `views` (`"view": "track"`) | `compute_core_track`, `setup_core_tracking_camera` (path from `backend/calculate/camera_path.py`) | [Animation setup](Animation_setup.md) |
 | object `volume` | `setup_volume_animation` on `Output/` (one object per AMR level) | [Animation setup](Animation_setup.md) |
 | object `mesh_sequence` | reads the `.h5` series listed in `sequence.json`, then `setup_mesh_animation`; debris `fragments` via `particle_fragments` (Geometry Nodes) | [Animation setup](Animation_setup.md), [Nodes and shading](Node_and_shading.md#geometry-nodes-effects) |
 | object `glass_bands` | `setup_volume_animation`, then the live viewport look or `render_glass_bands` (final composite) | [Nodes and shading](Node_and_shading.md#glass-bands) |
 | object `field_lines` | `import_field_lines` from a built viewer folder | [Animation setup](Animation_setup.md) |
 | material `amr_level_bands` | `amr_level_band_material` | [Nodes and shading](Node_and_shading.md#shader-factories) |
-| material `glow_gas`, `glow_surface` | node trees built in `scene_config.py` from a palette (colour ramp over a log attribute) | this page |
+| material `glow_gas`, `glow_surface` | node trees built in `blender/scene.py` from a palette (colour ramp over a log attribute) | this page |
 | `lights`, `world`, `render` | `add_lights`, `set_world_background`, `apply_render` | [Objects and scene](Object_and_scene.md) |
 
 Every importer reads `Output/sequence.json` and each file's `.vdb.json` sidecar (stored on the object as
@@ -81,7 +81,7 @@ frame, `"composite"` renders each shell and composites them into `Render/<prefix
 
 ## Adding a type
 
-A new look that needs code is one function added to `scene_config.py` and to its registry:
+A new look that needs code is one function added to `blender/scene.py` and to its registry:
 
 ```python
 def material_my_glow(ctx, m, name):

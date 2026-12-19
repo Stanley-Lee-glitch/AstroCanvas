@@ -1,4 +1,4 @@
-"""Headless Blender smoke test of the Blender side (astrocanvas.api).
+"""Headless Blender smoke test of the Blender side (astrocanvas.blender).
 
 Builds a small point cloud, runs the Geometry Nodes builders and the material factories,
 evaluates the result; builds a shell volume and runs the glass-band live compositor
@@ -28,7 +28,7 @@ if "astrocanvas" not in sys.modules:
     sys.modules["astrocanvas"] = mod
     spec.loader.exec_module(mod)
 
-from astrocanvas import api  # noqa: E402
+from astrocanvas.blender import compat, field_lines, glass_bands, material, nodes  # noqa: E402
 
 
 def points_object(name, n=200, seed=0):
@@ -95,8 +95,7 @@ def read_exr(path):
 
 def glass_compositor_checks(tmp):
     """The glass-band live compositor (setup_live_composite_view) in Blender 4.2 and 5.x."""
-    from astrocanvas.Blender_Effect import compat
-    from astrocanvas.Blender_Effect.glass_bands import (GLASS_COMPOSITOR, composite_glass_bands,
+    from astrocanvas.blender.glass_bands import (GLASS_COMPOSITOR, composite_glass_bands,
                                                      unpack_glass_layers)
     sc = bpy.context.scene
     # create_packed_glass_material fills the material of this name, so the volume can point at it
@@ -116,7 +115,7 @@ def glass_compositor_checks(tmp):
          "fade_faces": False},
     ]
     live = {"taa_samples": 8, "volumetric_samples": 64}
-    info = api.setup_live_composite_view(objects=[vol], layers=layers, fade=None, live=live,
+    info = glass_bands.setup_live_composite_view(objects=[vol], layers=layers, fade=None, live=live,
                                          viewport=False)
     norms = info["norms"]
     check(len(norms) == 3 and all(n > 1e-6 for n in norms), f"calibration measured every layer ({norms})")
@@ -173,7 +172,7 @@ def glass_compositor_checks(tmp):
         im.filepath_raw = os.path.join(tmp, f"glass_layer_{i}.exr")
         im.file_format = "OPEN_EXR"
         im.save()
-    png = api.render_glass_bands(os.path.join(tmp, "glass.png"), layers=layers, objects=[vol],
+    png = glass_bands.render_glass_bands(os.path.join(tmp, "glass.png"), layers=layers, objects=[vol],
                                  fade=None, reuse_layer_images=True)
     im = bpy.data.images.load(png)
     im.colorspace_settings.name = "Non-Color"     # the PNG holds the composite's values as they are
@@ -183,7 +182,7 @@ def glass_compositor_checks(tmp):
     check(not compat.compositor_enabled(sc, GLASS_COMPOSITOR), "render_glass_bands switched the compositor off")
 
     # Colours / tone change without a new calibration: rebuild the compositor in place
-    nt2 = api.build_glass_compositor(sc, layers, norms, info["absorb"], tone={"exposure": 2.0})
+    nt2 = glass_bands.build_glass_compositor(sc, layers, norms, info["absorb"], tone={"exposure": 2.0})
     check(nt2 == nt and compat.compositor_enabled(sc, GLASS_COMPOSITOR), "build_glass_compositor rebuilds in place")
     return vol
 
@@ -208,7 +207,7 @@ def field_lines_checks(tmp):
     with open(os.path.join(d, "view.json"), "w") as fh:
         json.dump(dict(lines=[dict(id="test", name="Test", bmin=1.0, bmax=4.0, radius=0.01)]), fh)
     sc = bpy.context.scene
-    ob = api.import_field_lines(d, frame_start=0, frames_per_snapshot=4, scale=100.0)["test"]
+    ob = field_lines.import_field_lines(d, frame_start=0, frames_per_snapshot=4, scale=100.0)["test"]
 
     def xs_at(f):
         sc.frame_set(f)
@@ -238,15 +237,15 @@ def main():
     sc = bpy.context.scene
 
     # --- B12: materials made with apply=False must survive a save
-    api.create_volume_materials(["gas"], apply=False)
-    api.create_mesh_materials(["rock"], apply=False)
+    material.create_volume_materials(["gas"], apply=False)
+    material.create_mesh_materials(["rock"], apply=False)
     check(bpy.data.materials["gas_volmat"].use_fake_user, "apply=False volume material has a fake user")
 
     # --- B14: node builders use socket names, so they work in Blender 4.2 and 5.x
     gas = points_object("gas")
-    api.create_volume_materials(["gas"], apply=False)
+    material.create_volume_materials(["gas"], apply=False)
     mat = bpy.data.materials["gas_volmat"]
-    group = api.sph_point_to_volume(gas, attribute_name="kernel", material_name=mat.name,
+    group = nodes.sph_point_to_volume(gas, attribute_name="kernel", material_name=mat.name,
                                     voxel_size=0.05, math_multiplier=1.0)
     p2v = next(n for n in group.nodes if n.bl_idname == "GeometryNodePointsToVolume")
     check(abs(p2v.inputs["Voxel Size"].default_value - 0.05) < 1e-6, "Points to Volume voxel size set by name")
@@ -255,26 +254,26 @@ def main():
     check(True, "sph_point_to_volume evaluates")
 
     rock = points_object("rock", seed=1)
-    api.create_mesh_materials(["rock"], apply=False)
-    api.sph_point_to_mesh(rock, radius_attr="kernel", material_name="rock_meshmat", voxel_size=0.05)
+    material.create_mesh_materials(["rock"], apply=False)
+    nodes.sph_point_to_mesh(rock, radius_attr="kernel", material_name="rock_meshmat", voxel_size=0.05)
     me = evaluated(rock).to_mesh()
     check(len(me.polygons) > 0, f"sph_point_to_mesh makes a surface ({len(me.polygons)} faces)")
     evaluated(rock).to_mesh_clear()
 
     debris = points_object("debris", seed=2)
-    api.particle_fragments(debris, radius_attr="kernel", velocity_attr="vel", id_attr="pid",
+    nodes.particle_fragments(debris, radius_attr="kernel", velocity_attr="vel", id_attr="pid",
                            trail_time=0.1, voxel_size=0.05)
     me = evaluated(debris).to_mesh()
     check(len(me.polygons) > 0, f"particle_fragments makes fragments ({len(me.polygons)} faces)")
     evaluated(debris).to_mesh_clear()
 
-    api.select(gas, "gas_dense", mode="attribute", attribute_name="density",
+    nodes.select(gas, "gas_dense", mode="attribute", attribute_name="density",
                compare_value=0.5, operation="GREATER")
     check("gas_dense" in bpy.data.objects, "select (attribute mode) builds")
 
     # --- B14: volume step settings take effect in Blender 5 (Biased ray marching)
     sc.render.engine = "CYCLES"
-    api.set_volume_steps(sc, step_rate=0.5, max_steps=777)
+    compat.set_volume_steps(sc, step_rate=0.5, max_steps=777)
     check(sc.cycles.volume_max_steps == 777 and abs(sc.cycles.volume_step_rate - 0.5) < 1e-6,
           "volume step settings applied")
     if hasattr(sc.cycles, "volume_biased"):
@@ -294,8 +293,7 @@ def main():
     for name in ("gas_volmat", "rock_meshmat"):
         check(name in bpy.data.materials, f"material '{name}' is in the reopened .blend")
     check("gas_volnode" in bpy.data.node_groups, "node group saved")
-    from astrocanvas.Blender_Effect import compat
-    from astrocanvas.Blender_Effect.glass_bands import GLASS_COMPOSITOR
+    from astrocanvas.blender.glass_bands import GLASS_COMPOSITOR
     check(compat.compositor_enabled(bpy.context.scene, GLASS_COMPOSITOR), "glass compositor saved with the scene")
     print("SMOKE TEST PASSED")
 

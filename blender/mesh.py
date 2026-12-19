@@ -1,6 +1,6 @@
-from ..Blender_Effect.object import create_object, set_object_shader
-from ..Backend.load.particle_data import SPHParticleData
-from ..Backend.export.h5 import SurfaceData
+from .objects import create_object, set_object_shader
+from ..backend.load.particle_data import SPHParticleData
+from ..backend.export.h5 import SurfaceData
 
 from typing import Union, List, Optional
 import numpy as np

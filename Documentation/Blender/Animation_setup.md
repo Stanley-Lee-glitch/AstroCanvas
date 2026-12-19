@@ -1,52 +1,12 @@
 # Setting up Animation
 
-*Covers `Blender_Import/high_level_import.py`, `Blender_Import/mesh_animation.py`, `Blender_Import/volume_animation.py`, and `Blender_Import/core_tracking.py`.*
+*Covers `blender/mesh.py`, `blender/volume.py`, and `blender/camera.py`.*
 
-Once backend data has been exported, the `Blender_Import` layer turns it into animated Blender objects.
+Once backend data has been exported, the `blender/` modules turn it into animated Blender objects.
 
 - **HDF5** (`.h5` / `.hdf5`) is used for particle and surface animations.
 - **OpenVDB** (`.vdb`) is used for volume animations.
-- `setup_animation` is the high-level entry point that can import both in one call.
-
-## High-level import
-
-### ```setup_animation(data_path, object_material=None, scale=None, target_size=200, center=False, start_frame=0, end_frame=None, suppress_vdb_warnings=True) -> dict```
-
-Scans a folder for any combination of HDF5 animation files and VDB volume sequences, then sets up everything it finds.
-
-| Param | Default | Meaning |
-|---|---|---|
-| `data_path` | — | Folder containing exported animation data. |
-| `object_material` | `None` | Dict `{object_name: bpy.types.Material or None}`. For HDF5, its keys restrict loading to these objects and each value is applied as that object's material. For VDB, the material is looked up by the object name parsed from the `.vdb` filenames (e.g. `Star_Formation` from `Star_Formation_frame_120_l0_b0.vdb`). Required in practice for volume rendering; optional for mesh objects. For AMR level exports (`layout="levels"`) and glass bands, call `setup_volume_animation` directly with a material builder instead. |
-| `scale` | `None` | Fixed scale forwarded to mesh animation. |
-| `target_size` | `200` | If `scale` is not given, mesh data is auto-scaled toward this size. |
-| `center` | `False` | Forwarded to mesh animation to optionally recenter mesh/particle positions per frame. |
-| `start_frame`, `end_frame` | `0`, `None` | Frame range to set up. |
-| `suppress_vdb_warnings` | `True` | Hides repeated OpenVDB version warnings from the terminal during scripted VDB import. |
-
-Returns:
-
-```python
-{
-    "mesh": {object_name: bpy.types.Object, ...},
-    "volume": [object_name, ...],
-}
-```
-
-```python
-from astrocanvas.api import setup_animation
-
-setup_animation("path/to/exported_frames/", object_material={"Gas": my_material})
-```
-
-### Methodology
-
-`setup_animation` performs two independent import passes:
-
-1. **HDF5 pass** — every discovered file is read with `export.h5.load`, then every object inside it is registered through `setup_mesh_animation`.
-2. **VDB pass** — if the folder also contains a valid VDB sequence, it is registered through `setup_volume_animation`.
-
-For the HDF5 path, `scale=None` with a non-`None` `target_size` triggers a single auto-computed scale factor based on the largest loaded object's extent, so all imported mesh objects from that call share one consistent size convention.
+- In normal use `blender_scene.py` calls these for you from `blender.json`.
 
 ## Mesh animation
 
@@ -71,7 +31,7 @@ Registers a frame-change handler that rebuilds one Blender mesh object from a ti
 - Re-registering animation for the same object replaces the old handler via `remove_existing_handler`, so repeated calls do not stack duplicate callbacks.
 
 ```python
-from astrocanvas.api import setup_mesh_animation
+from astrocanvas.blender.mesh import setup_mesh_animation
 
 setup_mesh_animation(surface_frames, object="ShockSurface", target_size=150)
 ```
@@ -91,7 +51,7 @@ Imports a VDB time series. With a `sequence.json` in the folder (every AstroCanv
 |---|---|---|
 | `vdb_folder` | — | An export folder with `sequence.json`, or (older exports) a flat VDB sequence or `frame_*` subfolders. |
 | `object_name` | `"Volume"` | Prefix for each created Blender volume object name. |
-| `material` | `None` | A material assigned through `Blender_Effect.object.set_object_shader`, or a callable `material(obj, meta, frame) -> Material` that builds one per object from its sidecar metadata. For sequences, a callable with a `for_sequence(obj, {frame: meta})` method (e.g. `amr_level_band_material(...)`) builds one material per stream and keyframes the per-frame values as object properties. |
+| `material` | `None` | A material assigned through `blender.objects.set_object_shader`, or a callable `material(obj, meta, frame) -> Material` that builds one per object from its sidecar metadata. For sequences, a callable with a `for_sequence(obj, {frame: meta})` method (e.g. `amr_level_band_material(...)`) builds one material per stream and keyframes the per-frame values as object properties. |
 | `suppress_vdb_warnings` | `True` | Temporarily silences terminal warnings emitted by Blender/OpenVDB while each VDB file is imported. |
 
 ### Layouts
@@ -108,7 +68,7 @@ For each detected frame:
 
 1. A Blender collection named `frame_{NNN}` is created.
 2. Every `.vdb` file for that frame is imported through Blender's native `bpy.ops.object.volume_import` path, then moved into the frame collection.
-3. The `.vdb.json` sidecar is stored on the object as the custom property `astrovis_meta` (read it with `get_vdb_metadata(obj)`), and the material is assigned (or built from that metadata).
+3. The `.vdb.json` sidecar is stored on the object as the custom property `astrovis_meta` (read it with `json.loads(obj["astrovis_meta"])`), and the material is assigned (or built from that metadata).
 4. Visibility is keyframed so those objects are hidden before the frame, visible on their frame, then hidden again immediately after.
 
 This means the full sequence exists in the scene at once, with playback driven purely by hide/unhide keyframes.
@@ -118,14 +78,14 @@ When `suppress_vdb_warnings=True`, AstroCanvas temporarily captures terminal std
 AstroCanvas also resets imported VDB objects back to zero location and zero rotation after the operator import so the result does not depend on the current 3D cursor or add-object orientation settings. If Blender's native operator does not return exactly one new volume object, AstroCanvas falls back to direct `bpy.data.volumes` creation for compatibility.
 
 ```python
-from astrocanvas.api import setup_volume_animation
+from astrocanvas.blender.volume import setup_volume_animation
 
 frames = setup_volume_animation("path/to/vdb_frames/", object_name="Gas", material=gas_material)
 # frames == {frame_number: [volume objects]}
 
 # AMR levels exported by a pipeline with load.layout "levels": one band material per level,
 # blended into its neighbours using the level boxes from the sidecars
-from astrocanvas.api import amr_level_band_material, log_band_amplitudes
+from astrocanvas.blender.material import amr_level_band_material, log_band_amplitudes
 centers = [-1.0, 0.4, 2.0, 4.2, 6.2]
 setup_volume_animation("Output", material=amr_level_band_material(
     centers, widths=0.09, amplitudes=log_band_amplitudes(centers), fade=(22, 48)))
@@ -141,7 +101,7 @@ setup_volume_animation("Output", material=amr_level_band_material(
 For AMR level exports (a `volume` layer on data loaded with `layout: "levels"`), each level sidecar stores the
 position of the densest gas (`extra["core"]`, from `field_ops.find_core`). These two functions turn that into
 a camera that starts on the whole cloud and flies in to follow the core once it forms. The path itself comes from
-`Backend/calculate/camera_path.py` (`core_track`, `auto_camera_path`; plain Python, no Blender), which the WebGL viewer's
+`backend/calculate/camera_path.py` (`core_track`, `auto_camera_path`; plain Python, no Blender), which the WebGL viewer's
 auto camera uses as well, so both move the same way.
 
 ### ```compute_core_track(data_path, form_value=5.0, zoom_frames=20, smooth=2.0, home=(0,0,0), start_frame=None, end_frame=None) -> dict```
@@ -166,8 +126,10 @@ start follows the distance, and Eevee's volumetric range follows it through a fr
 Returns `{frame: (center, (r0, r1))}`, to pass as `frame_fade` to `amr_level_band_material`, so the fade sphere moves with the camera.
 
 ```python
-from astrocanvas.api import (SceneManager, compute_core_track, setup_core_tracking_camera,
-                          setup_volume_animation, amr_level_band_material, log_band_amplitudes)
+from astrocanvas.blender.scene_manager import SceneManager
+from astrocanvas.blender.camera import compute_core_track, setup_core_tracking_camera
+from astrocanvas.blender.volume import setup_volume_animation
+from astrocanvas.blender.material import amr_level_band_material, log_band_amplitudes
 
 scene = SceneManager()
 scene.set_camera(location=(165, 0, 0), look_at=(0, 0, 0))
@@ -195,7 +157,7 @@ One glowing tube object per line set (Cloud, Core, Disk) of a built viewer folde
 
 ### Methodology
 
-`make_viewer.py bfield` follows the same lines through the snapshots (`Backend/field_lines.track_line_sets`): each line's seed point is carried with the gas velocity from one snapshot to the next (field lines are frozen into the gas in ideal MHD), the line is traced again from there, and every line is resampled to a fixed number of points with its seed in the middle. The importer turns that into one mesh of polylines per set that stores, for each snapshot k, the positions (`P_k`), the normalised log |B| (`B_k`) and whether the line exists (`A_k`). A Geometry Nodes modifier mixes them by the scene frame with hat weights between neighbouring snapshots, drops lines that do not exist, makes tubes whose radius follows "exists" (new lines grow in, ending lines shrink away) and passes |B| to an emission material (`bnorm` attribute, the viewer's blue-cyan-yellow-white map). Nothing runs in Python at render time, so command-line renders need nothing extra. Works in Blender 4.2 and 5.x.
+`make_viewer.py bfield` follows the same lines through the snapshots (`backend/field_lines.track_line_sets`): each line's seed point is carried with the gas velocity from one snapshot to the next (field lines are frozen into the gas in ideal MHD), the line is traced again from there, and every line is resampled to a fixed number of points with its seed in the middle. The importer turns that into one mesh of polylines per set that stores, for each snapshot k, the positions (`P_k`), the normalised log |B| (`B_k`) and whether the line exists (`A_k`). A Geometry Nodes modifier mixes them by the scene frame with hat weights between neighbouring snapshots, drops lines that do not exist, makes tubes whose radius follows "exists" (new lines grow in, ending lines shrink away) and passes |B| to an emission material (`bnorm` attribute, the viewer's blue-cyan-yellow-white map). Nothing runs in Python at render time, so command-line renders need nothing extra. Works in Blender 4.2 and 5.x.
 
 ```python
 import_field_lines("Example/Star_Formation/Viewer", sets=["cloud", "core"], frames_per_snapshot=1)

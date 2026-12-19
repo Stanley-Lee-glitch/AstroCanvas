@@ -78,6 +78,6 @@ biased ray marching), `view_transform`, `look`, `resolution`, `resolution_percen
 How the file is turned into a scene: [Blender internals](Internals.md).
 
 
-The builders are plain functions in `Blender_Effect/scene_config.py`, registered in `CAMERAS`,
+The builders are plain functions in `blender/scene.py`, registered in `CAMERAS`,
 `OBJECTS` and `MATERIALS`. A new look that needs code goes there once, and every example can then
 use it from JSON.

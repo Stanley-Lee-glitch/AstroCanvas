@@ -67,7 +67,7 @@ Blender has its own bundled Python. AstroCanvas supports Blender 4.2 LTS and 5.x
 ```python
 import runpy
 runpy.run_path(r"C:\path\to\AstroCanvas\local_import.py")   # inside your clone
-import astrocanvas.api
+import astrocanvas.blender.scene
 ```
 
 **(B) Install `h5py` into Blender's Python** (only needed to import `.h5` files; VDB workflows run in stock Blender):
@@ -130,7 +130,7 @@ objects to write, one file per object per frame). Export objects only write what
 
 Only `export.objects` is needed. Keys starting with `_` (`"_comment"`) are notes and are ignored. Paths
 are relative to the folder of `pipeline.json`. `"plugins"` lists Python files that add steps (a bare
-name is a file in `Backend/plugin/`).
+name is a file in `backend/plugin/`).
 
 **`snapshot`**
 
@@ -207,7 +207,7 @@ Field names `bands` puts on the grid: one shell field per band, `f` for a contou
 ridge band, and with `gradients` one `<shell>_grad` each (e.g. `NII_fraction_ridge`,
 `NII_fraction_ridge_grad`). The volume object writes them; list them in its `fields` to make them visible.
 
-Steps tied to one code or material are example plugins in `Backend/plugin/`, named under
+Steps tied to one code or material are example plugins in `backend/plugin/`, named under
 `"plugins"` by file name: `"aneos_phase"` (step `phase_fields`: ANEOS temperature, phase, melt and
 vapour fractions; Planet Impact) and `"swift_chimes_species"` (derived `species_fraction`: SWIFT/CHIMES
 ion fractions; Strömgren) ([Plugins](Documentation/Pipeline/Plugins.md)).
@@ -482,7 +482,7 @@ over and how far the advected lines drift from the retraced ones. The same lines
 `import_field_lines` (`objects.field_lines` in `Example/Star_Formation/blender.json`, off by default).
 
 The Star Formation animation opens with an **Auto camera** (button or `C`): the camera frames the cloud, flies in
-as the core collapses and follows it, the same path as the Blender example's `camera.view` `track` (`Backend/calculate/camera_path.py`).
+as the core collapses and follows it, the same path as the Blender example's `camera.view` `track` (`backend/calculate/camera_path.py`).
 Retune it without the snapshots: `python Viewer/make_viewer.py camera Example/Star_Formation/Viewer --form-value 3.3 --zoom-snapshots 40`.
 
 ## Tests

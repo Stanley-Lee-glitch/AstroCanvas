@@ -1,6 +1,6 @@
 import numpy as np
 
-from Backend.calculate.field_lines import UniformField, SphereView, trace, seeds_flux_sphere, dedupe
+from backend.calculate.field_lines import UniformField, SphereView, trace, seeds_flux_sphere, dedupe
 
 
 def _uniform_bz(n=32):
@@ -38,7 +38,7 @@ def _rotating(n=48, omega=2.0):
 
 
 def test_advect_follows_rotation():
-    from Backend.calculate.field_lines import advect
+    from backend.calculate.field_lines import advect
     F = _rotating()
     p0 = np.array([[0.2, 0.0, 0.1], [0.0, -0.15, -0.2]])
     p1 = advect(F, F, p0, dt=np.pi / 4)                  # quarter turn at omega = 2
@@ -47,7 +47,7 @@ def test_advect_follows_rotation():
 
 
 def test_resample_keeps_seed_in_the_middle():
-    from Backend.calculate.field_lines import resample_lines
+    from backend.calculate.field_lines import resample_lines
     F = _uniform_bz()
     L = trace(F, np.array([[0.0, 0.0, 0.1]]), ds=0.01, max_len=0.6)
     R = resample_lines(L, 33)

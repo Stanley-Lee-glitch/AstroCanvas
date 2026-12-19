@@ -5,7 +5,7 @@ This file only does the calculations. What is written each frame, and from which
 field, is declared in pipeline.json:
 
   calculation (one ordered list, run on every snapshot)
-    phase_fields (Backend/plugin/aneos_phase.py)  material state of every particle from the ANEOS tables
+    phase_fields (backend/plugin/aneos_phase.py)  material state of every particle from the ANEOS tables
     impact_center (once: true)  first snapshot only: box centred on the target body, density unit in g/cm3
     impact_fields               per particle: condensed and vapour mass, log T, spray, ...
     deposit (built in)          those fields onto the "planet" and "gas" grids
@@ -20,7 +20,7 @@ field, is declared in pipeline.json:
 import numpy as np
 from scipy.ndimage import map_coordinates
 
-from astrocanvas.backend import register
+from astrocanvas import register
 
 
 @register("op", "impact_center")

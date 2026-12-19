@@ -57,7 +57,7 @@ The shipped data is every 5th snapshot, so frame *N* is snapshot 5*N* (`camera.s
 `Example/Stromgren_Ionization_Front/`: an ionisation front expanding into gas, with nitrogen ions from
 CHIMES chemistry.
 
-**`pipeline.json`** loads the SPH particles with the `species_fraction` derived field (example plugin `Backend/plugin/swift_chimes_species.py`) (`NI_fraction`,
+**`pipeline.json`** loads the SPH particles with the `species_fraction` derived field (example plugin `backend/plugin/swift_chimes_species.py`) (`NI_fraction`,
 `NII_fraction`, ...), deposits them on a 256³ grid, finds the ridges of NII and NIII, and writes four
 thin **bands**, one shell per ion, in a box centred and scaled to [-0.5, 0.5]:
 
@@ -89,7 +89,7 @@ After changing only colours, `--set objects.shells.reuse_layers=true` redoes the
 `Example/Planet_Impact/`: a giant impact between planets, 0 to 5.8 hours.
 
 **`pipeline.json`** shows how far plugins go. It loads SWIFT particles, runs the built-in
-`phase_fields` op (example plugin `Backend/plugin/aneos_phase.py`: temperature, phase, melt and vapour fractions from ANEOS tables, downloaded into
+`phase_fields` op (example plugin `backend/plugin/aneos_phase.py`: temperature, phase, melt and vapour fractions from ANEOS tables, downloaded into
 `Data/EoS/` on the first run). Its own plugin file `planet_impact.py` only calculates:
 
 - a step run once (`"once": true`), `impact_center`, that fixes one box on the target body at the first snapshot;

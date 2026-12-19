@@ -1,6 +1,6 @@
 """
 Read the field lines a built viewer folder stores (Viewer/make_viewer.py bfield: data.json +
-per-frame line files) back as arrays, for Blender (Blender_Import/field_lines.py) or plots.
+per-frame line files) back as arrays, for Blender (blender/field_lines.py) or plots.
 """
 import numpy as np
 

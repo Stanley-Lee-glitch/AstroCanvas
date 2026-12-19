@@ -8,7 +8,7 @@ you see it edge-on (the line of sight runs through more of it), so the edges glo
 while the faces stay see-through, and overlapping shells never add up to white.
 
 Usage (inside Blender, after an export whose volume layer has ``"bands"``, see
-Backend/export/vdb.write_volume):
+backend/export/vdb.write_volume):
 
     setup_volume_animation("Output")                 # one VDB per frame, as usual
     bpy.context.scene.frame_set(60)
@@ -294,7 +294,7 @@ def setup_live_glass_view(
     layers = load_layers(layers, objs)
     if not any(l.get("gradient") for l in layers):
         print("  Note: the band VDB has no gradient grids, so edges are not highlighted live. "
-              "Add them with backend.add_band_gradients(<vdb>) or export again.")
+              "Add them with astrocanvas.backend.export.vdb.add_band_gradients(<vdb>) or export again.")
     lv = dict(DEFAULT_LIVE, **(live or {}))
     scale = max(objs[0].matrix_world.to_scale())
     mat = create_live_glass_material(layers, fade=fade, tone=tone, live=lv, object_scale=scale)

@@ -130,7 +130,7 @@ def _camera_orbit(ctx, c):
 def _camera_views(ctx, c):
     """Named views {name: [distance, [fade r0, r1]]} along `direction`; view "track" follows the
     collapsing core (compute_core_track) from view `far` to view `near`."""
-    from ..Blender_Import.core_tracking import compute_core_track, setup_core_tracking_camera
+    from .camera import compute_core_track, setup_core_tracking_camera
     views = {k: (float(v[0]), tuple(v[1])) for k, v in c["views"].items()}
     view = c.get("view", "track")
     direction = tuple(c.get("direction", (1.0, 0.75, 0.6)))
@@ -310,7 +310,7 @@ def make_material(ctx, m, name):
 # objects
 # --------------------------------------------------------------------------------------------
 def _frames(ctx):
-    from ..Backend.export.vdb import read_sequence_manifest
+    from ..backend.export.vdb import read_sequence_manifest
     manifest = read_sequence_manifest(ctx.output, required=True)
     frames = [r for r in manifest["frames"]
               if r["frame"] >= ctx.frame_start and (ctx.frame_end is None or r["frame"] <= ctx.frame_end)]
@@ -322,7 +322,7 @@ def _frames(ctx):
 def object_volume(ctx, o, name):
     """The VDB sequence in Output/ as one volume object (per AMR level for level exports).
     Options: material."""
-    from ..Blender_Import.volume_animation import setup_volume_animation
+    from .volume import setup_volume_animation
     mat = make_material(ctx, o.get("material"), name)
     return setup_volume_animation(ctx.output, material=mat, start_frame=ctx.frame_start, end_frame=ctx.frame_end)
 
@@ -343,7 +343,7 @@ def _h5_series(ctx, key):
 
 def _load_h5(ctx, rec, key):
     """The frame's .h5 file of object `key` (each export object writes its own file)."""
-    from ..Backend.export.h5 import load
+    from ..backend.export.h5 import load
     stem = f"{key}_{rec['frame']:04d}.h5"
     h5 = next((p for p in rec["files"] if os.path.basename(p) == stem), None)
     if h5 is None:
@@ -358,8 +358,8 @@ def object_mesh_sequence(ctx, o, name):
     """Per-frame meshes from Output/<object>/<object>_NNNN.h5, where `object` is the name of a
     surface or particles object in pipeline.json's export.objects (default: this blender.json
     object's own name). Options: object, material, fragments (particle_fragments options + material)."""
-    from ..Blender_Import.mesh_animation import setup_mesh_animation
-    from .node import particle_fragments
+    from .mesh import setup_mesh_animation
+    from .nodes import particle_fragments
     if "dataset" in o:
         raise SystemExit(f"blender.json objects.{name}: \"dataset\" is now \"object\" (the export object's name in pipeline.json)")
     key = o.get("object", name)
@@ -381,7 +381,7 @@ def object_mesh_sequence(ctx, o, name):
 def object_field_lines(ctx, o, name):
     """Magnetic field lines from a built viewer folder (import_field_lines). Options: dir, sets,
     frames_per_snapshot, scale, strength, radius_scale, resolution."""
-    from ..Blender_Import.field_lines import import_field_lines
+    from .field_lines import import_field_lines
     kw = {k: o[k] for k in ("sets", "frames_per_snapshot", "scale", "strength", "radius_scale", "resolution") if k in o}
     lines = import_field_lines(ctx.path(o.get("dir", "Viewer")), frame_start=o.get("frame_start", 0), **kw)
     for ob in lines.values():
@@ -394,7 +394,7 @@ def object_glass_bands(ctx, o, name):
     live viewport look. Options: layers {field: {color, gain, fade_faces, live_gain, live_face}},
     tone, live, fade [r0, r1], absorption, samples, render ("none" | "live" | "composite"),
     reuse_layers, render_dir, prefix."""
-    from ..Blender_Import.volume_animation import setup_volume_animation
+    from .volume import setup_volume_animation
     from .glass_bands import load_layers, _visible_volume_objects
     frames = setup_volume_animation(os.path.abspath(ctx.output), start_frame=ctx.frame_start, end_frame=ctx.frame_end)
     first = min(frames)
@@ -481,7 +481,7 @@ def apply_render(ctx, r):
 # --------------------------------------------------------------------------------------------
 def build_scene(cfg) -> Context:
     """Clear the scene and build it from a loaded blender.json (see load_config)."""
-    from .scene import SceneManager
+    from .scene_manager import SceneManager
     if isinstance(cfg, str):
         cfg = load_config(cfg)
     scene = SceneManager()

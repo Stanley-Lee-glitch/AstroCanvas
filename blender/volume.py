@@ -5,8 +5,8 @@ import tempfile
 import json
 
 import bpy
-from ..Blender_Effect.object import set_object_shader
-from ..Backend.export.vdb import read_vdb_metadata, read_sequence_manifest
+from .objects import set_object_shader
+from ..backend.export.vdb import read_vdb_metadata, read_sequence_manifest
 
 
 def _filter_suppressed_vdb_stderr(stderr_text: str) -> str:
@@ -117,12 +117,6 @@ def attach_vdb_metadata(obj, filepath: str) -> dict:
         return {}
     obj["astrovis_meta"] = json.dumps(meta)
     return meta
-
-
-def get_vdb_metadata(obj) -> dict:
-    """The sidecar metadata stored on a volume object by setup_volume_animation ({} if none)."""
-    raw = obj.get("astrovis_meta") if obj is not None else None
-    return json.loads(raw) if raw else {}
 
 
 def _setup_stream_sequences(vdb_folder, manifest, material, start_frame, end_frame):

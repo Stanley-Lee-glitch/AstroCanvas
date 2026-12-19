@@ -1,6 +1,6 @@
 # Blender Shading and Geometry Nodes
 
-*Covers `Blender_Effect/material.py`, `Blender_Effect/glass_bands.py` and `Blender_Effect/node.py`. For object and scene helpers, see [`Object_and_scene.md`](Object_and_scene.md).*
+*Covers `blender/material.py`, `blender/glass_bands.py` and `blender/nodes.py`. For object and scene helpers, see [`Object_and_scene.md`](Object_and_scene.md).*
 
 These modules sit on top of imported AstroCanvas data and handle the Blender-side presentation layer:
 
@@ -59,7 +59,7 @@ the chosen values. `bands` are dicts with `grid`, `level`, `width` and optional 
 `log_band_amplitudes(centers)` gives amplitudes that grow with log density. A spatial weight can fade the
 emission between two radii (`fade`, object coordinates) and blend AMR levels (`level_box`, `child_box`: the
 level's box and the next finer one, from the sidecar). `absorption > 0` adds black absorption proportional to
-the summed bands. Used by the glass-band renderer (`Blender_Effect/glass_bands.py`, one white band per pass)
+the summed bands. Used by the glass-band renderer (`blender/glass_bands.py`, one white band per pass)
 and by `amr_level_band_material`.
 
 ### ```amr_level_band_material(centers, widths=0.09, amplitudes=None, colors=None, cmap_name="turbo", vmin=None, vmax=None, fade=None, fade_center=(0,0,0), frame_fade=None, blend=(0.8, 0.95), absorption=0.0)```
@@ -82,14 +82,14 @@ Most shader factories are composed from the same internal helpers:
 `sample_matplotlib_cmap` provides the color stops, and `autogenerate_colors` provides fallback per-species colors when no explicit mapping is supplied.
 
 ```python
-from astrocanvas.api import create_field_volume_material
+from astrocanvas.blender.material import create_field_volume_material
 
 create_field_volume_material("Gas", field="density", field_min=-5, field_max=1, cmap_name="inferno")
 ```
 
 ## Glass bands
 
-*`Blender_Effect/glass_bands.py`*
+*`blender/glass_bands.py`*
 
 Glass-like rendering of thin shells (e.g. one shell per ion in the Strömgren example), in the style of
 swiftsimio's `visualise_render`. The look does not come from ray-traced glass: each shell (layer) is rendered
@@ -121,7 +121,9 @@ seconds from the kept EXRs without rendering again (see `Example/Stromgren_Ioniz
 `load_layers(layers=None, objects=())` returns the layer list from an explicit list, a sidecar path or the objects' metadata.
 
 ```python
-from astrocanvas.api import SceneManager, setup_volume_animation, render_glass_bands
+from astrocanvas.blender.scene_manager import SceneManager
+from astrocanvas.blender.volume import setup_volume_animation
+from astrocanvas.blender.glass_bands import render_glass_bands
 import bpy
 
 scene = SceneManager()
@@ -181,7 +183,7 @@ Two selection modes are supported:
 The Geometry Nodes helpers all rely on `object.resolve_object` and `object.add_gn_modifer` first, so repeated calls replace prior node groups/modifiers of the same generated name instead of stacking duplicates.
 
 ```python
-from astrocanvas.api import sph_point_to_mesh
+from astrocanvas.blender.nodes import sph_point_to_mesh
 
 sph_point_to_mesh("Dust", radius_attr="smoothing_length", material_name="Dust_meshmat")
 ```

@@ -51,7 +51,8 @@ Documentation = "https://stanley-lee-glitch.github.io/AstroCanvas/"
 
 [tool.setuptools]
 package-dir = { "astrocanvas" = "." }
-packages = ["astrocanvas", "astrocanvas.Backend", "astrocanvas.Backend.plugin", "astrocanvas.Blender_Import", "astrocanvas.Blender_Effect"]
+packages = ["astrocanvas", "astrocanvas.backend", "astrocanvas.backend.load", "astrocanvas.backend.calculate",
+            "astrocanvas.backend.export", "astrocanvas.backend.plugin", "astrocanvas.blender"]
 include-package-data = false
 
 [tool.setuptools.dynamic]

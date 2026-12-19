@@ -76,8 +76,8 @@ def main(argv=None):
     pl.add_argument("pipeline", nargs="?", help="also load this pipeline's plugin files")
     a = ap.parse_args(argv)
 
-    from .Backend import pipeline
-    from .Backend.pipeline import ensure_handler
+    from .backend import pipeline
+    from .backend.pipeline import ensure_handler
     if a.command == "plugins":
         if a.pipeline:
             pipeline.load_config(a.pipeline)

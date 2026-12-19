@@ -2,7 +2,7 @@ import bpy
 import typing
 
 from .compat import set_resolution_mode, random_value_sockets
-from .object import (
+from .objects import (
     resolve_object,
     duplicate_object,
     add_gn_modifer

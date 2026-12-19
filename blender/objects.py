@@ -85,53 +85,6 @@ def set_object_shader(obj: bpy.types.Object | str,
         
 
 
-def list_modifiers(obj):
-    """
-    Print all modifiers on the given object with their index in the stack.
-    
-    Args:
-        obj: The Blender object or String
-    """
-    obj = resolve_object(obj)
-
-    print(f"Modifiers on object '{obj.name}':")
-    for idx, mod in enumerate(obj.modifiers):
-        print(f"  {idx}: {mod.name} ({mod.type})")
-
-
-def delete_modifier(obj, mod_name: str):
-    """
-    Delete a modifier from an object if it exists.
-    """
-    obj = resolve_object(obj)
-
-    mod = obj.modifiers.get(mod_name)
-    if mod:
-        obj.modifiers.remove(mod)
-        print(f"Deleted modifier '{mod_name}'")
-    else:
-        print(f"Modifier '{mod_name}' not found")
-
-
-def move_modifier(obj, mod_name: str, direction: str = 'up'):
-    """
-    Move a modifier up or down.
-    """
-    obj = resolve_object(obj)
-
-    bpy.context.view_layer.objects.active = obj
-    obj.select_set(True)
-
-    if direction == 'up':
-        bpy.ops.object.modifier_move_up(modifier=mod_name)
-        print(f"Moved modifier '{mod_name}' up")
-    elif direction == 'down':
-        bpy.ops.object.modifier_move_down(modifier=mod_name)
-        print(f"Moved modifier '{mod_name}' down")
-    else:
-        raise ValueError("Direction must be 'up' or 'down'")
-
-
 def add_gn_modifer(obj, mod_name: str):
     """
     Add a modifier WITH gn_node group. 

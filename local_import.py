@@ -5,7 +5,7 @@ name, whatever the clone's folder is called (git clones it as AstroCanvas/):
 
     import runpy
     runpy.run_path(r"<path to your clone>/local_import.py")
-    import astrocanvas.api
+    import astrocanvas.blender.scene
 
 After `pip install -e .` this is not needed (it then does nothing).
 """

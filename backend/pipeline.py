@@ -8,7 +8,7 @@ A pipeline says what to compute; how it looks (colours, camera) lives in Blender
 view.json, so a look change never re-runs this. It has four sections, in the order
 the work happens, plus the plugin files it uses:
 
-    plugins       Python files that register more steps (bare name = Backend/plugin/<name>.py)
+    plugins       Python files that register more steps (bare name = backend/plugin/<name>.py)
     snapshot      which files      {"name": "Impact", "input": {"dir": "Data", "pattern": "*.hdf5"},
                                     "frames": {"start", "end", "interpolate", "max_gap"}}
     loading       file -> data     {"type": "volume" (AMR grids) | "particles" (SPH), ...}
@@ -33,7 +33,7 @@ Everything not given has a default (``DEFAULTS`` below and each plugin's ``optio
 
 Your own plugin is a Python file named in ``"plugins"``; it registers functions:
 
-    from astrocanvas.backend import register
+    from astrocanvas import register
 
     @register("op", "my_temperature")
     def my_temperature(data, options, context):
@@ -203,7 +203,7 @@ PLUGIN_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "plugin")
 
 
 def _plugin_path(p: str, absolute) -> str:
-    """A plugin file path (relative to pipeline.json), or the bare name of a file in Backend/plugin/."""
+    """A plugin file path (relative to pipeline.json), or the bare name of a file in backend/plugin/."""
     bundled = os.path.join(PLUGIN_DIR, p if p.endswith(".py") else p + ".py")
     if os.sep not in p and "/" not in p and not os.path.exists(absolute(p)) and os.path.exists(bundled):
         return bundled

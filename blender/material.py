@@ -669,7 +669,7 @@ def create_transparent_mesh_materials(
 #
 # One builder, create_band_material, serves both band uses:
 #   - Star Formation: many coloured bands on log density, blended across AMR levels
-#   - glass bands:    one white band per render pass (Blender_Effect/glass_bands.py)
+#   - glass bands:    one white band per render pass (blender/glass_bands.py)
 # It combines three parts: the bands (emission colour), a spatial weight (fade
 # sphere, AMR level box) and the output (emission, optional black absorption).
 # Positions are object coordinates, i.e. the coordinates the VDB was exported in.
