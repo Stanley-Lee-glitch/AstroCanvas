@@ -8,8 +8,8 @@
       "field": "NI_fraction",
       "log": false,
       "range": [
-        0.0,
-        1.0
+        1.5217127558031507e-10,
+        0.999993085861206
       ],
       "background": 0.0,
       "left_edge": [
@@ -39,7 +39,7 @@
       "log": false,
       "range": [
         0.0,
-        6.43359375
+        6.434200286865234
       ],
       "background": 0.0,
       "left_edge": [
@@ -69,7 +69,7 @@
       "log": false,
       "range": [
         0.0,
-        11.1328125
+        11.131465911865234
       ],
       "background": 0.0,
       "left_edge": [
@@ -98,8 +98,8 @@
       "field": "NIV_fraction",
       "log": false,
       "range": [
-        0.0,
-        0.7705078125
+        4.066535809687541e-21,
+        0.7703750133514404
       ],
       "background": 0.0,
       "left_edge": [
@@ -129,7 +129,7 @@
       "log": false,
       "range": [
         0.0,
-        77.07061004638672
+        77.06857299804688
       ],
       "background": 0.0,
       "left_edge": [
@@ -160,7 +160,7 @@
       "log": false,
       "range": [
         0.0,
-        320.35870361328125
+        320.3575744628906
       ],
       "background": 0.0,
       "left_edge": [
@@ -191,7 +191,7 @@
       "log": false,
       "range": [
         0.0,
-        349.3309020996094
+        349.3331298828125
       ],
       "background": 0.0,
       "left_edge": [
@@ -222,7 +222,7 @@
       "log": false,
       "range": [
         0.0,
-        16.684511184692383
+        16.68031120300293
       ],
       "background": 0.0,
       "left_edge": [
@@ -262,7 +262,6 @@
   },
   "scale": 22.72727272018482,
   "extra": {
-    "normalized": true,
     "block_id": 0,
     "layout": "glass_bands",
     "layers": [
@@ -291,7 +290,7 @@
         "width": 0.04,
         "grid": "NIII_fraction_ridge",
         "gradient": "NIII_fraction_ridge_grad",
-        "crossings": 4.2
+        "crossings": 4.201
       },
       {
         "field": "NIV_fraction",

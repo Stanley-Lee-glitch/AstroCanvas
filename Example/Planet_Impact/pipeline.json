@@ -1,0 +1,29 @@
+{
+  "_comment": "Planet Impact: SWIFT planetary snapshots -> per frame one gas VDB, one surface mesh and the debris particles (see planet_impact.py). Run: astrocanvas run pipeline.json. The ANEOS tables (~75 MB per material) are downloaded into Data/EoS/ on the first run.",
+  "name": "Impact",
+  "input": {"dir": "Data", "pattern": "*.hdf5"},
+  "frames": {"interpolate": false},
+  "load": {
+    "type": "particles",
+    "ptype": "PartType0",
+    "fields": ["InternalEnergies", "MaterialIDs", "Velocities", "ParticleIDs"]
+  },
+  "ops": [{"op": "phase_fields", "eos_dir": "Data/EoS"}],
+  "setup": [{"type": "impact_center", "_comment": "box centred on the target body at the first snapshot"}],
+  "layers": [
+    {
+      "type": "planet_impact",
+      "name": "Impact",
+      "res": 384,
+      "box": 110.0,
+      "threshold": 1.0,
+      "gas_kernel_scale": 2.5,
+      "gas_blur": 2.0,
+      "surface_blur": 1.5,
+      "spray_density": 1.0,
+      "_comment": "res: cells per side (384: ~1 min per snapshot); box: side in 1000 km; threshold: surface at a condensed density of 1 g/cm3"
+    }
+  ],
+  "plugins": ["planet_impact.py"],
+  "output": {"dir": "Output"}
+}

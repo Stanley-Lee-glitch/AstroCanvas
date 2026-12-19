@@ -1,8 +1,9 @@
 """
 Camera that follows a collapsing core through an AMR level sequence.
 
-`export_volume_vdb_sequence(layout="levels")` stores, for every frame, where the
-densest gas is (`extra.core` in each level's `.vdb.json` sidecar). `compute_core_track` turns those positions into a
+A pipeline with an AMR "levels" volume layer stores, for every frame, where the
+densest gas is (`facts.<layer>.core` in sequence.json, and `extra.core` in each
+level's `.vdb.json` sidecar). `compute_core_track` turns those positions into a
 smooth path: the camera stays on `home` until the core has formed (its peak value
 first reaches `form_value`), then eases onto the core over `zoom_frames` frames
 and follows it, smoothed in time so it does not jump between dense clumps.
@@ -20,13 +21,17 @@ from mathutils import Vector
 
 
 def _read_cores(data_path: str) -> dict:
-    """{frame: core} from the first sidecar of each frame that has one (via sequence.json,
-    or the frame_XXXX/ folders of older exports)."""
+    """{frame: core} from sequence.json (per-frame facts, or the first sidecar of each
+    frame that has one), or the frame_XXXX/ folders of older exports."""
     from ..Backend.vdb_io import read_sequence_manifest
     manifest = read_sequence_manifest(data_path)
     if manifest is not None:
         cores = {}
         for rec in manifest.get("frames", []):
+            fact = next((f["core"] for f in (rec.get("facts") or {}).values() if f.get("core")), None)
+            if fact:
+                cores[rec["frame"]] = fact
+                continue
             for rel in rec.get("files", []):
                 side = os.path.join(data_path, rel) + ".json"
                 if not os.path.exists(side):
@@ -66,7 +71,7 @@ def compute_core_track(
     Build a camera path that locks onto the core once it forms.
 
     Args:
-        data_path:   output folder of export_volume_vdb_sequence(layout="levels") (has sequence.json).
+        data_path:   output folder of a pipeline with an AMR "levels" volume layer (has sequence.json).
         form_value:  the core counts as formed on the first frame whose peak (log10
                      density for a log export) reaches this value.
         zoom_frames: frames over which the camera eases from `home` onto the core.
@@ -82,7 +87,7 @@ def compute_core_track(
              if (start_frame is None or f >= start_frame) and (end_frame is None or f <= end_frame)}
     if not cores:
         print(f"Warning: no core positions found under {data_path}; re-export with "
-              "export_volume_vdb_sequence(layout='levels') to add them.")
+              "a pipeline whose volume layer is loaded with layout \"levels\" to add them.")
         return {}
     return core_track(cores, form_value=form_value, zoom_frames=zoom_frames, smooth=smooth, home=home)
 

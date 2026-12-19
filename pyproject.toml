@@ -39,6 +39,9 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Visualization",
 ]
 
+[project.scripts]
+astrocanvas = "astrocanvas.cli:main"
+
 [project.optional-dependencies]
 test = ["pytest"]
 

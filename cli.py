@@ -1,0 +1,110 @@
+"""
+Command line:
+
+    astrocanvas run pipeline.json [--start N] [--end M] [--workers K] [--resume]
+                                  [--set output.dir=Out2 --set layers.0.res=128 ...]
+    astrocanvas check pipeline.json
+    astrocanvas plugins [pipeline.json]      (with a pipeline: its plugin files too)
+
+Without a pip install:  python <clone>/cli.py run pipeline.json
+"""
+import argparse
+import json
+import sys
+
+
+def _set(cfg_overrides: dict, assignment: str) -> None:
+    """--set a.b.c=value: value is read as JSON when it parses (numbers, true, lists), else a string."""
+    key, _, raw = assignment.partition("=")
+    if not key or not _:
+        raise SystemExit(f"--set needs key=value, got {assignment!r}")
+    try:
+        value = json.loads(raw)
+    except json.JSONDecodeError:
+        value = raw
+    parts = key.split(".")
+    node = cfg_overrides
+    for p in parts[:-1]:
+        node = node.setdefault(p, {})
+    node[parts[-1]] = value
+
+
+def _apply_layer_sets(cfg_path, overrides):
+    """layers.N.option=value overrides edit a copy of the layer list (a list can't be merged by key)."""
+    layer_sets = overrides.pop("layers", None)
+    if not layer_sets:
+        return overrides
+    with open(cfg_path) as fh:
+        layers = json.load(fh).get("layers", [])
+    for idx, opts in layer_sets.items():
+        layers[int(idx)].update(opts)
+    overrides["layers"] = layers
+    return overrides
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="astrocanvas", description="AstroCanvas: simulation data to Blender and the web.")
+    sub = ap.add_subparsers(dest="command", required=True)
+    r = sub.add_parser("run", help="export every snapshot as pipeline.json says")
+    r.add_argument("pipeline")
+    r.add_argument("--start", type=int, help="first frame (position in the sorted snapshot list)")
+    r.add_argument("--end", type=int, help="last frame (inclusive)")
+    r.add_argument("--workers", type=int, help="frames exported in parallel")
+    r.add_argument("--resume", action="store_true", help="skip frames already written")
+    r.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="override one setting")
+    r.add_argument("--quiet", action="store_true", help="only warnings and errors")
+    c = sub.add_parser("check", help="list problems in a pipeline.json without running it")
+    c.add_argument("pipeline")
+    pl = sub.add_parser("plugins", help="list the available plugins and their options")
+    pl.add_argument("pipeline", nargs="?", help="also load this pipeline's plugin files")
+    a = ap.parse_args(argv)
+
+    from .Backend import pipeline
+    from .Backend.log import ensure_handler
+    if a.command == "plugins":
+        if a.pipeline:
+            pipeline.load_config(a.pipeline)
+        for kind, names in pipeline.available().items():
+            for name in names:
+                plugin = pipeline.get_plugin(kind, name)
+                doc = (plugin.__doc__ or "").strip().splitlines()
+                print(f"{kind} {name}: {doc[0] if doc else ''}")
+                options = getattr(plugin, "options", {}) or {}
+                for key, value in options.items():
+                    print(f"    {key} = {json.dumps(value, default=str)}")
+        return 0
+    if a.command == "check":
+        problems = pipeline.check(a.pipeline)
+        if problems:
+            print("Problems:\n  - " + "\n  - ".join(problems))
+            return 1
+        print(f"{a.pipeline}: OK")
+        return 0
+    overrides = {}
+    for s in a.set:
+        _set(overrides, s)
+    overrides = _apply_layer_sets(a.pipeline, overrides)
+    frames = {k: v for k, v in (("start", a.start), ("end", a.end)) if v is not None}
+    if frames:
+        overrides.setdefault("frames", {}).update(frames)
+    if a.workers:
+        overrides.setdefault("output", {})["workers"] = a.workers
+    if a.resume:
+        overrides.setdefault("output", {})["resume"] = True
+    ensure_handler("WARNING" if a.quiet else None)
+    try:
+        pipeline.run(a.pipeline, **overrides)
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    if not __package__:
+        # run as a file (python path/to/cli.py ...) from a clone that is not pip-installed
+        import os
+        import runpy
+        runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "local_import.py"))
+        from astrocanvas.cli import main
+    sys.exit(main())

@@ -1,5 +1,5 @@
 # Star Formation, step 2 (inside Blender): layered (Gaussian-band) volume render of the
-# per-level export from Star_Formation_Backend.py.
+# per-level export written by pipeline.json (astrocanvas run pipeline.json).
 # Two ways to run it:
 #   * open Star_Formation.blend (this script is inside it, in the Scripting tab) and press
 #     Run Script, then render (F12 for one frame, Ctrl+F12 for the animation into Blender_Plot/);
@@ -7,7 +7,7 @@
 # The .blend holds a copy of this file. After editing this file, run
 #   python ../build_example_blends.py      (needs bpy, see that file)
 # so the copy stays the same; Blender also marks the copy as changed outside Blender.
-# run.sh renders each frame while Star_Formation_Backend.py is still exporting; it sets
+# run.sh renders each frame while the backend is still exporting; it sets
 # FRAME_START/FRAME_END so only that frame's VDBs are imported.
 # VIEW=track (default) follows the collapsing core automatically; full/mid/inner/core
 # are fixed views centred on the box. The run spans log10(rho) = -2..7.6 over 4 decades

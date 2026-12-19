@@ -1,0 +1,191 @@
+"""astrocanvas.run / check / plugins on small in-memory yt datasets (yt.load is patched)."""
+import json
+import multiprocessing
+import os
+
+import numpy as np
+import pytest
+
+yt = pytest.importorskip("yt")
+
+from astrocanvas.Backend import pipeline
+from astrocanvas.Backend.save_load_hdf5 import load as load_h5
+
+
+def _particles(i, n=3000):
+    rng = np.random.default_rng(10 + i)
+    pos = (rng.normal(0, 0.25, (n, 3)) + 0.02 * i).clip(-0.95, 0.95)
+    data = {("io", "particle_position_x"): pos[:, 0], ("io", "particle_position_y"): pos[:, 1],
+            ("io", "particle_position_z"): pos[:, 2], ("io", "Coordinates"): pos,
+            ("io", "particle_mass"): np.full(n, 1.0 / n), ("io", "Mass"): np.full(n, 1.0 / n),
+            ("io", "SmoothingLengths"): np.full(n, 0.15),
+            ("io", "Densities"): np.exp(-np.sum(pos ** 2, 1) / 0.1) + 0.1,
+            ("io", "frac"): np.clip(1 - np.linalg.norm(pos, axis=1) / 0.5, 0, 1)}
+    return yt.load_particles(data, length_unit="kpc", mass_unit="Msun", bbox=np.array([[-1, 1]] * 3),
+                             sim_time=float(i))
+
+
+def _amr(i):
+    x = np.linspace(-1, 1, 16)
+    X, Y, Z = np.meshgrid(x, x, x, indexing="ij")
+    rho = lambda X, Y, Z: np.exp(-(X ** 2 + Y ** 2 + Z ** 2) / 0.2) * (1 + i) + 0.01
+    x1 = np.linspace(-0.5, 0.5, 16)
+    X1, Y1, Z1 = np.meshgrid(x1, x1, x1, indexing="ij")
+    grids = [dict(left_edge=[-1] * 3, right_edge=[1] * 3, level=0, dimensions=[16] * 3, density=rho(X, Y, Z)),
+             dict(left_edge=[-0.5] * 3, right_edge=[0.5] * 3, level=1, dimensions=[16] * 3, density=rho(X1, Y1, Z1))]
+    return yt.load_amr_grids(grids, [16] * 3, bbox=np.array([[-1, 1]] * 3), sim_time=float(i))
+
+
+@pytest.fixture
+def snapshots(tmp_path, monkeypatch):
+    """Data/snap_0000.hdf5 ... with snapshot 2 missing; yt.load builds the dataset from the file's text."""
+    def make(kind, numbers=(0, 1, 3, 4)):
+        d = tmp_path / "Data"
+        d.mkdir(exist_ok=True)
+        for n in numbers:
+            (d / f"snap_{n:04d}.hdf5").write_text(f"{kind} {n}")
+        return str(d)
+
+    def fake_load(path, *a, **k):
+        kind, n = open(path).read().split()
+        return _amr(int(n)) if kind == "amr" else _particles(int(n))
+    monkeypatch.setattr(yt, "load", fake_load)
+    return make
+
+
+def _cfg(tmp_path, **kw):
+    cfg = {"name": "Obj", "input": {"dir": str(tmp_path / "Data"), "pattern": "*.hdf5"},
+           "output": {"dir": str(tmp_path / "Output")}}
+    cfg.update(kw)
+    return cfg
+
+
+def test_check_lists_every_problem(tmp_path):
+    (tmp_path / "Data").mkdir()
+    problems = pipeline.check(_cfg(tmp_path, colour={}, frames={"start": -1},
+                                   load={"type": "particles", "ptypee": "io"},
+                                   layers=[{"type": "surface"}, {"type": "nope"}],
+                                   space={"scale": 2, "fit": 1}))
+    text = "\n".join(problems)
+    assert "Unknown section(s) ['colour']" in text
+    assert "frames.start" in text
+    assert "unknown option(s) ['ptypee']" in text
+    assert "needs a \"threshold\"" in text
+    assert "No layer plugin named 'nope'" in text
+    assert "fit or scale" in text
+    ok = _cfg(tmp_path, load={"type": "particles", "ptype": "io"},
+              layers=[{"type": "surface", "threshold": 1.0, "_comment": "ignored"}])
+    assert pipeline.check(ok) == []
+
+
+def test_surface_from_particles_with_gap_and_manifest_v2(tmp_path, snapshots):
+    snapshots("par")
+    r = pipeline.run(_cfg(tmp_path, load={"type": "particles", "ptype": "io"},
+                          layers=[{"type": "surface", "field": "density", "threshold": 0.5, "res": 20}],
+                          space={"center": True, "scale": 10}))
+    assert r["interpolated_frames"] == [2] and [e["frame"] for e in r["exports"]] == [0, 1, 2, 3, 4]
+    m = json.load(open(tmp_path / "Output" / "sequence.json"))
+    assert m["astrovis_sequence"] == 2 and m["complete"] and m["layers"] == [{"name": "Obj", "type": "surface", "kind": "surface"}]
+    assert m["streams"]["Obj"] == {"dir": "Obj", "format": "h5", "frames": [0, 1, 2, 3, 4]}
+    assert m["frames"][2]["interpolated"] and m["frames"][0]["facts"]["Obj"]["vertices"] > 0
+    assert m["export"]["function"] == "astrocanvas.run" and m["export"]["arguments"]["layers"][0]["threshold"] == 0.5
+    v = np.asarray(load_h5(str(tmp_path / "Output" / "Obj" / "Obj_0000.h5"))["Obj"][0].vertices)
+    assert np.abs(v).max() <= 10.0 + 1e-6      # world units: centred box of side 2, times 10
+
+
+def test_particles_layer_is_not_interpolated(tmp_path, snapshots):
+    snapshots("par")
+    r = pipeline.run(_cfg(tmp_path, load={"type": "particles", "ptype": "io", "fields": ["frac"]},
+                          layers=[{"type": "particles", "fields": ["frac"]}]))
+    assert r["interpolated_frames"] == [] and r["unfilled_frames"] == [2]
+    assert os.path.exists(tmp_path / "Output" / "Obj" / "Obj_0004.h5")
+
+
+def test_custom_plugin_file(tmp_path, snapshots):
+    snapshots("par", numbers=(0, 1))
+    plugin = tmp_path / "my_plugin.py"
+    plugin.write_text('''
+import os, json
+from astrocanvas.backend import register
+
+@register("op", "double_frac")
+def double_frac(data, options, context):
+    data.fields.data["frac2"] = data.fields["frac"] * options["factor"]
+    return data
+double_frac.options = {"factor": 2.0}
+
+@register("layer", "stats")
+class Stats:
+    kind = "table"
+    options = {"field": "frac2"}
+    def prepare(self, data, o, cfg, context):
+        return data
+    def write(self, data, name, frame, o, cfg, context):
+        path = os.path.join(cfg["output"]["dir"], name, f"{name}_{frame:04d}.json")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        json.dump({"max": float(data.fields[o["field"]].max())}, open(path, "w"))
+        return {"files": [path], "facts": {"max": float(data.fields[o["field"]].max())}}
+''')
+    cfg = _cfg(tmp_path, load={"type": "particles", "ptype": "io", "fields": ["frac"]},
+               ops=[{"op": "double_frac", "factor": 3.0}], layers=[{"type": "stats"}],
+               plugins=[str(plugin)])
+    with open(tmp_path / "pipeline.json", "w") as fh:
+        json.dump(cfg, fh)
+    assert pipeline.check(str(tmp_path / "pipeline.json")) == []
+    r = pipeline.run(str(tmp_path / "pipeline.json"))
+    assert r["exports"][0]["facts"]["Obj"]["max"] == pytest.approx(3.0, rel=0.05)
+    assert "stats" in pipeline.available("layer")
+
+
+def test_resume_skips_finished_frames(tmp_path, snapshots):
+    snapshots("par", numbers=(0, 1, 2))
+    cfg = _cfg(tmp_path, load={"type": "particles", "ptype": "io"},
+               layers=[{"type": "surface", "threshold": 0.5, "res": 16}])
+    pipeline.run(cfg)
+    os.remove(tmp_path / "Output" / "Obj" / "Obj_0001.h5")
+    r = pipeline.run(cfg, output={"resume": True})
+    assert r["resumed_frames"] == [0, 2] and [e["frame"] for e in r["exports"]] == [0, 1, 2]
+    assert os.path.exists(tmp_path / "Output" / "Obj" / "Obj_0001.h5")
+
+
+@pytest.mark.skipif(multiprocessing.get_start_method(allow_none=False) != "fork",
+                    reason="the patched yt.load only reaches worker processes with fork")
+def test_workers_give_the_same_files(tmp_path, snapshots):
+    snapshots("par")
+    layers = [{"type": "surface", "threshold": 0.5, "res": 16}]
+    a = pipeline.run(_cfg(tmp_path, load={"type": "particles", "ptype": "io"}, layers=layers))
+    b = pipeline.run(_cfg(tmp_path, load={"type": "particles", "ptype": "io"}, layers=layers,
+                          output={"dir": str(tmp_path / "Par"), "workers": 2}))
+    assert [e["frame"] for e in b["exports"]] == [0, 1, 2, 3, 4] and b["interpolated_frames"] == [2]
+    for f in range(5):
+        x = load_h5(str(tmp_path / "Output" / "Obj" / f"Obj_{f:04d}.h5"))["Obj"][0]
+        y = load_h5(str(tmp_path / "Par" / "Obj" / f"Obj_{f:04d}.h5"))["Obj"][0]
+        np.testing.assert_array_equal(x.vertices, y.vertices)
+
+
+def test_volume_levels_end_to_end(tmp_path, snapshots):
+    pytest.importorskip("openvdb")
+    snapshots("amr")
+    r = pipeline.run(_cfg(tmp_path, load={"type": "volume", "layout": "levels"},
+                          layers=[{"type": "volume", "log": True}], space={"scale": 100}))
+    m = json.load(open(tmp_path / "Output" / "sequence.json"))
+    assert sorted(m["streams"]) == ["Obj_level_0", "Obj_level_1"]
+    assert m["field"] == "density" and m["field_range"][1] == pytest.approx(np.log10(5.01), abs=0.01)
+    assert "core" in m["frames"][0]["facts"]["Obj"] and r["interpolated_frames"] == [2]
+    side = json.load(open(tmp_path / "Output" / "Obj_level_0" / "Obj_level_0_0000.vdb.json"))
+    assert side["grids"][0]["log"] and side["bounds"]["right_edge"] == [100.0] * 3
+
+
+def test_cli_check_and_set(tmp_path, capsys):
+    from astrocanvas.cli import main, _set
+    (tmp_path / "Data").mkdir()
+    good = tmp_path / "good.json"
+    good.write_text(json.dumps({"input": {"dir": "Data"}, "load": {"type": "particles"},
+                                "layers": [{"type": "particles"}]}))
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps({"input": {"dir": "Data"}, "layers": [{"type": "volume", "colour": 1}]}))
+    assert main(["check", str(good)]) == 0
+    assert main(["check", str(bad)]) == 1 and "colour" in capsys.readouterr().out
+    o = {}
+    _set(o, "output.workers=4"); _set(o, "name=Run2"); _set(o, "space.center=true")
+    assert o == {"output": {"workers": 4}, "name": "Run2", "space": {"center": True}}

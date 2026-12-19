@@ -1,74 +1,66 @@
 # Processing Volume Data
 
-*Covers `Backend/volume_data.py`, `Backend/grid_to_surface.py`, and `Backend/grid_to_vdb.py`.*
+*Covers `Backend/volume_data.py`, `Backend/grid_to_surface.py`, and `Backend/volume_export.py`.*
 
 Volume data refers to simulation snapshots produced by **grid-based** codes, often using an **Adaptive Mesh Refinement (AMR)** algorithm, which represent the fluid on a hierarchy of nested rectangular grid blocks — finer blocks are added on top of coarser ones wherever extra resolution is needed. [Athena++](https://www.athena-astro.app/) is one example of a grid-based (Godunov) hydrodynamics code, and is used as the running example throughout this page.
 
 ## Overview of Volume Data Pipeline
 
-The recommended reading order is: start with the one-shot export example, then drill down into the lower-level API if you need finer control. The high-level export path is the simplest way to go from a snapshot directory to Blender-friendly VDB files, while the lower-level routines are still kept available for custom inspection and manual pipeline building.
+The recommended reading order is: start with the `pipeline.json` example, then drill down into the lower-level API if you need finer control. A pipeline is the simplest way to go from a snapshot directory to Blender-friendly VDB files, while the lower-level routines stay available for custom inspection and your own scripts.
 
-### A high-level pipeline: `export_volume_vdb_sequence(...)` and `export_volume_surface_sequence(...)`
+### A high-level pipeline: `pipeline.json`
 
-These are the integrated workflows for turning a snapshot directory into Blender-ready files in one call. See also the [Readme Quickstart](https://github.com/Stanley-Lee-glitch/AstroCanvas#quickstart) for the full end-to-end example including the Blender-side import.
+One settings file turns a snapshot directory into Blender-ready files (all keys: [Pipeline](../Pipeline.md)).
+See also the [Readme Quickstart](https://github.com/Stanley-Lee-glitch/AstroCanvas#quickstart) for the Blender-side import.
 
 **Volume → VDB sequence**, for volume rendering:
+```json
+{
+  "name": "Gas",
+  "input":  {"dir": "snapshots"},
+  "load":   {"type": "volume", "vtype": "gas", "fields": ["density"], "layout": "auto"},
+  "layers": [{"type": "volume", "log": true}],
+  "output": {"dir": "exports"}
+}
+```
 ```python
-from astrocanvas.backend import export_volume_vdb_sequence
-
-result = export_volume_vdb_sequence(
-    input_dir="snapshots",
-    output_dir="exports",
-    field="density",
-    vtype="gas",
-    preview_every=10,
-    log=True,
-    multi_vdb=True,
-    layout="auto",    # "levels" for one seamless grid per AMR level, "blocks" for the simulation's blocks
-)
-
-print(result["field_range"])          # global (min, max) used for material scaling
-print(result["interpolated_frames"])  # missing / failed snapshots filled from their neighbours
+import astrocanvas
+result = astrocanvas.run("pipeline.json")      # or: astrocanvas run pipeline.json
+print(result["field_ranges"])          # global (min, max) of each field, for material scaling
+print(result["interpolated_frames"])   # missing / failed snapshots filled from their neighbours
 ```
 
-Every VDB is written with a `.vdb.json` sidecar (grid names, value ranges, boxes, and
-exporter-specific `extra` data such as the AMR level box or the core position). The
-Blender side reads this file instead of guessing from file names.
+`layout`: `"levels"` for one seamless grid per AMR level, `"blocks"` for the simulation's blocks, `"auto"`
+for `"levels"` when blocks overlap. Every VDB is written with a `.vdb.json` sidecar (grid names, value
+ranges, units, boxes, and `extra` data such as the AMR level box or the core position). The Blender side
+reads this file instead of guessing from file names.
 
-**Volume → surface HDF5 sequence**, for isosurface rendering instead of a volume:
-```python
-from astrocanvas.backend import export_volume_surface_sequence
-
-export_volume_surface_sequence(
-    input_dir="snapshots",
-    output_dir="exports",
-    field="density",
-    vtype="gas",
-    threshold=None,   # auto-computed once from the first frame, then reused for all frames
-)
+**Volume → surface HDF5 sequence**, for isosurface rendering instead of a volume: use a `surface` layer
+(it can sit next to the `volume` layer in the same pipeline):
+```json
+"layers": [{"type": "surface", "field": "density", "threshold": 1e-21}]
 ```
-> **Note:** this function is marked `status: "immature_amr_merge_prototype"` in its return dict — it stitches together per-block (or, with `layout="levels"`, per-level, dropping triangles inside the next finer level) surfaces from an AMR hierarchy, and hasn't been validated across a wide range of AMR layouts. Treat the merged surface as a starting point, not a guaranteed-watertight mesh.
+> **Note:** on AMR data the surface is stitched together per block (or, with `layout="levels"`, per
+> level, dropping triangles inside the next finer level), and hasn't been validated across a wide range
+> of AMR layouts. Treat the merged surface as a starting point, not a guaranteed-watertight mesh.
 
-
-Use this as the default entry point when you want the whole volume-export workflow; the lower-level tools below are there for custom inspection or specialized processing.
-
-What it does internally:
+What a run does:
 
 1. `export_sequence()` (in `Backend/workflow.py`, see [Architecture](../Architecture.md#the-export-loop-export_sequence)) walks the snapshot list: it finds gaps in the
-   numbering, loads each snapshot, and fills missing or failed snapshots (up to `max_interp_gap`
+   numbering, loads each snapshot, and fills missing or failed snapshots (up to `frames.max_gap`
    in a row) by linear interpolation of their neighbours. Only those neighbours stay in memory.
-   Every `export_*_sequence` function is a preset of this loop.
-2. each snapshot is loaded with `yt.load()` + `load_volume()`
-3. `hierarchy_to_multiple_vdbs(..., frame=N)` exports the frame to one file per level, `Output/<object>_level_<L>/<object>_level_<L>_NNNN.vdb`, each with its `.vdb.json` sidecar; `Output/sequence.json` lists every frame (see [Architecture](../Architecture.md#the-sequence-manifest-sequencejson))
-4. previews are saved every `preview_every` frames using the final global range
-5. the final global min/max is printed so the Blender material can reuse the same scale
+   With `output.workers` it exports several snapshots at once; with `output.resume` it skips
+   frames an earlier run finished.
+2. each snapshot is loaded by the `volume` loader (`yt.load()` + `load_volume()`)
+3. the `volume` layer calls `write_volume(..., frame=N)`: one file per level, `Output/<name>_level_<L>/<name>_level_<L>_NNNN.vdb`, each with its `.vdb.json` sidecar; `Output/sequence.json` lists every frame (see [Architecture](../Architecture.md#the-sequence-manifest-sequencejson))
+4. the global min/max of every field goes into `sequence.json` (`field_ranges`), so the Blender material can reuse the same scale
 
 ### A Lower-Level example: load + inspect + export
 
 ```python
 import yt
 from astrocanvas.Backend.volume_data import load_volume
-from astrocanvas.Backend.grid_to_vdb import hierarchy_to_multiple_vdbs
+from astrocanvas.backend import write_volume
 
 # 1) load a single snapshot
 snapshot = "snapshot_000.hdf5"
@@ -89,13 +81,8 @@ hierarchy.analyze_field_data(
     value_ranges={"density": analysis["ranges"]["density"]},
 )
 
-# 4) export the frame to VDB files
-hierarchy_to_multiple_vdbs(
-    hierarchy,
-    field="density",
-    file_name_prefix="frame_0000/density",
-    log=True,
-)
+# 4) export the frame to VDB files: density/density_l<L>_b<B>.vdb (or density_level_<L>.vdb for layout="levels")
+write_volume(hierarchy, "density", fields="density", log=True)
 ```
 
 ## Data Structures
@@ -173,7 +160,7 @@ hierarchy = load_volume(ds, fields=["density"], region=box)
      fine; with several disjoint regions per level the level box is their bounding box.
    - `region` clips every level box to the region's bounding box (snapped to whole cells).
 
-`hierarchy_to_multiple_vdbs` writes a `"levels"` hierarchy as `<prefix>_level_<L>.vdb`; each
+`write_volume` writes a `"levels"` hierarchy as `<stream>_level_<L>.vdb`; each
 sidecar's `extra` holds `level`, `coarsest`, `child_bounds` (the next finer box) and `core` (densest
 gas, `field_ops.find_core`), all in world units.
 
@@ -237,24 +224,6 @@ hierarchy = load_volume(ds, vtype="gas", fields=["density"])
 print(hierarchy.field_ranges["density"])
 ```
 
-### ```export_volume_vdb_sequence(input_dir, output_dir, start_frame=None, end_frame=None, object_name=None, vtype="gas", field="density", log=True, verbose=False, multi_vdb=True, layout="auto", interpolate_missing=True, max_interp_gap=3, scale=1.0, preview_every=10, preview_dir=None, zip_output=False, delete_unzipped=False) -> dict```
-
-`start_frame` / `end_frame` are positions in the sorted snapshot list, not snapshot numbers.
-With `layout="levels"` the files are `frame_NNNN/<object>_frame_<N>_level_<L>.vdb` (+ `.vdb.json`).
-`zip_output=True` also writes `output_dir.zip`, which `setup_animation` can import directly.
-
-Loads a snapshot directory once, exports all frames to VDB folders, saves preview images every `preview_every` frames, and reports the final global field range for Blender.
-
-This is the simplest pathway when you want:
-- one backend pass over the snapshot files,
-- periodic preview images,
-- and one consistent `field_min` / `field_max` range for the Blender material.
-
-```python
-result = export_volume_vdb_sequence("snapshots", "exports", field="density", multi_vdb=True)
-print(result["field_range"])
-```
-
 ### ```analyze_grid_structure(ds) -> GridStructureReport```
 
 Inspects `ds.index.grids`, grouping by level and checking pairwise for overlap. Returns a report with:
@@ -267,59 +236,37 @@ It's useful for inspecting a dataset's grid layout in detail.
 
 To bring a volume into Blender for volume rendering (rather than extracting a surface from it), export to [OpenVDB](https://www.openvdb.org/) (`.vdb`) — a hierarchical, sparse volumetric format used across VFX/rendering tools (Blender, Houdini, ...) that Blender imports natively.
 
-Every function here writes through `vdb_io.write_vdb`, so each `.vdb` gets a `.vdb.json` sidecar
-(see [Architecture](../Architecture.md#the-vdbjson-sidecar)), and each returns the sidecar path(s).
+`write_volume` is the one VDB writer for grids and AMR hierarchies (the `volume` layer of a pipeline
+calls it). It writes through `vdb_io.write_vdb`, so each `.vdb` gets a `.vdb.json` sidecar
+(see [Architecture](../Architecture.md#the-vdbjson-sidecar)), and it returns the sidecar paths.
 
-### ```grid_to_vdb(grid_data, field="density", scale=1.0, file_path=None, log=True, verbose=True, fields=None, normalize=False, object_name=None, extra=None, background=None)```
-
-Exports a `GridBlock` to one `.vdb` file, one grid per field.
+### ```write_volume(data, stream, frame=None, fields=None, log=False, space=None, split="auto", bands=None, band_options=None, half_float=False, object_name=None, extra=None, background=None, units=None, core_field=None) -> list[str]```
 
 | Param | Default | Meaning |
 |---|---|---|
-| `field` / `fields` | `"density"` / `None` | Field to export, or a list of fields (each becomes a grid with that name). |
-| `scale` | `1.0` | World units per data unit (ignored when `normalize=True`). |
-| `file_path` | `None` | Output path with or without `.vdb`; default `Block_<id>.vdb`. |
-| `log` | `True` | Write `log10` of the field (floored away from zero), for fields spanning many decades. |
-| `normalize` | `False` | Centre the box on the origin and scale its longest side to 1. |
-| `extra` | `None` | Exporter-specific data stored in the sidecar's `extra`. |
-| `background` | `None` | VDB background value (default: just below each grid's minimum). |
+| `data` | | a `GridBlock` (one grid, e.g. an SPH deposit) or a `FieldHierarchy` |
+| `stream` | | output path stem, e.g. `"Output/Gas"`. With `frame=N` the file is `Output/Gas/Gas_NNNN.vdb` (the numbered sequence Blender plays on one object); with `frame=None` it is `Output/Gas.vdb` |
+| `fields` | all | field name or list; each becomes a grid with that name |
+| `log` | `False` | write `log10` of the field (floored away from zero), for fields spanning many decades; recorded per grid in the sidecar |
+| `space` | `None` | code units -> world units: `{"scale": s}`, `{"center": true}`, `{"fit": L}` or a mix (`{"center": true, "fit": 1}` = box in [-0.5, 0.5]). The same rule as a pipeline's `space` |
+| `split` | `"auto"` | `FieldHierarchy` only, see below |
+| `bands`, `band_options` | `None` | glass-band layers instead of `fields`: the band field of each layer (and its gradient) is written and the layer list goes into the sidecar ([Particle data](Particle_Data.md#glass-band-vdbs)) |
+| `half_float` | `False` | 16-bit floats, about 1/3 of the file size |
+| `object_name` | stream name | name stored in the sidecar and used for grid names |
+| `extra` | `None` | anything else you want Blender to know, stored in the sidecar's `extra` |
+| `background` | `None` | VDB background value (default: just below each grid's minimum) |
+| `units` | `None` | `{field: unit}` stored per grid |
+| `core_field` | first field | `split="levels"`: field whose densest point is stored as `core` |
 
-### Exporting a full `FieldHierarchy`
+**`split`** decides how a `FieldHierarchy` becomes files, i.e. whether it becomes one Blender object or many:
 
-Two options, differing in whether the hierarchy becomes one Blender object or many:
-
-#### ```hierarchy_to_vdb(hierarchy, field="density", file_name_prefix="volume", scale=1.0, log=True, file_path=None)```
-
-Exports **all levels, all blocks** into a **single** `.vdb` file, one internal grid per block (named `<object>_l<level>_b<block>`). The whole `FieldHierarchy` becomes one Blender volume object made of nested internal grids (Cycles only).
-
-```python
-hierarchy_to_vdb(hierarchy, field="density", file_name_prefix="frame_0050")
-```
-
-#### ```hierarchy_to_multiple_vdbs(hierarchy, field="density", file_name_prefix=None, scale=1.0, log=True, verbose=False, frame=None)```
-
-Writes several files, depending on `hierarchy.layout`. With `frame=N` each file goes into its own stream folder,
-`{prefix}_level_{L}/{name}_level_{L}_NNNN.vdb` (the numbered sequence Blender plays on one object); with `frame=None`
-the names below are used as they are:
-
-- **`"levels"`**: one file per AMR level, `{prefix}_level_{L}.vdb`. The sidecar's `extra` holds `level`,
-  `coarsest`, `child_bounds` (box of the next finer level) and `core` (densest gas, from the finest level),
-  all in world units. `amr_level_band_material` and the core-tracking camera read these.
-- **`"blocks"`**: one file per simulation block, `{prefix}_l{level}_b{block_id}.vdb`.
-
-It also prints the global min/max of the field across all files.
-
-### Single file vs. multiple files
-
-| | `hierarchy_to_vdb` | `hierarchy_to_multiple_vdbs` |
+| `split` | Files | Blender result |
 |---|---|---|
-| Blender result | One volume object, nested internal grids | One object per level (or per block) |
-| Per-level visibility and materials | No | Yes |
-| Used by `export_volume_vdb_sequence` | with `multi_vdb=False` | with `multi_vdb=True` (default) |
-| Seamless AMR rendering | No | Yes, with `layout="levels"` + `amr_level_band_material` |
-| Applying one shader uniformly | `create_combined_grid_material` | One shared material, or a per-object builder |
+| `"levels"` (the `"auto"` choice for `layout="levels"`) | one per AMR level, `<stream>_level_<L>` | one object per level; the sidecar's `extra` holds `level`, `coarsest`, `child_bounds` (box of the next finer level) and `core` (densest gas, from the finest level), all in world units. `amr_level_band_material` and the core-tracking camera read these. Seamless AMR rendering |
+| `"blocks"` (the `"auto"` choice otherwise) | one per simulation block, `<stream>_l<L>_b<B>` | one object per block |
+| `"single"` | one file, one internal grid per block (`<name>_l<L>_b<B>`) | one volume object made of nested internal grids (Cycles only); `create_combined_grid_material` shades it |
 
-Use `hierarchy_to_multiple_vdbs` with `layout="levels"` for AMR data; use `hierarchy_to_vdb` for a single static frame you want to treat as one object.
+Use `split="levels"` with `layout="levels"` for AMR data; use `"single"` for a static frame you want to treat as one object.
 
 ## Extracting Surfaces from a Volume
 

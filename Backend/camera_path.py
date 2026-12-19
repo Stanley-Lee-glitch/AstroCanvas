@@ -13,6 +13,9 @@ Shared by the Blender camera (Blender_Import/core_tracking.py) and the WebGL vie
 
 import math
 
+import logging
+logger = logging.getLogger("astrocanvas")
+
 
 def _smoothstep(x: float) -> float:
     x = min(max(x, 0.0), 1.0)
@@ -81,9 +84,9 @@ def core_track(
         }
     if verbose:
         if i0 is None:
-            print(f"Core tracking: peak never reaches {form_value}; camera stays on home.")
+            logger.debug(f"Core tracking: peak never reaches {form_value}; camera stays on home.")
         else:
-            print(f"Core tracking: core forms at frame {frames[i0]} (peak {cores[frames[i0]]['max']:.2f}); "
+            logger.debug(f"Core tracking: core forms at frame {frames[i0]} (peak {cores[frames[i0]]['max']:.2f}); "
                   f"locked on by frame {frames[min(i0 + int(math.ceil(zoom_frames)), len(frames) - 1)]}.")
     return track
 

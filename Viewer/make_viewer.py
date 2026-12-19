@@ -371,7 +371,7 @@ def stromgren(npz, out, inline, look_path):
                 fade=[0.42, 0.5], views=dict(default=float(np.linalg.norm(cam)), close=1.0, inside=0.3), camdir=cam)
     return write(meta, [pack(q, q.shape[1])], out, inline, "Strömgren ionisation front",
                  "SWIFT/CHIMES snapshot 0060 · nitrogen ion shells · glass-band look",
-                 "Shells and colours from Stromgren_Backend.py and look.json: NI contour 0.5, NII/NIII ridge 0.9, NIV contour 0.6. "
+                 "Shells and colours from pipeline.json and look.json: NI contour 0.5, NII/NIII ridge 0.9, NIV contour 0.6. "
                  "Each shell is integrated on its own, normalised to its 99.95th percentile, face-on parts dimmed and merged with a per-pixel max, "
                  "like composite_glass_bands.",
                  "An interactive 3D viewer for an ionisation front around a star, drawn with WebGL in the browser. "

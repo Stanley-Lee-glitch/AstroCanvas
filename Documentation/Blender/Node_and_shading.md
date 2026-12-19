@@ -65,7 +65,7 @@ and by `amr_level_band_material`.
 ### ```amr_level_band_material(centers, widths=0.09, amplitudes=None, colors=None, cmap_name="turbo", vmin=None, vmax=None, fade=None, fade_center=(0,0,0), frame_fade=None, blend=(0.8, 0.95), absorption=0.0)```
 
 Returns a builder for `setup_volume_animation(..., material=...)` on exports made with
-`export_volume_vdb_sequence(layout="levels")`: for each imported level it reads the grid name, the level box
+a `volume` layer on `layout: "levels"` data: for each imported level it reads the grid name, the level box
 and the next finer box from the sidecar and calls `create_band_material`. `frame_fade` (`{frame: (center, (r0, r1))}`,
 e.g. from `setup_core_tracking_camera`) moves the fade sphere per frame.
 
@@ -97,7 +97,7 @@ on its own with a white band material, normalised on its own, and the layers are
 **maximum** instead of a sum. A thin shell is brightest where you see it edge-on, so edges glow while faces stay
 see-through, and overlapping shells never add up to white.
 
-The layers come from the VDB sidecar written by `grid_to_band_vdb` (or `export_particle_vdb_sequence(..., bands=...)`),
+The layers come from the VDB sidecar written by a `volume` layer with `bands` (or `write_volume(..., bands=...)`),
 so after `setup_volume_animation` nothing else needs to be passed.
 
 ### ```render_glass_bands(output_path, layers=None, objects=None, samples=8, absorption=0.0, fade=(0.42, 0.5), tone=None, keep_layer_images=True) -> str```
@@ -137,7 +137,7 @@ for frame in sorted(frames):
 
 Shows the glass look **live** (Eevee viewport in Rendered mode, or F12) without the per-layer renders: puts `create_live_glass_material` on the band volumes, switches the scene to Eevee (black world, Raw view transform with the tone gamma, fine volumetrics) and, when Blender has a window, sets every 3D viewport to Rendered through the scene camera. Same `objects`, `layers`, `fade` and `tone` as `render_glass_bands`.
 
-The shader needs the gradient grids that `grid_to_band_vdb` writes (`<grid>_grad`, Vec3, only near each shell, plus `crossings` per layer in the sidecar). For a band VDB exported before they existed, run `backend.add_band_gradients("<file>.vdb")` once. Each shell crossing gets the same brightness however thick the shell is, times `face / sqrt(|N.I|^2 + face^2)` (1 edge-on, `face` face-on), divided by the layer's `crossings`.
+The shader needs the gradient grids that `write_volume(..., bands=...)` writes (`<grid>_grad`, Vec3, only near each shell, plus `crossings` per layer in the sidecar). For a band VDB exported before they existed, run `backend.add_band_gradients("<file>.vdb")` once. Each shell crossing gets the same brightness however thick the shell is, times `face / sqrt(|N.I|^2 + face^2)` (1 edge-on, `face` face-on), divided by the layer's `crossings`.
 
 | `live` key | Default | Meaning |
 |---|---|---|

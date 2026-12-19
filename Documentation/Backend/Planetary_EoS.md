@@ -63,7 +63,7 @@ sharp liquid/vapour boundary there.
 
 ## 3. From state to visual effect
 
-The backend (`Example/Planet_Impact/Planet_Impact_Backend.py`) splits each particle's mass into
+The backend (the `planet_impact` layer in `Example/Planet_Impact/planet_impact.py`, run by its `pipeline.json`) splits each particle's mass into
 a condensed part, m (1 − x_v), and a vapour part, m x_v, and puts them on a grid:
 
 | Material | Criterion | Drawn as | Look (Blender script) |
