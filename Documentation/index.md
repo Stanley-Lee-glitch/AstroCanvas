@@ -134,7 +134,7 @@ The `Example/` folder has one notebook per example. Star Formation and Strömgre
 - `Stromgren_Ionization_Front/Stromgren_Ionization_Front.ipynb`: SPH snapshot, ion-fraction band VDB, glass-band render
 - `Planet_Impact/Planet_Impact.ipynb`: SPH impact with material states (ANEOS): gas as a volume, the planet as a mesh, debris as fragments; `Planet_Impact.blend` runs the Blender step from inside Blender
 
-The example data (simulation snapshots and the full backend output) is in the public [AstroCanvas data](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing) Google Drive folder; the README says where each file goes in your clone.
+The example data (simulation snapshots and the full backend output) is in the public [AstroCanvas data](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing) Google Drive folder; `python Tools/get_example_data.py stromgren` (or `planet_impact`, `star_formation`, `all`) downloads it into the right folders of your clone, and the README says where each file goes if you download it by hand.
 
 ## Main modules
 

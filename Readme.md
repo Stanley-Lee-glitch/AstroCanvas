@@ -83,7 +83,22 @@ same files.
 
 #### Step 1b: Put the example data in place
 
-Download what you need from the [Drive folder](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing) (each example has its own subfolder; in
+One command from inside your clone downloads the data straight into the right folders
+(only the Python standard library is needed, nothing to install first):
+
+```bash
+python Tools/get_example_data.py stromgren        # 84 MB: snapshot + precomputed VDB, renders without the backend
+python Tools/get_example_data.py planet_impact    # 3.6 GB: 300 SPH snapshots
+python Tools/get_example_data.py star_formation   # 8.7 GB: 29 Athena++ snapshots
+python Tools/get_example_data.py all              # everything
+python Tools/get_example_data.py --list           # sizes, and what you already have
+```
+
+Files that are already in place are skipped, so an interrupted download can be run again.
+`--only PATTERN` picks some files, for example
+`python Tools/get_example_data.py star_formation --only '*00140*'` for one snapshot.
+
+To do it by hand instead, download what you need from the [Drive folder](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing) (each example has its own subfolder; in
 Drive, select files or a folder and choose **Download**) and put it into your clone like this:
 
 | Drive folder | What it holds | Put it in your clone at | Size |

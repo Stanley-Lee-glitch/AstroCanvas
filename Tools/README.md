@@ -1,5 +1,21 @@
 # Tools
 
+## `get_example_data.py`: download the example data
+
+Downloads the example snapshots and the precomputed Strömgren output from the
+[AstroCanvas data](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing)
+Google Drive folder into the right `Example/*/Data/` and `Output/` folders. Standard library only.
+
+```bash
+python Tools/get_example_data.py --list                 # examples, sizes, what you have
+python Tools/get_example_data.py stromgren planet_impact
+python Tools/get_example_data.py star_formation --only '*00140*'   # one snapshot
+```
+
+The file list (Drive file id, target path and size of every file) is in
+`example_data.json`. When files are added to or replaced in the Drive folder,
+update that list: a replaced file gets a new id.
+
 ## `extract_snapshot.py`: shrink snapshots for sharing
 
 Raw simulation snapshots carry many fields AstroCanvas never reads (potential,
