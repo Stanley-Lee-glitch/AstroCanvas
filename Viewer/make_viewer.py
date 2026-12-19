@@ -305,7 +305,7 @@ def star_formation(files, out, inline, lines=None, form_value=3.3, zoom_snapshot
     meta = dict(mode="amr", N=128, maxLevels=8, half=64.0, lo=LO, hi=HI, frames=frames,
                 start=len(frames) - 1 if len(frames) > 1 else 0,
                 bands=dict(centers=[-1.0, -0.3, 0.4, 1.2, 2.0, 3.0, 4.2, 5.4, 6.2, 7.0], vmin=-1.3, vmax=7.3, base=0.003),
-                views=dict(full=165, mid=22, inner=2.6, core=0.45), coreViews=["inner", "core"], camdir=[1, 0.75, 0.6])
+                views=dict(full=165, mid=22, inner=2.6), coreViews=["inner"], camdir=[1, 0.75, 0.6])
     add_auto_camera(meta, form_value, zoom_snapshots)
     if lines:
         meta["lines"] = []
@@ -321,16 +321,10 @@ def star_formation(files, out, inline, lines=None, form_value=3.3, zoom_snapshot
     title = "Star formation" if len(files) > 1 else "Star formation, " + frames[0]["label"].split(" ·")[0]
     return write(meta, blobs, out, inline, title,
                  "Athena++ DiskForm · nested AMR levels · log10 density bands",
-                 "Same bands as Star_Formation_Blender.py (turbo colours, width 0.09 dex, amplitude 0.003·10^(0.55·Δlog ρ)), emission only, "
-                 "levels blended like amr_level_band_material. Inner and Core views follow the densest cell of the current snapshot."
-                 + (" " + AUTO_NOTE if "autocam" in meta else ""),
+                 "",
                  "An interactive 3D volume viewer for a star formation simulation, drawn with WebGL ray marching in the browser. "
                  "Play the collapse over time, drag to orbit, scroll to zoom through nested refinement levels and fly with WASD keys. "
                  "Glowing coloured density bands, like a game camera inside a nebula.", 35)
-
-AUTO_NOTE = ("Auto camera (default) takes the same path as the Blender example's VIEW=track: it shows the whole cloud, "
-             "flies in once the peak log10 density reaches FORM_VALUE and follows the collapsing core. "
-             "Zoom, pan, fly or a view button take over; Auto camera hands it back.")
 
 def refresh_camera(out, form_value=3.3, zoom_snapshots=40.0):
     """Recompute the auto camera of a built sf viewer folder (data.json + view.json, or an old baked
@@ -355,8 +349,7 @@ def refresh_camera(out, form_value=3.3, zoom_snapshots=40.0):
                            _help="The path itself is precomputed in data.json; change these with `make_viewer.py camera DIR`.")
     else:
         data.pop("autocam", None); cam.pop("auto", None)
-    note = view.get("note", "").split(" Auto camera (default)")[0]
-    view["note"] = note + (" " + AUTO_NOTE if "autocam" in data else "")
+    view["note"] = view.get("note", "").split(" Auto camera (default)")[0]      # old pages appended AUTO_NOTE here
     return write_folder(out, data, view, inline=not (out / "data").exists() and not (out / "data.json").exists())
 
 def stromgren(npz, out, inline, look_path):
