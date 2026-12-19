@@ -7,7 +7,7 @@ snapshots, about 78 MB, in the background and shows its progress next to the tim
 
 | Viewer | What it shows |
 |---|---|
-| [Star Formation, animated](viewer/star-formation/index.html) | all shipped snapshots: play (Space), scrub, blend between snapshots; the **Auto camera** (on by default) frames the cloud, flies in as the core collapses and follows it; Inner/Core views follow the core too. **Magnetic field lines** (Cloud, Core, Disk sets, coloured by log \|B\|) can be shown or hidden with the *Show magnetic field lines* box or `B`; open it [with lines](viewer/star-formation/index.html?bfield=1) or [without](viewer/star-formation/index.html?bfield=0) |
+| [Star Formation, animated](viewer/star-formation/index.html) | all shipped snapshots: play (Space), scrub, blend between snapshots; the **Auto camera** (on by default) frames the cloud, flies in as the core collapses and follows it; the Inner view follows the core too. **Magnetic field lines** (Cloud, Core, Disk sets, coloured by log \|B\|) can be shown or hidden with the *Magnetic field lines* box under the views or `B`; open it [with lines](viewer/star-formation/index.html?bfield=1) or [without](viewer/star-formation/index.html?bfield=0) |
 | [Strömgren ionisation front](viewer/stromgren/index.html) | nitrogen ion shells with the `look.json` glass-band colours; click a shell to hide it |
 | [Planet Impact](viewer/planet-impact/index.html) | condensed-material surface, vapour/spray volume and debris, coloured by temperature, 31 snapshots (0 to 5.8 h) with a time slider and Play |
 

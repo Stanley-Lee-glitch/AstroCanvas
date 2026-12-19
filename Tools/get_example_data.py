@@ -97,6 +97,26 @@ def download_viewer(viewer, root):
                 os.remove(leftover)
 
 
+def refresh_viewer(viewer, root):
+    """Bring a downloaded viewer up to date with this clone: index.html is the generic
+    Viewer/viewer.html (the same page for every dataset), and Example/<name>/view.json, when
+    the repository has one, replaces the zip's view.json (the look and camera). So a fix to
+    the page or the look reaches the viewers with a git pull, without repacking the zip."""
+    folder = os.path.join(root, viewer["path"])
+    if not os.path.isdir(folder):
+        return []
+    done = []
+    page, index = os.path.join(REPO, "Viewer", "viewer.html"), os.path.join(folder, "index.html")
+    if os.path.isfile(page) and os.path.isfile(os.path.join(folder, "data.json")):   # not a self-contained (inline) page
+        shutil.copyfile(page, index)
+        done.append("index.html")
+    look = os.path.join(REPO, viewer["unzip_to"], "view.json")
+    if os.path.isfile(look):
+        shutil.copyfile(look, os.path.join(folder, "view.json"))
+        done.append("view.json")
+    return done
+
+
 PART_SIZE = 6_800_000   # the Google Drive connector uploads at most ~7 MB per file
 
 
@@ -254,8 +274,15 @@ def main(argv=None):
         for f in files:
             if not have(f, args.dest):
                 todo.append((f["path"], f["size"], lambda f=f: download_file(f, args.dest)))
+    def refresh_all():
+        for n in names:
+            viewer, _ = selected(n)
+            if viewer and have_viewer(viewer, args.dest):
+                refresh_viewer(viewer, args.dest)
+
     need = sum(size for _, size, _ in todo)
     if not todo:
+        refresh_all()
         print("Everything is already in place.")
         return 0
     print(f"{len(todo)} item(s) to download, about {human(need)}, into {os.path.abspath(args.dest)}")
@@ -280,6 +307,7 @@ def main(argv=None):
                 return 130
             print(f"    giving up: {err}")
             failed.append(label)
+    refresh_all()
     if failed:
         print(f"\n{len(failed)} item(s) failed. Run the same command again to retry them, or download them "
               f"by hand from {manifest['drive_folder']}:")

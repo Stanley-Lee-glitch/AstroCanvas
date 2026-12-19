@@ -17,6 +17,10 @@ python Tools/get_example_data.py --pack-viewer stromgren  # maintainers: zip a r
 The viewers are stored in Drive as `<Example>_Viewer.zip`, split into parts under 7 MB
 (the most the Google Drive connector uploads at once); the script joins the parts,
 checks the sha256 and unzips into `Example/<Example>/Viewer/`.
+After unzipping (and on every later run) the page `index.html` is replaced by this clone's
+`Viewer/viewer.html`, and `Example/<Example>/view.json`, where the repository has one, replaces
+the zip's `view.json`. A fix to the viewer page or to an example's look therefore reaches the
+downloaded viewers and the docs site with a `git pull`; only new data needs a repacked zip.
 
 The file list (Drive file id, target path and size of every file) is in
 `example_data.json`. When files are added to or replaced in the Drive folder,
