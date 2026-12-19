@@ -206,10 +206,63 @@ snapshots --pipeline.json--> Output/ (.vdb, .h5, sequence.json) --Blender settin
 }
 ```
 
-- `input`: the folder and file pattern of your snapshots.
-- `load`: `"volume"` for grid/AMR data (Athena++, Enzo, ...) or `"particles"` for SPH (SWIFT, GIZMO, ...), and the fields to read.
-- `layers`: what to write, one entry per object: `"volume"` (VDB), `"surface"` (mesh), `"particles"`.
-- `space`: code units to world units (`{"scale": 100}`, or `{"center": true, "fit": 1}`).
+Every key except `input` and `layers` is optional. Keys starting with `_` (`"_comment"`) are notes and
+are ignored. Paths are relative to the folder of `pipeline.json`.
+
+**Top level**
+
+| Key | Default | Choices |
+|---|---|---|
+| `name` | the example folder's name | name stem of the output files and Blender objects |
+| `input.dir` | `"Data"` | folder of snapshots |
+| `input.pattern` | `.athdf`, `.hdf5`, `.h5` | glob, e.g. `"*.athdf"`; set it for files with no extension |
+| `frames.start`, `frames.end` | all | positions in the sorted snapshot list (not snapshot numbers); `end` included |
+| `frames.interpolate` | `true` | fill missing or failed snapshots from their neighbours |
+| `frames.max_gap` | `3` | longest run of missing snapshots that is filled |
+| `space` | none (code units) | `{"scale": s}`, `{"center": true}`, `{"fit": L}`, or a mix: `{"center": true, "fit": 1}` puts the box in [-0.5, 0.5] |
+| `output.dir` | `"Output"` | where files and `sequence.json` go |
+| `output.workers` | `1` | snapshots exported at once (one process each) |
+| `output.resume` | `false` | skip frames an earlier run already wrote |
+| `ops` | `[]` | steps applied to every snapshot, in order, e.g. `[{"op": "phase_fields", "eos_dir": "Data/EoS"}]` |
+| `setup` | `[]` | steps run once on the first snapshot (e.g. pick a fixed box centre) |
+| `plugins` | `[]` | your own Python files that add loaders, ops, setups or layers |
+
+**`load`: read one snapshot** (`"type"` picks the loader)
+
+| Loader | Option | Default | Meaning |
+|---|---|---|---|
+| `volume` (grid/AMR: Athena++, Enzo, ...) | `fields` | `["density"]` | yt fields to read |
+| | `vtype` | `"gas"` | yt field type |
+| | `layout` | `"auto"` | `"levels"`: one seamless grid per AMR level; `"blocks"`: the code's own blocks; `"auto"`: levels when blocks overlap |
+| | `levels` | all | only these refinement levels |
+| | `yt` | `{}` | extra `yt.load` arguments, e.g. `{"units_override": {...}}` |
+| `particles` (SPH: SWIFT, GIZMO, ...) | `ptype` | `"PartType0"` | yt particle type (a wrong one stops the run and lists the types in the file) |
+| | `fields` | `[]` | extra particle fields (positions, masses, densities and smoothing lengths are always read) |
+| | `derived` | `[]` | computed fields, e.g. `[{"type": "species_fraction", "element": "N"}]` for `NI_fraction`, `NII_fraction`, ... |
+| | `yt` | `{}` | extra `yt.load` arguments |
+
+**`layers`: what to write**, one entry per object (`"type"` picks the layer; `"name"` sets its file and object name)
+
+| Layer | Option | Default | Meaning |
+|---|---|---|---|
+| `volume` → VDB | `fields` | all loaded (particles: `["density"]`) | fields to write, one VDB grid each |
+| | `log` | `false` | write log10 of the values |
+| | `split` | `"auto"` | AMR: `"levels"`, `"blocks"`, or `"single"` (one file) |
+| | `bands` | none | glass shells instead of fields: `[{"field", "mode": "contour" or "ridge", "level", "width"}]` |
+| | `band_options` | `{}` | `smooth_sigma`, `ridge_kwargs` |
+| | `half_float` | `false` | 16-bit floats, about 1/3 of the size |
+| | `core_field` | first field | AMR levels: field whose peak is stored as the core (for the tracking camera) |
+| `surface` → mesh `.h5` | `field` | `"density"` | field of the surface |
+| | `threshold` | (needed) | isosurface value |
+| | `ridge`, `ridge_options` | `false`, `{}` | a ridge surface instead of an isosurface |
+| `particles` → points `.h5` | `fields` | all loaded | values stored on each point |
+| particles in any layer | `res` | `256` | grid cells per side for the SPH deposit |
+| | `intensive` | `true` | kernel-weighted average (fractions, temperature) or per-volume deposit (mass) |
+| | `kernel_scale` | `1.0` | widen every particle's kernel |
+| | `box` | all particles | only a region: `{"center": [x, y, z], "size": L}` in code units |
+
+Built-in op: `phase_fields` (ANEOS temperature, phase, melt and vapour fractions for planetary SPH;
+options `eos_dir`, `materials`, `material_field`, `energy_field`, `vapour_threshold`).
 
 ```bash
 astrocanvas check pipeline.json     # lists mistakes before anything runs
@@ -217,8 +270,8 @@ astrocanvas run pipeline.json       # --workers 4, --resume, --start/--end, --se
 astrocanvas plugins                 # every loader, op and layer, with its options
 ```
 
-Your own calculations go in a small Python file listed under `"plugins"`. Every key is in
-[Pipeline](Documentation/Pipeline.md).
+Your own steps go in a small Python file listed under `"plugins"`; see
+[Pipeline](Documentation/Pipeline.md) for how to write one.
 
 ### 2. `view.json`: the web viewer
 
@@ -230,13 +283,63 @@ Your own calculations go in a small Python file listed under `"plugins"`. Every 
 }
 ```
 
-Every key is optional and has a default. Edit it and reload the page. See [Interactive viewer](#interactive-viewer-no-blender).
+Every key is optional: a missing key gets an automatic default from the data. Edit it and reload the
+page. `view.json` sits next to the viewer's `index.html` and `data.json` (the data description, which you
+rebuild rather than edit).
+
+**All viewers**
+
+| Key | Default | Choices |
+|---|---|---|
+| `title`, `subtitle`, `note`, `description` | from the data | texts shown on the page |
+| `theme` | `"night"` (`"ember"` for impacts) | page colours |
+| `camera.fov` | `35` (glass `30`, impact `25`) | field of view in degrees |
+| `camera.direction` | `[1, 0.75, 0.6]` | the direction the camera looks from |
+| `camera.views` | e.g. `{"full", "mid", "inner"}` | named camera distances, one button each |
+
+**Volume with density bands** (Star Formation)
+
+| Key | Default | Choices |
+|---|---|---|
+| `bands.centers` | 10 evenly spaced in the data range | log10 value of each glowing shell |
+| `bands.count` | `10` | number of bands when `centers` is not given |
+| `bands.cmap_range` | centres ± 0.3 | value range of the colour map |
+| `bands.width` | `0.09` | thickness of each band (in log10) |
+| `bands.base`, `bands.slope` | `0.003`, `0.55` | brightness per band: `base x 10^(slope x center)` |
+| `camera.follow_views` | `["inner"]` when cores are stored | views that follow the collapsing core |
+| `camera.auto.form_value`, `camera.auto.zoom_snapshots` | `3.3`, `40` | when the auto camera starts flying in, and how long it takes (rebuild with `make_viewer.py camera`) |
+| `lines` | from the data | per field-line set: `name`, `bmin`, `bmax` (colour range), `radius` |
+| `lines_visible` | `true` | show the magnetic field lines at start (`?bfield=0` or `1` in the URL overrides it) |
+
+**Glass shells** (Strömgren)
+
+| Key | Default | Choices |
+|---|---|---|
+| `shells` | colours from a turbo map | per shell (matched by `field`): `label`, `color` (RGB 0-1), `gain`, `fade_faces` |
+| `tone` | `percentile 99.95, soft 0.45, saturation 1.1, exposure 1.3, gamma 1.07, face_keep 0.57, edge_lo 0.25, edge_hi 0.6` | how the shells are combined into the image |
+| `fade` | `[0.42, 0.5]` | soft edge of the box, as a fraction of its size |
+
+**Impact** (Planet Impact)
+
+| Key | Default | Choices |
+|---|---|---|
+| `impact.t_range` | data range | temperature range of the colours |
+| `impact.point_radius` | `0.04` | debris point size |
+| `camera.elevation`, `camera.azimuth`, `camera.distance`, `camera.target` | `55`, `-90`, first view, `[0, 0, 0]` | starting camera |
+| `camera.zoom_limits` | from the box size | closest and farthest zoom |
 
 ### 3. Blender settings
 
-For now each example's Blender look is set in its `*_Blender.py` script (Strömgren already keeps
-its colours and tone in `look.json`). A single Blender settings file, read by one generic script,
-is the next step, so the Blender side will be set the same way as the other two.
+A Blender settings file (`blender.json`, read by one shared Blender script) is being built now and
+will be documented here once it lands. Until then each example sets its Blender look in its
+`*_Blender.py` script. Strömgren already reads its look from `look.json`:
+
+| Key | Choices |
+|---|---|
+| `layers.<field>` | per shell: `color` (RGB 0-1), `gain` (brightness), `fade_faces` (dim face-on parts), `live_gain`, `live_face` (live viewport only) |
+| `tone` | `percentile`, `soft`, `saturation`, `exposure`, `gamma`, `face_keep`, `edge_lo`, `edge_hi`: how the shells are combined |
+| `live.mode` | `"composite"` (the final look, in the viewport) or `"sum"` (one quicker volume shader) |
+| `live.volumetric_tile_size`, `live.face`, `live.brightness` | viewport quality and brightness |
 
 ## Quickstart
 
