@@ -61,6 +61,10 @@ They are the two ways to define your own arrays:
   `{"name": array}`, one value per particle. Here the arrays come from an external table
   (downloaded once); later ops, `deposit` and layers use them by name.
 
+Your plugin can use the standard calculations in `Backend/calculate/` (for example
+`from astrocanvas.Backend.calculate.field_ops import detect_ridges` or `sph_to_grid`), the same
+code the built-in steps call.
+
 To write your own, copy one into your example folder, change the calculation and list the file
 (a path relative to pipeline.json) under `"plugins"`.
 

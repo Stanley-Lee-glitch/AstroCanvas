@@ -11,11 +11,11 @@ sf    : Athena++ AMR snapshots (one or many: many = animation with play/scrub). 
         field-line sets traced with the field-line tool (points in units of R, R in code units).
         Animations get an automatic camera (on by default in the page): it frames the whole cloud,
         flies in once the peak log10 density reaches --form-value and follows the collapsing core,
-        the same path as the Blender example's VIEW=track (Backend/camera_path.py).
+        the same path as the Blender example's VIEW=track (Backend/calculate/camera_path.py).
 camera: recompute that camera path in an already built sf viewer and refresh its page from viewer.html
         (no snapshots needed; peaks are read back from the data PNGs).
 bfield: add animated magnetic field lines to an already built sf viewer: Cloud/Core/Disk line sets
-        (Backend/field_lines.py). Tracked by default: each line's seed is carried with the gas velocity
+        (Backend/calculate/field_lines.py). Tracked by default: each line's seed is carried with the gas velocity
         from snapshot to snapshot, so the same lines are followed and the page moves them smoothly in
         between (files need Bcc1-3 and vel1-3; DIR/data/lines_accuracy.json says how well each gap went).
         --crossfade: the older way, independent lines per snapshot cross-faded (Bcc1-3 only).
@@ -36,7 +36,15 @@ import numpy as np
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent))
-from Backend.camera_path import auto_camera_path
+from Backend.calculate.camera_path import auto_camera_path
+
+# Line sets of the Star Formation viewer: name, radius R (code units), centre, flux seeds,
+# extra seeds in dense gas (fraction), minimum line separation (x R). Matches the snapshot-100 v2 look.
+STAR_FORMATION_SETS = (
+    ("Cloud", 0.25, "origin", 35, 0.3, 0.10),
+    ("Core", 0.03, "core", 35, 0.3, 0.10),
+    ("Disk", 0.006, "core", 30, 0.5, 0.10),
+)
 
 def pack(arr, N, C=8):
     """uint8 volume -> list of grayscale PNG mosaics (C x rows of N x N slices, <= 4 Mpx each).
@@ -204,9 +212,9 @@ def add_auto_camera(meta, form_value=3.3, zoom_snapshots=40.0, smooth_snapshots=
 
 def trace_bfield(files, snaps, track=True, report=None):
     """{viewer frame index: line sets} for the files whose snapshot number is a viewer frame.
-    track=True: Backend.field_lines.track_line_sets (same lines followed over time, ids per line);
-    report = path to write the per-gap accuracy table (JSON). track=False: athdf_line_sets per file."""
-    from Backend.field_lines import athdf_line_sets, track_line_sets, gap_report
+    track=True: Backend.calculate.field_lines.track_line_sets (same lines followed over time, ids per line);
+    report = path to write the per-gap accuracy table (JSON). track=False: trace_line_sets per file."""
+    from Backend.calculate.field_lines import trace_line_sets, track_line_sets, gap_report
     use = sorted((int(re.findall(r"(\d+)\.athdf", str(fn))[0]), fn) for fn in files)
     use = [(n, fn) for n, fn in use if n in snaps]
     if not use:
@@ -214,9 +222,9 @@ def trace_bfield(files, snaps, track=True, report=None):
     if not track:
         traced = {}
         for n, fn in use:
-            traced[snaps.index(n)] = athdf_line_sets(fn); print("lines", fn, flush=True)
+            traced[snaps.index(n)] = trace_line_sets(fn, STAR_FORMATION_SETS); print("lines", fn, flush=True)
         return traced
-    frames, gaps = track_line_sets([fn for _, fn in use], log=lambda m: print(m, flush=True))
+    frames, gaps = track_line_sets([fn for _, fn in use], STAR_FORMATION_SETS, log=lambda m: print(m, flush=True))
     traced = {}
     for (n, _), fr in zip(use, frames):
         sets = {}
@@ -246,7 +254,6 @@ def bfield_sets(traced):
     {frame index: arrays}. The page cross-fades between the nearest traced frames, so fewer snapshots than
     the volume is fine. Per-frame arrays: points int16 (x/32767, units of R, about "centre"), |B| float16,
     centre in viewer units. One colour range per set for all times, so the field visibly strengthens."""
-    from Backend.field_lines import STAR_FORMATION_SETS
     b64 = lambda a: base64.b64encode(np.ascontiguousarray(a).tobytes()).decode()
     width = dict(Cloud=0.004, Core=0.0028, Disk=0.0028)          # ribbon half-width, units of R
     sets = []

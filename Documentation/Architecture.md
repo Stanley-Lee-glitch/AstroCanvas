@@ -1,22 +1,46 @@
 # Architecture
 
-*Covers how the modules fit together, `Backend/pipeline.py` (`pipeline.json`), `Backend/workflow.py` (the export loop), `Backend/vdb_io.py` (the `.vdb.json` sidecar) and `Backend/field_ops.py` (the calculations).*
+*Covers how the modules fit together, `Backend/pipeline.py` (`pipeline.json`), `Backend/snapshot_loop.py` (the export loop), `Backend/export/vdb.py` (the `.vdb.json` sidecar) and `Backend/calculate/field_ops.py` (the calculations).*
 
 AstroCanvas is split into five layers. Each layer only uses the layers before it, so the science
 (loading, maths, file writing) runs in a normal Python environment and Blender only reads finished files.
+The Backend folders follow the layers:
 
 ```text
- snapshots ──► 1. Load ──► 2. Calculate ──► 3. Convert ──► .vdb + .vdb.json / .hdf5 ──► 5. Blender
-                 (yt)       (numpy/scipy)     (openvdb, h5py)                              (bpy)
-              └──────────────── 4. Sequence: one loop over all snapshots ────────────────┘
+ snapshots ──► 1. Load ──► 2. Calculate ──► 3. Export ──► .vdb + .vdb.json / .h5 ──► 5. Blender
+               load/        calculate/       export/                                  (bpy)
+               (yt)         (numpy/scipy)    (openvdb, h5py)
+              └──── 4. Sequence: pipeline.py + steps.py + snapshot_loop.py ────┘
 ```
 
-| Layer | Modules | Rule |
+```text
+Backend/
+├── pipeline.py        runs pipeline.json: register, load_config, check, run; logging
+├── snapshot_loop.py   the loop over snapshots: export_sequence, gaps, interpolation, sequence.json
+├── steps.py           the general steps pipeline.json can name: loaders, op deposit, layers
+├── load/              snapshot -> data (the only code that uses yt)
+│   ├── volume_data.py   GridBlock, FieldHierarchy, load_volume
+│   └── particle_data.py SPHParticleData, load_particles
+├── calculate/         arrays from the data
+│   ├── sph_to_grid.py   particles -> grid
+│   ├── field_ops.py     ridges, bands, surfaces, AMR helpers, particle crop, mesh merge
+│   ├── field_lines.py   BlockField (AMR blocks via yt), trace, seeding, tracked line sets
+│   └── camera_path.py   core-following camera path (Blender and the WebGL viewer)
+├── export/            arrays -> files
+│   ├── vdb.py           write_volume, write_vdb, sidecar and sequence manifest
+│   ├── h5.py            save, load, SurfaceData (meshes and particles)
+│   └── viewer_lines.py  read_tracked_lines (field lines of a built viewer folder)
+└── plugin/            example plugins tied to one code or material, named in "plugins"
+    ├── swift_chimes_species.py  derived species_fraction
+    └── aneos_phase.py           op phase_fields
+```
+
+| Layer | Folder | Rule |
 |---|---|---|
-| 1. Load | `volume_data.py` (`load_volume`), `particle_data.py` (`load_particles`), `plugin/swift_chimes_species.py` (example plugin) | The only layer that uses `yt`. Returns plain containers: `FieldHierarchy` / `GridBlock` / `SPHParticleData`. |
-| 2. Calculate | `field_ops.py`, `sph_particle_to_grid.py` | numpy / scipy / numba only. Arrays in, arrays out; no files, no `yt`, no `bpy`. |
-| 3. Convert | `vdb_io.py`, `volume_export.py`, `grid_to_surface.py`, `save_load_hdf5.py` | Writes files. `volume_export.write_volume` writes any grid or hierarchy; only `vdb_io.write_vdb` imports `openvdb`, and it always writes the sidecar. |
-| 4. Sequence | `pipeline.py`, `builtin_plugins.py`, `workflow.py` | `run(pipeline.json)` picks a loader, ops and layers by name (plugins) and hands them to one loop (`export_sequence`) over a snapshot folder. |
+| 1. Load | `load/` | The only layer that uses `yt`. Returns plain containers: `FieldHierarchy` / `GridBlock` / `SPHParticleData`. |
+| 2. Calculate | `calculate/` | numpy / scipy / numba only. Arrays in, arrays out; no files, no `bpy`. |
+| 3. Export | `export/` | Writes and reads files. `write_volume` writes any grid or hierarchy; only `write_vdb` imports `openvdb`, and it always writes the sidecar. Meshes and particles go to `.h5`. |
+| 4. Sequence | `pipeline.py`, `steps.py`, `snapshot_loop.py` | `run(pipeline.json)` picks a loader, ops and layers by name (plugins) and hands them to one loop (`export_sequence`) over a snapshot folder. |
 | 5. Blender | `Blender_Import/`, `Blender_Effect/` | Runs inside Blender. Reads the sidecar from each imported object (`astrovis_meta`), never parses file names for physics. |
 
 Import the first four layers from `astrocanvas.backend` (normal Python) and the Blender layer from
@@ -117,7 +141,7 @@ A shortened example for one Star Formation AMR level:
 Voxel `(i, j, k)` is centred at `left_edge + (i + 0.5) * cell_size`, so the VDB covers exactly
 `[left_edge, right_edge]`.
 
-Functions (`Backend/vdb_io.py`):
+Functions (`Backend/export/vdb.py`):
 
 | Function | Meaning |
 |---|---|
@@ -159,9 +183,9 @@ Output/
 `setup_volume_animation(folder)` reads the manifest and makes one volume object per stream with
 Blender's VDB sequence playback, so building the scene does not slow down with more frames.
 Older exports with `frame_XXXX/` folders still import the old way (one object per file).
-`read_sequence_manifest(folder)` and `write_sequence_manifest(folder, manifest)` are in `vdb_io.py`.
+`read_sequence_manifest(folder)` and `write_sequence_manifest(folder, manifest)` are in `export/vdb.py`.
 
-## Calculations: `field_ops.py`
+## Calculations: `calculate/field_ops.py`
 
 Pure numpy/scipy functions, shared by the plugins and usable on any 3D array.
 

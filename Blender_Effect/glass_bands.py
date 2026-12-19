@@ -8,7 +8,7 @@ you see it edge-on (the line of sight runs through more of it), so the edges glo
 while the faces stay see-through, and overlapping shells never add up to white.
 
 Usage (inside Blender, after an export whose volume layer has ``"bands"``, see
-Backend/volume_export.write_volume):
+Backend/export/vdb.write_volume):
 
     setup_volume_animation("Output")                 # one VDB per frame, as usual
     bpy.context.scene.frame_set(60)

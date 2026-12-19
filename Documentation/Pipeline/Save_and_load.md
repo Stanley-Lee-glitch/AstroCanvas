@@ -1,6 +1,6 @@
 # Exporting or Saving Backend Data
 
-*Cover `Backend/save_load_hdf5`*
+*Covers `Backend/export/h5.py`*
 
 This is an unified HDF5 scene file format which saves/loads any mix of `FieldHierarchy`, `SPHParticleData`, and `SurfaceData` objects with multi-frame animation, all in one `.hdf5` file.  
 This is the format for Blender import to reads for mesh particle/surface animation. (*Note: For volume animation, use the vdb sequence directly.*)  
@@ -43,15 +43,6 @@ save("scene.hdf5", {
 
 Lightweight `{object_name: {"Type": ..., "Frames": ...}}`.  
 It is useful to call before a full `load` without reading all the data.
-
-### `inspect(file_path, verbose=True) -> dict`
-
-A deeper reports of every dataset's shape and dtype (printed if `verbose`). 
-
-### `validate(file_path, raise_on_error=False) -> list[str]`
-
-Checks a file conforms to the expected structure (required attrs/groups/datasets present for each type).  
-Returns a list of problem descriptions (empty if valid); pass `raise_on_error=True` to raise a `ValueError`.
 
 ## Notes
 

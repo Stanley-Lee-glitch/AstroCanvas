@@ -436,7 +436,7 @@ over and how far the advected lines drift from the retraced ones. The same lines
 `import_field_lines` (`objects.field_lines` in `Example/Star_Formation/blender.json`, off by default).
 
 The Star Formation animation opens with an **Auto camera** (button or `C`): the camera frames the cloud, flies in
-as the core collapses and follows it, the same path as the Blender example's `camera.view` `track` (`Backend/camera_path.py`).
+as the core collapses and follows it, the same path as the Blender example's `camera.view` `track` (`Backend/calculate/camera_path.py`).
 Retune it without the snapshots: `python Viewer/make_viewer.py camera Example/Star_Formation/Viewer --form-value 3.3 --zoom-snapshots 40`.
 
 ## Tests

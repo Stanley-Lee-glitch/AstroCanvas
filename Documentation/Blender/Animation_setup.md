@@ -43,7 +43,7 @@ setup_animation("path/to/exported_frames/", object_material={"Gas": my_material}
 
 `setup_animation` performs two independent import passes:
 
-1. **HDF5 pass** — every discovered file is read with `save_load_hdf5.load`, then every object inside it is registered through `setup_mesh_animation`.
+1. **HDF5 pass** — every discovered file is read with `export.h5.load`, then every object inside it is registered through `setup_mesh_animation`.
 2. **VDB pass** — if the folder also contains a valid VDB sequence, it is registered through `setup_volume_animation`.
 
 For the HDF5 path, `scale=None` with a non-`None` `target_size` triggers a single auto-computed scale factor based on the largest loaded object's extent, so all imported mesh objects from that call share one consistent size convention.
@@ -141,7 +141,7 @@ setup_volume_animation("Output", material=amr_level_band_material(
 For AMR level exports (a `volume` layer on data loaded with `layout: "levels"`), each level sidecar stores the
 position of the densest gas (`extra["core"]`, from `field_ops.find_core`). These two functions turn that into
 a camera that starts on the whole cloud and flies in to follow the core once it forms. The path itself comes from
-`Backend/camera_path.py` (`core_track`, `auto_camera_path`; plain Python, no Blender), which the WebGL viewer's
+`Backend/calculate/camera_path.py` (`core_track`, `auto_camera_path`; plain Python, no Blender), which the WebGL viewer's
 auto camera uses as well, so both move the same way.
 
 ### ```compute_core_track(data_path, form_value=5.0, zoom_frames=20, smooth=2.0, home=(0,0,0), start_frame=None, end_frame=None) -> dict```

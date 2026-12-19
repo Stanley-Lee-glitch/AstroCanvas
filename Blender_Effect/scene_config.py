@@ -310,7 +310,7 @@ def make_material(ctx, m, name):
 # objects
 # --------------------------------------------------------------------------------------------
 def _frames(ctx):
-    from ..Backend.vdb_io import read_sequence_manifest
+    from ..Backend.export.vdb import read_sequence_manifest
     manifest = read_sequence_manifest(ctx.output, required=True)
     frames = [r for r in manifest["frames"]
               if r["frame"] >= ctx.frame_start and (ctx.frame_end is None or r["frame"] <= ctx.frame_end)]
@@ -342,7 +342,7 @@ def _h5_series(ctx, key):
 
 
 def _load_h5(ctx, rec):
-    from ..Backend.save_load_hdf5 import load
+    from ..Backend.export.h5 import load
     h5 = next(p for p in rec["files"] if p.endswith(".h5"))
     if h5 not in ctx._h5_cache:
         ctx._h5_cache[h5] = load(os.path.join(ctx.output, h5))

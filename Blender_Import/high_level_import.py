@@ -7,9 +7,9 @@ from pathlib import Path
 
 from .mesh_animation import setup_mesh_animation
 from .volume_animation import setup_volume_animation
-from ..Backend.save_load_hdf5 import load, get_summary
-from ..Backend.surface_data import SurfaceData
-from ..Backend.vdb_io import read_sequence_manifest
+from ..Backend.export.h5 import load, get_summary
+from ..Backend.export.h5 import SurfaceData
+from ..Backend.export.vdb import read_sequence_manifest
 
 def _infer_vdb_object_name(vdb_dir: str) -> Optional[str]:
     """
@@ -251,4 +251,4 @@ def setup_animation(
             if scale is not None or target_size is not None or center:
                 print(f"  [WARN] scale/target_size/center parameters are ignored for VDB sequence '{object_name}'")
 
-    return results
+    return results

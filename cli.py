@@ -73,7 +73,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
 
     from .Backend import pipeline
-    from .Backend.log import ensure_handler
+    from .Backend.pipeline import ensure_handler
     if a.command == "plugins":
         if a.pipeline:
             pipeline.load_config(a.pipeline)

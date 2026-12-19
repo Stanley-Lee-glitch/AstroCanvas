@@ -1,8 +1,7 @@
 ## Save/load FieldHierarchy, SPHParticleData, and SurfaceData to/from HDF5 files. 
 
-from .particle_data import SPHParticleData, SPHFields
-from .volume_data import GridBlock, GridLevel, FieldHierarchy
-from .surface_data import SurfaceData
+from ..load.particle_data import SPHParticleData, SPHFields
+from ..load.volume_data import GridBlock, GridLevel, FieldHierarchy
 import json
 
 import numpy as np
@@ -13,6 +12,25 @@ try:
     import h5py
 except ImportError:   # stock Blender has no h5py; only reading/writing .h5 files needs it
     h5py = None
+from dataclasses import dataclass, field
+from typing import Dict
+
+@dataclass
+class SurfaceData:
+    vertices: np.ndarray       # (N,3)
+    faces: np.ndarray          # (M,3)
+    normals: np.ndarray = None # optional, (N,3)
+    # optional per-vertex values {name: (N,)}; Blender gets them as point attributes
+    attributes: Dict[str, np.ndarray] = field(default_factory=dict)
+
+    @property
+    def N_vertices(self):
+        return self.vertices.shape[0]
+
+    @property
+    def N_faces(self):
+        return self.faces.shape[0]
+
 
 
 def _h5py():
@@ -293,134 +311,3 @@ def get_summary(file_path):
                 "Frames": int(obj_group.attrs.get("frames", 0)),
             }
     return summary
-
-
-def inspect(file_path, verbose=True):
-    """
-    Print (if verbose) and return a summary of an HDF5 scene file: every
-    object, its type and frame count, plus dataset shapes/dtypes for frame 0
-    of each object.
-
-    Returns
-    -------
-    dict
-        {object_name: {"type": ..., "frames": ..., "frame_0": {...nested...}}}
-    """
-    summary = {}
-
-    def _walk(group, indent):
-        entries = {}
-        for key in group.keys():
-            item = group[key]
-            if isinstance(item, h5py.Dataset):
-                entries[key] = {"shape": item.shape, "dtype": str(item.dtype)}
-                if verbose:
-                    print(f"{indent}{key}: shape={item.shape} dtype={item.dtype}")
-            elif isinstance(item, h5py.Group):
-                if verbose:
-                    print(f"{indent}{key}/")
-                entries[key] = _walk(item, indent + "    ")
-        return entries
-
-    with _h5py().File(file_path, "r") as f:
-        for obj_name in f.keys():
-            obj_group = f[obj_name]
-            obj_type = obj_group.attrs.get("type", "?")
-            num_frames = int(obj_group.attrs.get("frames", 0))
-            summary[obj_name] = {"type": obj_type, "frames": num_frames, "frame_0": {}}
-
-            if verbose:
-                print(f"[{obj_name}]  type={obj_type}  frames={num_frames}")
-
-            if num_frames > 0 and "frame_0" in obj_group:
-                summary[obj_name]["frame_0"] = _walk(obj_group["frame_0"], "    ")
-
-    return summary
-
-
-def validate(file_path, raise_on_error=False):
-    """
-    Check that an HDF5 scene file conforms to the format written by save().
-
-    Parameters
-    ----------
-    file_path : str
-    raise_on_error : bool
-        If True, raise ValueError listing all problems found instead of
-        just returning them.
-
-    Returns
-    -------
-    list of str
-        Problem descriptions.
-    """
-    problems = []
-
-    required_datasets = {
-        "Particles": ["coordinates", "masses", "densities", "smoothing_lengths"],
-        "Surface": ["vertices", "faces"],
-    }
-
-    try:
-        with _h5py().File(file_path, "r") as f:
-            for obj_name in f.keys():
-                obj_group = f[obj_name]
-
-                if "type" not in obj_group.attrs:
-                    problems.append(f"{obj_name}: missing 'type' attribute")
-                    continue
-                obj_type = obj_group.attrs["type"]
-
-                if obj_type not in _VALID_TYPES:
-                    problems.append(f"{obj_name}: unknown type '{obj_type}'")
-                    continue
-
-                if "frames" not in obj_group.attrs:
-                    problems.append(f"{obj_name}: missing 'frames' attribute")
-                    continue
-                num_frames = int(obj_group.attrs["frames"])
-
-                for i in range(num_frames):
-                    frame_key = f"frame_{i}"
-                    if frame_key not in obj_group:
-                        problems.append(f"{obj_name}: missing '{frame_key}' group")
-                        continue
-                    frame_group = obj_group[frame_key]
-
-                    if obj_type == "Volume":
-                        if "unit" not in frame_group.attrs or "field_units" not in frame_group.attrs:
-                            problems.append(f"{obj_name}/{frame_key}: missing unit metadata")
-                        if "levels" not in frame_group:
-                            problems.append(f"{obj_name}/{frame_key}: missing 'levels' group")
-                            continue
-                        for level_key in frame_group["levels"].keys():
-                            lg = frame_group["levels"][level_key]
-                            if "cell_size" not in lg.attrs:
-                                problems.append(
-                                    f"{obj_name}/{frame_key}/levels/{level_key}: missing cell_size"
-                                )
-                            if "blocks" not in lg:
-                                problems.append(
-                                    f"{obj_name}/{frame_key}/levels/{level_key}: missing 'blocks' group"
-                                )
-                                continue
-                            for block_key in lg["blocks"].keys():
-                                bg = lg["blocks"][block_key]
-                                for attr in ("left_edge", "right_edge", "dims"):
-                                    if attr not in bg.attrs:
-                                        problems.append(
-                                            f"{obj_name}/{frame_key}/levels/{level_key}/"
-                                            f"{block_key}: missing '{attr}'"
-                                        )
-                    else:
-                        for req in required_datasets[obj_type]:
-                            if req not in frame_group:
-                                problems.append(f"{obj_name}/{frame_key}: missing dataset '{req}'")
-
-    except (OSError, KeyError) as exc:
-        problems.append(f"Could not open/parse file: {exc}")
-
-    if raise_on_error and problems:
-        raise ValueError("Invalid HDF5 scene file:\n" + "\n".join(problems))
-
-    return problems

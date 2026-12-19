@@ -1,6 +1,6 @@
 # Processing Particle Data
 
-*Covers `Backend/particle_data.py`, `Backend/sph_particle_to_grid.py`, and `Backend/plugin/swift_chimes_species.py` (an example plugin).*
+*Covers `Backend/load/particle_data.py`, `Backend/calculate/sph_to_grid.py`, and `Backend/plugin/swift_chimes_species.py` (an example plugin).*
 
 Particle data refers to simulation snapshots produced by **Smoothed Particle Hydrodynamics (SPH)** codes, which represent a fluid as a set of discrete particles rather than a fixed grid. Each particle carries a position, mass, and a *smoothing length* — the radius over which its contribution is spread. [SWIFT](https://swift.strw.leidenuniv.nl/) is one example of an SPH code, and is used as the running example throughout this page.
 

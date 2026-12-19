@@ -26,6 +26,6 @@ while nothing has collapsed, then, once the peak log10 density reaches 3.3 (snap
 snapshots onto the collapsing core, which it then follows. Orbiting keeps it on, so you can choose the angle;
 zooming, panning, flying or a view preset hands the camera to you, and **Auto camera** glides back onto the path.
 
-The path is the one the Blender example renders with `VIEW=track`: both come from `Backend/camera_path.py`
+The path is the one the Blender example renders with `VIEW=track`: both come from `Backend/calculate/camera_path.py`
 (`core_track`, `auto_camera_path`), with the same `FORM_VALUE` / `ZOOM_SNAPSHOTS` settings. To retune it in a built
 page without the snapshots: `python Viewer/make_viewer.py camera Example/Star_Formation/Viewer --form-value 5 --zoom-snapshots 20`.

@@ -6,7 +6,7 @@ import json
 
 import bpy
 from ..Blender_Effect.object import set_object_shader
-from ..Backend.vdb_io import read_vdb_metadata, read_sequence_manifest
+from ..Backend.export.vdb import read_vdb_metadata, read_sequence_manifest
 
 
 def _filter_suppressed_vdb_stderr(stderr_text: str) -> str:
