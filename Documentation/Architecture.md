@@ -10,23 +10,26 @@ The Backend folders follow the layers:
  snapshots ──► 1. Load ──► 2. Calculate ──► 3. Export ──► .vdb + .vdb.json / .h5 ──► 5. Blender
                load/        calculate/       export/                                  (bpy)
                (yt)         (numpy/scipy)    (openvdb, h5py)
-              └──── 4. Sequence: pipeline.py + steps.py + snapshot_loop.py ────┘
+              └──── 4. Sequence: pipeline.py + snapshot_loop.py ────┘
 ```
 
 ```text
 backend/
 ├── pipeline.py        runs pipeline.json: register, load_config, check, run; logging
 ├── snapshot_loop.py   the loop over snapshots: export_sequence, gaps, interpolation, sequence.json
-├── steps.py           the general steps pipeline.json can name: loaders, deposit/ridges/bands, export objects
 ├── load/              snapshot -> data (the only code that uses yt)
+│   ├── loaders.py       the loaders pipeline.json names: volume, particles
 │   ├── volume_data.py   GridBlock, FieldHierarchy, load_volume
 │   └── particle_data.py SPHParticleData, load_particles
 ├── calculate/         arrays from the data
+│   ├── steps.py         the calculation steps pipeline.json names: deposit, ridges, bands, isosurface, field_lines
 │   ├── sph_to_grid.py   particles -> grid
 │   ├── field_ops.py     ridges, bands, surfaces, AMR helpers, particle crop, mesh merge
 │   ├── field_lines.py   BlockField (AMR blocks via yt), trace, seeding, tracked line sets
-│   └── camera_path.py   core-following camera path (Blender and the WebGL viewer)
+│   ├── camera_path.py   core-following camera path (Blender and the WebGL viewer)
+│   └── distribution.py  value distribution of a volume (sidecar extra.distribution, automatic bands)
 ├── export/            arrays -> files
+│   ├── objects.py       the export objects pipeline.json names: volume, surface, particles, lines
 │   ├── vdb.py           write_volume, write_vdb, sidecar and sequence manifest
 │   ├── h5.py            save, load, SurfaceData (meshes and particles)
 │   └── lines.py         field lines .h5 per frame: write_lines, read_lines (Blender, viewer)
@@ -40,7 +43,7 @@ backend/
 | 1. Load | `load/` | The only layer that uses `yt`. Returns plain containers: `FieldHierarchy` / `GridBlock` / `SPHParticleData`. |
 | 2. Calculate | `calculate/` | numpy / scipy / numba only. Arrays in, arrays out; no files, no `bpy`. |
 | 3. Export | `export/` | Writes and reads files. `write_volume` writes any grid or hierarchy; only `write_vdb` imports `openvdb`, and it always writes the sidecar. Meshes and particles go to `.h5`. |
-| 4. Sequence | `pipeline.py`, `steps.py`, `snapshot_loop.py` | `run(pipeline.json)` picks a loader, calculation steps and export objects by name (plugins) and hands them to one loop (`export_sequence`) over a snapshot folder. |
+| 4. Sequence | `pipeline.py`, `snapshot_loop.py` | `run(pipeline.json)` picks a loader (`load/loaders.py`), calculation steps (`calculate/steps.py`) and export objects (`export/objects.py`) by name and hands them to one loop (`export_sequence`) over a snapshot folder. A step makes arrays; an object only writes them. |
 | 5. Blender | `blender/` | Runs inside Blender. Reads the sidecar from each imported object (`astrovis_meta`), never parses file names for physics. |
 
 Import each function from the module that holds it, for example
@@ -57,10 +60,10 @@ Every run is a `pipeline.json` (see [pipeline.json](Pipeline/pipeline_json.md)) 
 | Render AMR/grid snapshots as a volume | `loading: {"type": "volume", "layout": "levels"}`, `export.objects: [{"type": "volume"}]` | `volume` object with an `amr_level_bands` material |
 | Follow a collapsing core with the camera | the same (each level sidecar stores the core) | `camera: {"type": "views", "view": "track"}` |
 | Render SPH snapshots as a volume | `loading: {"type": "particles"}`, `calculation: [{"op": "deposit", "res": 256}]`, `export.objects: [{"type": "volume", "grid": "grid"}]` | `volume` object with a `glow_gas` material |
-| Render glass-like species shells | a `volume` layer with `bands`, `space: {"center": true, "fit": 1}` | `glass_bands` object |
-| Render an isosurface / ridge surface as a mesh | `export.objects: [{"type": "surface", "field": ..., "threshold": ...}]` (ridge surface: a `ridges` step with `surface: true`, then `"field": "<f>_ridge_surface", "threshold": 0`) | `mesh_sequence` object with a `glow_surface` material |
+| Render glass-like species shells | a `deposit` step, then `ridges` / `bands` steps, a `volume` object of that grid, `space: {"center": true, "fit": 1}` | `glass_bands` object |
+| Render an isosurface / ridge surface as a mesh | `calculation: [..., {"op": "isosurface", "field": ..., "threshold": ...}]`, `export.objects: [{"type": "surface"}]` (ridge surface: a `ridges` step with `surface: true`, then `"field": "<f>_ridge_surface", "threshold": 0`) | `mesh_sequence` object with a `glow_surface` material |
 | Animate raw particles | `export.objects: [{"type": "particles", "fields": [...]}]` | `mesh_sequence` object |
-| Add your own calculation or output | a plugin file with an `op` or `layer` (see [Plugins](Pipeline/Plugins.md)) | a new type in `blender/scene.py` (see [Blender internals](Blender/Internals.md)) |
+| Add your own calculation or output | a plugin file with an `op` or `object` (see [Plugins](Pipeline/Plugins.md)) | a new type in `blender/scene.py` (see [Blender internals](Blender/Internals.md)) |
 | Loop over snapshots in your own script | `export_sequence(input_dir, output_dir, load_fn, write_fn)` | the functions in [Blender functions](Blender/Animation_setup.md) |
 
 ## The export loop: `export_sequence`
@@ -172,7 +175,7 @@ which frames are done.
 | `field_ranges` | global min/max of every written field, per layer; `field` and `field_range` too when there is only one |
 | `object_name`, `kind`, `context` | the pipeline's name, `"pipeline"`, and what setup plugins found (e.g. a fixed box centre) |
 | `snapshot_step`, `missing_snapshot_numbers`, `failed_frames`, `unfilled_frames`, `irregular_gaps` | Gap bookkeeping |
-| `export` | The export call: `function` (`astrocanvas.run`), `arguments` (the whole pipeline, paths relative to the output folder), `astrovis_commit`, `written` (UTC) |
+| `export` | The export call: `function` (`astrocanvas.run`), `arguments` (the whole pipeline, paths relative to the output folder), `written` (UTC) |
 | `versions` | astrocanvas version and commit, Python, numpy, scipy, yt, h5py, scikit-image, numba, openvdb |
 
 VDB exports use one folder per stream:
@@ -197,10 +200,12 @@ Pure numpy/scipy functions, shared by the plugins and usable on any 3D array.
 |---|---|
 | `hessian_ridge_mask(volume, sigma=1.2, lambda_pct=10, log_transform=None)` | Ridge step 1: smooth, keep voxels whose most negative Hessian eigenvalue is below its `lambda_pct` percentile, thin them with non-maximum suppression. Returns `(mask, smoothed)`. |
 | `filter_ridge_components(mask, min_cluster_size=250)` | Ridge step 2: drop small 26-connected components. |
-| `detect_ridges(volume, ...)` | Steps 1 + 2; returns `mask`, `raw_mask`, `smoothed`. Used by `grid_to_ridge_surface`. |
+| `detect_ridges(volume, ...)` | Steps 1 + 2; returns `mask`, `raw_mask`, `smoothed`. Used by the `ridges` step. |
 | `ridge_relative_field(volume, ..., max_distance=12.0)` | `volume / height of the nearest ridge`, so a level of 0.9 means "90 % of the local peak". |
 | `band_fields(fields, layers, smooth_sigma=0.8, ridge_kwargs=None)` | The field each glass-band layer is drawn on (`mode="contour"`: the smoothed field; `mode="ridge"`: `ridge_relative_field`). |
 | `band_grid_name(layer)` | VDB grid name of a layer (`<field>` or `<field>_ridge`). |
+| `grid_to_surface(block, threshold, field)` | Marching-cubes isosurface in data coordinates, faces wound outward. Used by the `isosurface` step. |
+| `poisson_chi(mask, ...)` | Smooth field whose isosurface runs through a ridge mask (the ridge surface). |
 | `fill_from_finer(coarse, ..., fine, ..., refine_by)` | Fills coarse cells that only a finer AMR level covers with the average of the fine cells. Used by `load_volume(layout="levels")`. |
 | `find_core(data, left_edge, cell_size, window=1.0)` | Densest cell (`peak`), field-weighted centroid within `window` dex of it (`position`) and `log10` of the peak (`max`). Stored in each AMR level sidecar for the core-tracking camera. |
 

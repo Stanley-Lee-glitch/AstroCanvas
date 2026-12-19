@@ -9,7 +9,6 @@ Command line:
 Without a pip install:  python <clone>/cli.py run pipeline.json
 """
 import argparse
-import copy
 import json
 import sys
 
@@ -30,27 +29,20 @@ def _set(cfg_overrides: dict, assignment: str) -> None:
     node[parts[-1]] = value
 
 
-def _deep_update(target: dict, changes: dict) -> None:
-    for k, v in changes.items():
-        if isinstance(v, dict) and isinstance(target.get(k), dict):
-            _deep_update(target[k], v)
-        else:
-            target[k] = v
-
-
 def _apply_list_sets(cfg_path, overrides):
     """
     Overrides that reach into a list (calculation.3.box.size=80, export.objects.0.res=64)
     edit a copy of that list from pipeline.json, since a list can't be merged by key.
     """
+    from .backend.pipeline import _merge
     with open(cfg_path) as fh:
         given = json.load(fh)
 
     def resolve(node, sets):
         if isinstance(node, list) and isinstance(sets, dict) and all(str(k).isdigit() for k in sets):
-            entries = copy.deepcopy(node)
+            entries = list(node)
             for idx, opts in sets.items():
-                _deep_update(entries[int(idx)], opts)
+                entries[int(idx)] = _merge(entries[int(idx)], opts)
             return entries
         if isinstance(node, dict) and isinstance(sets, dict):
             return {k: resolve(node.get(k), v) for k, v in sets.items()}

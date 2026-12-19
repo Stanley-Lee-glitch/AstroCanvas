@@ -18,7 +18,8 @@ the work happens, plus the plugin files it uses:
                                    context, which later steps read as "context:<key>".
     export        data -> files    {"space": {...}, "output": {"dir", "workers", "resume"},
                                     "objects": [one entry per object: "volume" (VDB),
-                                                "surface" (mesh .h5), "particles" (.h5)]}
+                                                "surface" (mesh .h5), "particles" (.h5),
+                                                "lines" (.h5)]}
                                    Each object writes its own file per frame:
                                    <output>/<object name>/<object name>_NNNN.vdb or .h5
 
@@ -41,7 +42,8 @@ Your own plugin is a Python file named in ``"plugins"``; it registers functions:
 
 Plugin kinds: "loader", "derived" (field getters built from the first snapshot),
 "op" (a calculation step) and "object" (an export object: a class with ``options``,
-``prepare`` and ``write``).
+``prepare`` and ``write``). The built-in ones are in load/loaders.py, calculate/steps.py
+and export/objects.py.
 """
 
 import copy
@@ -141,10 +143,6 @@ DEFAULTS = {
     },
 }
 SECTION_KEYS = {"snapshot": ("name", "input", "frames"), "export": ("space", "output", "objects")}
-OLD_LAYOUT = {"name": "snapshot.name", "input": "snapshot.input", "frames": "snapshot.frames",
-              "load": "loading", "ops": "calculation", "setup": "calculation (with \"once\": true)",
-              "compute": "calculation", "layers": "export.objects", "space": "export.space",
-              "output": "export.output"}
 
 
 def _merge(defaults: dict, given: dict) -> dict:
@@ -155,17 +153,6 @@ def _merge(defaults: dict, given: dict) -> dict:
         else:
             out[k] = copy.deepcopy(v)
     return out
-
-
-def old_layout_hint(given: dict) -> Optional[str]:
-    """A sentence on how to move an old-layout pipeline.json (top-level load/ops/layers...) over."""
-    old = [k for k in given if k in OLD_LAYOUT]
-    if not old:
-        return None
-    moves = ", ".join(f"{k} -> {OLD_LAYOUT[k]}" for k in old)
-    return ("This pipeline.json uses the old layout. Sections are now snapshot, loading, calculation "
-            f"and export (see Documentation/Pipeline/pipeline_json.md). Move: {moves}. Every \"file\" "
-            "option goes away (each object writes its own file).")
 
 
 def load_config(config: Union[str, dict], overrides: Optional[dict] = None) -> dict:
@@ -181,9 +168,6 @@ def load_config(config: Union[str, dict], overrides: Optional[dict] = None) -> d
         base = os.path.dirname(path)
     else:
         given, base = dict(config), os.getcwd()
-    hint = old_layout_hint(given)
-    if hint:
-        raise ValueError(hint)
     cfg = _merge(DEFAULTS, given)
     if overrides:
         cfg = _merge(cfg, overrides)
@@ -254,6 +238,15 @@ def _unknown_keys(node: dict, known, where: str, problems: List[str]) -> None:
         problems.append(f"{where}: unknown option(s) {sorted(bad)}; known: {sorted(known)}")
 
 
+GRID_RULE = ("particles reach a grid only through a \"deposit\" step under calculation; "
+             "give this the \"grid\" that step makes.")
+
+
+def _grid_missing(cfg: dict, opts: dict) -> bool:
+    """A step or object that works on a grid, with no "grid", on particle data."""
+    return cfg["loading"].get("type") == "particles" and "grid" in opts and not opts["grid"]
+
+
 def check(config: Union[str, dict], raise_on_error: bool = False) -> List[str]:
     """
     Every problem in a pipeline, as plain sentences (empty list = fine to run).
@@ -263,7 +256,7 @@ def check(config: Union[str, dict], raise_on_error: bool = False) -> List[str]:
     problems: List[str] = []
     try:
         cfg = config if isinstance(config, dict) and "_checked" in config else load_config(config)
-    except Exception as e:     # unreadable json, old layout, missing plugin file
+    except Exception as e:     # unreadable json, missing plugin file
         problems.append(f"Could not read the pipeline: {e}")
         cfg = None
     if cfg is not None:
@@ -305,6 +298,8 @@ def check(config: Union[str, dict], raise_on_error: bool = False) -> List[str]:
                 opts = _options(op, step, f"calculation[{i}] {step.get('op')}", problems)
                 if getattr(op, "validate", None):
                     problems += [f"calculation[{i}] {step.get('op')}: {p}" for p in op.validate(opts, cfg)]
+                if _grid_missing(cfg, opts):
+                    problems.append(f"calculation[{i}] {step.get('op')}: {GRID_RULE}")
             except KeyError as e:
                 problems.append(str(e.args[0]))
             if not isinstance(step.get("once", False), bool):
@@ -323,12 +318,11 @@ def check(config: Union[str, dict], raise_on_error: bool = False) -> List[str]:
                 problems.append(f"export.objects: two objects are named {name!r}; give each a \"name\".")
             names.add(name)
             opts = _options(plugin, obj, f"export.objects[{i}] {obj.get('type')} {name!r}", problems)
-            if cfg["loading"].get("type") == "particles" and "grid" in opts and not opts["grid"]:
-                problems.append(f"export.objects[{i}] {name!r}: particles reach a grid only through a "
-                                f"\"deposit\" step under calculation; give the object that step's \"grid\".")
             validate = getattr(plugin, "validate", None)
             if validate:
                 problems += [f"export.objects[{i}] {name!r}: {p}" for p in validate(opts, cfg)]
+            if _grid_missing(cfg, opts):
+                problems.append(f"export.objects[{i}] {name!r}: {GRID_RULE}")
         if snap["input"]["dir"] and not os.path.isdir(snap["input"]["dir"]):
             problems.append(f"snapshot.input.dir {snap['input']['dir']} does not exist.")
     if problems and raise_on_error:
@@ -528,5 +522,7 @@ def run(config: Union[str, dict], **overrides) -> dict:
     return result
 
 
-# Built-in plugins register themselves on import.
-from . import steps  # noqa: E402,F401
+# Built-in plugins register themselves on import: loaders, calculation steps, export objects.
+from .load import loaders  # noqa: E402,F401
+from .calculate import steps  # noqa: E402,F401
+from .export import objects  # noqa: E402,F401

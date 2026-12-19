@@ -19,34 +19,8 @@ class GridBlock:
     right_edge: np.ndarray  # (3,) array of floats
     dims: np.ndarray        # (3,) array of ints
     fields: Dict[str, np.ndarray]
-    field_ranges: Dict[str, Tuple[float, float]] = field(default_factory=dict)
-
     def keys(self):
         return list(self.fields.keys())
-
-    def get_field_value_ranges(
-        self,
-        fields: Union[str, List[str]] = None,
-        log: bool = False,
-    ) -> Dict[str, Tuple[float, float]]:
-        """Compute and cache min/max values for this block."""
-        if fields is None:
-            fields = list(self.fields.keys())
-        elif isinstance(fields, str):
-            fields = [fields]
-
-        ranges = {}
-        for field_name in fields:
-            if field_name not in self.fields:
-                continue
-            values = self.fields[field_name].ravel()
-            if log:
-                values = np.log10(np.clip(values, a_min=1e-10, a_max=None))
-            ranges[field_name] = (float(np.min(values)), float(np.max(values)))
-
-        self.field_ranges = ranges
-        return dict(ranges)
-
 
 @dataclass
 class GridLevel:
@@ -58,42 +32,6 @@ class GridLevel:
     level: int
     cell_size: np.ndarray  # (3,) array of floats
     blocks: List[GridBlock] = field(default_factory=list)
-    field_ranges: Dict[str, Tuple[float, float]] = field(default_factory=dict)
-
-    @property
-    def num_blocks(self) -> int:
-        return len(self.blocks)
-
-    def get_field_value_ranges(
-        self,
-        fields: Union[str, List[str]] = None,
-        log: bool = False,
-    ) -> Dict[str, Tuple[float, float]]:
-        """Compute and cache min/max values aggregated over this level."""
-        if not self.blocks:
-            self.field_ranges = {}
-            return {}
-
-        if fields is None:
-            fields = sorted({field_name for block in self.blocks for field_name in block.fields})
-        elif isinstance(fields, str):
-            fields = [fields]
-
-        ranges = {}
-        for field_name in fields:
-            values = [
-                block.get_field_value_ranges(fields=[field_name], log=log)[field_name]
-                for block in self.blocks
-                if field_name in block.fields
-            ]
-            if not values:
-                continue
-            mins = [v[0] for v in values]
-            maxs = [v[1] for v in values]
-            ranges[field_name] = (float(min(mins)), float(max(maxs)))
-
-        self.field_ranges = ranges
-        return dict(ranges)
 
 
 @dataclass
@@ -105,7 +43,6 @@ class FieldHierarchy:
     unit: Dict[str, str]
     field_units: Dict[str, object] = field(default_factory=dict)
     levels: Dict[int, GridLevel] = field(default_factory=dict)
-    field_ranges: Dict[str, Tuple[float, float]] = field(default_factory=dict)
     object_name: Optional[str] = None
     # "blocks": the simulation's own blocks (they must not overlap)
     # "levels": one complete uniform grid per refinement level, block_id == level
@@ -151,178 +88,6 @@ class FieldHierarchy:
             overlapping_pairs=overlapping_pairs,
             refine_by=refine_by,
         )
-
-    def get_field_value_ranges(
-        self,
-        fields: Union[str, List[str]] = None,
-        log: bool = False,
-    ) -> Dict[str, Tuple[float, float]]:
-        """Compute and cache the global min/max range for this hierarchy."""
-        if not self.levels:
-            self.field_ranges = {}
-            return {}
-
-        if fields is None:
-            fields = sorted({field_name for level in self.levels.values() for block in level.blocks for field_name in block.fields})
-        elif isinstance(fields, str):
-            fields = [fields]
-
-        ranges = {}
-        for field_name in fields:
-            values = [
-                level.get_field_value_ranges(fields=[field_name], log=log).get(field_name)
-                for level in self.levels.values()
-                if field_name in {b_name for block in level.blocks for b_name in block.fields}
-            ]
-            values = [v for v in values if v is not None]
-            if not values:
-                continue
-            mins = [v[0] for v in values]
-            maxs = [v[1] for v in values]
-            ranges[field_name] = (float(min(mins)), float(max(maxs)))
-
-        self.field_ranges = ranges
-        return dict(ranges)
-
-    def analyze_field_data(
-        self,
-        fields: Union[str, List[str]] = None,
-        log: bool = False,
-        axis: int = 0,
-        percentile: float = 50.0,
-        slice_pos: float = None,
-        levels: List[int] = None,
-        output_path: str = None,
-        value_ranges: Optional[Union[Tuple[float, float], Dict[str, Tuple[float, float]]]] = None,
-    ) -> Dict[str, object]:
-        """High-level analysis for this hierarchy, including optional preview generation."""
-        def _transform_values(values: np.ndarray) -> np.ndarray:
-            if not log:
-                return values
-            return np.log10(np.clip(values, a_min=1e-10, a_max=None))
-
-        def _collect_blocks():
-            level_ids = sorted(self.levels.keys()) if levels is None else sorted(levels)
-            blocks = [
-                (lvl, block)
-                for lvl in level_ids if lvl in self.levels
-                for block in self.levels[lvl].blocks
-            ]
-            cell_size_map = {
-                lvl: self.levels[lvl].cell_size for lvl in level_ids if lvl in self.levels
-            }
-            return blocks, cell_size_map
-
-        def _resolve_preview_range(field_name: str):
-            if value_ranges is None:
-                return None
-            if isinstance(value_ranges, dict):
-                if field_name not in value_ranges:
-                    return None
-                range_values = value_ranges[field_name]
-            else:
-                range_values = value_ranges
-            if len(range_values) != 2:
-                raise ValueError("value_ranges entries must be (min, max) pairs.")
-            range_min, range_max = float(range_values[0]), float(range_values[1])
-            if range_min >= range_max:
-                raise ValueError("value_ranges entries must satisfy min < max.")
-            return range_min, range_max
-
-        all_blocks, cell_size_map = _collect_blocks()
-        if not all_blocks:
-            return {"fields": [], "ranges": {}, "preview": None}
-
-        if fields is None:
-            fields = sorted({field_name for _, block in all_blocks for field_name in block.fields})
-        elif isinstance(fields, str):
-            fields = [fields]
-
-        valid_fields = [f for f in fields if any(f in block.fields for _, block in all_blocks)]
-        for field_name in fields:
-            if field_name not in valid_fields:
-                logger.warning(f"  Field '{field_name}' not found in any block; skipping.")
-        if not valid_fields:
-            return {"fields": [], "ranges": {}, "preview": None}
-
-        ranges = self.get_field_value_ranges(fields=valid_fields, log=log)
-
-        preview = None
-        if output_path is not None:
-            import matplotlib.pyplot as plt
-            all_left = np.min([block.left_edge for _, block in all_blocks], axis=0)
-            all_right = np.max([block.right_edge for _, block in all_blocks], axis=0)
-            if slice_pos is None:
-                pct = min(max(percentile, 0.0), 100.0)
-                slice_pos = all_left[axis] + (pct / 100.0) * (all_right[axis] - all_left[axis])
-
-            remaining_axes = [a for a in (0, 1, 2) if a != axis]
-            row_axis, col_axis = remaining_axes
-
-            fig, axes_grid = plt.subplots(len(valid_fields), 2, figsize=(12, 5 * len(valid_fields)), squeeze=False)
-            fig.suptitle(f"Field Preview  |  axis={axis}  |  slice_pos={slice_pos:.4g}")
-
-            plot_ranges = {
-                fname: _resolve_preview_range(fname) or ranges[fname]
-                for fname in valid_fields
-            }
-
-            for row, field_name in enumerate(valid_fields):
-                ax_img, ax_hist = axes_grid[row, 0], axes_grid[row, 1]
-                hits = []
-                for lvl, block in all_blocks:
-                    if field_name not in block.fields:
-                        continue
-                    if not (block.left_edge[axis] <= slice_pos < block.right_edge[axis]):
-                        continue
-                    cell = cell_size_map[lvl]
-                    idx = int((slice_pos - block.left_edge[axis]) / cell[axis])
-                    idx = min(max(idx, 0), block.dims[axis] - 1)
-                    slice_2d = np.take(block.fields[field_name], idx, axis=axis)
-                    slice_2d = _transform_values(slice_2d)
-                    hits.append((lvl, block, slice_2d))
-
-                if not hits:
-                    ax_img.set_title(f"'{field_name}'  |  no blocks intersect slice")
-                    ax_hist.set_visible(False)
-                    continue
-
-                vmin, vmax = plot_ranges[field_name]
-                for lvl, block, slice_2d in hits:
-                    extent = [
-                        block.left_edge[col_axis], block.right_edge[col_axis],
-                        block.left_edge[row_axis], block.right_edge[row_axis],
-                    ]
-                    ax_img.imshow(
-                        slice_2d, cmap='viridis', origin='lower',
-                        extent=extent, vmin=vmin, vmax=vmax,
-                    )
-
-                ax_img.set_xlim(all_left[col_axis], all_right[col_axis])
-                ax_img.set_ylim(all_left[row_axis], all_right[row_axis])
-                ax_img.set_title(f"{field_name} | axis={axis}")
-
-                ax_img.set_xlabel(['x', 'y', 'z'][col_axis])
-                ax_img.set_ylabel(['x', 'y', 'z'][row_axis])
-
-                combined = np.concatenate([v.ravel() for _, _, v in hits])
-                ax_hist.hist(combined.ravel(), bins=50, range=(vmin, vmax), color='C0')
-                ax_hist.set_title("Value distribution")
-                ax_hist.set_xlabel("value")
-                ax_hist.set_ylabel("count")
-
-            fig.tight_layout(rect=[0, 0, 1, 0.97])
-            fig.savefig(output_path, dpi=180)
-            plt.close(fig)
-            preview = {"path": output_path, "axis": axis, "slice_pos": slice_pos}
-            logger.debug(f"  Preview saved to: {output_path}  |  axis={axis}  |  slice_pos={slice_pos:.4g}")
-
-        return {
-            "fields": valid_fields,
-            "ranges": ranges,
-            "preview": preview,
-        }
-
 
 @dataclass
 class GridStructureReport:
@@ -475,7 +240,6 @@ def _load_amr_volume(ds, vtype, field_names, field_callables, levels, region, ve
         object_name=object_name,
     )
 
-    all_field_names = field_names + list(field_callables.keys())
     logger.debug(f"{'-'*50}")
     logger.debug(f"Loading volume data directly...")
     logger.debug(f"  Unit: length={ds.length_unit}, mass={ds.mass_unit}, time={ds.time_unit}")
@@ -515,9 +279,7 @@ def _load_amr_volume(ds, vtype, field_names, field_callables, levels, region, ve
         if verbose:
             logger.debug(f"  Added Block {grid.id} at Level {level}: Left Edge: {left_edge}, Right Edge: {right_edge}, Dims: {dims}")
 
-    hierarchy.get_field_value_ranges(fields=all_field_names, log=False)
     logger.debug(f"{'='*50}")
-    logger.debug(f"Field ranges: {hierarchy.field_ranges}")
     logger.debug(f"Finished loading volume dataset {ds}.")
     return hierarchy
 
@@ -567,7 +329,6 @@ def _load_level_volume(ds, vtype, field_names, field_callables, levels=None, reg
         object_name=object_name,
         layout="levels",
     )
-    all_field_names = field_names + list(field_callables.keys())
     logger.debug(f"{'-'*50}")
     logger.debug("Loading volume data as one grid per AMR level...")
 
@@ -618,7 +379,6 @@ def _load_level_volume(ds, vtype, field_names, field_callables, levels=None, reg
         finer = block
 
     hierarchy.levels = dict(sorted(hierarchy.levels.items()))
-    hierarchy.get_field_value_ranges(fields=all_field_names, log=False)
     logger.debug(f"  Levels: {list(hierarchy.levels)}")
     logger.debug(f"{'='*50}")
     return hierarchy

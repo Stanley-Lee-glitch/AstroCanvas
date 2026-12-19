@@ -29,9 +29,10 @@ file per frame.
 | op | `deposit` | particle `field` (or a list) onto the named `grid`, as `as`: `intensive`, `res`, `box`, `kernel_scale`, `where` (a boolean particle field), `blur` (cells), `scale` (number or `"context:key"`). The first deposit into a grid sets its `res` and `box`; later ones add fields on the same cells. The only way particles reach a grid |
 | op | `ridges` | ridge detection on `grid` fields: adds `f_ridge` (fraction of the nearest ridge's height) and, with `surface`, `f_ridge_surface` (isosurface at 0 = ridge surface) |
 | op | `bands` | glass-shell band fields (and gradients) of a `grid`: `bands` [{`field`, `mode`, `level`, `width`}], `smooth`, `gradients`, `as`; `"ridge"` bands use `f_ridge` |
+| op | `isosurface` | triangle mesh where a `grid` `field` equals `threshold` (marching cubes, normals outward); `attributes` samples grid fields onto the vertices (`{"logT": {"field": "logT", "inward": 1.5}}`); result `as` for a `surface` object |
 | op | `field_lines` | magnetic field lines in `sets` (spheres about the origin or the densest cell), `track`ed from snapshot to snapshot with the gas velocity; result `as` for a `lines` object |
 | object | `volume` | a named `grid` (or the loaded grids) written as `<name>/<name>_NNNN.vdb` with `fields`, `log`, `background`, `half_float`. AMR: `split` = `"single"` (one file) or `"levels"` (one file per level) |
-| object | `surface` | isosurface of `field` at `threshold` of a `grid` (or the loaded grids), normals outward; `attributes` samples grid fields onto the vertices (`{"logT": {"field": "logT", "inward": 1.5}}`). Written as `<name>/<name>_NNNN.h5` |
+| object | `surface` | the mesh of an `isosurface` step, in world units, written as `<name>/<name>_NNNN.h5` |
 | object | `particles` | particle positions (world units) and `fields`, only those `where` a boolean field is true, shifted by `origin`, written as `<name>/<name>_NNNN.h5` |
 | object | `lines` | the lines of a `field_lines` step, written as `<name>/<name>_NNNN.h5` (`backend/export/lines.py`) |
 
@@ -175,14 +176,14 @@ exist), builds the grids with `deposit`, and declares each object under `export.
     {"op": "deposit", "grid": "gas", "field": "m_cond", "as": "spray", "where": "spray", ...},
     {"op": "deposit", "grid": "gas", "field": "logT", "blur": 2.0},
     {"op": "gas_temperature"},
-    {"op": "debris", "threshold": 1.0}
+    {"op": "debris", "threshold": 1.0},
+    {"op": "isosurface", "grid": "planet", "field": "condensed", "threshold": 1.0,
+     "attributes": {"logT": {"field": "logT", "inward": 1.5}, "melt": "melt", "vapour_fraction": "vapour_fraction"}}
   ],
   "export": {"objects": [
     {"type": "volume", "name": "Impact_gas", "grid": "gas", "fields": ["vapour", "spray", "logT"],
      "background": {"vapour": 0.0, "spray": 0.0, "logT": 3.0}},
-    {"type": "surface", "name": "Impact_surface", "grid": "planet", "field": "condensed", "threshold": 1.0,
-     "attributes": {"logT": {"field": "logT", "inward": 1.5}, "melt": "melt", "vapour_fraction": "vapour_fraction"},
-},
+    {"type": "surface", "name": "Impact_surface"},
     {"type": "particles", "name": "Impact_debris", "where": "debris", "origin": "context:impact_center",
      "fields": ["T_K", "vel", "kernel", "melt", "fluidity", "pid"]}
   ]}

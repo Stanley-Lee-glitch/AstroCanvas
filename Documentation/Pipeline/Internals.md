@@ -1,7 +1,8 @@
 # Pipeline internals
 
-*How `astrocanvas run pipeline.json` works inside: `cli.py`, `backend/pipeline.py`,
-`backend/steps.py` and `backend/snapshot_loop.py`.*
+*How `astrocanvas run pipeline.json` works inside: `cli.py`, `backend/pipeline.py`, the built-in
+plugins (`backend/load/loaders.py`, `backend/calculate/steps.py`, `backend/export/objects.py`) and
+`backend/snapshot_loop.py`.*
 
 ## From the command to the loop
 
@@ -39,24 +40,23 @@ Without a pip install, `python <clone>/cli.py run pipeline.json` does the same.
 | `available(kind=None)` | the registered names, per kind |
 | `load_plugin_file(path)` | imports a plugin file, which registers its plugins as it is imported |
 
-The built-in plugins register themselves when `backend/steps.py` is imported.
+The built-in plugins register themselves when `pipeline.py` imports their three modules, one per stage:
+loaders in `load/loaders.py`, calculation steps in `calculate/steps.py`, export objects in `export/objects.py`.
 
 ### Settings
 
 `load_config(config, overrides=None)` takes a path or a dict and returns complete settings:
 
-1. stops with a hint if the file uses the old layout (top-level `load`, `ops`, `setup`, `compute`,
-   `layers`, ...; `old_layout_hint`);
-2. merges the file over `DEFAULTS` (and `overrides` over that), key by key;
-3. ignores keys starting with `_` (comments);
-4. makes every path absolute, relative to the folder of `pipeline.json` (stored as `cfg["_base"]`);
-5. sets `snapshot.name`, if missing, to the folder that holds the output folder (the example folder);
-6. imports the files listed in `plugins`.
+1. merges the file over `DEFAULTS` (and `overrides` over that), key by key;
+2. ignores keys starting with `_` (comments);
+3. makes every path absolute, relative to the folder of `pipeline.json` (stored as `cfg["_base"]`);
+4. sets `snapshot.name`, if missing, to the folder that holds the output folder (the example folder);
+5. imports the files listed in `plugins`.
 
 `check(config, raise_on_error=False)` collects every problem at once: unknown sections and keys, unknown
 plugin names, options a plugin does not declare (with the known ones beside them), missing required
-options, an object's own `validate(o, cfg)` results, a volume or surface of particle data with no
-`grid`, and an input folder with no matching snapshots.
+options, a step's or object's own `validate(o, cfg)` results, a step or object that needs a grid on
+particle data but has no `grid`, and an input folder with no matching snapshots.
 `run` calls it first and stops on any problem.
 
 ### One frame
@@ -67,7 +67,8 @@ options, an object's own `validate(o, cfg)` results, a volume or surface of part
 | `write_frame(cfg, context, frame, frame_num, interpolated)` | each object's `write` (one file each); returns `{"files": [...], "facts": {object: {...}}}` for `sequence.json` |
 
 The calculation runs in the load phase, and interpolation between two snapshots works on prepared
-frames: for particles, the deposited grid is interpolated, not the particles.
+frames: for particles, the deposited grid is interpolated, not the particles. Meshes, particles and
+lines can't be interpolated, so a pipeline with such an object leaves missing snapshots missing.
 
 ### `run(config, **overrides)`
 
@@ -79,7 +80,12 @@ frames: for particles, the deposited grid is interpolated, not the particles.
    the manifest: the objects, the context, and the whole pipeline with paths relative to the output folder.
 5. Compute the global value range of every written field and finish `sequence.json`.
 
-## `backend/steps.py`
+## The built-in plugins
+
+Each stage has one module: `backend/load/loaders.py` (loaders, the only code that calls `yt.load`),
+`backend/calculate/steps.py` (calculation steps: they make arrays and store them on the data) and
+`backend/export/objects.py` (export objects: they only pick what a step made, move it into world space
+and write it).
 
 | Plugin | Function / class | Notes |
 |---|---|---|
@@ -88,9 +94,10 @@ frames: for particles, the deposited grid is interpolated, not the particles.
 | op `deposit` | `deposit` | `crop_particles` + `sph_to_grid` onto `data.grids[grid]` |
 | op `ridges` | `ridges` | `field_ops.ridge_relative_field`; with `surface`, `detect_ridges` + `poisson_chi` |
 | op `bands` | `bands` | band fields, `band_gradient_fields`, `band_crossings` (cell size in world units, from `export.space`); stores the band list on the grid |
+| op `isosurface` | `isosurface` | `field_ops.grid_to_surface` (faces outward); AMR levels merged (`merge_surfaces`, `drop_faces_inside`); `attributes` sampled at the vertices; stored in `data.surfaces[as]` with the grid's box |
 | op `field_lines` | `field_lines` | `calculate.field_lines`: `LineTracker` (kept in the run's context, one `step` per snapshot) or `trace_line_sets`; reads the snapshot again through yt (`BlockField`, path from `data.source_path`) |
-| object `volume` | `VolumeObject` | `export.vdb.write_volume`; a `bands` grid is written as glass bands |
-| object `surface` | `SurfaceObject` | `grid_to_surface` with faces turned outward, merges AMR blocks (`merge_surfaces`, `drop_faces_inside`), writes `.h5` |
+| object `volume` | `VolumeObject` | `export.vdb.write_volume`; a `bands` grid is written as glass bands; the sidecar gets `extra.distribution` (`calculate.distribution.value_distribution`) |
+| object `surface` | `SurfaceObject` | an `isosurface` mesh in world units (`export.space`), writes `.h5` |
 | object `particles` | `ParticlesObject` | positions in world units (`export.space`) and fields, writes `.h5` |
 | object `lines` | `LinesObject` | `export.lines.write_lines`; facts = line counts and tracking accuracy per set |
 
@@ -104,7 +111,7 @@ frames: for particles, the deposited grid is interpolated, not the particles.
 `load_config` resolves a `"plugins"` entry that is a bare name (no path) and is not a file next to
 pipeline.json to `backend/plugin/<name>.py`.
 
-`crop_particles(p, box, kernel_scale, context, mask)` is public: plugins use it to cut a region before
+`crop_particles(p, box, kernel_scale, mask)` (in `calculate/field_ops.py`) is public: plugins use it to cut a region before
 depositing.
 
 ## `backend/snapshot_loop.py`
@@ -135,7 +142,7 @@ def write_fn(hierarchy, frame, interpolated):
 export_sequence("Data", "Out", load_fn, write_fn, interp_field="density", workers=1)
 ```
 
-`write_volume(data, stream, frame=None, fields=None, log=False, space=None, split="auto", bands=None,
+`write_volume(data, stream, frame=None, fields=None, log=False, space=None, split=None, bands=None,
 band_options=None, half_float=False, object_name=None, extra=None, units=None, core_field=None)`
 writes a `GridBlock` or a `FieldHierarchy` and returns the sidecar paths
 (details: [Volume data](Volume_Data.md)).

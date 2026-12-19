@@ -1,0 +1,71 @@
+"""
+The loaders pipeline.json names under "loading": "type" (see backend/pipeline.py).
+
+    volume      yt AMR or uniform grid snapshot -> FieldHierarchy      (load/volume_data.py)
+    particles   yt SPH snapshot                 -> SPHParticleData     (load/particle_data.py)
+
+A loader only reads: every array it returns is in the snapshot (or a "derived" yt field).
+"""
+
+import os
+
+from ..pipeline import register, _derived_getters
+
+
+def _yt_load(path, options):
+    import yt
+    yt.set_log_level(40)
+    return yt.load(path, **(options.get("yt") or {}))
+
+
+def load_volume_snapshot(path, options, cfg, context):
+    """AMR or uniform grid snapshot -> FieldHierarchy (with .time in code units)."""
+    from .volume_data import load_volume
+    ds = _yt_load(path, options)
+    hierarchy = load_volume(ds, vtype=options["vtype"], fields=options["fields"], levels=options["levels"],
+                            object_name=cfg["snapshot"]["name"], layout=options["layout"])
+    hierarchy.time = float(ds.current_time.to("code_time").value)
+    return hierarchy
+
+
+load_volume_snapshot.options = {
+    "fields": ["density"],   # yt field names (of field type vtype)
+    "vtype": "gas",          # yt field type
+    "layout": "auto",        # "levels": one complete grid per AMR level; "blocks": the code's blocks
+    "levels": None,          # only these refinement levels (default all)
+    "yt": {},                # extra arguments for yt.load, e.g. {"units_override": {...}}
+}
+register("loader", "volume")(load_volume_snapshot)
+
+
+def load_particle_snapshot(path, options, cfg, context):
+    """SPH particle snapshot -> SPHParticleData (fields from "fields" plus "derived")."""
+    from .particle_data import load_particles, resolve_ptype
+    ds = _yt_load(path, options)
+    ptypes = sorted({t for t, _ in ds.field_list})
+    ptype = resolve_ptype(ds, options["ptype"])
+    if ptype not in ptypes:
+        from ..snapshot_loop import ConfigError
+        raise ConfigError(f"loading.ptype {options['ptype']!r} is not in {os.path.basename(path)}; "
+                          f"its particle/field types are {ptypes}")
+    fields = list(options["fields"] or [])
+    getters = _derived_getters(cfg, ds) if options.get("derived") else {}
+    if getters:
+        # plain names are read by a getter too, so one dict carries everything
+        spec = {f: (lambda data=None, f=f: data[ptype, f].to_value()) for f in fields}
+        spec.update(getters)
+    else:
+        spec = fields or None
+    return load_particles(ds, ptype=ptype, fields=spec)
+
+
+load_particle_snapshot.options = {
+    "fields": [],            # extra particle fields to read (coordinates, smoothing lengths,
+                             # masses and densities are always read)
+    "ptype": "PartType0",    # yt particle type; "gas" = the dataset's SPH type (any code)
+    "derived": [],           # field getters built from the first snapshot by a "derived"
+                             # plugin, e.g. [{"type": "species_fraction", "element": "N"}]
+                             # (backend/plugin/swift_chimes_species.py)
+    "yt": {},
+}
+register("loader", "particles")(load_particle_snapshot)

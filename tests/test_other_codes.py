@@ -97,17 +97,3 @@ def test_leaf_only_grids_touching_faces_do_not_overlap():
     coarse = _Grid(1, 0, [0, 0, 0], [0.5, 1, 1])
     fine = _Grid(2, 1, [0.5, 0, 0], [0.75, 0.25, 0.25])
     assert _cross_level_overlaps([coarse, fine]) == []
-
-
-def test_preview_with_blocks_of_different_shapes(tmp_path):
-    pytest.importorskip("matplotlib")
-    h = FieldHierarchy(unit={})
-    h.add_block(0, GridBlock(block_id=0, left_edge=np.zeros(3), right_edge=np.ones(3),
-                             dims=np.array([8, 8, 8]), fields={"density": np.ones((8, 8, 8))}),
-                cell_size=np.full(3, 1 / 8))
-    h.add_block(1, GridBlock(block_id=1, left_edge=np.full(3, 0.25), right_edge=np.array([0.75, 0.75, 0.625]),
-                             dims=np.array([8, 8, 6]), fields={"density": np.ones((8, 8, 6))}),
-                cell_size=np.full(3, 1 / 16))
-    out = tmp_path / "preview.png"
-    h.analyze_field_data(fields="density", output_path=str(out), slice_pos=0.5)
-    assert out.exists()
