@@ -7,7 +7,8 @@ combined with a per-pixel MAXIMUM instead of a sum. A thin shell is brightest wh
 you see it edge-on (the line of sight runs through more of it), so the edges glow
 while the faces stay see-through, and overlapping shells never add up to white.
 
-Usage (inside Blender, after writing the VDBs with ``grid_to_band_vdb``):
+Usage (inside Blender, after an export whose volume layer has ``"bands"``, see
+Backend/volume_export.write_volume):
 
     setup_volume_animation("Output")                 # one VDB per frame, as usual
     bpy.context.scene.frame_set(60)
@@ -28,7 +29,7 @@ and lets the viewport compositor run the composite's steps (normalise, face fade
 It matches render_glass_bands up to Eevee's coarser volume sampling.
 
 ``create_live_glass_material`` does the edge highlight and face fade inside the
-volume shader, from the band gradient grids (``<grid>_grad``) that grid_to_band_vdb
+volume shader, from the band gradient grids (``<grid>_grad``) that write_volume(bands=...)
 writes. Every shell crossing gives the same brightness however thick the shell is,
 times  face / sqrt(|N.I|^2 + face^2)  (N: shell normal, I: view ray): 1 edge-on, `face`
 face-on. That is the limb brightening of a thin shell, capped, so edges glow and faces
@@ -76,7 +77,7 @@ def load_layers(layers: Union[None, str, List[dict]] = None, objects: Sequence =
     """
     Layer list from (in order of preference) an explicit list, a ``.vdb.json``
     sidecar path, or the metadata that setup_volume_animation stored on the
-    volume objects (``extra["layers"]`` written by grid_to_band_vdb).
+    volume objects (``extra["layers"]`` written by write_volume(bands=...)).
     """
     if layers is None:
         for o in objects:
@@ -87,12 +88,12 @@ def load_layers(layers: Union[None, str, List[dict]] = None, objects: Sequence =
                     break
         if not layers:
             raise ValueError("No layers given and none found in the objects' metadata "
-                             "(export with grid_to_band_vdb and import with setup_volume_animation).")
+                             "(export with a \"bands\" volume layer and import with setup_volume_animation).")
     elif isinstance(layers, str):
         with open(layers) as fh:
             meta = json.load(fh)
         layers = meta.get("extra", {}).get("layers") or meta.get("layers")
-    # the grid name of each layer comes from the sidecar (grid_to_band_vdb writes it);
+    # the grid name of each layer comes from the sidecar (write_volume(bands=...) writes it);
     # Blender code reads it instead of recomputing it
     known = []
     for o in objects:
@@ -388,7 +389,7 @@ def render_glass_bands(
     with ``composite_glass_bands`` and save a PNG to ``output_path``.
 
     layers     : optional. Default: read from the objects' metadata (the sidecar of
-                 ``grid_to_band_vdb``). Or a ``.vdb.json`` path, or a list of layer
+                 ``write_volume(bands=...)``). Or a ``.vdb.json`` path, or a list of layer
                  dicts (field, mode, level, width, color, gain, fade_faces).
     objects    : volume object(s) or name(s) holding the band VDB. Default: every
                  volume object visible for rendering at the current frame (so it

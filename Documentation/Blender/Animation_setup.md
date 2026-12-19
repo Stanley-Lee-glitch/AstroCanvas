@@ -123,7 +123,7 @@ from astrocanvas.api import setup_volume_animation
 frames = setup_volume_animation("path/to/vdb_frames/", object_name="Gas", material=gas_material)
 # frames == {frame_number: [volume objects]}
 
-# AMR levels exported with export_volume_vdb_sequence(layout="levels"): one band material per level,
+# AMR levels exported by a pipeline with load.layout "levels": one band material per level,
 # blended into its neighbours using the level boxes from the sidecars
 from astrocanvas.api import amr_level_band_material, log_band_amplitudes
 centers = [-1.0, 0.4, 2.0, 4.2, 6.2]
@@ -138,7 +138,7 @@ setup_volume_animation("Output", material=amr_level_band_material(
 
 ## Core-tracking camera
 
-For AMR level exports (`export_volume_vdb_sequence(..., layout="levels")`), each level sidecar stores the
+For AMR level exports (a `volume` layer on data loaded with `layout: "levels"`), each level sidecar stores the
 position of the densest gas (`extra["core"]`, from `field_ops.find_core`). These two functions turn that into
 a camera that starts on the whole cloud and flies in to follow the core once it forms. The path itself comes from
 `Backend/camera_path.py` (`core_track`, `auto_camera_path`; plain Python, no Blender), which the WebGL viewer's

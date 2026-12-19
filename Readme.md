@@ -33,8 +33,8 @@ science runs in a normal Python environment and Blender only reads finished file
 |---|---|---|
 | **1. Load** | `Backend/volume_data.py`, `Backend/particle_data.py`, `Backend/swift_species_map.py` | The only code that calls `yt`. `load_volume` reads AMR/grid snapshots into a `FieldHierarchy` (`layout="levels"`, `"blocks"` or `"auto"`); `load_particles` reads SPH snapshots into `SPHParticleData`. |
 | **2. Calculate** | `Backend/field_ops.py`, `Backend/sph_particle_to_grid.py` | Pure numpy/scipy maths on arrays: SPH → grid, ridge detection, band fields for glass bands, filling AMR levels from finer ones, finding the collapsing core. |
-| **3. Convert** | `Backend/vdb_io.py`, `Backend/grid_to_vdb.py`, `Backend/grid_to_surface.py`, `Backend/save_load_hdf5.py` | Writes files. Every `.vdb` goes through `vdb_io.write_vdb`, which always writes a `<name>.vdb.json` sidecar (grid names, value ranges, boxes, and extra data such as the AMR level box, the core position or the glass-band layers). Surfaces and particles go to HDF5. |
-| **4. Sequence** | `Backend/workflow.py` | `export_sequence` is the one loop over a snapshot folder: it finds gaps in the numbering, fills missing or failed snapshots by interpolating their neighbours, and keeps only those neighbours in memory. Every `export_*_sequence` function is a preset of it. |
+| **3. Convert** | `Backend/vdb_io.py`, `Backend/volume_export.py`, `Backend/grid_to_surface.py`, `Backend/save_load_hdf5.py` | Writes files. `write_volume` writes any grid or AMR hierarchy; every `.vdb` goes through `vdb_io.write_vdb`, which always writes a `<name>.vdb.json` sidecar (grid names, value ranges, boxes, and extra data such as the AMR level box, the core position or the glass-band layers). Surfaces and particles go to HDF5. |
+| **4. Sequence** | `Backend/pipeline.py`, `Backend/workflow.py` | `astrocanvas run pipeline.json` runs the whole backend from one settings file (see [Pipeline](Documentation/Pipeline.md)). Underneath, `export_sequence` is the one loop over a snapshot folder: it finds gaps in the numbering, fills missing or failed snapshots by interpolating their neighbours, keeps only those neighbours in memory, and can run frames in parallel and resume a killed run. |
 | **5. Blender** | `Blender_Import/`, `Blender_Effect/` | Runs inside Blender. `setup_volume_animation` imports a VDB sequence and stores each sidecar on its object (`astrovis_meta`); materials (`amr_level_band_material`, `create_band_material`), the core-tracking camera and the glass-band renderer read that metadata instead of guessing from file names. |
 
 Two entry points collect the public functions:
@@ -42,12 +42,28 @@ Two entry points collect the public functions:
 | | `astrocanvas.backend` | `astrocanvas.api` |
 |---|---|---|
 | Where you run it | **Normal Python** (terminal, Jupyter, a cluster job) | **Inside Blender** (Script Editor or `blender -b --python`) |
-| Needs | `pip install -e .` (see below); `openvdb` for any `*_vdb_sequence` / `grid_to_vdb` export | Blender's bundled Python + `h5py` |
+| Needs | `pip install -e .` (see below); `openvdb` for any VDB export (`volume` layers, `write_volume`) | Blender's bundled Python + `h5py` |
 | What it's for | Step 1: turning simulation snapshots into `.vdb` / `.hdf5` files | Step 2: importing those files, building materials, cameras and the scene, rendering |
 
 In short: **export with `backend` outside Blender, then import and render with `api` inside Blender.**
-(`api` also re-exports the `export_*_sequence` functions for convenience, but they need `yt`, which
-Blender's Python normally doesn't have.)
+The backend is driven by one settings file per example, `pipeline.json`:
+
+```json
+{
+  "input":  {"dir": "Data", "pattern": "*.athdf"},
+  "load":   {"type": "volume", "fields": ["density"], "layout": "levels"},
+  "layers": [{"type": "volume", "log": true}],
+  "space":  {"scale": 100}
+}
+```
+
+```bash
+astrocanvas check pipeline.json     # list mistakes before anything runs
+astrocanvas run pipeline.json       # export every snapshot (--workers 4, --resume, --set layers.0.res=128)
+```
+
+Loaders, ops and layers are plugins picked by name; your own steps go in a small Python file listed
+in `"plugins"`. See [Pipeline](Documentation/Pipeline.md).
 
 ## Installation
 
@@ -143,8 +159,8 @@ pip install "git+https://github.com/Stanley-Lee-glitch/AstroCanvas"
 
 #### VDB export support (`openvdb`)
 
-Needed for every volume render, i.e. any `*_vdb_sequence`, `grid_to_vdb` or `grid_to_band_vdb`
-call (both bundled examples use it). It is not on PyPI, so pip cannot install it as a
+Needed for every volume render, i.e. any `volume` layer or `write_volume`
+call (every bundled example uses it). It is not on PyPI, so pip cannot install it as a
 dependency. Install it with conda, into the same environment as AstroCanvas:
 
 ```bash
@@ -201,8 +217,8 @@ only if you want another matplotlib colormap name.
 ## Quickstart
 
 There are runnable examples in the [`Example/`](Example/) folder. Each has a notebook that
-walks through it; Star Formation and Strömgren also have a `*_Backend.py` script (normal Python,
-step 1) and a `*_Blender.py` script (inside Blender, step 2). Start with [`Star_Formation`](Example/Star_Formation/Star_Formation.ipynb).
+walks through it, a `pipeline.json` (the backend, step 1: `astrocanvas run pipeline.json`)
+and a `*_Blender.py` script (inside Blender, step 2). Start with [`Star_Formation`](Example/Star_Formation/Star_Formation.ipynb).
 
 | Example | Demonstrates | Needs |
 |---|---|---|
@@ -216,7 +232,8 @@ Running an example from the command line looks like this (Star Formation shown):
 
 ```bash
 cd Example/Star_Formation
-python Star_Formation_Backend.py            # writes Output/Star_Formation_level_<L>/*_NNNN.vdb + Output/sequence.json
+astrocanvas run pipeline.json               # writes Output/Star_Formation_level_<L>/*_NNNN.vdb + Output/sequence.json
+                                            # (without pip install: python ../../cli.py run pipeline.json)
 blender -b --factory-startup -E CYCLES --python Star_Formation_Blender.py -o "//Blender_Plot/frame_" -s 0 -e 28 -a
 ```
 

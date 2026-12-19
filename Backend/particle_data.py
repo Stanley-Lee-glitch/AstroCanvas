@@ -6,6 +6,9 @@ import numpy as np
 from dataclasses import dataclass, field
 from typing import List, Dict, Union, Callable, Tuple
 
+import logging
+logger = logging.getLogger("astrocanvas")
+
 @dataclass
 class SPHFields:
     data: Dict[str, np.ndarray] = field(default_factory=dict)
@@ -149,13 +152,12 @@ def load_particles(ds,
     # Basic SPH quantities
     coordinates = data_source[ptype, "Coordinates"].to_value()
 
-    print(f"\n{'='*50}")
-    print(f"Loading {coordinates.shape[0]} particles of type '{ptype}'.")
-    print(f"{'-'*50}")
+    logger.debug(f"Loading {coordinates.shape[0]} particles of type '{ptype}'.")
+    logger.debug(f"{'-'*50}")
         
     if (ptype, "SmoothingLengths") in ds.field_list:
         smoothing_lengths = data_source[ptype, 'SmoothingLengths'].to_value()
-        print(f"  SmoothingLengths field found for {smoothing_lengths.shape[0]} particles.")
+        logger.debug(f"  SmoothingLengths field found for {smoothing_lengths.shape[0]} particles.")
     else:
         smoothing_lengths = np.ones(coordinates.shape[0]) * 1  
         warnings.warn(f"No ({ptype!r}, 'SmoothingLengths') field: every particle gets smoothing length 1 "
@@ -163,7 +165,7 @@ def load_particles(ds,
     
     if (ptype, "Mass") in ds.field_list:
         masses = data_source[ptype, "Mass"].to_value()
-        print(f"  Mass field found for {masses.shape[0]} particles.")
+        logger.debug(f"  Mass field found for {masses.shape[0]} particles.")
     else:
         masses = np.ones(coordinates.shape[0]) * 1  
         warnings.warn(f"No ({ptype!r}, 'Mass') field: every particle gets mass 1. "
@@ -171,29 +173,29 @@ def load_particles(ds,
 
     if (ptype, "Densities") in ds.field_list:
         densities = data_source[ptype, "Densities"].to_value()
-        print(f"  Densities field found for {densities.shape[0]} particles.")
+        logger.debug(f"  Densities field found for {densities.shape[0]} particles.")
     else:
         densities = np.ones(coordinates.shape[0]) * 1  # Default density
         warnings.warn(f"No ({ptype!r}, 'Densities') field: intensive fields will be mass-weighted "
                       "averages instead of SPH volume-weighted ones.", stacklevel=2)
 
     left_edge = ds.domain_left_edge.to_value() if ds.domain_left_edge is not None else None
-    print(f"  Left edge: {left_edge}")
+    logger.debug(f"  Left edge: {left_edge}")
     right_edge = ds.domain_right_edge.to_value() if ds.domain_right_edge is not None else None
-    print(f"  Right edge: {right_edge}")
+    logger.debug(f"  Right edge: {right_edge}")
 
     field_data = {}
     if fields is not None:
         if isinstance(fields, str):
             field_data[fields] = data_source[ptype, fields].to_value()
-            print(f"  Field '{fields}' loaded for {field_data[fields].shape[0]} particles.")
+            logger.debug(f"  Field '{fields}' loaded for {field_data[fields].shape[0]} particles.")
 
         elif isinstance(fields, list):
             for f in fields:
                 if not isinstance(f, str):
                     raise ValueError(f"List `fields` must contain only field name strings, got {type(f)}.")
                 field_data[f] = data_source[ptype, f].to_value()
-                print(f"  Field '{f}' loaded for {field_data[f].shape[0]} particles.")
+                logger.debug(f"  Field '{f}' loaded for {field_data[f].shape[0]} particles.")
 
         elif isinstance(fields, dict):
             for f, func in fields.items():
@@ -205,7 +207,7 @@ def load_particles(ds,
                     field_data[f] = func(data_source)
                 else:
                     field_data[f] = func()
-                print(f"  Field '{f}' loaded via callable for {field_data[f].shape[0]} particles.")
+                logger.debug(f"  Field '{f}' loaded via callable for {field_data[f].shape[0]} particles.")
 
         else:
             raise ValueError(
@@ -221,8 +223,8 @@ def load_particles(ds,
         "time": (ds.time_unit.v, str(ds.time_unit.units)),
     }
     
-    print(f"  Units: {unit_dict}")
-    print(f"{'='*50}")
+    logger.debug(f"  Units: {unit_dict}")
+    logger.debug(f"{'='*50}")
    
     return SPHParticleData(
         coordinates=coordinates,

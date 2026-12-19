@@ -1,5 +1,8 @@
 import numpy as np
 
+import logging
+logger = logging.getLogger("astrocanvas")
+
 ELEMENT_MAP = {
     "H": [("HI", 1), ("HII", 2), ("Hm", 3)],
     "He": [("HeI", 4), ("HeII", 5), ("HeIII", 6)],
@@ -63,6 +66,6 @@ def generate_species_fraction_fields(ds, species):
         fields[f"{species}_fraction"] = getter
     
     else:
-        print(f"Warning: Species '{species}' not found in ELEMENT_MAP or MOLECULE_MAP. Please write the callable function manually.")
+        logger.warning(f"Warning: Species '{species}' not found in ELEMENT_MAP or MOLECULE_MAP. Please write the callable function manually.")
 
     return fields

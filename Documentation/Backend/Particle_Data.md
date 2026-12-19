@@ -6,84 +6,80 @@ Particle data refers to simulation snapshots produced by **Smoothed Particle Hyd
 
 ## Overview of the Particle Data Pipeline
 
-If you just want to go from a directory of SPH snapshots to Blender-ready files, `Backend/workflow.py` wraps the whole particle pipeline (`load_particles` → `sph_to_grid` → export) into single function calls. This is the fastest path — see the [Readme Quickstart](https://github.com/Stanley-Lee-glitch/AstroCanvas#quickstart) for a minimal end-to-end example.
+If you just want to go from a directory of SPH snapshots to Blender-ready files, write a `pipeline.json`
+with the `particles` loader and one or more layers (all keys: [Pipeline](../Pipeline.md)). See the
+[Readme Quickstart](https://github.com/Stanley-Lee-glitch/AstroCanvas#quickstart) for the Blender side.
 
-### ```export_particle_vdb_sequence(input_dir, output_dir, num_snapshot=None, ptype="stars", fields=None, res=256, field="density", log=True, intensive=True, center=True, scale=1.0, multi_vdb=True, interpolate_missing=True, max_interp_gap=3, start_frame=None, object_name=None, normalize=False, bands=None, band_kwargs=None) -> dict```
-
-Loads every snapshot in `input_dir`, converts particles of type `ptype` to a `res`³ grid via `sph_to_grid`, and writes
-`frame_NNNN/<object_name>.vdb` plus its `.vdb.json` sidecar for each snapshot (via `grid_to_vdb`).
-
-| Param | Default | Meaning |
-|---|---|---|
-| `fields` | `None` | Particle fields to load: names, or `{name: getter}` such as `generate_species_fraction_fields(ds, "N")`. `field` is the one exported. |
-| `res` | `256` | Grid resolution per axis. The same every frame, so missing frames can be interpolated. |
-| `normalize` | `False` | Centre the box and scale its longest side to 1 (ignores `scale`). |
-| `bands` | `None` | Glass-band layers (see `grid_to_band_vdb` below). When given, each frame is written with `grid_to_band_vdb` instead: only the layer fields are rasterised and the layers are stored in the sidecar. |
-| `band_kwargs` | `None` | Extra arguments for `grid_to_band_vdb` (`smooth_sigma`, `ridge_kwargs`, `half_float=True` for 16-bit floats, about 1/3 of the file size). |
-
-```python
-from astrocanvas.backend import export_particle_vdb_sequence
-
-result = export_particle_vdb_sequence(
-    "snapshots", "exports",
-    ptype="gas", field="density", res=256,
-)
+```json
+{
+  "name": "Gas",
+  "input":  {"dir": "snapshots", "pattern": "*.hdf5"},
+  "load":   {"type": "particles", "ptype": "PartType0", "fields": ["Temperatures"]},
+  "layers": [
+    {"type": "volume", "fields": ["density"], "log": true, "res": 256},
+    {"type": "surface", "field": "density", "threshold": 0.5, "res": 128},
+    {"type": "particles", "fields": ["Temperatures"]}
+  ],
+  "space": {"center": true, "fit": 1}
+}
 ```
+
+```bash
+astrocanvas run pipeline.json
+# -> Output/Gas_volume0/Gas_volume0_NNNN.vdb (+ .vdb.json), Output/Gas_surface1/Gas_surface1_NNNN.h5,
+#    Output/Gas_particles2/Gas_particles2_NNNN.h5, Output/sequence.json   (give a layer "name" to choose)
+```
+
+A wrong `ptype` stops the run at the first snapshot and lists the particle types the file has.
+
+### The `particles` loader
+
+| Option | Default | Meaning |
+|---|---|---|
+| `ptype` | `"PartType0"` | yt particle type |
+| `fields` | `[]` | extra particle fields to read (coordinates, smoothing lengths, masses and densities are always read) |
+| `derived` | `[]` | derived plugins whose getters are added, e.g. `[{"type": "species_fraction", "element": "N"}]` for SWIFT/CHIMES `NI_fraction`, `NII_fraction`, ... |
+| `yt` | `{}` | extra `yt.load` arguments |
+
+### Layers on particles
+
+| Layer | Particle options | Writes |
+|---|---|---|
+| `volume` | `res` (grid cells per side, the same every frame so missing frames can be interpolated), `intensive` (kernel-weighted average, `true`, or per-volume deposit), `kernel_scale` (widen every kernel), `box` | `fields` (default `["density"]`) or glass `bands` to VDB |
+| `surface` | the same, plus `field` and `threshold` (or `ridge: true`) | the isosurface as a mesh `.h5` |
+| `particles` | `box` | positions in world units and `fields`; not interpolated |
+
+**Region.** `box: {"center": [x, y, z], "size": L}` (code units) deposits or keeps only the particles in
+that cube, so a small disc in a big box gets the whole grid. `"center": "context:key"` takes the centre
+from a setup plugin (the Planet Impact example centres on the target body). Without `box` the grid
+covers all particles.
+
+### Glass bands
 
 Glass bands (the Strömgren example): one thin shell per ion, rendered in Blender with `render_glass_bands`.
 
-```python
-import yt
-from astrocanvas.backend import collect_snapshot_files, export_particle_vdb_sequence, generate_species_fraction_fields
-
-LAYERS = [
-    dict(field="NI_fraction",  mode="contour", level=0.5, width=0.02, color=(0.25, 0.95, 0.95)),
-    dict(field="NII_fraction", mode="ridge",   level=0.9, width=0.04, color=(0.30, 0.75, 0.70)),
-]
-ion_fields = generate_species_fraction_fields(yt.load(collect_snapshot_files("Data")[0]), "N")
-export_particle_vdb_sequence("Data", "Output", object_name="Stromgren", ptype="PartType0",
-                             fields=ion_fields, res=256, normalize=True, bands=LAYERS)
-# -> Output/Stromgren/Stromgren_0000.vdb + Stromgren_0000.vdb.json, ..., and Output/sequence.json
+```json
+"load": {"type": "particles", "ptype": "PartType0", "derived": [{"type": "species_fraction", "element": "N"}]},
+"layers": [{"type": "volume", "res": 256, "half_float": true, "bands": [
+  {"field": "NI_fraction",  "mode": "contour", "level": 0.5, "width": 0.02},
+  {"field": "NII_fraction", "mode": "ridge",   "level": 0.9, "width": 0.04}
+]}],
+"space": {"center": true, "fit": 1}
 ```
 
-### ```grid_to_band_vdb(grid_data, layers, file_path, normalize=True, smooth_sigma=0.8, ridge_kwargs=None, object_name=None) -> str```
+Each band lights one thin shell of one field:
 
-Writes the fields for glass-like shell rendering to one VDB. Each layer lights one thin shell of one field:
-
-| Layer key | Meaning |
+| Band key | Meaning |
 |---|---|
 | `field` | Grid field, e.g. `"NII_fraction"`. |
 | `mode` | `"contour"`: shell where the field equals `level`. `"ridge"`: shell at `level` × the height of the nearest ridge (`field_ops.ridge_relative_field`), so it follows ridges whose height changes along the shell. |
 | `level`, `width` | Shell position and thickness (Gaussian width). |
 | `color`, `gain`, `fade_faces` | Only used when compositing in Blender. |
 
-The layers are stored in the sidecar (`extra["layers"]`, each with its VDB `grid` name), so
-`render_glass_bands` in Blender reads them from the imported object. Returns the sidecar path.
-
-### ```export_particle_surface_sequence(input_dir, output_dir, ptype="stars", fields=None, res=256, field="density", threshold=None, log=True, intensive=True, center=True, scale=1.0) -> dict```
-
-Same particle → grid conversion, but extracts an isosurface (`grid_to_surface`) instead of exporting a volume, and saves each frame's surface into `frame_NNNN/surface.h5`. If `threshold` is left `None`, each frame auto-computes its own threshold as the mean of that frame's field range.
-
-```python
-from astrocanvas.backend import export_particle_surface_sequence
-
-export_particle_surface_sequence(
-    "snapshots", "exports",
-    ptype="gas", field="density", threshold=0.5,
-)
-```
-
-### ```export_particle_particle_sequence(input_dir, output_dir, ptype="stars", fields=None) -> dict```
-
-No grid conversion — just loads particles per snapshot with `load_particles` and saves each frame into `frame_NNNN/particles.h5`, ready for `setup_mesh_animation`/`setup_animation` to animate the raw point cloud directly.
-
-```python
-from astrocanvas.backend import export_particle_particle_sequence
-
-export_particle_particle_sequence("snapshots", "exports", ptype="stars")
-```
-
-All three expect snapshot files directly under `input_dir` ending in `.athdf`, `.hdf5`, or `.h5`, and create one `frame_NNNN/` subfolder per snapshot under `output_dir`, numbered in file order.
+`band_options`: `smooth_sigma` (0.8), `ridge_kwargs`. The bands are stored in the sidecar
+(`extra["layers"]`, each with its VDB `grid` name), so `render_glass_bands` in Blender reads them from
+the imported object. In your own script the same file comes from
+`write_volume(grid, "Output/Stromgren", frame=0, bands=LAYERS, space={"center": True, "fit": 1})`.
 
 
 ## Data Structures
