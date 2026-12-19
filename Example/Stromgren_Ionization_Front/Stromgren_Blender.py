@@ -1,4 +1,4 @@
-# Step 2 (inside Blender 4.2+): glass-like look of the ion shells written by Stromgren_Backend.py.
+# Step 2 (inside Blender 4.2+): glass-like look of the ion shells written by pipeline.json.
 # Two ways to run it:
 #   * open Stromgren_Ionization_Front.blend (this script is inside it, in the Scripting tab) and
 #     press Run Script. It loads the shells and sets up the live look: the 3D viewport switches

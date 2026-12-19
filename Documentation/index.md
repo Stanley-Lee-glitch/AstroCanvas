@@ -42,12 +42,12 @@ Backend/
     |
     | 3. Convert (write files)
     v
-    vdb_io.py / grid_to_vdb.py      -> .vdb + .vdb.json sidecar (needs openvdb)
+    vdb_io.py / volume_export.py    -> .vdb + .vdb.json sidecar (needs openvdb; write_volume)
     grid_to_surface.py              -> SurfaceData
     save_load_hdf5.py               -> .hdf5 for particles / surfaces
     |
-    | 4. Sequence: workflow.export_sequence and its export_*_sequence presets
-    |    (gap detection, interpolation of missing snapshots, one frame_NNNN/ per snapshot)
+    | 4. Sequence: pipeline.run(pipeline.json) on workflow.export_sequence
+    |    (gap detection, interpolation of missing snapshots, parallel frames, resume)
     v
 Blender_Import/                (5. Blender)
     setup_volume_animation()   VDB sequence import, sidecar stored as obj["astrovis_meta"]
@@ -82,16 +82,27 @@ Blender's Python (they need `bpy`) and only need `h5py` installed there. In Blen
 
 ### 1. Export a volume (normal Python)
 
-```python
-from astrocanvas.backend import export_volume_vdb_sequence
+Write a `pipeline.json` next to your `Data/` folder:
 
-result = export_volume_vdb_sequence("Data", "Output", object_name="Gas",
-                                    field="density", log=True, layout="levels")
-print(result["field_range"])
+```json
+{
+  "name": "Gas",
+  "input":  {"dir": "Data"},
+  "load":   {"type": "volume", "fields": ["density"], "layout": "levels"},
+  "layers": [{"type": "volume", "log": true}]
+}
 ```
 
-`layout="levels"` writes one seamless grid per AMR level as `Output/frame_NNNN/Gas_frame_<N>_level_<L>.vdb`,
-each with a `.vdb.json` sidecar.
+and run it:
+
+```bash
+astrocanvas check pipeline.json
+astrocanvas run pipeline.json          # or, in Python: astrocanvas.run("pipeline.json")
+```
+
+`layout="levels"` writes one seamless grid per AMR level as `Output/Gas_level_<L>/Gas_level_<L>_NNNN.vdb`,
+each with a `.vdb.json` sidecar, plus `Output/sequence.json`. Every key, plugin and option is described in
+[Pipeline](Pipeline.md).
 
 ### 2. Import and shade it in Blender
 
@@ -127,8 +138,8 @@ scene.set_render(engine="CYCLES", samples=32, resolution=(1920, 1080))
 
 ## Example notebooks
 
-The `Example/` folder has one notebook per example. Star Formation and Strömgren also have the
-`*_Backend.py` (normal Python) and `*_Blender.py` (inside Blender) scripts their notebooks walk through:
+The `Example/` folder has one notebook per example. Each also has the `pipeline.json` (backend,
+normal Python) and `*_Blender.py` (inside Blender) their notebooks walk through:
 
 - `Star_Formation/Star_Formation.ipynb`: AMR snapshots, one VDB per level, Gaussian-band volume render, core-tracking camera
 - `Stromgren_Ionization_Front/Stromgren_Ionization_Front.ipynb`: SPH snapshot, ion-fraction band VDB, glass-band render
@@ -146,10 +157,11 @@ The example data (simulation snapshots and the full backend output) is in the pu
 | Calculate | `Backend/field_ops.py` | Ridge detection, band fields, AMR level filling, core finding. |
 | Calculate | `Backend/planetary_eos.py` | Material state of planetary SPH particles from ANEOS tables (`add_phase_fields`), see [Planetary material states](Backend/Planetary_EoS.md). |
 | Convert | `Backend/vdb_io.py` | `write_vdb` / `read_vdb_metadata`: every VDB with its `.vdb.json` sidecar. |
-| Convert | `Backend/grid_to_vdb.py` | Grids, hierarchies and glass bands to VDB. |
+| Convert | `Backend/volume_export.py` | `write_volume`: grids, AMR hierarchies and glass bands to VDB, with one `space` rule. |
 | Convert | `Backend/grid_to_surface.py` | Isosurfaces and ridge surfaces. |
 | Convert | `Backend/save_load_hdf5.py` | Save/load the HDF5 exchange format. |
-| Sequence | `Backend/workflow.py` | `export_sequence` and the `export_*_sequence` presets. |
+| Sequence | `Backend/pipeline.py`, `Backend/builtin_plugins.py` | `run(pipeline.json)`, `check`, the plugin registry and the built-in loaders, ops and layers. |
+| Sequence | `Backend/workflow.py` | `export_sequence`: the snapshot loop, `sequence.json`. |
 | Blender | `Blender_Import/volume_animation.py` | Import VDB sequences frame by frame, with sidecar metadata. |
 | Blender | `Blender_Import/mesh_animation.py` | Animate particles or surfaces. |
 | Blender | `Blender_Import/core_tracking.py` | Camera that follows a collapsing core. |
@@ -161,6 +173,7 @@ The example data (simulation snapshots and the full backend output) is in the pu
 ## Related documentation
 
 - [`Architecture.md`](Architecture.md)
+- [`Pipeline.md`](Pipeline.md)
 - [`Backend/Volume_Data.md`](Backend/Volume_Data.md)
 - [`Backend/Particle_Data.md`](Backend/Particle_Data.md)
 - [`Backend/Save_and_load.md`](Backend/Save_and_load.md)

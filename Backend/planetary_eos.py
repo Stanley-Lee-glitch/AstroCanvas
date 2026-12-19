@@ -18,6 +18,9 @@ from typing import Dict, Optional
 
 import numpy as np
 
+import logging
+logger = logging.getLogger("astrocanvas")
+
 # SWIFT planetary material ids -> ANEOS table name
 SWIFT_ANEOS = {400: "forsterite", 401: "iron", 402: "Fe85Si15"}
 ANEOS_SOURCES = {
@@ -95,7 +98,7 @@ def load_aneos_table(material: str, eos_dir: Optional[str] = None, download: boo
             if not download:
                 raise FileNotFoundError(f"{path} is missing (download=False)")
             url = ANEOS_SOURCES[material] + name
-            print(f"  Downloading {url}")
+            logger.info(f"  Downloading {url}")
             urllib.request.urlretrieve(url, path + ".part")
             os.replace(path + ".part", path)
 
@@ -235,7 +238,7 @@ def add_phase_fields(particles, material_field: str = "MaterialIDs", energy_fiel
     state = np.full(n, -1, dtype=np.int8)
     for m in np.unique(mat):
         if m not in materials:
-            print(f"  [WARN] material id {m} has no ANEOS table; its particles get no phase.")
+            logger.warning(f"  material id {m} has no ANEOS table; its particles get no phase.")
             continue
         sel = mat == m
         table = load_aneos_table(materials[m], eos_dir)
@@ -248,5 +251,5 @@ def add_phase_fields(particles, material_field: str = "MaterialIDs", energy_fiel
     melt = np.select([state == 0, state == 1], [0.0, 0.5], 1.0).astype(np.float32)
     particles.fields.data.update(out, phase_state=state, melt_fraction=melt)
     counts = {PHASE_STATES[s]: f"{np.mean(state == s) * 100:.1f}%" for s in range(len(PHASE_STATES)) if np.any(state == s)}
-    print(f"  Phase states (by particle): {counts}")
+    logger.debug(f"  Phase states (by particle): {counts}")
     return particles

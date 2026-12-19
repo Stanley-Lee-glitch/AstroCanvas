@@ -13,6 +13,7 @@ docs_dir: Documentation
 nav:
   - Home: index.md
   - Architecture: Architecture.md
+  - Pipeline (pipeline.json): Pipeline.md
   - Interactive viewers: Viewers.md
   - Backend:
       - Particle Data: Backend/Particle_Data.md

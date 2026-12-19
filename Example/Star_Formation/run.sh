@@ -5,7 +5,7 @@
 #SBATCH --cpus-per-task=24
 #SBATCH --mem=100G
 
-# Star Formation, headless, in one job: the backend exports the snapshots in Data/ to
+# Star Formation, headless, in one job: the backend (pipeline.json) exports the snapshots in Data/ to
 # Output/Star_Formation_level_<L>/ while Blender renders each frame as soon as it is ready.
 #   sbatch run.sh            (or: bash run.sh)
 # Renders go to Blender_Plot/frame_XXXX.png. Logs: Output/backend.log, Blender_Plot/blender.log.
@@ -41,7 +41,7 @@ if [ "${SKIP_BACKEND:-0}" = "1" ]; then
 else
     # old frames would look finished to the loop below, so start from an empty Output/
     rm -rf Output/Star_Formation_* Output/frame_* Output/sequence.json Output/.export_done
-    ( "$PYTHON" -u Star_Formation_Backend.py > Output/backend.log 2>&1; echo $? > Output/.export_done ) &
+    ( "$PYTHON" -u ../../cli.py run pipeline.json > Output/backend.log 2>&1; echo $? > Output/.export_done ) &
     BACKEND_PID=$!
     echo "Backend export started (pid $BACKEND_PID), log: Output/backend.log"
 fi

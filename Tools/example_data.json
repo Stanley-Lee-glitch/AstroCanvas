@@ -6,10 +6,10 @@
       "viewer": {
         "path": "Example/Stromgren_Ionization_Front/Viewer",
         "unzip_to": "Example/Stromgren_Ionization_Front",
-        "size": 6534626,
-        "sha256": "9a214c9c44dbc2b5853f74270ac134c2f6ef2368302b582b90c44aa441c62a0a",
+        "size": 6539541,
+        "sha256": "66271bf986e4a5ec4ae79b199d72210eac852a7a59a0229a1bed22c3531a06d9",
         "parts": [
-          {"id": "1dvoaxW4cr5ynKy8rx3liDNOkD6CYvPqJ", "size": 6534626}
+          {"id": "17zJAzgBCVt93ao5KTQ4GTR9JS2taIJPD", "size": 6539541}
         ]
       },
       "files": [

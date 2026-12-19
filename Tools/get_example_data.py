@@ -259,6 +259,7 @@ def main(argv=None):
         print("Everything is already in place.")
         return 0
     print(f"{len(todo)} item(s) to download, about {human(need)}, into {os.path.abspath(args.dest)}")
+    os.makedirs(args.dest, exist_ok=True)
     free = shutil.disk_usage(args.dest).free
     if free < need * 1.2 + 200e6:   # viewer zips are unpacked next to themselves
         print(f"Not enough disk space: {human(free)} free, {human(need)} needed.")
