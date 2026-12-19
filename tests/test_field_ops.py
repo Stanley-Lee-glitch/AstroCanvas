@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from scipy import ndimage
 
-from astrocanvas.Backend.field_ops import (
+from astrocanvas.Backend.calculate.field_ops import (
     band_crossings, band_fields, band_gradient_fields, band_gradient_name, band_grid_name, detect_ridges, fill_from_finer, find_core, hessian_ridge_mask,
 )
 

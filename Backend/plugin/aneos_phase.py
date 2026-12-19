@@ -1,4 +1,6 @@
 """
+Example plugin: material state (an "op" plugin that uses an external table).
+
 Material state (solid / melt / liquid / vapour / supercritical) of SPH particles from
 their density and specific internal energy, with the ANEOS tables the simulation used.
 
@@ -9,6 +11,12 @@ vapour mass fraction of two-phase particles (lever rule).
 
 Tables: Stewart et al. ANEOS releases on GitHub (github.com/ststewart/aneos-*),
 downloaded once and cached as .npz. Only numpy is needed.
+
+pipeline.json:
+  "plugins": ["aneos_phase"],
+  "ops": [{"op": "phase_fields", "eos_dir": "Data/EoS"}]
+The op adds the arrays temperature, logT, phase_state, melt_fraction, vapour_fraction ...
+to the particles; later steps use them by name.
 """
 
 import os
@@ -253,3 +261,25 @@ def add_phase_fields(particles, material_field: str = "MaterialIDs", energy_fiel
     counts = {PHASE_STATES[s]: f"{np.mean(state == s) * 100:.1f}%" for s in range(len(PHASE_STATES)) if np.any(state == s)}
     logger.debug(f"  Phase states (by particle): {counts}")
     return particles
+
+
+# ------------------------------------------------------------------
+# pipeline.json entry point
+# ------------------------------------------------------------------
+
+from astrocanvas.Backend.pipeline import register   # noqa: E402
+
+
+def phase_fields(data, options, context):
+    """ANEOS phase fields on particles (add_phase_fields)."""
+    eos_dir = options["eos_dir"]
+    if eos_dir is not None and not os.path.isabs(eos_dir):
+        eos_dir = os.path.join(context.get("base_dir", ""), eos_dir)
+    materials = {int(k): v for k, v in options["materials"].items()} if options["materials"] else None
+    return add_phase_fields(data, material_field=options["material_field"], energy_field=options["energy_field"],
+                            materials=materials, eos_dir=eos_dir, vapour_threshold=options["vapour_threshold"])
+
+
+phase_fields.options = {"material_field": "MaterialIDs", "energy_field": "InternalEnergies",
+                        "materials": None, "eos_dir": None, "vapour_threshold": 0.9}
+register("op", "phase_fields")(phase_fields)

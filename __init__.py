@@ -23,5 +23,5 @@ def check(config):
 
 def set_log_level(level):
     """"DEBUG", "INFO", "WARNING" or "ERROR"."""
-    from .Backend.log import set_log_level as _set
+    from .Backend.pipeline import set_log_level as _set
     _set(level)

@@ -4,9 +4,9 @@ import pytest
 
 pytest.importorskip("numba")
 
-from astrocanvas.Backend.particle_data import SPHParticleData, SPHFields
-from astrocanvas.Backend.sph_particle_to_grid import sph_to_grid
-from astrocanvas.Backend.volume_data import FieldHierarchy, GridBlock
+from astrocanvas.Backend.load.particle_data import SPHParticleData, SPHFields
+from astrocanvas.Backend.calculate.sph_to_grid import sph_to_grid
+from astrocanvas.Backend.load.volume_data import FieldHierarchy, GridBlock
 
 
 def _particles(left=(10.0, 10.0, 10.0), size=(1.0, 1.0, 1.0), n=12, mass=2.0, temp=None):
@@ -68,7 +68,7 @@ def _sphere_block(le, n=32, r=0.25):
 
 def test_surface_vertices_are_in_world_units():
     pytest.importorskip("skimage")
-    from astrocanvas.Backend.grid_to_surface import grid_to_surface
+    from astrocanvas.Backend.calculate.field_ops import grid_to_surface
     block = _sphere_block((3.0, 4.0, 5.0))
     s = grid_to_surface(block, threshold=0.25, field="density", center=False, plot_surface=False)
     np.testing.assert_allclose(s.vertices.mean(axis=0), [3.6, 4.5, 5.4], atol=0.01)
@@ -76,16 +76,6 @@ def test_surface_vertices_are_in_world_units():
     np.testing.assert_allclose(s.vertices.mean(axis=0), [0.1, 0.0, -0.1], atol=0.01)
     r = np.linalg.norm(s.vertices - [0.1, 0.0, -0.1], axis=1)
     assert r.mean() == pytest.approx(0.25, abs=0.01)
-
-
-def test_write_obj(tmp_path):
-    from astrocanvas.Backend.grid_to_surface import write_obj
-    path = tmp_path / "t.obj"
-    write_obj(str(path), np.eye(3), np.array([[0, 1, 2]]))
-    lines = path.read_text().splitlines()
-    assert lines[-1] == "f 1 2 3" and sum(l.startswith("v ") for l in lines) == 3
-
-
 
 
 def test_builtin_colormaps_match_matplotlib():

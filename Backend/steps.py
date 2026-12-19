@@ -1,11 +1,13 @@
 """
-The plugins that ship with AstroCanvas (see pipeline.py for how plugins work).
+The general plugins that ship with AstroCanvas (see pipeline.py for how plugins work).
 
 loader   volume      yt AMR or uniform grid data -> FieldHierarchy
          particles   yt SPH particles            -> SPHParticleData
-derived  species_fraction   SWIFT/CHIMES ion fractions, e.g. "NII_fraction"
-op       phase_fields       ANEOS temperature, phase, melt and vapour fractions
-         deposit            particle field(s) -> a named grid (data.grids), for layers to use
+op       deposit            particle field(s) -> a named grid (data.grids), for layers to use
+
+Plugins tied to one code or material (SWIFT CHIMES species, ANEOS phases) are in
+Backend/plugin/; a pipeline.json names them under "plugins" by file name.
+
 layer    volume      -> VDB sequence(s)          (grids as they are, or particles deposited on a grid)
          surface     -> mesh sequence (.h5)      (isosurface or ridge surface)
          particles   -> particle sequence (.h5)
@@ -17,6 +19,7 @@ import os
 import numpy as np
 
 from .pipeline import register
+from .calculate.field_ops import crop_particles, merge_surfaces, drop_faces_inside
 
 logger = logging.getLogger("astrocanvas")
 
@@ -37,7 +40,7 @@ def _base_dir(cfg):
 
 def load_volume_snapshot(path, options, cfg, context):
     """AMR or uniform grid snapshot -> FieldHierarchy (with .time in code units)."""
-    from .volume_data import load_volume
+    from .load.volume_data import load_volume
     ds = _yt_load(path, options)
     hierarchy = load_volume(ds, vtype=options["vtype"], fields=options["fields"], levels=options["levels"],
                             object_name=cfg["name"], layout=options["layout"])
@@ -57,13 +60,13 @@ register("loader", "volume")(load_volume_snapshot)
 
 def load_particle_snapshot(path, options, cfg, context):
     """SPH particle snapshot -> SPHParticleData (fields from "fields" plus "derived")."""
-    from .particle_data import load_particles, resolve_ptype
+    from .load.particle_data import load_particles, resolve_ptype
     from .pipeline import _derived_getters
     ds = _yt_load(path, options)
     ptypes = sorted({t for t, _ in ds.field_list})
     ptype = resolve_ptype(ds, options["ptype"])
     if ptype not in ptypes:
-        from .workflow import ConfigError
+        from .snapshot_loop import ConfigError
         raise ConfigError(f"load.ptype {options['ptype']!r} is not in {os.path.basename(path)}; "
                           f"its particle/field types are {ptypes}")
     fields = list(options["fields"] or [])
@@ -81,46 +84,17 @@ load_particle_snapshot.options = {
     "fields": [],            # extra particle fields to read (coordinates, smoothing lengths,
                              # masses and densities are always read)
     "ptype": "PartType0",    # yt particle type; "gas" = the dataset's SPH type (any code)
-    "derived": [],           # field getters built from the first snapshot, e.g.
-                             # [{"type": "species_fraction", "element": "N"}]
+    "derived": [],           # field getters built from the first snapshot by a "derived"
+                             # plugin, e.g. [{"type": "species_fraction", "element": "N"}]
+                             # (Backend/plugin/swift_chimes_species.py)
     "yt": {},
 }
 register("loader", "particles")(load_particle_snapshot)
 
 
 # ==================================================================
-# Derived fields
-# ==================================================================
-
-def species_fraction(ds, options):
-    """{"NI_fraction": getter, "NII_fraction": ...} for one CHIMES element (SWIFT)."""
-    from .swift_species_map import generate_species_fraction_fields
-    return generate_species_fraction_fields(ds, options["element"])
-
-
-species_fraction.options = {"element": "N"}
-register("derived", "species_fraction")(species_fraction)
-
-
-# ==================================================================
 # Ops
 # ==================================================================
-
-def phase_fields(data, options, context):
-    """ANEOS phase fields on particles (planetary_eos.add_phase_fields)."""
-    from .planetary_eos import add_phase_fields
-    eos_dir = options["eos_dir"]
-    if eos_dir is not None and not os.path.isabs(eos_dir):
-        eos_dir = os.path.join(context.get("base_dir", ""), eos_dir)
-    materials = {int(k): v for k, v in options["materials"].items()} if options["materials"] else None
-    return add_phase_fields(data, material_field=options["material_field"], energy_field=options["energy_field"],
-                            materials=materials, eos_dir=eos_dir, vapour_threshold=options["vapour_threshold"])
-
-
-phase_fields.options = {"material_field": "MaterialIDs", "energy_field": "InternalEnergies",
-                        "materials": None, "eos_dir": None, "vapour_threshold": 0.9}
-register("op", "phase_fields")(phase_fields)
-
 
 def _is_particles(data):
     return hasattr(data, "smoothing_lengths")
@@ -133,6 +107,13 @@ def from_context(value, context):
     return value
 
 
+def _box(box, context):
+    """A layer's "box" with a "context:key" centre replaced by the value a setup plugin returned."""
+    if not box:
+        return box
+    return dict(box, center=from_context(box.get("center", [0.0, 0.0, 0.0]), context))
+
+
 def deposit(data, options, context):
     """
     Particle field(s) -> fields of the named grid ``data.grids[grid]``, which layers then
@@ -140,7 +121,7 @@ def deposit(data, options, context):
     deposit into a grid sets its box and res; later ones add fields on the same cells.
     """
     from scipy.ndimage import gaussian_filter
-    from .sph_particle_to_grid import sph_to_grid
+    from .calculate.sph_to_grid import sph_to_grid
     if not _is_particles(data):
         raise ValueError("deposit needs the particles loader.")
     grids = getattr(data, "grids", None)
@@ -159,7 +140,7 @@ def deposit(data, options, context):
     if old is not None:
         box, res = old.box, old.res
     mask = data.fields[options["where"]] if options["where"] else None
-    q = crop_particles(data, box, options["kernel_scale"], context, mask=mask)
+    q = crop_particles(data, box, options["kernel_scale"], mask=mask)
     g = sph_to_grid(q, fields=fields, res=res, intensive=options["intensive"], center=False)
     scale = float(from_context(options["scale"], context))
     for f, n in zip(fields, names):
@@ -196,39 +177,9 @@ register("op", "deposit")(deposit)
 # ==================================================================
 
 
-def crop_particles(p, box, kernel_scale=1.0, context=None, mask=None):
-    """
-    Particles (optionally only those inside ``box`` = {"center": [x, y, z], "size": L},
-    and only where ``mask`` is True), with smoothing lengths times ``kernel_scale``.
-    Inside a box, positions are shifted so the box is centred on the origin and the
-    domain becomes the box; a particle is kept only if its whole kernel is inside.
-    ``center`` may name a context entry ("context:impact_center"), set by a setup plugin.
-    """
-    from .particle_data import SPHParticleData
-    h = np.asarray(p.smoothing_lengths) * kernel_scale
-    if not box and mask is not None:
-        p = p.filter(np.asarray(mask, dtype=bool))
-        h = np.asarray(p.smoothing_lengths) * kernel_scale
-    if not box:
-        if kernel_scale == 1.0:
-            return p
-        return SPHParticleData(coordinates=p.coordinates, smoothing_lengths=h, masses=p.masses,
-                               densities=p.densities, fields=p.fields, time=p.time, units=p.units,
-                               left_edge=p.left_edge, right_edge=p.right_edge)
-    center = np.asarray(from_context(box.get("center", [0.0, 0.0, 0.0]), context), dtype=np.float64)
-    half = float(box["size"]) / 2.0
-    x = np.asarray(p.coordinates) - center
-    keep = np.all(np.abs(x) < half - h[:, None], axis=1)
-    if mask is not None:
-        keep &= np.asarray(mask, dtype=bool)
-    return SPHParticleData(coordinates=x[keep], smoothing_lengths=h[keep], masses=np.asarray(p.masses)[keep],
-                           densities=np.asarray(p.densities)[keep], time=p.time, units=p.units,
-                           fields=p.fields.filter(keep), left_edge=np.full(3, -half), right_edge=np.full(3, half))
-
-
 def _deposit(p, fields, options, context):
-    from .sph_particle_to_grid import sph_to_grid
-    q = crop_particles(p, options.get("box"), options.get("kernel_scale", 1.0), context)
+    from .calculate.sph_to_grid import sph_to_grid
+    q = crop_particles(p, _box(options.get("box"), context), options.get("kernel_scale", 1.0))
     grid = sph_to_grid(q, fields=fields, res=options["res"], intensive=options["intensive"], center=False)
     grid.time = p.time
     return grid
@@ -254,7 +205,7 @@ def _file_path(cfg, name, o, frame):
 
 
 def _save_object(path, name, obj, shared):
-    from .save_load_hdf5 import save
+    from .export.h5 import save
     os.makedirs(os.path.dirname(path), exist_ok=True)
     save(path, {name: obj}, mode="a" if shared else "w")
 
@@ -307,8 +258,8 @@ class VolumeLayer:
         return data
 
     def write(self, grid, name, frame, o, cfg, context):
-        from .volume_export import write_volume
-        from .vdb_io import read_vdb_metadata
+        from .export.vdb import write_volume
+        from .export.vdb import read_vdb_metadata
         fields = None if o["bands"] else o["fields"]
         units = _units_of(grid, fields or getattr(grid, "field_units", {}) or [])
         sidecars = write_volume(grid, os.path.join(cfg["output"]["dir"], name), frame=frame, fields=fields,
@@ -333,38 +284,8 @@ class VolumeLayer:
 register("layer", "volume")(VolumeLayer)
 
 
-def merge_surfaces(surfaces):
-    """Concatenate SurfaceData objects into one."""
-    surfaces = [s for s in surfaces if s is not None and np.asarray(s.vertices).size and np.asarray(s.faces).size]
-    if not surfaces:
-        raise ValueError("No valid surfaces to merge.")
-    if len(surfaces) == 1:
-        return surfaces[0]
-    vertices, faces, normals, offset = [], [], [], 0
-    for s in surfaces:
-        v = np.asarray(s.vertices, dtype=float)
-        vertices.append(v)
-        faces.append(np.asarray(s.faces, dtype=int) + offset)
-        if s.normals is not None:
-            normals.append(np.asarray(s.normals, dtype=float))
-        offset += v.shape[0]
-    return type(surfaces[0])(vertices=np.concatenate(vertices), faces=np.concatenate(faces),
-                             normals=np.concatenate(normals) if len(normals) == len(vertices) else None)
-
-
-def drop_faces_inside(surface, left_edge, right_edge):
-    """Remove triangles whose centroid lies inside the box (covered by a finer AMR level)."""
-    if surface is None:
-        return None
-    v = np.asarray(surface.vertices, dtype=float)
-    f = np.asarray(surface.faces, dtype=int)
-    c = v[f].mean(axis=1)
-    keep = ~np.all((c > np.asarray(left_edge)) & (c < np.asarray(right_edge)), axis=1)
-    return type(surface)(vertices=v, faces=f[keep], normals=surface.normals)
-
-
 def _to_world(points, data, space):
-    from .volume_export import space_transform, data_bounds
+    from .export.vdb import space_transform, data_bounds
     s, shift = space_transform(*data_bounds(data), space)
     return (np.asarray(points, dtype=np.float64) + shift) * s
 
@@ -420,7 +341,7 @@ class SurfaceLayer:
         return surface
 
     def _extract(self, block, o):
-        from .grid_to_surface import grid_to_surface, grid_to_ridge_surface
+        from .calculate.field_ops import grid_to_surface, grid_to_ridge_surface
         if o["field"] not in block.fields:
             return None
         if o["ridge"]:
@@ -476,7 +397,7 @@ class ParticlesLayer:
     }
 
     def prepare(self, data, o, cfg, context):
-        from .particle_data import SPHParticleData
+        from .load.particle_data import SPHParticleData
         if not _is_particles(data):
             raise ValueError("The particles layer needs the particles loader.")
         p = data
@@ -487,13 +408,13 @@ class ParticlesLayer:
             p = SPHParticleData(coordinates=np.asarray(p.coordinates) - c, smoothing_lengths=p.smoothing_lengths,
                                 masses=p.masses, densities=p.densities, fields=p.fields, time=p.time, units=p.units,
                                 left_edge=np.asarray(p.left_edge) - c, right_edge=np.asarray(p.right_edge) - c)
-        p = crop_particles(p, o["box"], o["kernel_scale"], context)
+        p = crop_particles(p, _box(o["box"], context), o["kernel_scale"])
         if o["fields"] is not None:
             p.fields = type(p.fields)(data={f: p.fields[f] for f in o["fields"]})
         return p
 
     def write(self, p, name, frame, o, cfg, context):
-        from .particle_data import SPHParticleData
+        from .load.particle_data import SPHParticleData
         out = SPHParticleData(coordinates=_to_world(p.coordinates, p, cfg["space"]),
                               smoothing_lengths=p.smoothing_lengths, masses=p.masses, densities=p.densities,
                               fields=p.fields, time=p.time, units=p.units,

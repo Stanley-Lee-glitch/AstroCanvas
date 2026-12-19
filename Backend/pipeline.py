@@ -58,6 +58,29 @@ import numpy as np
 logger = logging.getLogger("astrocanvas")
 
 # ==================================================================
+# Logging (messages go to the "astrocanvas" logger)
+# ==================================================================
+
+
+def ensure_handler(level=None) -> None:
+    """Print AstroCanvas messages to the console if the application set up no logging."""
+    if not logger.handlers and not logging.getLogger().handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(message)s"))
+        logger.addHandler(handler)
+        if logger.level == logging.NOTSET:
+            logger.setLevel(logging.INFO)
+    if level is not None:
+        logger.setLevel(level)
+
+
+def set_log_level(level) -> None:
+    """"DEBUG", "INFO", "WARNING" or "ERROR" (or a logging constant)."""
+    ensure_handler()
+    logger.setLevel(level.upper() if isinstance(level, str) else level)
+
+
+# ==================================================================
 # Registry
 # ==================================================================
 
@@ -148,12 +171,23 @@ def load_config(config: Union[str, dict], overrides: Optional[dict] = None) -> d
     absolute = lambda p: p if p is None or os.path.isabs(p) else os.path.normpath(os.path.join(base, p))
     cfg["input"]["dir"] = absolute(cfg["input"]["dir"])
     cfg["output"]["dir"] = absolute(cfg["output"]["dir"])
-    cfg["plugins"] = [absolute(p) for p in cfg["plugins"]]
+    cfg["plugins"] = [_plugin_path(p, absolute) for p in cfg["plugins"]]
     cfg["_base"] = base
     if cfg["name"] is None:
         cfg["name"] = os.path.basename(os.path.dirname(cfg["output"]["dir"].rstrip(os.sep))) or "Object"
     _ensure_plugins(cfg)
     return cfg
+
+
+PLUGIN_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "plugin")
+
+
+def _plugin_path(p: str, absolute) -> str:
+    """A plugin file path (relative to pipeline.json), or the bare name of a file in Backend/plugin/."""
+    bundled = os.path.join(PLUGIN_DIR, p if p.endswith(".py") else p + ".py")
+    if os.sep not in p and "/" not in p and not os.path.exists(absolute(p)) and os.path.exists(bundled):
+        return bundled
+    return absolute(p)
 
 
 _loaded_plugin_files = set()
@@ -346,7 +380,7 @@ def write_frame(cfg: dict, context: dict, frame: Frame, frame_num: int, interpol
 # ==================================================================
 
 def _first_snapshot(cfg):
-    from .workflow import collect_snapshot_files
+    from .snapshot_loop import collect_snapshot_files
     files = collect_snapshot_files(cfg["input"]["dir"], patterns=cfg["input"]["pattern"])
     if not files:
         raise FileNotFoundError(f"No snapshots in {cfg['input']['dir']} (pattern {cfg['input']['pattern']}).")
@@ -358,10 +392,9 @@ def run(config: Union[str, dict], **overrides) -> dict:
     """
     Run a pipeline (path to pipeline.json, or the same as a dict). Keyword overrides
     are merged on top, e.g. ``run("pipeline.json", frames={"start": 10, "end": 12})``.
-    Returns the summary of the export (see workflow.export_sequence).
+    Returns the summary of the export (see snapshot_loop.export_sequence).
     """
-    from .workflow import export_sequence, export_info, finish_manifest
-    from .log import ensure_handler
+    from .snapshot_loop import export_sequence, export_info, finish_manifest
     ensure_handler()
 
     cfg = load_config(config, overrides)
@@ -429,4 +462,4 @@ def run(config: Union[str, dict], **overrides) -> dict:
 
 
 # Built-in plugins register themselves on import.
-from . import builtin_plugins  # noqa: E402,F401
+from . import steps  # noqa: E402,F401

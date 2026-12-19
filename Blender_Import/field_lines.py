@@ -174,7 +174,7 @@ def import_field_lines(viewer_dir, sets=None, frame_start=0, frames_per_snapshot
     radius_scale        tube radius x (the radius itself is view.json "radius" x the set's R)
     Returns {set id: object}.
     """
-    from ..Backend.field_lines import read_tracked_lines
+    from ..Backend.export.viewer_lines import read_tracked_lines
     coll = collection or bpy.context.scene.collection
     out = {}
     for s in read_tracked_lines(viewer_dir):

@@ -9,7 +9,7 @@ import pytest
 yt = pytest.importorskip("yt")
 
 from astrocanvas.Backend import pipeline
-from astrocanvas.Backend.save_load_hdf5 import load as load_h5
+from astrocanvas.Backend.export.h5 import load as load_h5
 
 
 def _particles(i, n=3000):

@@ -1,7 +1,7 @@
 # Pipeline internals
 
 *How `astrocanvas run pipeline.json` works inside: `cli.py`, `Backend/pipeline.py`,
-`Backend/builtin_plugins.py` and `Backend/workflow.py`.*
+`Backend/steps.py` and `Backend/snapshot_loop.py`.*
 
 ## From the command to the loop
 
@@ -9,7 +9,7 @@
 astrocanvas run pipeline.json --set layers.0.res=128
   cli.py            parse arguments, turn --set into an overrides dict
   pipeline.run      load_config -> check -> setup plugins -> export_sequence -> finish sequence.json
-  workflow.export_sequence
+  snapshot_loop.export_sequence
                     for every snapshot: load_frame (load, ops, layer.prepare)
                                         [interpolate gaps]
                                         write_frame (layer.write) -> sequence.json updated
@@ -38,7 +38,7 @@ Without a pip install, `python <clone>/cli.py run pipeline.json` does the same.
 | `available(kind=None)` | the registered names, per kind |
 | `load_plugin_file(path)` | imports a plugin file, which registers its plugins as it is imported |
 
-The built-in plugins register themselves when `Backend/builtin_plugins.py` is imported.
+The built-in plugins register themselves when `Backend/steps.py` is imported.
 
 ### Settings
 
@@ -72,26 +72,34 @@ particles.
 2. If there are `setup` plugins: load the first snapshot, apply `ops` (not `compute`), call each setup plugin, and
    merge what they return into `context`.
 3. Decide whether gaps can be interpolated (only if every layer is `interpolable`).
-4. Hand `load_frame` and `write_frame` to `workflow.export_sequence`, together with the static part of
+4. Hand `load_frame` and `write_frame` to `snapshot_loop.export_sequence`, together with the static part of
    the manifest: the layers, the context, and the whole pipeline with paths relative to the output folder.
 5. Compute the global value range of every written field and finish `sequence.json`.
 
-## `Backend/builtin_plugins.py`
+## `Backend/steps.py`
 
 | Plugin | Function / class | Notes |
 |---|---|---|
 | loader `volume` | `load_volume_snapshot` | `yt.load` then `volume_data.load_volume` ([Volume data](Volume_Data.md)) |
 | loader `particles` | `load_particle_snapshot` | `yt.load` then `particle_data.load_particles`, through yt's standard particle fields, so any yt SPH frontend works ([Particle data](Particle_Data.md)) |
-| derived `species_fraction` | `species_fraction` | ion fraction getters from `swift_species_map` |
-| op `phase_fields` | `phase_fields` | `planetary_eos.add_phase_fields` ([Planetary material states](Planetary_EoS.md)) |
-| layer `volume` | `VolumeLayer` | particles: `crop_particles` + `sph_to_grid` in `prepare`; then `volume_export.write_volume` |
+| layer `volume` | `VolumeLayer` | particles: `crop_particles` + `sph_to_grid` in `prepare`; then `export.vdb.write_volume` |
 | layer `surface` | `SurfaceLayer` | `grid_to_surface`, merges AMR blocks (`merge_surfaces`, `drop_faces_inside`), writes `.h5` |
 | layer `particles` | `ParticlesLayer` | positions in world units (`space`) and fields, writes `.h5` |
+
+## `Backend/plugin/` (example plugins, named in `"plugins"`)
+
+| Plugin | File / function | Notes |
+|---|---|---|
+| derived `species_fraction` | `swift_chimes_species.species_fraction` | ion fraction getters (`generate_species_fraction_fields`) |
+| op `phase_fields` | `aneos_phase.phase_fields` | `add_phase_fields` ([Planetary material states](Planetary_EoS.md)) |
+
+`load_config` resolves a `"plugins"` entry that is a bare name (no path) and is not a file next to
+pipeline.json to `Backend/plugin/<name>.py`.
 
 `crop_particles(p, box, kernel_scale, context, mask)` is public: plugins use it to cut a region before
 depositing.
 
-## `Backend/workflow.py`
+## `Backend/snapshot_loop.py`
 
 `export_sequence` is the loop every run goes through: it sorts the snapshots, runs frames in parallel
 when `workers > 1`, fills gaps, skips finished frames with `resume`, and rewrites `sequence.json` after

@@ -5,7 +5,7 @@ import runpy, sys, time, json, pathlib, numpy as np
 runpy.run_path(str(pathlib.Path(__file__).resolve().parents[1] / "local_import.py"))   # import astrocanvas from this clone
 import yt
 from astrocanvas.backend import generate_species_fraction_fields, sph_to_grid, load_particles
-from astrocanvas.Backend.field_ops import band_fields
+from astrocanvas.Backend.calculate.field_ops import band_fields
 
 path, out, res = sys.argv[1], sys.argv[2], int(sys.argv[3])
 LAYERS = [

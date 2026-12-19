@@ -6,9 +6,9 @@ meant for the Blender side too (lines -> hair curves).
 
 Samplers (anything with .vec(p), .scalar(name, p), .inside(p), .lo, .hi works)
   UniformField     a vector field on one uniform grid
-  AthdfField       an Athena++ .athdf read directly on its meshblocks: any AMR layout (nested,
-                   off-centre, single level). Each point uses the finest block containing it,
-                   trilinear inside the block using its ghost cells, so there are no level seams.
+  BlockField       a snapshot's AMR blocks read through yt (any code yt reads). Each point uses the
+                   finest block containing it, trilinear inside the block (with ghost cells where
+                   the output has them, as Athena++ does), so there are no level seams.
   SphereView       a sampler re-centred on a point and limited to a sphere (one "line set")
 
 Tracing and seeding
@@ -16,7 +16,8 @@ Tracing and seeding
   seeds_flux_sphere  seeds on a sphere with probability |B.n| (line density follows field strength)
   seeds_density    seeds with probability rho^power (lines where the gas is)
   dedupe           drop lines that run along an already kept one
-  athdf_line_sets  the cloud / core / disk sets used by the Star Formation viewer
+  trace_line_sets  several sets of lines (each a sphere of radius R about a centre) in one snapshot
+  track_line_sets  the same sets followed through a sequence of snapshots
 
 Lines are stored as concatenated points + offsets (line i = points[offsets[i]:offsets[i+1]]).
 A fixed random seed per call keeps the seeds of consecutive snapshots close, so animated lines
@@ -82,44 +83,64 @@ class UniformField:
         return np.all((p >= self.lo) & (p <= self.hi), axis=1)
 
 
-class AthdfField:
-    """Athena++ .athdf sampled on its own meshblocks (the file stores leaf blocks only, with ghosts)."""
+class BlockField:
+    """
+    A field on AMR blocks (a FieldHierarchy from load_volume(layout="blocks"), so any AMR code yt
+    reads). Each point uses the finest block containing it, trilinear inside the block. Where the
+    blocks carry ghost cells (Athena++ output: yt keeps them as the outer `ng` layers) there are no
+    level seams; without ghost cells, points within half a cell of a block face use its edge cells.
+    """
 
-    def __init__(self, path, names=("rho", "Bcc1", "Bcc2", "Bcc3"), velocity=False):
-        names = tuple(names) + (("vel1", "vel2", "vel3") if velocity else ())
-        import h5py
-        with h5py.File(path, "r") as f:
-            var = [n.decode() for n in f.attrs["VariableNames"]]
-            missing = [n for n in names if n not in var]
-            if missing:
-                raise KeyError(f"{path} has no {missing} (variables: {var})")
-            H = f["hydro"]
-            self.data = {n: H[var.index(n)].astype(np.float32) for n in names}     # (block, z, y, x)
-            self.level = f["Levels"][:].astype(int)
-            self.loc = f["LogicalLocations"][:].astype(np.int64)
-            self.xv = [f["x1v"][:], f["x2v"][:], f["x3v"][:]]
-            x1f = f["x1f"][:]
-            self.time = float(f.attrs["Time"])
-            self.lo = np.array([f.attrs[f"RootGridX{k}"][0] for k in (1, 2, 3)], float)
-            self.hi = np.array([f.attrs[f"RootGridX{k}"][1] for k in (1, 2, 3)], float)
-        self.dx = x1f[:, 1] - x1f[:, 0]
-        self.nc = x1f.shape[1] - 1                                              # cells per block incl. ghosts
-        b0 = int(np.where(self.loc[:, 0] == 0)[0][0])
-        self.ng = int(np.argmin(np.abs(x1f[b0] - self.lo[0])))                  # ghost cells per side
+    def __init__(self, hierarchy, lo, hi, time=0.0, names=None):
+        blocks = [(L, b, np.asarray(hierarchy.levels[L].cell_size, np.float64))
+                  for L in sorted(hierarchy.levels) for b in hierarchy.levels[L].blocks]
+        names = list(names or blocks[0][1].fields)
+        self.lo, self.hi = np.asarray(lo, np.float64), np.asarray(hi, np.float64)
+        self.time = float(time)
+        self.data = {n: np.stack([np.asarray(b.fields[n], np.float32) for _, b, _ in blocks]) for n in names}
+        self.level = np.array([L for L, _, _ in blocks])
+        self.left = np.array([b.left_edge for _, b, _ in blocks], np.float64)
+        self.dx = np.array([d[0] for _, _, d in blocks])
+        self.nc = int(blocks[0][1].dims[0])                                     # cells per block side
+        # ghost layers: how far the blocks reach outside the domain
+        self.ng = max(0, int(round(np.max((self.lo - self.left) / self.dx[:, None]))))
         self.ni = self.nc - 2 * self.ng
+        self.xv = [self.left[:, a, None] + (np.arange(self.nc) + 0.5) * self.dx[:, None] for a in range(3)]
         self.levels = sorted(np.unique(self.level))[::-1]                       # finest first
         self._keys = {}
         for L in self.levels:
             ids = np.where(self.level == L)[0]
-            k = self._key(self.loc[ids]); o = np.argsort(k)
-            self._keys[L] = (k[o], ids[o], self.dx[ids[0]] * self.ni)
+            width = self.dx[ids[0]] * self.ni
+            ll = np.round((self.left[ids] + self.ng * self.dx[ids, None] - self.lo) / width).astype(np.int64)
+            k = self._key(ll); o = np.argsort(k)
+            self._keys[L] = (k[o], ids[o], width)
+
+    @classmethod
+    def load(cls, path, names=("rho", "Bcc1", "Bcc2", "Bcc3"), velocity=False, vtype=None, yt_options=None):
+        """A snapshot read through yt (load_volume, one block per simulation block)."""
+        import logging, yt
+        from ..load.volume_data import load_volume
+        names = tuple(names) + (("vel1", "vel2", "vel3") if velocity else ())
+        yt.set_log_level(40)
+        ds = yt.load(path, **(yt_options or {}))
+        vtype = vtype or ds.dataset_type if (vtype or ds.dataset_type, names[0]) in ds.field_list else (vtype or "gas")
+        missing = [n for n in names if (vtype, n) not in ds.field_list]
+        if missing:
+            raise KeyError(f"{path} has no {missing} (fields: {sorted(f for t, f in ds.field_list if t == vtype)})")
+        log = logging.getLogger("astrocanvas"); old = log.level; log.setLevel(logging.ERROR)   # ghost cells overlap
+        try:
+            h = load_volume(ds, vtype=vtype, fields=list(names), layout="blocks")
+        finally:
+            log.setLevel(old)
+        return cls(h, ds.domain_left_edge.to("code_length").value, ds.domain_right_edge.to("code_length").value,
+                   time=ds.current_time.to("code_time").value, names=names)
 
     @staticmethod
     def _key(ll):
         return (ll[:, 0] << 42) | (ll[:, 1] << 21) | ll[:, 2]
 
     def locate(self, p):
-        """Index of the (leaf) block containing each point, -1 outside the domain."""
+        """Index of the (finest) block containing each point, -1 outside the domain."""
         blk = np.full(len(p), -1)
         for L in self.levels:
             m = np.where(blk < 0)[0]
@@ -139,15 +160,15 @@ class AthdfField:
         out = np.zeros((len(names), len(p)), np.float32)
         ok = b >= 0; b = b[ok]; q = p[ok]
         f = np.stack([(q[:, a] - self.xv[a][b, 0]) / self.dx[b] for a in range(3)], 1)
-        i0 = np.clip(np.floor(f).astype(int), 0, self.nc - 2); t = f - i0
+        i0 = np.clip(np.floor(f).astype(int), 0, self.nc - 2); t = np.clip(f - i0, 0.0, 1.0)
         for k, n in enumerate(names):
             A, acc = self.data[n], 0.0
-            for dz in (0, 1):
+            for dx in (0, 1):
                 for dy in (0, 1):
-                    for dx in (0, 1):
+                    for dz in (0, 1):
                         w = ((t[:, 0] if dx else 1 - t[:, 0]) * (t[:, 1] if dy else 1 - t[:, 1])
                              * (t[:, 2] if dz else 1 - t[:, 2]))
-                        acc = acc + w * A[b, i0[:, 2] + dz, i0[:, 1] + dy, i0[:, 0] + dx]
+                        acc = acc + w * A[b, i0[:, 0] + dx, i0[:, 1] + dy, i0[:, 2] + dz]
             out[k, ok] = acc
         return out
 
@@ -169,11 +190,11 @@ class AthdfField:
     def inside(self, p):
         return np.all((p >= self.lo) & (p <= self.hi), axis=1)
 
-    def densest(self):
+    def densest(self, name="rho"):
         """Centre of the densest interior cell (code units)."""
         g = self.ng
-        r = self.data["rho"][:, g:-g, g:-g, g:-g]
-        b, k, j, i = np.unravel_index(int(np.argmax(r)), r.shape)
+        r = self.data[name][:, g:self.nc - g, g:self.nc - g, g:self.nc - g]
+        b, i, j, k = np.unravel_index(int(np.argmax(r)), r.shape)
         return np.array([self.xv[0][b, i + g], self.xv[1][b, j + g], self.xv[2][b, k + g]])
 
 
@@ -279,19 +300,12 @@ def dedupe(lines: LineData, min_sep) -> LineData:
     return subset(lines, sorted(keep))
 
 
-# Line sets of the Star Formation viewer: name, radius R (code units), centre, flux seeds,
-# extra seeds in dense gas (fraction), minimum line separation (x R). Matches the snapshot-100 v2 look.
-STAR_FORMATION_SETS = (
-    ("Cloud", 0.25, "origin", 35, 0.3, 0.10),
-    ("Core", 0.03, "core", 35, 0.3, 0.10),
-    ("Disk", 0.006, "core", 30, 0.5, 0.10),
-)
-
-
-def athdf_line_sets(path, sets=STAR_FORMATION_SETS, steps_per_radius=150, seed=1):
-    """Trace each set of `sets` in one .athdf. Returns dict(time, core, sets={name: dict(points (units of R,
+def trace_line_sets(path, sets, steps_per_radius=150, seed=1):
+    """Trace each set of `sets` in one snapshot (read through yt). A set is (name, radius R (code units),
+    centre "origin" or "core" (densest cell), flux seeds, extra seeds in dense gas (fraction of the flux seeds),
+    minimum line separation (x R)). Returns dict(time, core, sets={name: dict(points (units of R,
     about centre), offsets, bmag, centre, R)})."""
-    F = AthdfField(path)
+    F = BlockField.load(path)
     core = F.densest()
     out = dict(time=F.time, core=core, sets={})
     for name, R, where, ns, dfrac, sep in sets:
@@ -373,9 +387,9 @@ def _dedupe_ordered(lines: LineData, order, min_sep, keep_acc=None):
     return keep, acc
 
 
-def track_line_sets(paths, sets=STAR_FORMATION_SETS, steps_per_radius=150, seed=1, npts=96, old_sep=0.3,
+def track_line_sets(paths, sets, steps_per_radius=150, seed=1, npts=96, old_sep=0.3,
                     log=print):
-    """Follow the Cloud / Core / Disk line sets through the snapshots `paths` (in time order).
+    """Follow the line sets `sets` (as in trace_line_sets) through the snapshots `paths` (in time order).
 
     Returns (frames, gaps):
       frames[k] = dict(time, core, sets={name: dict(ids (L,), points (L, npts, 3) in units of R about centre,
@@ -384,14 +398,14 @@ def track_line_sets(paths, sets=STAR_FORMATION_SETS, steps_per_radius=150, seed=
 
     A line keeps its id while its advected seed stays inside 0.9 R of its set's centre, its retraced line is
     long enough and it does not run along an older line (old lines win; separation old_sep x the set's
-    minimum separation). Lines that end are replaced by new seeds (same seeding as athdf_line_sets)."""
+    minimum separation). Lines that end are replaced by new seeds (same seeding as trace_line_sets)."""
     from scipy.spatial import cKDTree
     state = {name: dict(seeds=np.zeros((0, 3)), ids=np.zeros(0, int), resampled=np.zeros((0, npts, 3)))
              for name, *_ in sets}
     next_id = {name: 0 for name, *_ in sets}
     frames, gaps, Fprev = [], [], None
     for k, path in enumerate(paths):
-        F = AthdfField(path, velocity=True)
+        F = BlockField.load(path, velocity=True)
         core = F.densest()
         fr = dict(time=F.time, core=core, sets={}); gap = {}
         if Fprev is not None:
@@ -486,74 +500,3 @@ def gap_report(gaps, names=None):
                              disp_R=med(d["disp_R"]), rel_R=med(d["rel_R"]), disp_cells=med(d["disp_cells"]), dv=med(d["dv"]),
                              freeze_R=med(d["freeze_R"])))
     return rows
-
-
-def read_tracked_lines(viewer_dir, units_per_code=None):
-    """Field-line sets of a built viewer folder (make_viewer.py bfield) as dense arrays, for Blender or plots.
-
-    Returns [dict(id, name, keys (K,) viewer frame indices, ids (U,) every line id that ever appears,
-    points (K, U, N, 3) in code units, bmag (K, U, N), alive (K, U) bool, bmin, bmax, radius (units of R), R
-    (code units), centre)]. A line that is not alive in a frame keeps the shape of its nearest alive frame, so it can
-    fade in or out where it is. centre (K, 3): the set's centre per frame (code units). Untracked (cross-faded) sets come back with one id per line and frame."""
-    import base64, json, os
-    with open(os.path.join(viewer_dir, "data.json")) as fh:
-        data = json.load(fh)
-    view = {}
-    if os.path.exists(os.path.join(viewer_dir, "view.json")):
-        with open(os.path.join(viewer_dir, "view.json")) as fh:
-            view = json.load(fh)
-    k = units_per_code or (data.get("half", 64.0) / 0.5)          # viewer units per code unit (the box is +-0.5)
-
-    def arr(s, dt):
-        b = base64.b64decode(s)
-        if dt == "i2":
-            return np.frombuffer(b, "<i2").astype(np.float32) / 32767
-        return np.frombuffer(b, "<f2" if dt == "f2" else "<f4").astype(np.float32)
-
-    out = []
-    vlines = {v.get("id"): v for v in view.get("lines", [])}
-    for s in data.get("lines", []):
-        if "files" in s:
-            frames = {}
-            for key, rel in s["files"].items():
-                with open(os.path.join(viewer_dir, rel)) as fh:
-                    frames[int(key)] = json.load(fh)
-        elif "frames" in s:
-            frames = {int(a): b for a, b in s["frames"].items()}
-        else:
-            continue
-        keys = sorted(frames)
-        tracked = all("ids" in frames[j] for j in keys)
-        per = []
-        for j in keys:
-            d = frames[j]
-            P = arr(d["points"], d.get("points_dtype")).reshape(-1, 3)
-            B = arr(d["bmag"], d.get("bmag_dtype"))
-            off = np.asarray(d["offsets"])
-            ids = d["ids"] if tracked else [f"{j}:{i}" for i in range(len(off) - 1)]
-            per.append((P, B, off, ids, np.asarray(d.get("centre", [0, 0, 0]), float)))
-        n = max((int(np.max(np.diff(off))) for _, _, off, _, _ in per if len(off) > 1), default=2)
-        all_ids = list(dict.fromkeys(i for p in per for i in p[3]))
-        col = {i: c for c, i in enumerate(all_ids)}
-        K, U = len(keys), len(all_ids)
-        pts = np.zeros((K, U, n, 3), np.float32); bm = np.zeros((K, U, n), np.float32); alive = np.zeros((K, U), bool)
-        R = s["R"] / k
-        centres = np.array([c / k for *_, c in per])
-        for a, (P, B, off, ids, c) in enumerate(per):
-            for i, lid in enumerate(ids):
-                q = P[off[i]:off[i + 1]]; b = B[off[i]:off[i + 1]]
-                if len(q) != n:                                      # untracked lines: stretch to n points
-                    t = np.linspace(0, len(q) - 1, n); q = np.stack([np.interp(t, np.arange(len(q)), q[:, m]) for m in range(3)], 1)
-                    b = np.interp(t, np.arange(len(b)), b)
-                pts[a, col[lid]] = (q * s["R"] + c) / k; bm[a, col[lid]] = b; alive[a, col[lid]] = True
-        for u in range(U):                                           # hold the nearest alive shape
-            on = np.where(alive[:, u])[0]
-            for a in np.where(~alive[:, u])[0]:
-                src = on[np.argmin(np.abs(on - a) + 0.5 * (on > a))]   # ties: the earlier frame
-                pts[a, u] = pts[src, u]; bm[a, u] = bm[src, u]
-        v = vlines.get(s.get("id"), {})
-        out.append(dict(id=s.get("id"), name=v.get("name", s.get("id")), keys=np.array(keys), ids=all_ids, points=pts,
-                        bmag=bm, alive=alive, bmin=v.get("bmin", s.get("bmin", float(np.percentile(bm, 5)))),
-                        bmax=v.get("bmax", s.get("bmax", float(np.percentile(bm, 99)))),
-                        radius=v.get("radius", s.get("radius", 0.003)), R=R, centre=centres))
-    return out

@@ -1,6 +1,6 @@
 # Processing Volume Data
 
-*Covers `Backend/volume_data.py`, `Backend/grid_to_surface.py`, and `Backend/volume_export.py`.*
+*Covers `Backend/load/volume_data.py`, `Backend/calculate/field_ops.py`, and `Backend/export/vdb.py`.*
 
 Volume data refers to simulation snapshots produced by **grid-based** codes, often using an **Adaptive Mesh Refinement (AMR)** algorithm, which represent the fluid on a hierarchy of nested rectangular grid blocks — finer blocks are added on top of coarser ones wherever extra resolution is needed. [Athena++](https://www.athena-astro.app/) is one example of a grid-based (Godunov) hydrodynamics code, and is used as the running example throughout this page.
 
@@ -46,7 +46,7 @@ reads this file instead of guessing from file names.
 
 What a run does:
 
-1. `export_sequence()` (in `Backend/workflow.py`, see [Architecture](../Architecture.md#the-export-loop-export_sequence)) walks the snapshot list: it finds gaps in the
+1. `export_sequence()` (in `Backend/snapshot_loop.py`, see [Architecture](../Architecture.md#the-export-loop-export_sequence)) walks the snapshot list: it finds gaps in the
    numbering, loads each snapshot, and fills missing or failed snapshots (up to `frames.max_gap`
    in a row) by linear interpolation of their neighbours. Only those neighbours stay in memory.
    With `output.workers` it exports several snapshots at once; with `output.resume` it skips
@@ -59,7 +59,7 @@ What a run does:
 
 ```python
 import yt
-from astrocanvas.Backend.volume_data import load_volume
+from astrocanvas.Backend.load.volume_data import load_volume
 from astrocanvas.backend import write_volume
 
 # 1) load a single snapshot
@@ -237,7 +237,7 @@ It's useful for inspecting a dataset's grid layout in detail.
 To bring a volume into Blender for volume rendering (rather than extracting a surface from it), export to [OpenVDB](https://www.openvdb.org/) (`.vdb`) — a hierarchical, sparse volumetric format used across VFX/rendering tools (Blender, Houdini, ...) that Blender imports natively.
 
 `write_volume` is the one VDB writer for grids and AMR hierarchies (the `volume` layer of a pipeline
-calls it). It writes through `vdb_io.write_vdb`, so each `.vdb` gets a `.vdb.json` sidecar
+calls it). It writes through `write_vdb`, so each `.vdb` gets a `.vdb.json` sidecar
 (see [Architecture](../Architecture.md#the-vdbjson-sidecar)), and it returns the sidecar paths.
 
 ### ```write_volume(data, stream, frame=None, fields=None, log=False, space=None, split="auto", bands=None, band_options=None, half_float=False, object_name=None, extra=None, background=None, units=None, core_field=None) -> list[str]```
@@ -286,11 +286,10 @@ Also exposes `.N_vertices`, `.N_faces`.
 There are two extraction methods.
 
 ### 1. Isosurface extraction 
-### ```grid_to_surface(grid_data, threshold, field=None, build_obj=False, center=True, scale=1.0, plot_surface=True, axis=0, slice_idx=None) -> SurfaceData```
+### ```grid_to_surface(grid_data, threshold, field=None, center=True, scale=1.0, plot_surface=True, axis=0, slice_idx=None) -> SurfaceData```
 
 A marching-cubes isosurface at a given `threshold` value of `field` (via `skimage.measure.marching_cubes`).  
-Vertices are placed in world units (voxel i centred at `left_edge + (i + 0.5) * cell`, as in the VDB export) and multiplied by `scale`. `center=True` puts the box centre at the origin, so surfaces of a sequence stay aligned frame to frame. `build_obj` writes the `.obj` itself; only marching cubes needs scikit-image. `plot_surface=True` saves a diagnostic 2D slice with the isosurface threshold contour overlaid, for a quick visual check before committing to a full 3D extraction.  
-If `build_obj=True`, an `.obj` is also exported for direct import into Blender.
+Vertices are placed in world units (voxel i centred at `left_edge + (i + 0.5) * cell`, as in the VDB export) and multiplied by `scale`. `center=True` puts the box centre at the origin, so surfaces of a sequence stay aligned frame to frame. Only marching cubes needs scikit-image. `plot_surface=True` saves a diagnostic 2D slice with the isosurface threshold contour overlaid, for a quick visual check before committing to a full 3D extraction.
 
 ```python
 block = hierarchy.levels[max(hierarchy.levels)].blocks[0]  # a single finest-level block
@@ -301,7 +300,7 @@ surface = grid_to_surface(block, threshold=1.5, field="density")
 
 Runs `grid_to_surface` across multiple fields (`str`, `list[str]`, or `None` for every field in the block), passing through any keyword arguments.
 
-### 2. Ridge surface extraction ```grid_to_ridge_surface(grid_data, field=None, sigma=1.2, lambda_pct=10, min_cluster_size=250, normal_k=20, grid_sigma=1.5, isovalue_pct=50, plot_check=True, print_components=True, axis=0, slice_idx=None, center=True, scale=1.0, build_obj=False) -> SurfaceData```
+### 2. Ridge surface extraction ```grid_to_ridge_surface(grid_data, field=None, sigma=1.2, lambda_pct=10, min_cluster_size=250, normal_k=20, grid_sigma=1.5, isovalue_pct=50, plot_check=True, print_components=True, axis=0, slice_idx=None, center=True, scale=1.0) -> SurfaceData```
 
 For extracting **filament/ridge-like structures** (e.g. shocks, dense filaments) rather than a fixed-value isosurface — useful when there isn't a single threshold that cleanly separates structure from background.
 
@@ -314,7 +313,6 @@ For extracting **filament/ridge-like structures** (e.g. shocks, dense filaments)
 `plot_check=True` saves a 3-panel diagnostic (raw ridge, cleaned ridge, chi field + isocontour).  
 It is worth checking on a new field/dataset since `sigma`, `lambda_pct`, and `min_cluster_size` are dataset-dependent. 
 
-`build_obj=True` exports an `.obj`. 
 
 ### Saving the surface
 You can save the surface into a .hdf5 file and prepare it for Blender.

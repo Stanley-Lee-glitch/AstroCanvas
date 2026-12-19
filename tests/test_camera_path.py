@@ -1,6 +1,6 @@
 import math
 
-from astrocanvas.Backend.camera_path import auto_camera_path, core_track, zoom_distance
+from astrocanvas.Backend.calculate.camera_path import auto_camera_path, core_track, zoom_distance
 
 
 def _cores(peaks, positions=None):
