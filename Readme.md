@@ -100,7 +100,7 @@ python Tools/get_example_data.py --list           # sizes, and what you already 
 The pipeline for visualization:
 
 ```text
-snapshots --pipeline.json--> Output/ (.vdb, .h5, sequence.json) --Blender settings--> renders
+snapshots --pipeline.json--> Output/ (.vdb, .h5, sequence.json) --blender.json-----> renders
                                      \-------------------------view.json-----------> web viewer
 ```
 
@@ -108,7 +108,7 @@ snapshots --pipeline.json--> Output/ (.vdb, .h5, sequence.json) --Blender settin
 |---|---|---|
 | `pipeline.json` | the backend: which snapshots, which fields, what to compute and write | `astrocanvas run pipeline.json` |
 | `view.json` | the web viewer's look: title, colour bands, camera views | reload the viewer page |
-| Blender settings | the Blender look: materials, colours, camera, render | the example's `*_Blender.py` (today; see below) |
+| `blender.json` | the Blender scene: objects and materials, camera, lights, render | `blender_scene.py` (shared, no code to write) |
 
 ### 1. `pipeline.json`: the backend
 
@@ -248,18 +248,77 @@ rebuild rather than edit).
 | `camera.elevation`, `camera.azimuth`, `camera.distance`, `camera.target` | `55`, `-90`, first view, `[0, 0, 0]` | starting camera |
 | `camera.zoom_limits` | from the box size | closest and farthest zoom |
 
-### 3. Blender settings
+### 3. `blender.json`: the Blender scene
 
-A Blender settings file (`blender.json`, read by one shared Blender script) is being built now and
-will be documented here once it lands. Until then each example sets its Blender look in its
-`*_Blender.py` script. Strömgren already reads its look from `look.json`:
+Read by one shared script, `blender_scene.py` (top of the clone), for every example: no Blender code
+to write. Run it headless from the example folder, or open the example's `.blend` and press
+**Run Script** (it reads `blender.json` next to the `.blend`; edit and run again, no rebuild):
+
+```bash
+blender -b --factory-startup --python ../../blender_scene.py -o "//Blender_Plot/frame_" -a -- blender.json
+blender -b --factory-startup --python ../../blender_scene.py -f 20 -- blender.json --set camera.view=mid --set render.samples=16
+```
+
+Blender's own options go before `--`; the settings file and `--set key=value` (one run only) after it.
+`python blender_scene.py --describe` (with `bpy` installed) lists every type and option.
+
+```json
+{
+  "output": "Output",
+  "frames": {"start": 0, "end": null},
+  "palettes": {"amber": {"range": [3.25, 4.1], "stops": [[0.0, [0.05, 0.008, 0.002]], [1.0, [1, 0.95, 0.85]]]}},
+  "camera": {"type": "orbit", "target": [0, 0, 0], "dist": 100, "elev": 35, "az": -90},
+  "objects": {
+    "gas": {"type": "volume", "material": {"type": "glow_gas", "densities": {"vapour": 3.0}, "palette": "amber", "attribute": "logT"}}
+  },
+  "lights": [{"type": "SUN", "energy": 2.0, "color": [1, 0.75, 0.5], "angle": 0.1, "rotation_deg": [40, 0, -40]}],
+  "world": {"color": [0, 0, 0, 1], "strength": 0},
+  "render": {"engine": "CYCLES", "samples": 64, "view_transform": "AgX", "resolution": [1920, 1080], "resolution_percentage": 50}
+}
+```
+
+Keys starting with `_` are comments; paths are relative to `blender.json`.
+
+**Top level**
 
 | Key | Choices |
 |---|---|
-| `layers.<field>` | per shell: `color` (RGB 0-1), `gain` (brightness), `fade_faces` (dim face-on parts), `live_gain`, `live_face` (live viewport only) |
-| `tone` | `percentile`, `soft`, `saturation`, `exposure`, `gamma`, `face_keep`, `edge_lo`, `edge_hi`: how the shells are combined |
-| `live.mode` | `"composite"` (the final look, in the viewport) or `"sum"` (one quicker volume shader) |
-| `live.volumetric_tile_size`, `live.face`, `live.brightness` | viewport quality and brightness |
+| `output` | the backend's output folder (`"Output"`) |
+| `frames` | `start`, `end`: which frames to import |
+| `palettes` | named colour maps: `{"range": [lo, hi], "stops": [[position, [r, g, b]], ...]}` |
+| `world` | background `color` and `strength` |
+| `lights` | list of lights: `type` (`SUN`, `POINT`, `AREA`, ...), `energy`, `color`, `angle`, `rotation_deg` |
+
+**`camera`** (`"type"` picks it; all take `clip_start`, `clip_end`)
+
+| Type | Keys |
+|---|---|
+| `look_at` | `location`, `look_at`, `lens` |
+| `orbit` | `target`, `dist`, `elev` (degrees above the xy plane), `az` (degrees from +x), `lens` |
+| `views` | `views` (`name: [distance, [fade r0, r1]]`), `view` (one of them, or `track`), `direction`; for `track` (core-tracking camera): `far`, `near`, `form_value`, `zoom_snapshots`, `smooth_snapshots`, `snapshot_step` |
+
+**`objects`** (one entry per object, `"type"` picks it; every object takes `"enabled": false`)
+
+| Type | Imports | Keys |
+|---|---|---|
+| `volume` | the VDB sequence in `Output/` (one object per AMR level for level exports) | `material` |
+| `mesh_sequence` | per-frame meshes from the `.h5` files | `dataset`, `material`, `fragments` (debris fragments with their own `material`) |
+| `glass_bands` | the VDB as glass-like shells | `layers` (per field: `color`, `gain`, `fade_faces`, `live_gain`, `live_face`), `tone`, `live`, `fade`, `absorption`, `samples`, `render` (`none` / `live` / `composite`), `reuse_layers`, `render_dir`, `prefix` |
+| `field_lines` | tracked magnetic field lines from a built viewer folder | `dir`, `sets`, `frames_per_snapshot`, `scale`, `strength`, `radius_scale`, `resolution` |
+
+**Materials** (`"type"` picks it; every material takes `name`)
+
+| Type | Look | Keys |
+|---|---|---|
+| `amr_level_bands` | Gaussian bands in log density across AMR levels | `centers`, `widths`, `amplitudes` (`{"base", "slope"}` or a list), `cmap`, `vmin`, `vmax`, `fade` (`[r0, r1]` or `"camera"`), `absorption`, `blend` |
+| `glow_gas` | emitting volume coloured by a palette | `densities` (`{grid: weight}`), `glow`, `color`, `attribute`, `log10`, `palette` |
+| `glow_surface` | glowing surface coloured by a palette | `attribute`, `log10`, `palette`, `melt`, `solid_glow`, `melt_glow`, `rough_solid`, `rough_melt` (or `roughness`, `glow`), `specular`, `speckle_scale` |
+
+**`render`**: `engine`, `device` (GPU falls back to CPU), `samples`, `denoise`, `volume_bounces`,
+`max_bounces`, `transparent_max_bounces`, `volume_step_rate`, `volume_max_steps`, `view_transform`,
+`look`, `resolution`, `resolution_percentage`, `filepath`.
+
+All details: [Blender scene settings](Documentation/Blender/Scene_settings.md).
 
 ## Quickstart
 
