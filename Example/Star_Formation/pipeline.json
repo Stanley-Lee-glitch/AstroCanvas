@@ -20,14 +20,7 @@
       {
         "type": "volume",
         "log": true,
-        "emission_bands": {
-          "levels": [-1.0, -0.3, 0.4, 1.2, 2.0, 3.0, 4.2, 5.4, 6.2, 7.0],
-          "width": 0.09,
-          "cmap": "turbo",
-          "cmap_range": [-1.3, 7.3],
-          "amplitude": {"base": 0.003, "slope": 0.55},
-          "_comment": "log10 density bands drawn in the shader by Blender and the web viewer (both read them from the sidecar): every ~0.75 dex, 0.09 dex wide, turbo colours over cmap_range; band i glows base * 10**(slope * (level_i - min level)) so small dense layers glow as much as big diffuse ones"
-        },
+        "_bands": "each sidecar stores the distribution of log rho (percentiles, histogram); Blender and the web viewer pick their band levels from it automatically, and blender.json / view.json can override them",
         "_comment": "Output/Star_Formation_level_<L>/Star_Formation_level_<L>_NNNN.vdb; each sidecar stores the level box, the next finer box and the core, which Blender uses to blend levels and follow the core"
       }
     ]

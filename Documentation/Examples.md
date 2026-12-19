@@ -40,16 +40,16 @@ written it. Its settings are environment variables listed at the top of each `ru
 
 Output: `Output/Star_Formation_level_<L>/Star_Formation_level_<L>_NNNN.vdb`. Each sidecar stores the
 level's box, the next finer box and the density peak (the "core"), which Blender uses to blend levels
-and to follow the core. The volume object also declares the `emission_bands` (ten log-density
-levels, 0.09 dex wide, turbo colours, amplitudes `0.003 x 10^(0.55 x Δlog ρ)`), which go into every
-sidecar so Blender and the viewer draw the same bands.
+and to follow the core. Each sidecar also stores the distribution of log density (percentiles and a
+histogram), from which Blender and the viewer pick their band levels automatically.
 
 **`blender.json`** uses a `views` camera with `"view": "track"` (frame the cloud, fly in once the peak log
-density reaches `form_value`, then follow the core) and an `amr_level_bands` material that draws
-those bands, blended across AMR levels. Set `objects.field_lines.enabled` to `true` to add the magnetic field
+density reaches `form_value`, then follow the core) and an `amr_level_bands` material with the ten
+hand-tuned log-density bands (0.09 dex wide, turbo colours), blended across AMR levels; leave out
+`levels` for the automatic ones. Set `objects.field_lines.enabled` to `true` to add the magnetic field
 lines as glowing tubes.
 
-**`view.json`** sets the camera views for the browser, plus the field-line sets and
+**`view.json`** sets the same bands and camera views for the browser, plus the field-line sets and
 whether they show at start.
 
 The shipped data is every 5th snapshot, so frame *N* is snapshot 5*N* (`camera.snapshot_step: 5`).

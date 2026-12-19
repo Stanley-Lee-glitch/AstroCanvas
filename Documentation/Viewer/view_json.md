@@ -30,7 +30,7 @@ rebuild rather than edit).
 
 | Key | Default | Choices |
 |---|---|---|
-| (bands) | from `pipeline.json` | the bands are declared once, as `emission_bands` on the volume export object, and `make_viewer.py sf --bands Output` copies them from the sidecar into `data.json`; Blender reads the same sidecar. Sliders on the page still nudge width, slope and shift for a look |
+| `bands` | automatic, from the backend sidecars | any of `levels`, `count`, `width`, `cmap`, `cmap_range`, `amplitude {base, slope}` overrides the bands that `make_viewer.py sf --bands Output` copied into `data.json` (automatic from the data, or set by `emission_bands` in pipeline.json). Blender's `amr_level_bands` material takes the same keys. Sliders on the page still nudge width, slope and shift |
 | `camera.follow_views` | `["inner"]` when cores are stored | views that follow the collapsing core |
 | `camera.auto.form_value`, `camera.auto.zoom_snapshots` | `3.3`, `40` | when the auto camera starts flying in, and how long it takes (rebuild with `make_viewer.py camera`) |
 | `lines` | from the data | per field-line set: `name`, `bmin`, `bmax` (colour range), `radius` |

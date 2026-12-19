@@ -319,34 +319,50 @@ def _units_of(data, fields):
     return {}
 
 
-EMISSION_BAND_DEFAULTS = {"width": 0.09, "cmap": "turbo", "amplitude": {"base": 0.003, "slope": 0.55}}
+BAND_KEYS = ("levels", "count", "width", "cmap", "cmap_range", "amplitude")
 
 
 def emission_bands(spec):
-    """The emission bands of a volume export object, filled in and checked. They are written to
-    every sidecar as extra.emission_bands and drawn in the shader by Blender (amr_level_bands
-    material) and the web viewer, so both read the same numbers:
-        levels     : band centres in the exported values (log10 if "log": true)
-        width      : Gaussian width (sigma) of every band, same units
-        cmap       : colour map, sampled at (level - cmap_range[0]) / (cmap_range[1] - cmap_range[0])
-        cmap_range : [lo, hi] of the colour map (default: levels -/+ 0.3)
-        amplitude  : {base, slope}: band i glows base * 10**(slope * (level_i - min(levels)))
-    """
+    """Check the optional "emission_bands" of a volume export object: any of levels, count,
+    width, cmap, cmap_range, amplitude {base, slope}. Missing keys are filled in automatically
+    from the data by backend.export.vdb.read_emission_bands, so none is needed."""
     if not isinstance(spec, dict):
-        raise TypeError("give a dict with levels, width, cmap, cmap_range, amplitude")
-    unknown = set(spec) - {"levels", "width", "cmap", "cmap_range", "amplitude"} - {k for k in spec if k.startswith("_")}
+        raise TypeError("give a dict with any of " + ", ".join(BAND_KEYS))
+    out = {k: v for k, v in spec.items() if not k.startswith("_")}
+    unknown = set(out) - set(BAND_KEYS)
     if unknown:
         raise KeyError(f"unknown keys {sorted(unknown)}")
-    levels = [float(v) for v in spec["levels"]]
-    if not levels:
-        raise ValueError("levels is empty")
-    amp = dict(EMISSION_BAND_DEFAULTS["amplitude"], **spec.get("amplitude", {}))
-    lo, hi = spec.get("cmap_range", [min(levels) - 0.3, max(levels) + 0.3])
-    if not lo < hi:
-        raise ValueError(f"cmap_range {spec.get('cmap_range')} must go from low to high")
-    return {"levels": levels, "width": float(spec.get("width", EMISSION_BAND_DEFAULTS["width"])),
-            "cmap": spec.get("cmap", EMISSION_BAND_DEFAULTS["cmap"]), "cmap_range": [float(lo), float(hi)],
-            "amplitude": {"base": float(amp["base"]), "slope": float(amp["slope"])}}
+    if "levels" in out:
+        out["levels"] = [float(v) for v in out["levels"]]
+        if not out["levels"]:
+            raise ValueError("levels is empty")
+    if "cmap_range" in out and not out["cmap_range"][0] < out["cmap_range"][1]:
+        raise ValueError(f"cmap_range {out['cmap_range']} must go from low to high")
+    if set(out.get("amplitude", {})) - {"base", "slope"}:
+        raise KeyError("amplitude takes base and slope")
+    return out
+
+
+def value_distribution(grid, field, log, bins=64):
+    """min, max, percentiles and a histogram of the values a volume object writes (log10 with
+    log), over every block. Stored in each sidecar as extra.distribution: a preview of the data,
+    and what the automatic emission band levels are computed from."""
+    blocks = [b for lev in grid.levels.values() for b in lev.blocks] if hasattr(grid, "levels") else [grid]
+    vals = [np.asarray(b.fields[field], dtype=np.float64).ravel() for b in blocks if field in getattr(b, "fields", {})]
+    if not vals:
+        return None
+    v = np.concatenate(vals)
+    if log:
+        v = np.log10(v[v > 0])
+    v = v[np.isfinite(v)]
+    if v.size == 0:
+        return None
+    q = [0.1, 1, 5, 25, 50, 75, 95, 99, 99.9]
+    counts, edges = np.histogram(v, bins=bins)
+    r = lambda x: round(float(x), 4)
+    return {"field": field, "log": bool(log), "min": r(v.min()), "max": r(v.max()),
+            "percentiles": {str(k): r(x) for k, x in zip(q, np.percentile(v, q))},
+            "histogram": {"edges": [r(e) for e in edges], "counts": counts.tolist()}}
 
 
 class VolumeObject:
@@ -362,7 +378,8 @@ class VolumeObject:
         "split": None,           # AMR: "single" (every block a grid in one file) or "levels" (one file
                                  # per level); default "levels" for loading layout "levels", else "single"
         "core_field": None,      # split "levels": field whose peak is the "core" (default: first field)
-        "emission_bands": None,  # bands Blender and the viewer draw on this field in the shader (see below)
+        "emission_bands": None,  # optional: fix some of the shader bands (levels, count, width, cmap, cmap_range,
+                                 # amplitude); the rest are automatic from the data (see emission_bands)
     }
 
     @staticmethod
@@ -389,6 +406,16 @@ class VolumeObject:
             extra.update(layout="glass_bands", layers=grid.band_layers)
         if o["emission_bands"] is not None:
             extra["emission_bands"] = emission_bands(o["emission_bands"])
+        if not getattr(grid, "band_layers", None):
+            names = fields if isinstance(fields, list) else ([fields] if fields else list(getattr(grid, "field_units", {}) or []))
+            if not names and hasattr(grid, "levels"):
+                names = list(next(iter(grid.levels.values())).blocks[0].fields)
+            elif not names and hasattr(grid, "fields"):
+                names = list(grid.fields)
+            field = o["core_field"] or (names[0] if names else None)
+            dist = value_distribution(grid, field, log) if field else None
+            if dist:
+                extra["distribution"] = dist
         split = o["split"] or ("levels" if getattr(grid, "layout", None) == "levels" else "single")
         units = _units_of(grid, fields or getattr(grid, "field_units", {}) or [])
         sidecars = write_volume(grid, os.path.join(cfg["export"]["output"]["dir"], name), frame=frame, fields=fields,

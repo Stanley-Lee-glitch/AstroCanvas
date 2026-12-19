@@ -274,17 +274,19 @@ def material_glow_gas(ctx, m, name):
 
 
 def material_amr_level_bands(ctx, m, name):
-    """Gaussian density bands for AMR level exports (amr_level_band_material). The bands themselves
-    (levels, width, cmap, cmap_range, amplitude) come from the sidecars, where pipeline.json's
-    export object "emission_bands" puts them, so Blender and the web viewer draw the same ones.
-    Options here are only the Blender look: fade ([r0, r1], or "camera": from a "views" camera),
-    absorption, blend, fade_center, object (export object to read the bands of)."""
+    """Gaussian density bands for AMR level exports (amr_level_band_material). The bands (levels,
+    width, cmap, cmap_range, amplitude {base, slope}) are read from the sidecars: automatic from the
+    data, or as pipeline.json's "emission_bands" fixed them (read_emission_bands). Any of those keys
+    given here overrides it for Blender. Other options: fade ([r0, r1], or "camera": from a
+    "views" camera), absorption, blend, fade_center, object (export object to read the bands of)."""
     from .material import amr_level_band_material, log_band_amplitudes
     from ..backend.export.vdb import read_emission_bands
-    stale = sorted(k for k in ("centers", "widths", "amplitudes", "cmap", "vmin", "vmax") if k in m)
-    if stale:
-        raise SystemExit(f"blender.json {name}: {stale} moved to pipeline.json (export object \"emission_bands\").")
-    b = read_emission_bands(ctx.output, m.get("object"))
+    old = sorted(k for k in ("centers", "widths", "amplitudes", "vmin", "vmax") if k in m)
+    if old:
+        raise SystemExit(f"blender.json {name}: {old} are now levels, width, amplitude {{base, slope}}, cmap_range.")
+    override = {k: m[k] for k in ("levels", "count", "width", "cmap", "cmap_range", "amplitude") if k in m}
+    b = read_emission_bands(ctx.output, m.get("object"), override)
+    print(f"{name}: emission bands {b['levels']} (width {b['width']}; automatic: {b['auto'] or 'none'})")
     centers = b["levels"]
     amp = log_band_amplitudes(centers, base=b["amplitude"]["base"], slope=b["amplitude"]["slope"])
     fade = m.get("fade", "camera")

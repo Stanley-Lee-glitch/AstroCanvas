@@ -299,8 +299,8 @@ def add_bfield(out, files=None, traced=None, inline=False, track=True):
     return write_folder(out, data, view, inline)
 
 def sf_bands(bands_from):
-    """The emission bands pipeline.json declared, read from the backend export (Output/ folder or its
-    sequence.json), so the viewer draws the same bands as Blender."""
+    """The emission bands of the backend export (Output/ folder or its sequence.json): automatic from
+    the data, or as pipeline.json fixed them. view.json "bands" can override any key, like blender.json."""
     from backend.export.vdb import read_emission_bands
     return read_emission_bands(str(bands_from))
 

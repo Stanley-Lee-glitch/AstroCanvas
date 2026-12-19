@@ -331,19 +331,22 @@ def test_ridges_step_feeds_bands_and_a_ridge_surface(tmp_path, snapshots):
     assert any("['ridge']" in p for p in problems)
 
 
-def test_emission_bands_go_to_every_sidecar(tmp_path, snapshots):
+def test_emission_bands_are_automatic_and_can_be_overridden(tmp_path, snapshots):
     pytest.importorskip("openvdb")
     from astrocanvas.backend.export.vdb import read_emission_bands
-    snapshots("amr", numbers=(0,))
-    bands = {"levels": [-1.0, 0.4], "width": 0.09, "cmap": "turbo", "cmap_range": [-1.3, 7.3],
-             "amplitude": {"base": 0.003, "slope": 0.55}, "_comment": "ignored"}
+    snapshots("amr", numbers=(0, 1))
     pipeline.run(_cfg(tmp_path, loading={"type": "volume", "layout": "levels"},
-                      objects=[{"type": "volume", "log": True, "emission_bands": bands}]))
-    want = {k: v for k, v in bands.items() if not k.startswith("_")}
-    for lev in (0, 1):
-        side = json.load(open(tmp_path / "Output" / f"Obj_level_{lev}" / f"Obj_level_{lev}_0000.vdb.json"))
-        assert side["extra"]["emission_bands"] == want
-    assert read_emission_bands(str(tmp_path / "Output")) == want
+                      objects=[{"type": "volume", "log": True, "emission_bands": {"width": 0.2}}]))
+    side = json.load(open(tmp_path / "Output" / "Obj_level_1" / "Obj_level_1_0000.vdb.json"))
+    d = side["extra"]["distribution"]
+    assert d["log"] and d["min"] <= d["percentiles"]["50"] <= d["max"] and sum(d["histogram"]["counts"]) > 0
+    assert side["extra"]["emission_bands"] == {"width": 0.2}
+    b = read_emission_bands(str(tmp_path / "Output"))
+    assert len(b["levels"]) == 10 and b["width"] == 0.2 and "levels" in b["auto"] and "width" not in b["auto"]
+    lo, hi = b["data_range"]
+    assert lo < b["levels"][0] < b["levels"][-1] < hi and hi == pytest.approx(np.log10(2.01), abs=0.01)
+    o = read_emission_bands(str(tmp_path / "Output"), override={"levels": [-1.0, 0.0], "amplitude": {"slope": 0.3}})
+    assert o["levels"] == [-1.0, 0.0] and o["cmap_range"] == [-1.3, 0.3] and o["amplitude"] == {"base": 0.003, "slope": 0.3}
 
 
 def test_emission_bands_are_checked(tmp_path):
@@ -351,5 +354,5 @@ def test_emission_bands_are_checked(tmp_path):
     bad = _cfg(tmp_path, loading={"type": "volume"},
                objects=[{"type": "volume", "emission_bands": {"levels": [1.0], "colour": "x"}}])
     assert any("emission_bands: " in p and "colour" in p for p in pipeline.check(bad))
-    ok = _cfg(tmp_path, loading={"type": "volume"}, objects=[{"type": "volume", "emission_bands": {"levels": [1.0, 2.0]}}])
+    ok = _cfg(tmp_path, loading={"type": "volume"}, objects=[{"type": "volume", "emission_bands": {"count": 6}}])
     assert pipeline.check(ok) == []

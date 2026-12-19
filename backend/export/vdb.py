@@ -243,28 +243,68 @@ def read_sequence_manifest(folder: str, required: bool = False) -> Optional[dict
     return meta
 
 
-def read_emission_bands(folder: str, obj: Optional[str] = None) -> dict:
+def auto_emission_bands(distributions, count: int = 10) -> dict:
     """
-    The emission bands (extra.emission_bands, declared on a volume object in pipeline.json) of an
-    export folder: read from the first sidecar of the first frame in its sequence.json. ``obj``
-    picks one export object by name (default: the first volume with bands). Blender and the web
-    viewer both read the bands here, so they always draw the same ones.
+    Automatic emission bands from the value distributions of a sequence (extra.distribution of
+    its sidecars): ``count`` levels evenly spaced over 10%..90% of [lo, hi], where lo is the
+    lowest 1st percentile and hi the highest maximum over all frames (so the dense core that
+    forms late, in a tiny volume, still gets bands). width = 0.12 x the level spacing (0.09 dex
+    for levels 0.75 dex apart), cmap_range = levels -/+ 0.3, amplitude base 0.003, slope 0.55.
+    """
+    lo = min(d["percentiles"]["1"] for d in distributions)
+    hi = max(d["max"] for d in distributions)
+    if not hi > lo:
+        hi = lo + 1.0
+    levels = [round(lo + (hi - lo) * (0.1 + 0.8 * i / max(count - 1, 1)), 3) for i in range(count)]
+    step = (levels[-1] - levels[0]) / max(count - 1, 1) or 1.0
+    return {"levels": levels, "width": round(0.12 * step, 4), "cmap": "turbo",
+            "cmap_range": [round(levels[0] - 0.3, 3), round(levels[-1] + 0.3, 3)],
+            "amplitude": {"base": 0.003, "slope": 0.55}}
+
+
+def read_emission_bands(folder: str, obj: Optional[str] = None, override: Optional[dict] = None) -> dict:
+    """
+    The emission bands Blender and the web viewer draw on a volume export, from its folder's
+    sidecars. Each key comes from, first to last: ``override`` (blender.json material /
+    view.json bands), the object's "emission_bands" in pipeline.json (extra.emission_bands),
+    then the automatic rule (auto_emission_bands) over every frame's extra.distribution.
+    ``obj`` picks one export object by name (default: the first volume). The result also has
+    "auto": the keys that were computed automatically.
     """
     manifest = read_sequence_manifest(folder, required=True)
     base = os.path.dirname(folder) if folder.lower().endswith(".json") else folder
+    declared, dists = None, []
     for rec in manifest.get("frames", []):
         for f in rec.get("files", []):
-            if not f.endswith(".vdb"):
+            if not f.endswith(".vdb") or (obj is not None and not os.path.basename(f).startswith(obj)):
                 continue
-            if obj is not None and not os.path.basename(f).startswith(obj):
+            extra = (read_vdb_metadata(os.path.join(base, f), required=False) or {}).get("extra") or {}
+            if extra.get("layout") == "glass_bands":
                 continue
-            meta = read_vdb_metadata(os.path.join(base, f), required=False) or {}
-            bands = (meta.get("extra") or {}).get("emission_bands")
-            if bands:
-                return bands
-        break
-    raise KeyError(f"No emission_bands in the sidecars of {folder}. Declare them on the volume object "
-                   f"in pipeline.json (export.objects[].emission_bands) and run it again.")
+            obj = obj or os.path.basename(os.path.dirname(f)).split("_level_")[0] or None
+            if declared is None:
+                declared = extra.get("emission_bands") or {}
+            if extra.get("distribution"):
+                dists.append(extra["distribution"])
+    given = dict(declared or {})
+    for k, v in (override or {}).items():
+        if k == "amplitude":
+            given["amplitude"] = dict(given.get("amplitude", {}), **v)
+        elif not k.startswith("_"):
+            given[k] = v
+    auto_keys = [k for k in ("levels", "width", "cmap", "cmap_range", "amplitude") if k not in given]
+    if auto_keys and not dists:
+        raise KeyError(f"No value distribution in the sidecars of {folder} to set {auto_keys} automatically; "
+                       f"export again with this AstroCanvas, or give them in emission_bands.")
+    auto = auto_emission_bands(dists, int(given.get("count", 10))) if dists else {}
+    out = {k: given.get(k, auto.get(k)) for k in ("levels", "width", "cmap")}
+    out["amplitude"] = dict(auto.get("amplitude", {"base": 0.003, "slope": 0.55}), **given.get("amplitude", {}))
+    out["levels"] = [float(x) for x in out["levels"]]
+    out["cmap_range"] = given.get("cmap_range") or [min(out["levels"]) - 0.3, max(out["levels"]) + 0.3]
+    out["auto"] = auto_keys
+    if dists:
+        out["data_range"] = [min(d["min"] for d in dists), max(d["max"] for d in dists)]
+    return out
 
 
 # ===========================================================================
