@@ -57,19 +57,19 @@ simpler than Cycles: no shadows or reflections.
 
 | Command | Builds |
 |---|---|
-| `make_viewer.py sf <athdf files> --out DIR` | Star Formation: AMR snapshots as an animation (one file = a still). `--lines` adds field-line sets, `--bfield` traces lines too |
+| `make_viewer.py sf <athdf files> --out DIR` | Star Formation: AMR snapshots as an animation (one file = a still). `--lines` adds field-line sets, `--bfield OUTPUT_DIR` adds the pipeline's field lines |
 | `make_viewer.py strom <band .npz> --out DIR` | Strömgren glass shells, colours and tone taken from the example's `blender.json` |
-| `make_viewer.py bfield DIR <athdf files with Bcc1-3, vel1-3>` | adds tracked magnetic field lines (Cloud, Core, Disk sets) to a built Star Formation folder |
+| `make_viewer.py bfield DIR OUTPUT_DIR` | adds the field lines the pipeline wrote (`OUTPUT_DIR/B_lines/`) to a built Star Formation folder |
 | `make_viewer.py camera DIR --form-value 3.3 --zoom-snapshots 40` | recomputes the auto camera path without the snapshots |
 | `make_viewer.py update DIR ...` | copies the current `viewer.html` into built folders; data untouched |
 
 `--inline` writes one self-contained `index.html` (data embedded) that opens with a double-click.
 
-**Field lines.** `bfield` traces lines with `backend/calculate/field_lines.py`. By default they are *tracked*:
-each seed is carried with the gas velocity from one snapshot to the next and the line is traced again,
-so the same lines are followed. `DIR/data/lines_accuracy.json` reports, per gap and set, how many lines
-carried over and how far the carried lines drift from retraced ones. `--crossfade` traces each
-snapshot on its own instead.
+**Field lines.** The pipeline calculates and tracks them (`field_lines` step, `lines` object; see
+[pipeline.json](../Pipeline/pipeline_json.md)); `bfield` only converts `OUTPUT_DIR/B_lines/*.h5` to the page's
+JSON, matching pipeline frames to viewer frames by snapshot number. The tracking accuracy per gap is in
+`OUTPUT_DIR/sequence.json` (frame facts). `view.json` `lines` sets each set's name, ribbon `radius` and
+|B| colour range `bmin`/`bmax` (default: 5th–99th percentile over all frames).
 
 **Auto camera.** `backend/calculate/camera_path.py` (`core_track`, `auto_camera_path`) computes one path from
 the core positions stored in the data: frame the cloud, fly in over `zoom_snapshots` once the peak log

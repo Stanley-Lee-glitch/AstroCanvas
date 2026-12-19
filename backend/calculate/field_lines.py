@@ -387,45 +387,43 @@ def _dedupe_ordered(lines: LineData, order, min_sep, keep_acc=None):
     return keep, acc
 
 
-def track_line_sets(paths, sets, steps_per_radius=150, seed=1, npts=96, old_sep=0.3,
-                    log=print):
-    """Follow the line sets `sets` (as in trace_line_sets) through the snapshots `paths` (in time order).
+class LineTracker:
+    """Follows line sets from snapshot to snapshot: call step(path) once per snapshot, in time order.
+    step returns (frame, gap): frame as in track_line_sets, gap = accuracy of the step from the previous
+    snapshot (None for the first). The state kept between calls is the seeds and ids of the lines."""
 
-    Returns (frames, gaps):
-      frames[k] = dict(time, core, sets={name: dict(ids (L,), points (L, npts, 3) in units of R about centre,
-                       bmag (L, npts), centre, R, new (L,) bool = line first appears here)})
-      gaps[k]   = per set accuracy of the step paths[k] -> paths[k+1] (see gap_report)
+    def __init__(self, sets, steps_per_radius=150, seed=1, npts=96, old_sep=0.3, log=print):
+        self.sets = [tuple(x) for x in sets]
+        self.steps_per_radius, self.seed, self.npts, self.old_sep, self.log = steps_per_radius, seed, npts, old_sep, log
+        self.state = {name: dict(seeds=np.zeros((0, 3)), ids=np.zeros(0, int), resampled=np.zeros((0, npts, 3)))
+                      for name, *_ in self.sets}
+        self.next_id = {name: 0 for name, *_ in self.sets}
+        self.prev, self.k = None, 0
 
-    A line keeps its id while its advected seed stays inside 0.9 R of its set's centre, its retraced line is
-    long enough and it does not run along an older line (old lines win; separation old_sep x the set's
-    minimum separation). Lines that end are replaced by new seeds (same seeding as trace_line_sets)."""
-    from scipy.spatial import cKDTree
-    state = {name: dict(seeds=np.zeros((0, 3)), ids=np.zeros(0, int), resampled=np.zeros((0, npts, 3)))
-             for name, *_ in sets}
-    next_id = {name: 0 for name, *_ in sets}
-    frames, gaps, Fprev = [], [], None
-    for k, path in enumerate(paths):
+    def step(self, path):
+        from scipy.spatial import cKDTree
+        k = self.k
         F = BlockField.load(path, velocity=True)
         core = F.densest()
         fr = dict(time=F.time, core=core, sets={}); gap = {}
-        if Fprev is not None:
-            dt = F.time - Fprev.time
-        for si, (name, R, where, ns, dfrac, sep) in enumerate(sets):
-            st = state[name]
+        if self.prev is not None:
+            dt = F.time - self.prev.time
+        for si, (name, R, where, ns, dfrac, sep) in enumerate(self.sets):
+            st = self.state[name]
             c = np.zeros(3) if where == "origin" else core
             V = SphereView(F, c, R)
-            ds, max_len = R / steps_per_radius, 4 * R
+            ds, max_len = R / self.steps_per_radius, 4 * R
             old_ids, old_seeds = st["ids"], st["seeds"]
             g = None
-            if Fprev is not None and len(old_ids):
+            if self.prev is not None and len(old_ids):
                 # carry the seeds and (a few points of) the old lines with the gas
                 probe = st["resampled"][:, ::6]                                        # (L, m, 3) absolute
-                moved = advect(Fprev, F, np.vstack([old_seeds, probe.reshape(-1, 3)]), dt)
+                moved = advect(self.prev, F, np.vstack([old_seeds, probe.reshape(-1, 3)]), dt)
                 new_seeds = moved[:len(old_ids)]; probe1 = moved[len(old_ids):].reshape(probe.shape)
                 mid = 0.5 * (old_seeds + new_seeds)              # how much the velocity field itself changed over the gap
-                u0, u1 = Fprev.vel(mid), F.vel(mid)
+                u0, u1 = self.prev.vel(mid), F.vel(mid)
                 disp = np.linalg.norm(new_seeds - old_seeds, axis=1)
-                g = dict(n=len(old_ids), disp_R=disp / R, disp_cells=disp / Fprev.cell_size(old_seeds),
+                g = dict(n=len(old_ids), disp_R=disp / R, disp_cells=disp / self.prev.cell_size(old_seeds),
                          dv=np.linalg.norm(u1 - u0, axis=1) / np.maximum(0.5 * (np.linalg.norm(u0, axis=1)
                                                                                + np.linalg.norm(u1, axis=1)), 1e-30),
                          probe=probe1)
@@ -442,14 +440,14 @@ def track_line_sets(paths, sets, steps_per_radius=150, seed=1, npts=96, old_sep=
             if Lold is not None and Lold.n_lines:
                 lid = ids[Lold.seed_ids]
                 order = np.argsort(lid, kind="stable")                                  # oldest id first
-                keep, acc = _dedupe_ordered(Lold, order, old_sep * sep * R)
+                keep, acc = _dedupe_ordered(Lold, order, self.old_sep * sep * R)
                 sub = subset(Lold, sorted(keep))
-                kept_ids += list(lid[sorted(keep)]); kept_pts.append(resample_lines(sub, npts))
+                kept_ids += list(lid[sorted(keep)]); kept_pts.append(resample_lines(sub, self.npts))
             survived = len(kept_ids)
             # top up with fresh seeds where lines are missing
             target = ns + int(ns * dfrac)
             if len(kept_ids) < target:
-                rng = np.random.default_rng(seed + 7919 * k + 31 * si)
+                rng = np.random.default_rng(self.seed + 7919 * k + 31 * si)
                 s = np.vstack([seeds_flux_sphere(V, ns, 0.55 * R, rng), seeds_density(V, int(ns * dfrac), rng, 0.4 * R)])
                 Lnew = trace(V, s, ds=ds, max_len=max_len)
                 if Lnew.n_lines:
@@ -459,11 +457,11 @@ def track_line_sets(paths, sets, steps_per_radius=150, seed=1, npts=96, old_sep=
                     if keep:
                         sub = subset(Lnew, sorted(keep))
                         n_new = len(keep)
-                        kept_ids += list(range(next_id[name], next_id[name] + n_new)); next_id[name] += n_new
-                        kept_pts.append(resample_lines(sub, npts))
-            P = np.concatenate(kept_pts) if kept_pts else np.zeros((0, npts, 3))
+                        kept_ids += list(range(self.next_id[name], self.next_id[name] + n_new)); self.next_id[name] += n_new
+                        kept_pts.append(resample_lines(sub, self.npts))
+            P = np.concatenate(kept_pts) if kept_pts else np.zeros((0, self.npts, 3))
             ids = np.array(kept_ids, int)
-            bmag = np.linalg.norm(V.vec(P.reshape(-1, 3)), axis=1).reshape(len(ids), npts) if len(ids) else np.zeros((0, npts))
+            bmag = np.linalg.norm(V.vec(P.reshape(-1, 3)), axis=1).reshape(len(ids), self.npts) if len(ids) else np.zeros((0, self.npts))
             if g is not None:
                 # flux-freezing check: advected old line points vs the line retraced from the advected seed
                 fe, idx_old = [], {int(i): j for j, i in enumerate(old_ids)}
@@ -474,14 +472,35 @@ def track_line_sets(paths, sets, steps_per_radius=150, seed=1, npts=96, old_sep=
                          short=int(inside.sum()) - (Lold.n_lines if Lold is not None else 0))
                 g.pop("probe")
                 gap[name] = g
-            st.update(seeds=P[:, npts // 2] + c, ids=ids, resampled=P + c, centre=c)
+            st.update(seeds=P[:, self.npts // 2] + c, ids=ids, resampled=P + c, centre=c)
             fr["sets"][name] = dict(ids=ids, points=(P / R).astype(np.float32), bmag=bmag.astype(np.float32),
                                     centre=c, R=R, new=np.arange(len(ids)) >= survived)
-        if Fprev is not None:
-            gaps.append(dict(t0=Fprev.time, t1=F.time, sets=gap))
+        gap = dict(t0=self.prev.time, t1=F.time, sets=gap) if self.prev is not None else None
+        self.log(f"tracked {path}: " + ", ".join(f"{n} {len(d['ids'])} ({int(d['new'].sum())} new)" for n, d in fr["sets"].items()))
+        self.prev = F
+        self.k += 1
+        return fr, gap
+
+
+def track_line_sets(paths, sets, steps_per_radius=150, seed=1, npts=96, old_sep=0.3,
+                    log=print):
+    """Follow the line sets `sets` (as in trace_line_sets) through the snapshots `paths` (in time order).
+
+    Returns (frames, gaps):
+      frames[k] = dict(time, core, sets={name: dict(ids (L,), points (L, npts, 3) in units of R about centre,
+                       bmag (L, npts), centre, R, new (L,) bool = line first appears here)})
+      gaps[k]   = per set accuracy of the step paths[k] -> paths[k+1] (see gap_report)
+
+    A line keeps its id while its advected seed stays inside 0.9 R of its set's centre, its retraced line is
+    long enough and it does not run along an older line (old lines win; separation old_sep x the set's
+    minimum separation). Lines that end are replaced by new seeds (same seeding as trace_line_sets)."""
+    tracker = LineTracker(sets, steps_per_radius, seed, npts, old_sep, log)
+    frames, gaps = [], []
+    for path in paths:
+        fr, gap = tracker.step(path)
         frames.append(fr)
-        log(f"tracked {path}: " + ", ".join(f"{n} {len(d['ids'])} ({int(d['new'].sum())} new)" for n, d in fr["sets"].items()))
-        Fprev = F
+        if gap is not None:
+            gaps.append(gap)
     return frames, gaps
 
 

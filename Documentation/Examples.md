@@ -27,18 +27,26 @@ written it. Its settings are environment variables listed at the top of each `ru
 
 `Example/Star_Formation/`: a collapsing, magnetised cloud from Athena++ with nested AMR levels.
 
-**`pipeline.json`** reads `density` as one seamless grid per AMR level and writes it as log10:
+**`pipeline.json`** reads `density` as one seamless grid per AMR level and writes it as log10, and
+traces the magnetic field lines in three sets (Cloud around the origin, Core and Disk around the densest
+cell), tracked from snapshot to snapshot with the gas velocity:
 
 ```json
 {
   "snapshot": {"name": "Star_Formation", "input": {"dir": "Data", "pattern": "*.athdf"}},
   "loading":  {"type": "volume", "fields": ["density"], "layout": "levels"},
+  "calculation": [{"op": "field_lines", "track": true, "sets": [
+      {"name": "Cloud", "radius": 0.25,  "centre": "origin", "seeds": 35, "dense_seeds": 0.3},
+      {"name": "Core",  "radius": 0.03,  "centre": "core",   "seeds": 35, "dense_seeds": 0.3},
+      {"name": "Disk",  "radius": 0.006, "centre": "core",   "seeds": 30, "dense_seeds": 0.5}]}],
   "export":   {"space": {"scale": 100}, "output": {"dir": "Output"},
-               "objects": [{"type": "volume", "log": true}]}
+               "objects": [{"type": "volume", "name": "Star_Formation", "log": true},
+                           {"type": "lines", "name": "B_lines"}]}
 }
 ```
 
-Output: `Output/Star_Formation_level_<L>/Star_Formation_level_<L>_NNNN.vdb`. Each sidecar stores the
+Output: `Output/Star_Formation_level_<L>/Star_Formation_level_<L>_NNNN.vdb` and the field lines in
+`Output/B_lines/B_lines_NNNN.h5`. Each sidecar stores the
 level's box, the next finer box and the density peak (the "core"), which Blender uses to blend levels
 and to follow the core. Each sidecar also stores the distribution of log density (percentiles and a
 histogram), from which Blender and the viewer pick their band levels automatically.
@@ -47,7 +55,7 @@ histogram), from which Blender and the viewer pick their band levels automatical
 density reaches `form_value`, then follow the core) and an `amr_level_bands` material with the ten
 hand-tuned log-density bands (0.09 dex wide, turbo colours), blended across AMR levels; leave out
 `levels` for the automatic ones. Set `objects.field_lines.enabled` to `true` to add the magnetic field
-lines as glowing tubes.
+lines from `Output/B_lines/` as glowing tubes (`field_lines.sets` only sets their tube radius and colour range).
 
 **`view.json`** sets the same bands and camera views for the browser, plus the field-line sets and
 whether they show at start.

@@ -29,7 +29,7 @@ backend/
 ├── export/            arrays -> files
 │   ├── vdb.py           write_volume, write_vdb, sidecar and sequence manifest
 │   ├── h5.py            save, load, SurfaceData (meshes and particles)
-│   └── viewer_lines.py  read_tracked_lines (field lines of a built viewer folder)
+│   └── lines.py         field lines .h5 per frame: write_lines, read_lines (Blender, viewer)
 └── plugin/            example plugins tied to one code or material, named in "plugins"
     ├── swift_chimes_species.py  derived species_fraction
     └── aneos_phase.py           op phase_fields
