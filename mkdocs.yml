@@ -22,6 +22,7 @@ nav:
       - Save and Load: Backend/Save_and_load.md
       - Planetary Material States: Backend/Planetary_EoS.md
   - Blender:
+      - Scene settings (blender.json): Blender/Scene_settings.md
       - Animation Setup: Blender/Animation_setup.md
       - Node and Shading: Blender/Node_and_shading.md
       - Object and Scene: Blender/Object_and_scene.md

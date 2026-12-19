@@ -324,13 +324,13 @@ All details: [Blender scene settings](Documentation/Blender/Scene_settings.md).
 
 There are runnable examples in the [`Example/`](Example/) folder. Each has a notebook that
 walks through it, a `pipeline.json` (the backend, step 1: `astrocanvas run pipeline.json`)
-and a `*_Blender.py` script (inside Blender, step 2). Start with [`Star_Formation`](Example/Star_Formation/Star_Formation.ipynb).
+and a `blender.json` (the Blender scene, step 2: read by the shared `blender_scene.py`, no Blender code to write). Start with [`Star_Formation`](Example/Star_Formation/Star_Formation.ipynb).
 
 | Example | Demonstrates | Needs |
 |---|---|---|
 | [`Star_Formation`](Example/Star_Formation/Star_Formation.ipynb) | AMR snapshots → one seamless VDB per AMR level (`layout="levels"`) → Gaussian-band volume render with a camera that follows the collapsing core | `astrocanvas` + `openvdb`, Star Formation data |
 | [`Stromgren_Ionization_Front`](Example/Stromgren_Ionization_Front/Stromgren_Ionization_Front.ipynb) | SPH snapshot → ion-fraction grids → band VDB → glass-band render (one shell per ion) | `astrocanvas` + `openvdb`, Stromgren data |
-| [`Planet_Impact`](Example/Planet_Impact/Planet_Impact.ipynb) | SPH snapshots → material state from ANEOS → gas VDB + surface mesh + debris fragments; `Planet_Impact.blend` holds the Blender script | `astrocanvas` + `openvdb` (snapshots downloaded separately) |
+| [`Planet_Impact`](Example/Planet_Impact/Planet_Impact.ipynb) | SPH snapshots → material state from ANEOS → gas VDB + surface mesh + debris fragments; all of the look in `blender.json` | `astrocanvas` + `openvdb` (snapshots downloaded separately) |
 
 Each example also has an interactive browser viewer in `Viewer/`, see [Interactive viewer](#interactive-viewer-no-blender).
 
@@ -340,13 +340,13 @@ Running an example from the command line looks like this (Star Formation shown):
 cd Example/Star_Formation
 astrocanvas run pipeline.json               # writes Output/Star_Formation_level_<L>/*_NNNN.vdb + Output/sequence.json
                                             # (without pip install: python ../../cli.py run pipeline.json)
-blender -b --factory-startup -E CYCLES --python Star_Formation_Blender.py -o "//Blender_Plot/frame_" -s 0 -e 28 -a
+blender -b --factory-startup -E CYCLES --python ../../blender_scene.py -o "//Blender_Plot/frame_" -s 0 -e 28 -a -- blender.json
 ```
 
 Or open the example's `.blend` in Blender (`Star_Formation.blend`, `Stromgren_Ionization_Front.blend`, `Planet_Impact.blend`):
-it holds no data, only the `*_Blender.py` script in the Scripting tab. Run step 1 first so `Output/`
+it holds no data, only `blender_scene.py` in the Scripting tab, which reads `blender.json` next to the .blend. Run step 1 first so `Output/`
 exists (Strömgren ships its `Output/` precomputed, so it can skip step 1), then press **Run Script** (Star Formation: then F12 / Ctrl+F12 to render; Strömgren shows its glass
-bands live in the viewport, in Rendered mode with Eevee, and renders the final composite only with `RENDER=composite`). The `.blend` keeps a copy of the script: after editing a `*_Blender.py`, run
+bands live in the viewport, in Rendered mode with Eevee, and renders the final composite only with `objects.shells.render` set to `composite`). Edit `blender.json` and press Run Script again to change the look. The `.blend` keeps a copy of `blender_scene.py`: after editing it, run
 `python Example/build_example_blends.py` (needs `pip install bpy==4.2.0`) so the copy matches.
 `--check` only reports differences, and `tests/test_example_blends.py` runs it when `bpy` is installed.
 
@@ -376,7 +376,7 @@ example with `python Tools/get_example_data.py all --viewer-only`:
 | Viewer | What it shows |
 |---|---|
 | [`Example/Star_Formation/Viewer`](Example/Star_Formation/Viewer/index.html) | all shipped snapshots as an animation (play, scrub, blend between snapshots; downloads everything in the background), with animated magnetic field lines you can show or hide (*Show magnetic field lines* box, `B` key, `?bfield=0` or `1` in the URL, `"lines_visible"` in `view.json`) |
-| [`Example/Stromgren_Ionization_Front/Viewer`](Example/Stromgren_Ionization_Front/Viewer/index.html) | the four nitrogen ion shells with the `look.json` colours |
+| [`Example/Stromgren_Ionization_Front/Viewer`](Example/Stromgren_Ionization_Front/Viewer/index.html) | the four nitrogen ion shells with the `blender.json` glass-band colours |
 | [`Example/Planet_Impact/Viewer`](Example/Planet_Impact/Viewer/index.html) | surface mesh + vapour/spray volume + debris for 31 snapshots (every 10th, 0 to 5.8 h), time slider and Play |
 
 Three ways to open a folder, none needs a server of ours:
@@ -412,10 +412,10 @@ The `bfield` lines are *tracked*: each line's seed is carried with the gas veloc
 line is traced again, so the page moves the same lines smoothly between snapshots instead of cross-fading unrelated
 sets (`--crossfade` keeps the old way). `DIR/data/lines_accuracy.json` reports, per gap and set, how many lines carried
 over and how far the advected lines drift from the retraced ones. The same lines go into Blender as glowing tubes with
-`import_field_lines` (`Example/Star_Formation/Star_Formation_BField_Blender.py`).
+`import_field_lines` (`objects.field_lines` in `Example/Star_Formation/blender.json`, off by default).
 
 The Star Formation animation opens with an **Auto camera** (button or `C`): the camera frames the cloud, flies in
-as the core collapses and follows it, the same path as the Blender example's `VIEW=track` (`Backend/camera_path.py`).
+as the core collapses and follows it, the same path as the Blender example's `camera.view` `track` (`Backend/camera_path.py`).
 Retune it without the snapshots: `python Viewer/make_viewer.py camera Example/Star_Formation/Viewer --form-value 3.3 --zoom-snapshots 40`.
 
 ## Tests

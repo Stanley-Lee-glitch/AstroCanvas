@@ -1,0 +1,57 @@
+{
+  "_help": "Blender look of Star Formation, read by ../../blender_scene.py (also inside Star_Formation.blend). Layered Gaussian density bands on the per-level export of pipeline.json. camera.view: track (follows the collapsing core) or full/mid/inner/core (fixed views; [distance, [fade r0, r1]], box is -50..50). snapshot_step: snapshots per frame (5 for the Data/ in the repo, 1 for the full run). Set objects.field_lines.enabled to true for the magnetic field lines (needs Viewer/ built with make_viewer.py bfield).",
+  "output": "Output",
+  "camera": {
+    "type": "views",
+    "view": "track",
+    "views": {"full": [165, [22, 48]], "mid": [22, [7, 12.5]], "inner": [2.6, [0.9, 1.6]], "core": [0.45, [0.15, 0.25]]},
+    "direction": [1.0, 0.75, 0.6],
+    "far": "full",
+    "near": "inner",
+    "form_value": 3.3,
+    "zoom_snapshots": 40,
+    "smooth_snapshots": 2.0,
+    "snapshot_step": 5,
+    "_comment": "track: start on the whole cloud; once the peak log rho reaches form_value fly in over zoom_snapshots snapshots to the near view and follow the core"
+  },
+  "objects": {
+    "density": {
+      "type": "volume",
+      "material": {
+        "type": "amr_level_bands",
+        "centers": [-1.0, -0.3, 0.4, 1.2, 2.0, 3.0, 4.2, 5.4, 6.2, 7.0],
+        "widths": 0.09,
+        "amplitudes": {"base": 0.003, "slope": 0.55},
+        "cmap": "turbo",
+        "vmin": -1.3,
+        "vmax": 7.3,
+        "fade": "camera",
+        "_comment": "bands every ~0.75 dex in log density; amplitudes grow 10**(slope * log rho) so small dense layers glow as much as big diffuse ones"
+      }
+    },
+    "field_lines": {
+      "type": "field_lines",
+      "enabled": false,
+      "dir": "Viewer",
+      "sets": ["cloud", "core", "disk"],
+      "frames_per_snapshot": 1,
+      "scale": 100.0,
+      "strength": 6.0
+    }
+  },
+  "world": {"color": [0, 0, 0, 1], "strength": 0},
+  "render": {
+    "engine": "CYCLES",
+    "device": "GPU",
+    "samples": 32,
+    "denoise": true,
+    "volume_bounces": 0,
+    "max_bounces": 4,
+    "transparent_max_bounces": 64,
+    "volume_step_rate": 1.0,
+    "volume_max_steps": 1024,
+    "view_transform": "AgX",
+    "resolution_percentage": 50,
+    "filepath": "Blender_Plot/frame_"
+  }
+}

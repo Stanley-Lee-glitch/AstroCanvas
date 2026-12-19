@@ -179,7 +179,7 @@ setup_volume_animation("Output", object_name="Star_Formation", material=amr_leve
     centers, amplitudes=log_band_amplitudes(centers), fade=(22, 48), frame_fade=frame_fade))
 ```
 
-See `Example/Star_Formation/Star_Formation_Blender.py` for the full script.
+`Example/Star_Formation/blender.json` sets up the same scene without code (camera type `views`, material type `amr_level_bands`, see [Blender scene settings](Scene_settings.md)).
 
 ## Magnetic field lines
 
@@ -201,7 +201,7 @@ One glowing tube object per line set (Cloud, Core, Disk) of a built viewer folde
 import_field_lines("Example/Star_Formation/Viewer", sets=["cloud", "core"], frames_per_snapshot=1)
 ```
 
-See `Example/Star_Formation/Star_Formation_BField_Blender.py`.
+In `blender.json` this is an object of type `field_lines` (`objects.field_lines` in `Example/Star_Formation/blender.json`, off by default).
 
 ## See also
 

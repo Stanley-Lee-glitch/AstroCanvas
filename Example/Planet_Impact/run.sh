@@ -17,7 +17,8 @@
 #   PYTHON         Python with yt + openvdb for the backend
 #   RES, BOX, THRESHOLD  override the planet_impact layer in pipeline.json
 #   FRAME_START, FRAME_END  frame range for the backend (pipeline.json) and for Blender
-#   CAM_TARGET, CAM_DIST, CAM_ELEV, CAM_AZ, SAMPLES   passed to Planet_Impact_Blender.py
+#   CAM_TARGET, CAM_DIST, CAM_ELEV, CAM_AZ, SAMPLES   change camera / render.samples of blender.json
+#   BLENDER_SET    more blender.json changes for this run, e.g. BLENDER_SET="render.resolution_percentage=100"
 #   SKIP_BACKEND=1 only render frames that are already in Output/
 
 set -u
@@ -27,6 +28,15 @@ BLENDER=${BLENDER:-../../../code/blender-4.2.0-linux-x64/blender}
 PYTHON=${PYTHON:-python}
 export PYTHONUNBUFFERED=1
 mkdir -p Output Blender_Plot
+
+# blender.json changes from the environment (--set key=value for ../../blender_scene.py)
+BSET=()
+[ -n "${CAM_TARGET:-}" ] && BSET+=(--set "camera.target=$CAM_TARGET")
+[ -n "${CAM_DIST:-}" ] && BSET+=(--set "camera.dist=$CAM_DIST")
+[ -n "${CAM_ELEV:-}" ] && BSET+=(--set "camera.elev=$CAM_ELEV")
+[ -n "${CAM_AZ:-}" ] && BSET+=(--set "camera.az=$CAM_AZ")
+[ -n "${SAMPLES:-}" ] && BSET+=(--set "render.samples=$SAMPLES")
+for s in ${BLENDER_SET:-}; do BSET+=(--set "$s"); done
 
 done_frames() { "$PYTHON" -c "import json; print(' '.join(str(f['frame']) for f in json.load(open('Output/sequence.json'))['frames']))" 2>/dev/null; }
 frame_done() { [[ " $(done_frames) " == *" $1 "* ]]; }
@@ -60,7 +70,7 @@ while true; do
     fi
     echo "Rendering frame $frame"
     FRAME_START=$frame FRAME_END=$frame "$BLENDER" -b --factory-startup -E CYCLES \
-        --python Planet_Impact_Blender.py -o "//Blender_Plot/frame_" -f "$frame" >> Blender_Plot/blender.log 2>&1 \
+        --python ../../blender_scene.py -o "//Blender_Plot/frame_" -f "$frame" -- blender.json "${BSET[@]}" >> Blender_Plot/blender.log 2>&1 \
         || echo "  Blender failed on frame $frame (see Blender_Plot/blender.log)"
     frame=$((frame + 1))
 done

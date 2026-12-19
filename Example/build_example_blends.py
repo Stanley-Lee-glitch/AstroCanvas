@@ -1,10 +1,11 @@
 """Build (or check) the light .blend file of each example.
 
-Each example ships a small .blend with no data in it, only its *_Blender.py script as a text
-block in the Scripting tab. A user who has the example folder and its Output/ opens the .blend
-and presses Run Script.
+Each example ships a small .blend with no data in it, only the shared blender_scene.py (top of
+the clone) as a text block in the Scripting tab. A user who has the example folder and its
+Output/ opens the .blend and presses Run Script: it builds the scene from blender.json next to
+the .blend. Changing blender.json needs no rebuild.
 
-The .blend holds a COPY of the script, so after editing a *_Blender.py rebuild the .blend files:
+The .blend holds a COPY of blender_scene.py, so after editing that file rebuild the .blend files:
 
     python Example/build_example_blends.py            # rebuild every .blend listed in EXAMPLES
     python Example/build_example_blends.py --check    # only report .blend files that are out of date
@@ -13,7 +14,7 @@ The .blend holds a COPY of the script, so after editing a *_Blender.py rebuild t
 It needs Blender's Python module (pip install bpy==4.2.0, Python 3.11) or runs inside Blender.
 Build with the oldest Blender the examples support (4.2), so 4.2 can open the files.
 
-The text block is also linked to the .py next to the .blend (relative path), so when the two
+The text block is also linked to ../../blender_scene.py (relative path), so when the two
 differ Blender shows a "modified outside" warning in the Text Editor with a Reload button.
 tests/test_example_blends.py runs the --check when bpy is installed.
 """
@@ -24,11 +25,12 @@ import bpy
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-# example folder -> (.blend name, script name)
+# example folder -> (.blend name, script path relative to the example folder)
+SCRIPT = os.path.join("..", "..", "blender_scene.py")
 EXAMPLES = {
-    "Star_Formation": ("Star_Formation.blend", "Star_Formation_Blender.py"),
-    "Stromgren_Ionization_Front": ("Stromgren_Ionization_Front.blend", "Stromgren_Blender.py"),
-    "Planet_Impact": ("Planet_Impact.blend", "Planet_Impact_Blender.py"),
+    "Star_Formation": ("Star_Formation.blend", SCRIPT),
+    "Stromgren_Ionization_Front": ("Stromgren_Ionization_Front.blend", SCRIPT),
+    "Planet_Impact": ("Planet_Impact.blend", SCRIPT),
 }
 
 
@@ -55,25 +57,26 @@ def out_of_date():
     stale = []
     for folder, (blend, script) in EXAMPLES.items():
         blend_path = os.path.join(HERE, folder, blend)
-        script_path = os.path.join(HERE, folder, script)
+        script_path = os.path.normpath(os.path.join(HERE, folder, script))
         if not os.path.isfile(blend_path) or os.path.getsize(blend_path) < 1024:   # missing or an LFS pointer
             stale.append((folder, "missing (or only a git-lfs pointer from an old clone)"))
             continue
-        body = embedded_script(blend_path, script)
+        name = os.path.basename(script)
+        body = embedded_script(blend_path, name)
         if body is None:
-            stale.append((folder, f"has no text block {script}"))
+            stale.append((folder, f"has no text block {name}"))
         elif body.rstrip("\n") != _read(script_path).rstrip("\n"):
-            stale.append((folder, f"embedded {script} differs from {script}"))
+            stale.append((folder, f"embedded {name} differs from {name}"))
     return stale
 
 
 def build(folder, blend, script):
     """Write Example/<folder>/<blend>: factory scene emptied, the script in the Scripting tab."""
-    script_path = os.path.join(HERE, folder, script)
+    script_path = os.path.normpath(os.path.join(HERE, folder, script))
     blend_path = os.path.join(HERE, folder, blend)
 
     bpy.ops.wm.read_factory_settings(use_empty=True)   # no cube/light/camera; the script builds the scene
-    # Linked to the .py next to the .blend (saved as "//<script>"), so Blender flags differences.
+    # Linked to ../../blender_scene.py (saved as a relative path), so Blender flags differences.
     # The .blend still stores the full text, so it also works when the .py is not next to it.
     text = bpy.data.texts.load(script_path, internal=False)
     text.from_string(_read(script_path))   # LF line endings, as Blender uses them

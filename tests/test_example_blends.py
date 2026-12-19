@@ -1,4 +1,4 @@
-"""The example .blend files must hold the same script as the *_Blender.py next to them.
+"""The example .blend files must hold the same blender_scene.py as the top of the clone.
 
 Needs Blender's Python module (pip install bpy==4.2.0 on Python 3.11); skipped without it, and
 skipped when the .blend files are only git-lfs pointers (old clones). Fix a failure with

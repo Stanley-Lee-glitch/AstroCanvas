@@ -139,7 +139,8 @@ scene.set_render(engine="CYCLES", samples=32, resolution=(1920, 1080))
 ## Example notebooks
 
 The `Example/` folder has one notebook per example. Each also has the `pipeline.json` (backend,
-normal Python) and `*_Blender.py` (inside Blender) their notebooks walk through:
+normal Python), the `blender.json` (Blender scene, read by the shared `blender_scene.py`, see
+[Blender scene settings](Blender/Scene_settings.md)) and the `view.json` (web viewer) their notebooks walk through:
 
 - `Star_Formation/Star_Formation.ipynb`: AMR snapshots, one VDB per level, Gaussian-band volume render, core-tracking camera
 - `Stromgren_Ionization_Front/Stromgren_Ionization_Front.ipynb`: SPH snapshot, ion-fraction band VDB, glass-band render
