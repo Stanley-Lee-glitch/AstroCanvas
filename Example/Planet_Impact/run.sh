@@ -47,9 +47,9 @@ if [ "${SKIP_BACKEND:-0}" = "1" ]; then
 else
     rm -rf Output/Impact_* Output/sequence.json Output/.export_done
     ARGS=()
-    [ -n "${RES:-}" ] && ARGS+=(--set "compute.1.res=$RES" --set "compute.3.res=$RES")
-    [ -n "${BOX:-}" ] && ARGS+=(--set "compute.1.box.size=$BOX" --set "compute.3.box.size=$BOX")
-    [ -n "${THRESHOLD:-}" ] && ARGS+=(--set "layers.1.threshold=$THRESHOLD" --set "compute.7.threshold=$THRESHOLD")
+    [ -n "${RES:-}" ] && ARGS+=(--set "calculation.3.res=$RES" --set "calculation.5.res=$RES")
+    [ -n "${BOX:-}" ] && ARGS+=(--set "calculation.3.box.size=$BOX" --set "calculation.5.box.size=$BOX")
+    [ -n "${THRESHOLD:-}" ] && ARGS+=(--set "export.objects.1.threshold=$THRESHOLD" --set "calculation.9.threshold=$THRESHOLD")
     [ -n "${FRAME_START:-}" ] && ARGS+=(--start "$FRAME_START")
     [ -n "${FRAME_END:-}" ] && ARGS+=(--end "$FRAME_END")
     ( "$PYTHON" -u ../../cli.py run pipeline.json "${ARGS[@]}" > Output/backend.log 2>&1; echo $? > Output/.export_done ) &

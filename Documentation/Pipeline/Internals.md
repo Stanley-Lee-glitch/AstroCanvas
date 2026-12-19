@@ -6,13 +6,13 @@
 ## From the command to the loop
 
 ```text
-astrocanvas run pipeline.json --set layers.0.res=128
+astrocanvas run pipeline.json --set calculation.3.res=128
   cli.py            parse arguments, turn --set into an overrides dict
-  pipeline.run      load_config -> check -> setup plugins -> export_sequence -> finish sequence.json
+  pipeline.run      load_config -> check -> "once" steps -> export_sequence -> finish sequence.json
   snapshot_loop.export_sequence
-                    for every snapshot: load_frame (load, ops, layer.prepare)
+                    for every snapshot: load_frame (loading, calculation steps, object.prepare)
                                         [interpolate gaps]
-                                        write_frame (layer.write) -> sequence.json updated
+                                        write_frame (object.write, one file each) -> sequence.json updated
 ```
 
 ## `cli.py`
@@ -24,7 +24,8 @@ astrocanvas run pipeline.json --set layers.0.res=128
 | `astrocanvas plugins [pipeline.json]` | `pipeline.available()` and each plugin's `options` |
 
 `--set a.b=value` reads the value as JSON when it parses (numbers, `true`, lists), else as a string.
-`--set layers.N.key=value` edits a copy of the layer list, because lists can't be merged by key.
+`--set calculation.N.key=value` or `--set export.objects.N.key=value` edits a copy of that list, because
+lists can't be merged by key.
 Without a pip install, `python <clone>/cli.py run pipeline.json` does the same.
 
 ## `backend/pipeline.py`
@@ -33,7 +34,7 @@ Without a pip install, `python <clone>/cli.py run pipeline.json` does the same.
 
 | Function | Does |
 |---|---|
-| `register(kind, name=None)` | decorator: adds a function or class to the registry under `kind` (`loader`, `derived`, `op`, `setup`, `layer`) |
+| `register(kind, name=None)` | decorator: adds a function or class to the registry under `kind` (`loader`, `derived`, `op`, `object`) |
 | `get_plugin(kind, name)` | looks it up; an unknown name raises with the list of available ones |
 | `available(kind=None)` | the registered names, per kind |
 | `load_plugin_file(path)` | imports a plugin file, which registers its plugins as it is imported |
@@ -44,36 +45,38 @@ The built-in plugins register themselves when `backend/steps.py` is imported.
 
 `load_config(config, overrides=None)` takes a path or a dict and returns complete settings:
 
-1. merges the file over `DEFAULTS` (and `overrides` over that), key by key;
-2. ignores keys starting with `_` (comments);
-3. makes every path absolute, relative to the folder of `pipeline.json` (stored as `cfg["_base"]`);
-4. sets `name`, if missing, to the folder that holds the output folder (the example folder);
-5. imports the files listed in `plugins`.
+1. stops with a hint if the file uses the old layout (top-level `load`, `ops`, `setup`, `compute`,
+   `layers`, ...; `old_layout_hint`);
+2. merges the file over `DEFAULTS` (and `overrides` over that), key by key;
+3. ignores keys starting with `_` (comments);
+4. makes every path absolute, relative to the folder of `pipeline.json` (stored as `cfg["_base"]`);
+5. sets `snapshot.name`, if missing, to the folder that holds the output folder (the example folder);
+6. imports the files listed in `plugins`.
 
-`check(config, raise_on_error=False)` collects every problem at once: unknown top-level keys, unknown
+`check(config, raise_on_error=False)` collects every problem at once: unknown sections and keys, unknown
 plugin names, options a plugin does not declare (with the known ones beside them), missing required
-options, a layer's own `validate(o, cfg)` results, and an input folder with no matching snapshots.
+options, an object's own `validate(o, cfg)` results, a volume or surface of particle data with no
+`grid`, and an input folder with no matching snapshots.
 `run` calls it first and stops on any problem.
 
 ### One frame
 
 | Function | Does |
 |---|---|
-| `load_frame(cfg, context, path)` | loader → every op in `ops`, then `compute` (`run_ops`; an op's `{name: array}` result is stored by `add_results`) → each layer's `prepare`; returns a `Frame` (a dict of prepared data per layer, with `.time`) |
-| `write_frame(cfg, context, frame, frame_num, interpolated)` | each layer's `write`; returns `{"files": [...], "facts": {layer: {...}}}` for `sequence.json` |
+| `load_frame(cfg, context, path)` | loader → every calculation step not marked `"once"` (`run_steps`; an op's `{name: array}` result is stored by `add_results`) → each object's `prepare`; returns a `Frame` (a dict of prepared data per object, with `.time`) |
+| `write_frame(cfg, context, frame, frame_num, interpolated)` | each object's `write` (one file each); returns `{"files": [...], "facts": {object: {...}}}` for `sequence.json` |
 
-Heavy work belongs in `prepare` (it runs in the load phase), because interpolation between two
-snapshots works on prepared frames: for particles, the deposited grid is interpolated, not the
-particles.
+The calculation runs in the load phase, and interpolation between two snapshots works on prepared
+frames: for particles, the deposited grid is interpolated, not the particles.
 
 ### `run(config, **overrides)`
 
 1. `load_config` and `check`.
-2. If there are `setup` plugins: load the first snapshot, apply `ops` (not `compute`), call each setup plugin, and
-   merge what they return into `context`.
-3. Decide whether gaps can be interpolated (only if every layer is `interpolable`).
+2. If a calculation step has `"once": true` (`run_once_steps`): load the first snapshot and run the steps
+   in order up to the last `"once"` step; each `"once"` step's dict goes into `context`.
+3. Decide whether gaps can be interpolated (only if every object is `interpolable`).
 4. Hand `load_frame` and `write_frame` to `snapshot_loop.export_sequence`, together with the static part of
-   the manifest: the layers, the context, and the whole pipeline with paths relative to the output folder.
+   the manifest: the objects, the context, and the whole pipeline with paths relative to the output folder.
 5. Compute the global value range of every written field and finish `sequence.json`.
 
 ## `backend/steps.py`
@@ -82,9 +85,12 @@ particles.
 |---|---|---|
 | loader `volume` | `load_volume_snapshot` | `yt.load` then `volume_data.load_volume` ([Volume data](Volume_Data.md)) |
 | loader `particles` | `load_particle_snapshot` | `yt.load` then `particle_data.load_particles`, through yt's standard particle fields, so any yt SPH frontend works ([Particle data](Particle_Data.md)) |
-| layer `volume` | `VolumeLayer` | particles: `crop_particles` + `sph_to_grid` in `prepare`; then `export.vdb.write_volume` |
-| layer `surface` | `SurfaceLayer` | `grid_to_surface`, merges AMR blocks (`merge_surfaces`, `drop_faces_inside`), writes `.h5` |
-| layer `particles` | `ParticlesLayer` | positions in world units (`space`) and fields, writes `.h5` |
+| op `deposit` | `deposit` | `crop_particles` + `sph_to_grid` onto `data.grids[grid]` |
+| op `ridges` | `ridges` | `field_ops.ridge_relative_field`; with `surface`, `detect_ridges` + `poisson_chi` |
+| op `bands` | `bands` | band fields, `band_gradient_fields`, `band_crossings` (cell size in world units, from `export.space`); stores the band list on the grid |
+| object `volume` | `VolumeObject` | `export.vdb.write_volume`; a `bands` grid is written as glass bands |
+| object `surface` | `SurfaceObject` | `grid_to_surface` with faces turned outward, merges AMR blocks (`merge_surfaces`, `drop_faces_inside`), writes `.h5` |
+| object `particles` | `ParticlesObject` | positions in world units (`export.space`) and fields, writes `.h5` |
 
 ## `backend/plugin/` (example plugins, named in `"plugins"`)
 

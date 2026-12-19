@@ -51,7 +51,7 @@ All take `clip_start`, `clip_end`. A `views` camera also sets the fade sphere th
 | `type` | What it imports | Keys |
 |---|---|---|
 | `volume` | the VDB sequence in `Output/` (one object per AMR level for level exports) | `material` |
-| `mesh_sequence` | per-frame meshes from the `.h5` files in `Output/` | `dataset` (default: the object's name), `material`, `fragments` (`particle_fragments` options plus their own `material`) |
+| `mesh_sequence` | per-frame meshes from `Output/<object>/<object>_NNNN.h5` | `object`: the name of a surface or particles object in pipeline.json's `export.objects` (default: this object's name), `material`, `fragments` (`particle_fragments` options plus their own `material`) |
 | `glass_bands` | the VDB sequence as glass-like shells (`glass_bands.py`) | `layers` (per field: `color`, `gain`, `fade_faces`, `live_gain`, `live_face`), `tone`, `live`, `fade`, `absorption`, `samples`, `render` (`none` / `live` / `composite`), `reuse_layers`, `render_dir`, `prefix` |
 | `field_lines` | tracked magnetic field lines from a built viewer folder | `dir`, `sets`, `frames_per_snapshot`, `scale`, `strength`, `radius_scale`, `resolution` |
 

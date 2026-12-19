@@ -328,33 +328,41 @@ def object_volume(ctx, o, name):
 
 
 def _h5_series(ctx, key):
-    """Per scene frame 0..last: the `key` dataset of that frame's .h5 (held until the next one)."""
+    """Per scene frame 0..last: object `key` from that frame's <key>/<key>_NNNN.h5 (held until the next one)."""
     frames = _frames(ctx)
     out, last = [], None
     for f in range(0, frames[-1]["frame"] + 1):
         rec = next((r for r in frames if r["frame"] == f), None)
         if rec is not None:
-            last = _load_h5(ctx, rec)
+            last = _load_h5(ctx, rec, key)
         if last is None:                     # before the first imported frame: placeholders, never rendered
-            last = _load_h5(ctx, frames[0])
+            last = _load_h5(ctx, frames[0], key)
         out.append(last[key][0])
     return out, frames
 
 
-def _load_h5(ctx, rec):
+def _load_h5(ctx, rec, key):
+    """The frame's .h5 file of object `key` (each export object writes its own file)."""
     from ..backend.export.h5 import load
-    h5 = next(p for p in rec["files"] if p.endswith(".h5"))
+    stem = f"{key}_{rec['frame']:04d}.h5"
+    h5 = next((p for p in rec["files"] if os.path.basename(p) == stem), None)
+    if h5 is None:
+        raise SystemExit(f"Frame {rec['frame']}: no {stem} in {ctx.output}. blender.json \"object\" must be "
+                         f"the name of an export object in pipeline.json; this frame has {rec['files']}")
     if h5 not in ctx._h5_cache:
         ctx._h5_cache[h5] = load(os.path.join(ctx.output, h5))
     return ctx._h5_cache[h5]
 
 
 def object_mesh_sequence(ctx, o, name):
-    """Per-frame meshes from the .h5 files in Output/ (dataset `dataset`, default the object's
-    name). Options: dataset, material, fragments (particle_fragments options + material)."""
+    """Per-frame meshes from Output/<object>/<object>_NNNN.h5, where `object` is the name of a
+    surface or particles object in pipeline.json's export.objects (default: this blender.json
+    object's own name). Options: object, material, fragments (particle_fragments options + material)."""
     from .mesh import setup_mesh_animation
     from .nodes import particle_fragments
-    key = o.get("dataset", name)
+    if "dataset" in o:
+        raise SystemExit(f"blender.json objects.{name}: \"dataset\" is now \"object\" (the export object's name in pipeline.json)")
+    key = o.get("object", name)
     data, frames = _h5_series(ctx, key)
     frag = o.get("fragments")
     mat = None if frag else make_material(ctx, o.get("material"), name)

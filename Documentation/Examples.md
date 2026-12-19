@@ -31,12 +31,10 @@ written it. Its settings are environment variables listed at the top of each `ru
 
 ```json
 {
-  "name": "Star_Formation",
-  "input":  {"dir": "Data", "pattern": "*.athdf"},
-  "load":   {"type": "volume", "fields": ["density"], "layout": "levels"},
-  "layers": [{"type": "volume", "log": true}],
-  "space":  {"scale": 100},
-  "output": {"dir": "Output"}
+  "snapshot": {"name": "Star_Formation", "input": {"dir": "Data", "pattern": "*.athdf"}},
+  "loading":  {"type": "volume", "fields": ["density"], "layout": "levels"},
+  "export":   {"space": {"scale": 100}, "output": {"dir": "Output"},
+               "objects": [{"type": "volume", "log": true}]}
 }
 ```
 
@@ -60,17 +58,22 @@ The shipped data is every 5th snapshot, so frame *N* is snapshot 5*N* (`camera.s
 CHIMES chemistry.
 
 **`pipeline.json`** loads the SPH particles with the `species_fraction` derived field (example plugin `backend/plugin/swift_chimes_species.py`) (`NI_fraction`,
-`NII_fraction`, ...), deposits them on a 256³ grid and writes four thin **bands**, one shell per ion,
-in a box centred and scaled to [-0.5, 0.5]:
+`NII_fraction`, ...), deposits them on a 256³ grid, finds the ridges of NII and NIII, and writes four
+thin **bands**, one shell per ion, in a box centred and scaled to [-0.5, 0.5]:
 
 ```json
 {
-  "load": {"type": "particles", "ptype": "PartType0",
-           "derived": [{"type": "species_fraction", "element": "N"}]},
-  "layers": [{"type": "volume", "res": 256, "half_float": true,
-              "bands": [{"field": "NI_fraction",  "mode": "contour", "level": 0.5, "width": 0.02},
-                        {"field": "NII_fraction", "mode": "ridge",   "level": 0.9, "width": 0.04}]}],
-  "space": {"center": true, "fit": 1}
+  "loading": {"type": "particles", "ptype": "PartType0",
+              "derived": [{"type": "species_fraction", "element": "N"}]},
+  "calculation": [
+    {"op": "deposit", "grid": "ions", "field": ["NI_fraction", "NII_fraction"], "res": 256},
+    {"op": "ridges", "grid": "ions", "field": ["NII_fraction"]},
+    {"op": "bands", "grid": "ions",
+     "bands": [{"field": "NI_fraction",  "mode": "contour", "level": 0.5, "width": 0.02},
+               {"field": "NII_fraction", "mode": "ridge",   "level": 0.9, "width": 0.04}]}
+  ],
+  "export": {"space": {"center": true, "fit": 1},
+             "objects": [{"type": "volume", "grid": "ions", "half_float": true}]}
 }
 ```
 
@@ -89,13 +92,13 @@ After changing only colours, `--set objects.shells.reuse_layers=true` redoes the
 `phase_fields` op (example plugin `backend/plugin/aneos_phase.py`: temperature, phase, melt and vapour fractions from ANEOS tables, downloaded into
 `Data/EoS/` on the first run). Its own plugin file `planet_impact.py` only calculates:
 
-- a `setup` step, `impact_center`, that fixes one box on the target body at the first snapshot;
-- ops that return arrays: `impact_fields` (condensed and vapour mass, temperature, spray and debris
+- a step run once (`"once": true`), `impact_center`, that fixes one box on the target body at the first snapshot;
+- steps that return arrays: `impact_fields` (condensed and vapour mass, temperature, spray and debris
   fields per particle), `gas_temperature` and `debris` (condensed particles outside the surface).
 
-The built-in `deposit` op puts those fields on two grids, and three built-in layers write each frame:
-a gas VDB (`volume`: vapour, spray, temperature), a surface mesh of the condensed material
-(`surface`) and the debris particles (`particles`).
+The built-in `deposit` step puts those fields on two grids, and three export objects write each frame,
+each to its own file: a gas VDB (`volume`: vapour, spray, temperature), a surface mesh of the condensed
+material (`surface`) and the debris particles (`particles`).
 
 **`blender.json`** puts the gas in a `glow_gas` volume, the surface on a `glow_surface` mesh (rough
 dark crust, glossy glowing melt) and the debris as fragments, all coloured by one `amber` temperature

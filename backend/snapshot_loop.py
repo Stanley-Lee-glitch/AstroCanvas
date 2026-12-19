@@ -624,7 +624,7 @@ def export_info(function: str, arguments: dict) -> dict:
 def build_manifest(output_dir: str, result: dict, static: Optional[dict] = None, complete: bool = True) -> dict:
     """
     The sequence.json content for an export_sequence result (see export.vdb.read_sequence_manifest).
-    `static` adds or overrides top-level entries (object_name, layers, field_ranges, export, ...).
+    `static` adds or overrides top-level entries (object_name, objects, field_ranges, export, ...).
     """
     def rel(p):
         return os.path.relpath(os.path.abspath(p), os.path.abspath(output_dir)).replace(os.sep, "/")

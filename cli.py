@@ -2,13 +2,14 @@
 Command line:
 
     astrocanvas run pipeline.json [--start N] [--end M] [--workers K] [--resume]
-                                  [--set output.dir=Out2 --set layers.0.res=128 --set compute.1.res=128 ...]
+                                  [--set export.output.dir=Out2 --set export.objects.0.res=128 --set calculation.3.res=128 ...]
     astrocanvas check pipeline.json
     astrocanvas plugins [pipeline.json]      (with a pipeline: its plugin files too)
 
 Without a pip install:  python <clone>/cli.py run pipeline.json
 """
 import argparse
+import copy
 import json
 import sys
 
@@ -39,20 +40,23 @@ def _deep_update(target: dict, changes: dict) -> None:
 
 def _apply_list_sets(cfg_path, overrides):
     """
-    section.N.option=value overrides (layers, compute, ops, setup) edit a copy of that
-    list in pipeline.json (a list can't be merged by key), e.g. compute.1.box.size=80.
+    Overrides that reach into a list (calculation.3.box.size=80, export.objects.0.res=64)
+    edit a copy of that list from pipeline.json, since a list can't be merged by key.
     """
     with open(cfg_path) as fh:
         given = json.load(fh)
-    for section, sets in list(overrides.items()):
-        if not (isinstance(given.get(section), list) and isinstance(sets, dict)
-                and all(str(k).isdigit() for k in sets)):
-            continue
-        entries = given[section]
-        for idx, opts in sets.items():
-            _deep_update(entries[int(idx)], opts)
-        overrides[section] = entries
-    return overrides
+
+    def resolve(node, sets):
+        if isinstance(node, list) and isinstance(sets, dict) and all(str(k).isdigit() for k in sets):
+            entries = copy.deepcopy(node)
+            for idx, opts in sets.items():
+                _deep_update(entries[int(idx)], opts)
+            return entries
+        if isinstance(node, dict) and isinstance(sets, dict):
+            return {k: resolve(node.get(k), v) for k, v in sets.items()}
+        return sets
+
+    return resolve(given, overrides)
 
 
 def main(argv=None):
@@ -99,11 +103,11 @@ def main(argv=None):
     overrides = _apply_list_sets(a.pipeline, overrides)
     frames = {k: v for k, v in (("start", a.start), ("end", a.end)) if v is not None}
     if frames:
-        overrides.setdefault("frames", {}).update(frames)
+        overrides.setdefault("snapshot", {}).setdefault("frames", {}).update(frames)
     if a.workers:
-        overrides.setdefault("output", {})["workers"] = a.workers
+        overrides.setdefault("export", {}).setdefault("output", {})["workers"] = a.workers
     if a.resume:
-        overrides.setdefault("output", {})["resume"] = True
+        overrides.setdefault("export", {}).setdefault("output", {})["resume"] = True
     ensure_handler("WARNING" if a.quiet else None)
     try:
         pipeline.run(a.pipeline, **overrides)

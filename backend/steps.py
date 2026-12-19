@@ -3,16 +3,19 @@ The general plugins that ship with AstroCanvas (see pipeline.py for how plugins 
 
 loader   volume      yt AMR or uniform grid data -> FieldHierarchy
          particles   yt SPH particles            -> SPHParticleData
-op       deposit            particle field(s) -> a named grid (data.grids), for layers to use
+op       deposit     particle field(s) -> a named grid (data.grids), for export objects to use
 
 Plugins tied to one code or material (SWIFT CHIMES species, ANEOS phases) are in
 backend/plugin/; a pipeline.json names them under "plugins" by file name.
 
-layer    volume      -> VDB sequence(s)          (grids as they are, or particles deposited on a grid)
-         surface     -> mesh sequence (.h5)      (isosurface or ridge surface)
-         particles   -> particle sequence (.h5)
+object   volume      -> <name>/<name>_NNNN.vdb   (grids as they are, or particles deposited on a grid)
+         surface     -> <name>/<name>_NNNN.h5    (isosurface or ridge surface)
+         particles   -> <name>/<name>_NNNN.h5    (selected particles)
+
+Every export object writes its own file per frame, named after the object.
 """
 
+import copy
 import logging
 import os
 
@@ -31,7 +34,7 @@ def _yt_load(path, options):
 
 
 def _base_dir(cfg):
-    return os.path.dirname(cfg["output"]["dir"].rstrip(os.sep))
+    return os.path.dirname(cfg["export"]["output"]["dir"].rstrip(os.sep))
 
 
 # ==================================================================
@@ -43,7 +46,7 @@ def load_volume_snapshot(path, options, cfg, context):
     from .load.volume_data import load_volume
     ds = _yt_load(path, options)
     hierarchy = load_volume(ds, vtype=options["vtype"], fields=options["fields"], levels=options["levels"],
-                            object_name=cfg["name"], layout=options["layout"])
+                            object_name=cfg["snapshot"]["name"], layout=options["layout"])
     hierarchy.time = float(ds.current_time.to("code_time").value)
     return hierarchy
 
@@ -108,7 +111,7 @@ def from_context(value, context):
 
 
 def _box(box, context):
-    """A layer's "box" with a "context:key" centre replaced by the value a setup plugin returned."""
+    """An object's "box" with a "context:key" centre replaced by the value a "once" step returned."""
     if not box:
         return box
     return dict(box, center=from_context(box.get("center", [0.0, 0.0, 0.0]), context))
@@ -116,7 +119,7 @@ def _box(box, context):
 
 def deposit(data, options, context):
     """
-    Particle field(s) -> fields of the named grid ``data.grids[grid]``, which layers then
+    Particle field(s) -> fields of the named grid ``data.grids[grid]``, which export objects then
     write ({"type": "volume", "grid": ...}, {"type": "surface", "grid": ...}). The first
     deposit into a grid sets its box and res; later ones add fields on the same cells.
     """
@@ -172,17 +175,117 @@ deposit.options = {
 register("op", "deposit")(deposit)
 
 
+def ridges(data, options, context):
+    """
+    Ridge detection on fields of a grid, shared by the volume and the surface objects.
+    For each field f it adds ``f_ridge``: f / height of the nearest ridge (0.9 = 90 % of the
+    local peak; a "ridge" band uses it), and with ``surface`` also ``f_ridge_surface``, whose
+    isosurface at 0 is the ridge surface ({"type": "surface", "field": "f_ridge_surface",
+    "threshold": 0}).
+    """
+    from scipy.ndimage import gaussian_filter
+    from .calculate.field_ops import ridge_relative_field, detect_ridges, poisson_chi
+    g = _named_grid(data, options["grid"])
+    fields = options["field"] if isinstance(options["field"], list) else [options["field"]]
+    find = {k: options[k] for k in ("sigma", "lambda_pct", "min_cluster_size")}
+    for f in fields:
+        a = np.nan_to_num(np.asarray(g.fields[f], dtype=np.float64))
+        if options["smooth"]:
+            a = gaussian_filter(a, options["smooth"])
+        g.fields[f"{f}_ridge"] = ridge_relative_field(a, max_distance=options["max_distance"],
+                                                      min_height=options["min_height"], **find).astype(np.float32)
+        if options["surface"]:
+            mask = detect_ridges(a, **find)["mask"]
+            chi, iso = poisson_chi(mask, normal_k=options["normal_k"], grid_sigma=options["grid_sigma"],
+                                   isovalue_pct=options["isovalue_pct"])
+            g.fields[f"{f}_ridge_surface"] = chi - iso
+    return data
+
+
+ridges.options = {
+    "grid": "grid",          # grid made by "deposit"
+    "field": "density",      # field (or list) to find ridges in
+    "smooth": 0.8,           # Gaussian smoothing (cells) first
+    "sigma": 1.2,            # smoothing of the Hessian ridge finder
+    "lambda_pct": 10,        # percentile of the Hessian eigenvalue that counts as a ridge (higher: more)
+    "min_cluster_size": 250, # drop ridge pieces smaller than this (cells)
+    "max_distance": 12.0,    # f_ridge is 0 further than this (cells) from any ridge
+    "min_height": 1e-3,      # ridges lower than this are ignored
+    "surface": False,        # also make f_ridge_surface (isosurface at 0 = the ridge surface)
+    "normal_k": 20, "grid_sigma": 1.5, "isovalue_pct": 50,   # surface: Poisson reconstruction
+}
+register("op", "ridges")(ridges)
+
+
+def bands(data, options, context):
+    """
+    Glass-shell band fields of a grid: each band lights one thin shell of one field
+    ("contour": where the field == level; "ridge": where f_ridge from a "ridges" step ==
+    level, i.e. at that fraction of the nearest ridge's height). The grid ``as`` (default:
+    the same grid, whose fields are replaced) then holds one field per band (and its
+    gradient), and remembers the band list, which the volume object writes into the
+    sidecar for Blender.
+    """
+    from scipy.ndimage import gaussian_filter
+    from .export.vdb import space_transform, data_bounds
+    from .calculate.field_ops import band_grid_name, band_gradient_fields, band_gradient_name, band_crossings
+    g = _named_grid(data, options["grid"])
+    lo, hi = data_bounds(g)
+    s, _ = space_transform(lo, hi, context.get("space") or {})
+    first = next(iter(g.fields.values()))
+    cell = float(((hi - lo) / np.asarray(np.shape(first)[:3])).max()) * s   # world units, as written
+    arrays = {}
+    for b in options["bands"]:
+        name = band_grid_name(b)
+        if name in arrays:
+            continue
+        if b.get("mode", "contour") == "ridge":
+            if name not in g.fields:
+                raise KeyError(f"bands: a \"ridge\" band of {b['field']!r} needs {name!r}; add "
+                               f"{{\"op\": \"ridges\", \"field\": \"{b['field']}\"}} before \"bands\".")
+            arrays[name] = np.asarray(g.fields[name], dtype=np.float32)
+        elif b.get("mode", "contour") == "contour":
+            a = np.nan_to_num(np.asarray(g.fields[b["field"]], dtype=np.float64))
+            if options["smooth"]:
+                a = gaussian_filter(a, options["smooth"])
+            arrays[name] = a.astype(np.float32)
+        else:
+            raise ValueError(f"bands: mode {b.get('mode')!r}; use \"contour\" or \"ridge\".")
+    layers = [dict(b, grid=band_grid_name(b)) for b in options["bands"]]
+    if options["gradients"]:
+        grads = band_gradient_fields(arrays, options["bands"], cell)
+        cross = band_crossings(arrays, grads, options["bands"], cell)
+        arrays.update(grads)
+        layers = [dict(b, gradient=band_gradient_name(b), crossings=cross[b["grid"]]) for b in layers]
+    out = copy.copy(g)
+    out.fields, out.band_layers = arrays, layers
+    data.grids[options["as"] or options["grid"]] = out
+    return data
+
+
+bands.options = {
+    "grid": "grid",          # grid made by "deposit"
+    "as": None,              # name of the band grid (default: replace the fields of "grid")
+    "bands": [],             # [{"field", "mode": "contour" | "ridge", "level", "width"}]
+    "smooth": 0.8,           # contour bands: Gaussian smoothing (cells) first
+    "gradients": True,       # also write each band's gradient (Blender uses it to fade face-on parts)
+}
+register("op", "bands")(bands)
+
+
 # ==================================================================
-# Layers
+# Export objects: they only write what the calculation made
 # ==================================================================
 
 
-def _deposit(p, fields, options, context):
-    from .calculate.sph_to_grid import sph_to_grid
-    q = crop_particles(p, _box(options.get("box"), context), options.get("kernel_scale", 1.0))
-    grid = sph_to_grid(q, fields=fields, res=options["res"], intensive=options["intensive"], center=False)
-    grid.time = p.time
-    return grid
+def _grid_or_data(data, o, kind):
+    """The object's named grid, or the loaded grids themselves (volume loader)."""
+    if o["grid"]:
+        return _named_grid(data, o["grid"])
+    if _is_particles(data):
+        raise ValueError(f"A {kind} object of particle data needs \"grid\": put the particles on a grid "
+                         f"with a \"deposit\" step under calculation first.")
+    return data
 
 
 def _named_grid(data, name):
@@ -198,16 +301,15 @@ def _named_grid(data, name):
     return g
 
 
-def _file_path(cfg, name, o, frame):
-    """<name>/<name>_NNNN.h5, or the shared file named by the layer's "file" option."""
-    stem = o.get("file") or name
-    return os.path.join(cfg["output"]["dir"], stem, f"{stem}_{frame:04d}.h5")
+def _file_path(cfg, name, frame):
+    """<output>/<name>/<name>_NNNN.h5: one file per object and frame."""
+    return os.path.join(cfg["export"]["output"]["dir"], name, f"{name}_{frame:04d}.h5")
 
 
-def _save_object(path, name, obj, shared):
+def _save_object(path, name, obj):
     from .export.h5 import save
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    save(path, {name: obj}, mode="a" if shared else "w")
+    save(path, {name: obj}, mode="w")
 
 
 def _units_of(data, fields):
@@ -217,56 +319,45 @@ def _units_of(data, fields):
     return {}
 
 
-class VolumeLayer:
-    """Grids (or particles deposited on a grid) -> one VDB sequence per stream."""
+class VolumeObject:
+    """Grids -> <name>/<name>_NNNN.vdb per frame (one file per AMR level with split "levels")."""
     kind = "volume"
     interpolable = True
     options = {
-        "fields": None,          # fields to write (default: every loaded field; particles: ["density"])
+        "grid": None,            # a grid made by "deposit" / "bands" (default: the loaded grids)
+        "fields": None,          # fields to write (default: every field of the grid)
         "log": False,            # write log10 of the values
-        "split": "auto",         # AMR: "levels", "blocks" or "single" (all blocks in one file)
-        "res": 256,              # particles: grid cells per side
-        "intensive": True,       # particles: kernel-weighted average (True) or per-volume deposit
-        "kernel_scale": 1.0,     # particles: widen every kernel by this factor
-        "box": None,             # particles: {"center": [x, y, z] or "context:key", "size": L}
-        "bands": None,           # glass-shell layers instead of fields (see write_volume)
-        "band_options": {},      # smooth_sigma, ridge_kwargs, gradients
-        "half_float": False,     # 16-bit floats, about 1/3 of the file size
-        "core_field": None,      # AMR levels: field whose peak is the "core" (default: first field)
-        "grid": None,            # write this named grid (made by "deposit" under "compute")
         "background": None,      # value outside the data: a number or {field: number} (default: min - 1)
+        "half_float": False,     # 16-bit floats, about 1/3 of the file size
+        "split": None,           # AMR: "single" (every block a grid in one file) or "levels" (one file
+                                 # per level); default "levels" for loading layout "levels", else "single"
+        "core_field": None,      # split "levels": field whose peak is the "core" (default: first field)
     }
 
     @staticmethod
     def validate(o, cfg):
-        problems = []
-        if o["bands"]:
-            for i, b in enumerate(o["bands"]):
-                missing = {"field", "mode", "level", "width"} - set(b)
-                if missing:
-                    problems.append(f"bands[{i}] needs {sorted(missing)}")
-            if o["fields"]:
-                problems.append("give fields or bands, not both")
-        return problems
+        if o["split"] not in (None, "single", "levels"):
+            return [f"split must be \"single\" or \"levels\", not {o['split']!r}"]
+        return []
 
     def prepare(self, data, o, cfg, context):
-        if o["grid"]:
-            return _named_grid(data, o["grid"])
-        if _is_particles(data):
-            fields = sorted({b["field"] for b in o["bands"]}) if o["bands"] else (o["fields"] or ["density"])
-            return _deposit(data, fields, o, context)
-        return data
+        return _grid_or_data(data, o, "volume")
 
     def write(self, grid, name, frame, o, cfg, context):
         from .export.vdb import write_volume
         from .export.vdb import read_vdb_metadata
-        fields = None if o["bands"] else o["fields"]
+        fields, log, background = o["fields"], o["log"], o["background"]
+        extra = dict(getattr(grid, "extra", None) or {})
+        if getattr(grid, "band_layers", None):     # a grid made by "bands"
+            log, background = False, 0.0
+            extra.update(layout="glass_bands", layers=grid.band_layers)
+        split = o["split"] or ("levels" if getattr(grid, "layout", None) == "levels" else "single")
         units = _units_of(grid, fields or getattr(grid, "field_units", {}) or [])
-        sidecars = write_volume(grid, os.path.join(cfg["output"]["dir"], name), frame=frame, fields=fields,
-                                log=o["log"], space=cfg["space"], split=o["split"], bands=o["bands"],
-                                band_options=o["band_options"], half_float=o["half_float"], object_name=name,
-                                units=units, core_field=o["core_field"], background=o["background"],
-                                extra=getattr(grid, "extra", None))
+        sidecars = write_volume(grid, os.path.join(cfg["export"]["output"]["dir"], name), frame=frame, fields=fields,
+                                log=log, space=cfg["export"]["space"], split=split,
+                                half_float=o["half_float"], object_name=name,
+                                units=units, core_field=o["core_field"], background=background,
+                                extra=extra or None)
         ranges, core = {}, None
         for sc in sidecars:
             meta = read_vdb_metadata(sc[:-len(".json")])
@@ -281,7 +372,7 @@ class VolumeLayer:
         return {"files": [sc[:-len(".json")] for sc in sidecars], "facts": facts}
 
 
-register("layer", "volume")(VolumeLayer)
+register("object", "volume")(VolumeObject)
 
 
 def _to_world(points, data, space):
@@ -290,35 +381,27 @@ def _to_world(points, data, space):
     return (np.asarray(points, dtype=np.float64) + shift) * s
 
 
-class SurfaceLayer:
-    """Isosurface (or ridge surface) of one field -> <name>/<name>_NNNN.h5 per frame."""
+class SurfaceObject:
+    """Isosurface of one field -> <name>/<name>_NNNN.h5 per frame; normals point outward
+    (from high values to low)."""
     kind = "surface"
     interpolable = True
     options = {
+        "grid": None,            # a grid made by "deposit" (default: the loaded grids)
         "field": "density",
         "threshold": None,       # isosurface value, in the field's own (linear) units
-        "ridge": False,          # surface along ridges instead (grid_to_ridge_surface)
-        "ridge_options": {},
-        "res": 256, "intensive": True, "kernel_scale": 1.0, "box": None,   # particles, as in "volume"
-        "grid": None,            # take the surface of this named grid (made by "deposit")
         "attributes": {},        # uniform grid: per-vertex values sampled from grid fields,
                                  # {name: field} or {name: {"field": f, "inward": cells}}
-        "flip_faces": False,     # reverse the winding (normals point the other way)
-        "file": None,            # write into <file>/<file>_NNNN.h5, shared with other layers
     }
 
     @staticmethod
     def validate(o, cfg):
-        if not o["ridge"] and o["threshold"] is None:
+        if o["threshold"] is None:
             return ["an isosurface needs a \"threshold\" (one value for every frame)"]
         return []
 
     def prepare(self, data, o, cfg, context):
-        if o["grid"]:
-            return _named_grid(data, o["grid"])
-        if _is_particles(data):
-            return _deposit(data, [o["field"]], o, context)
-        return data
+        return _grid_or_data(data, o, "surface")
 
     @staticmethod
     def _decorate(surface, block, o):
@@ -336,23 +419,17 @@ class SurfaceLayer:
                 attrs[aname] = map_coordinates(block.fields[spec["field"]], at.T, order=1,
                                                mode="nearest").astype(np.float32)
             surface.attributes = attrs
-        if o["flip_faces"]:
-            surface.faces = np.ascontiguousarray(np.asarray(surface.faces)[:, ::-1])
         return surface
 
     def _extract(self, block, o):
-        from .calculate.field_ops import grid_to_surface, grid_to_ridge_surface
+        from .calculate.field_ops import grid_to_surface
         if o["field"] not in block.fields:
             return None
-        if o["ridge"]:
-            try:
-                s = grid_to_ridge_surface(block, field=o["field"], plot_check=False, **o["ridge_options"])
-            except Exception as e:
-                logger.warning(f"  Ridge extraction failed for block {block.block_id}: {e}")
-                return None
-            return s
-        return grid_to_surface(block, threshold=o["threshold"], field=o["field"], center=False, scale=1.0,
-                               plot_surface=False)
+        s = grid_to_surface(block, threshold=o["threshold"], field=o["field"], center=False, scale=1.0,
+                            plot_surface=False)
+        if s is not None:      # marching cubes winds faces inward for "high inside": turn them outward
+            s.faces = np.ascontiguousarray(np.asarray(s.faces)[:, ::-1])
+        return s
 
     def write(self, data, name, frame, o, cfg, context):
         if hasattr(data, "levels"):
@@ -372,19 +449,19 @@ class SurfaceLayer:
             surface = self._extract(data, o)
             if surface is not None:
                 surface = self._decorate(surface, data, o)
-        path = _file_path(cfg, name, o, frame)
+        path = _file_path(cfg, name, frame)
         if surface is None:
             logger.warning(f"  Frame {frame}: no surface for {name!r} at threshold {o['threshold']}")
             return {"files": [], "facts": {"vertices": 0}}
-        surface.vertices = _to_world(surface.vertices, data, cfg["space"])
-        _save_object(path, name, surface, bool(o["file"]))
+        surface.vertices = _to_world(surface.vertices, data, cfg["export"]["space"])
+        _save_object(path, name, surface)
         return {"files": [path], "facts": {"vertices": int(len(surface.vertices)), "threshold": o["threshold"]}}
 
 
-register("layer", "surface")(SurfaceLayer)
+register("object", "surface")(SurfaceObject)
 
 
-class ParticlesLayer:
+class ParticlesObject:
     """Particles (positions in world units, chosen fields) -> <name>/<name>_NNNN.h5 per frame."""
     kind = "points"
     interpolable = False      # particles differ in number and order between snapshots
@@ -393,13 +470,12 @@ class ParticlesLayer:
         "where": None,           # only particles where this (boolean) particle field is true
         "origin": None,          # subtract this point from the positions ([x, y, z] or "context:key")
         "box": None, "kernel_scale": 1.0,   # keep only particles inside the box (as in "volume")
-        "file": None,            # write into <file>/<file>_NNNN.h5, shared with other layers
     }
 
     def prepare(self, data, o, cfg, context):
         from .load.particle_data import SPHParticleData
         if not _is_particles(data):
-            raise ValueError("The particles layer needs the particles loader.")
+            raise ValueError("The particles object needs the particles loader.")
         p = data
         if o["where"]:
             p = p.filter(np.asarray(p.fields[o["where"]], dtype=bool))
@@ -415,13 +491,13 @@ class ParticlesLayer:
 
     def write(self, p, name, frame, o, cfg, context):
         from .load.particle_data import SPHParticleData
-        out = SPHParticleData(coordinates=_to_world(p.coordinates, p, cfg["space"]),
+        out = SPHParticleData(coordinates=_to_world(p.coordinates, p, cfg["export"]["space"]),
                               smoothing_lengths=p.smoothing_lengths, masses=p.masses, densities=p.densities,
                               fields=p.fields, time=p.time, units=p.units,
                               left_edge=p.left_edge, right_edge=p.right_edge)
-        path = _file_path(cfg, name, o, frame)
-        _save_object(path, name, out, bool(o["file"]))
+        path = _file_path(cfg, name, frame)
+        _save_object(path, name, out)
         return {"files": [path], "facts": {"count": int(p.N)}}
 
 
-register("layer", "particles")(ParticlesLayer)
+register("object", "particles")(ParticlesObject)
