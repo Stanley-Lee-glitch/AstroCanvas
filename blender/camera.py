@@ -1,95 +1,16 @@
 """
 Camera that follows a collapsing core through an AMR level sequence.
 
-A pipeline with an AMR "levels" volume layer stores, for every frame, where the
-densest gas is (`facts.<layer>.core` in sequence.json, and `extra.core` in each
-level's `.vdb.json` sidecar). `compute_core_track` turns those positions into a
-smooth path: the camera stays on `home` until the core has formed (its peak value
-first reaches `form_value`), then eases onto the core over `zoom_frames` frames
-and follows it, smoothed in time so it does not jump between dense clumps.
-`setup_core_tracking_camera` keyframes the scene camera along that path and
-returns the per-frame fade sphere to hand to `amr_level_band_material(frame_fade=...)`.
-The path itself is computed by backend/calculate/camera_path.py, which the WebGL viewer
-(Viewer/make_viewer.py) uses too, so both cameras move the same way.
+The pipeline computes the track once for a whole run and writes it into sequence.json
+("camera_track", backend/calculate/camera_path.py): where the camera looks per frame and how
+far it has flown in (progress 0..1), with settings automatic from the data. The WebGL viewer
+reads the same track, so both cameras move the same way. `setup_core_tracking_camera`
+keyframes the scene camera along it and returns the per-frame fade sphere to hand to
+`amr_level_band_material(frame_fade=...)`.
 """
-
-import json
-import os
 
 import bpy
 from mathutils import Vector
-
-
-def _read_cores(data_path: str) -> dict:
-    """{frame: core} from sequence.json (per-frame facts, or the first sidecar of each
-    frame that has one), or the frame_XXXX/ folders of older exports."""
-    from ..backend.export.vdb import read_sequence_manifest
-    manifest = read_sequence_manifest(data_path)
-    if manifest is not None:
-        cores = {}
-        for rec in manifest.get("frames", []):
-            fact = next((f["core"] for f in (rec.get("facts") or {}).values() if f.get("core")), None)
-            if fact:
-                cores[rec["frame"]] = fact
-                continue
-            for rel in rec.get("files", []):
-                side = os.path.join(data_path, rel) + ".json"
-                if not os.path.exists(side):
-                    continue
-                with open(side) as fh:
-                    core = json.load(fh).get("extra", {}).get("core")
-                if core:
-                    cores[rec["frame"]] = core
-                    break
-        return cores
-    cores = {}
-    for d in sorted(os.listdir(data_path)):
-        sub = os.path.join(data_path, d)
-        if not (d.startswith("frame_") and os.path.isdir(sub)):
-            continue
-        for f in sorted(os.listdir(sub)):
-            if not f.endswith(".vdb.json"):
-                continue
-            with open(os.path.join(sub, f)) as fh:
-                core = json.load(fh).get("extra", {}).get("core")
-            if core:
-                cores[int(d.split("_")[1])] = core
-                break
-    return cores
-
-
-def compute_core_track(
-    data_path: str,
-    form_value: float = 5.0,
-    zoom_frames: int = 20,
-    smooth: float = 2.0,
-    home: tuple = (0.0, 0.0, 0.0),
-    start_frame: int = None,
-    end_frame: int = None,
-) -> dict:
-    """
-    Build a camera path that locks onto the core once it forms.
-
-    Args:
-        data_path:   output folder of a pipeline with an AMR "levels" volume layer (has sequence.json).
-        form_value:  the core counts as formed on the first frame whose peak (log10
-                     density for a log export) reaches this value.
-        zoom_frames: frames over which the camera eases from `home` onto the core.
-        smooth:      Gaussian smoothing of the core path, in frames (0 = none).
-        home:        where the camera looks before anything has formed.
-
-    Returns {frame: {"center", "progress", "core", "max"}}, where progress goes
-    from 0 (looking at home) to 1 (locked on the core). Frames with no core
-    information are left out.
-    """
-    from ..backend.calculate.camera_path import core_track
-    cores = {f: c for f, c in _read_cores(data_path).items()
-             if (start_frame is None or f >= start_frame) and (end_frame is None or f <= end_frame)}
-    if not cores:
-        print(f"Warning: no core positions found under {data_path}; re-export with "
-              "a pipeline whose volume layer is loaded with layout \"levels\" to add them.")
-        return {}
-    return core_track(cores, form_value=form_value, zoom_frames=zoom_frames, smooth=smooth, home=home)
 
 
 def setup_core_tracking_camera(
@@ -101,7 +22,7 @@ def setup_core_tracking_camera(
     camera: bpy.types.Object = None,
 ) -> dict:
     """
-    Keyframe the camera along a path from `compute_core_track`.
+    Keyframe the camera along a track {frame: {"center", "progress"}} (from read_camera_track).
 
     far / near: (camera distance, (fade r0, fade r1)) before formation and once
     locked on the core. With zoom=True the camera flies in from `far` to `near`

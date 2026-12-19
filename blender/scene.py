@@ -129,18 +129,20 @@ def _camera_orbit(ctx, c):
 
 def _camera_views(ctx, c):
     """Named views {name: [distance, [fade r0, r1]]} along `direction`; view "track" follows the
-    collapsing core (compute_core_track) from view `far` to view `near`."""
-    from .camera import compute_core_track, setup_core_tracking_camera
+    collapsing core from view `far` to view `near`, along the track the pipeline wrote into sequence.json
+    ("camera_track", automatic from the data); form_value / zoom_snapshots / smooth_snapshots here override it."""
+    from .camera import setup_core_tracking_camera
+    from ..backend.calculate.camera_path import read_camera_track, TRACK_KEYS
     views = {k: (float(v[0]), tuple(v[1])) for k, v in c["views"].items()}
     view = c.get("view", "track")
     direction = tuple(c.get("direction", (1.0, 0.75, 0.6)))
     if view == "track":
         far, near = views[c.get("far", "full")], views[c.get("near", "inner")]
         ctx.scene.set_camera(location=(far[0], 0, 0), look_at=(0, 0, 0))
-        step = float(c.get("snapshot_step", 1))
-        track = compute_core_track(ctx.output, form_value=c.get("form_value", 5.0),
-                                   zoom_frames=max(1, round(c.get("zoom_snapshots", 20) / step)),
-                                   smooth=c.get("smooth_snapshots", 2.0) / step)
+        tr = read_camera_track(ctx.output, {k: c[k] for k in TRACK_KEYS if k in c})
+        if not tr:
+            print(f"Warning: no camera track in {ctx.output}/sequence.json (needs an AMR \"levels\" volume export)")
+        track = {f: {"center": t["target"], "progress": t["progress"]} for f, t in tr.get("frames", {}).items()}
         ctx.frame_fade = setup_core_tracking_camera(track, far=far, near=near, direction=direction)
         ctx.fade = far[1]
     else:

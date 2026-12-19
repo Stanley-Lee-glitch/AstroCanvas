@@ -1,6 +1,8 @@
 import math
 
-from astrocanvas.backend.calculate.camera_path import auto_camera_path, core_track, zoom_distance
+import json
+
+from astrocanvas.backend.calculate.camera_path import camera_track, core_track, read_camera_track, zoom_distance
 
 
 def _cores(peaks, positions=None):
@@ -29,10 +31,31 @@ def test_pre_formation_noise_is_ignored_by_smoothing():
     assert abs(track[4]["center"][0] - 1.0) < 1e-9
 
 
-def test_auto_camera_path_zooms_in_log_space():
-    path = auto_camera_path(_cores([0, 9, 9, 9]), far=100.0, near=1.0, form_value=5, zoom_frames=2, smooth=0, verbose=False)
-    assert path[0]["distance"] == 100.0 and path[3]["distance"] == 1.0
-    assert math.isclose(path[2]["distance"], 10.0)           # halfway in log = geometric mean
-    assert math.isclose(zoom_distance(0.5, 100.0, 1.0), 10.0)
-    still = auto_camera_path(_cores([0, 9, 9]), far=100.0, near=1.0, form_value=5, zoom=False, verbose=False)
-    assert all(p["distance"] == 100.0 for p in still.values())
+def test_zoom_distance_is_log_space():
+    assert math.isclose(zoom_distance(0.5, 100.0, 1.0), 10.0)           # halfway in log = geometric mean
+    assert zoom_distance(0.0, 100.0, 1.0) == 100.0 and zoom_distance(1.0, 100.0, 1.0) == 1.0
+
+
+def test_camera_track_settings_are_automatic_and_overridable():
+    cores = _cores([2, 2, 2, 3, 6, 10, 10, 10, 10, 10, 10, 10, 10])
+    t = camera_track(cores, snapshot_step=5)
+    assert t["form_value"] == 4.0 and t["formed_frame"] == 4        # a quarter of the rise 2 -> 10
+    assert t["zoom_snapshots"] == round(8 / 3 * 5, 2)                # a third of the 8 frames left, in snapshots
+    assert set(t["auto"]) == {"form_value", "zoom_snapshots", "smooth_snapshots"}
+    assert t["frames"][0]["progress"] == 0 and t["frames"][12]["progress"] == 1
+    o = camera_track(cores, snapshot_step=5, override={"form_value": 9})
+    assert o["formed_frame"] == 5 and o["auto"] == ["zoom_snapshots", "smooth_snapshots"]
+
+
+def test_read_camera_track_from_sequence_json(tmp_path):
+    frames = [{"frame": i, "snapshot_number": 5 * i, "files": [],
+               "facts": {"Cloud": {"core": {"position": [float(i), 0, 0], "max": m}}}}
+              for i, m in enumerate([2, 2, 3, 6, 10, 10, 10])]
+    seq = {"frames": frames}
+    seq["camera_track"] = json.loads(json.dumps(camera_track(
+        {f["frame"]: f["facts"]["Cloud"]["core"] for f in frames}, 5)))       # as written: str keys
+    (tmp_path / "sequence.json").write_text(json.dumps(seq))
+    stored = read_camera_track(str(tmp_path))
+    assert stored["frames"][6] == seq["camera_track"]["frames"]["6"]
+    again = read_camera_track(str(tmp_path), {"form_value": 9.5})
+    assert again["formed_frame"] == 4 and again["form_value"] == 9.5

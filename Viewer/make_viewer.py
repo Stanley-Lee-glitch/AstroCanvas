@@ -1,44 +1,56 @@
-"""Build interactive WebGL viewers (HTML) for the AstroCanvas examples. No Blender needed.
+"""Build the interactive WebGL viewer (HTML) of a pipeline output. No Blender needed.
 
-  python make_viewer.py sf  <athdf files...> --out DIR [--inline] [--lines NAME:lines.npz:R:Bmin:Bmax:radius ...]
-                            [--bfield OUTPUT_DIR]
-  python make_viewer.py strom <band .npz from build_stromgren.py> --out DIR [--inline]
-  python make_viewer.py camera <built DIR> [--form-value 3.3 --zoom-snapshots 40]
-  python make_viewer.py bfield <built sf DIR> <pipeline OUTPUT_DIR> [--object B_lines]
-  python make_viewer.py update <built DIR ...>
+  python Viewer/make_viewer.py OUTPUT_DIR --out DIR [--view VIEW.json] [--res N] [--inline]
+  python Viewer/make_viewer.py update DIR ...
 
-sf    : Athena++ AMR snapshots (one or many: many = animation with play/scrub). --lines adds magnetic
-        field-line sets traced with the field-line tool (points in units of R, R in code units).
-        Animations get an automatic camera (on by default in the page): it frames the whole cloud,
-        flies in once the peak log10 density reaches --form-value and follows the collapsing core,
-        the same path as the Blender example's VIEW=track (backend/calculate/camera_path.py).
-camera: recompute that camera path in an already built sf viewer and refresh its page from viewer.html
-        (no snapshots needed; peaks are read back from the data PNGs).
-bfield: add the magnetic field lines to an already built sf viewer. The lines are calculated by the pipeline
-        (the "field_lines" step and the "lines" object of Example/Star_Formation/pipeline.json, which also
-        tracks them from snapshot to snapshot); this only converts OUTPUT_DIR/B_lines/*.h5 for the page,
-        matching frames by snapshot number. view.json "lines" sets the look (name, radius, bmin, bmax).
-strom : glass-band ion shells, colours/tone from Example/Stromgren_Ionization_Front/blender.json (objects.shells).
-update: copy the current generic viewer.html into built folders (old pages with baked settings are
-        converted to data.json + view.json; data files are not touched).
+OUTPUT_DIR is the folder `astrocanvas run pipeline.json` wrote: sequence.json plus one folder per export
+object. Everything calculated from the data comes from there; this script only encodes it for the browser
+(resamples to the viewer's cubes, quantises to 8 bits with the value ranges the pipeline recorded, packs
+PNG mosaics). What the viewer shows depends on the export objects:
+
+  volume, AMR "levels" export       nested levels with emission bands (Star Formation); the bands come from
+                                    the sidecars (automatic from the data, view.json "bands" overrides) and
+                                    the auto camera from sequence.json "camera_track" (view.json
+                                    camera.auto can override form_value / zoom_snapshots / smooth_snapshots,
+                                    then the track is computed again here from the stored core positions)
+  volume made by a "bands" step     glass shells (Strömgren): shells and levels from the sidecar
+  volume + surface + particles      surface mesh, vapour/spray volume and debris (Planet Impact)
+  lines                             field lines on top of a volume (Star Formation's B_lines)
+
+Volumes are read with openvdb; without openvdb, from the .npz copies the pipeline writes when the volume
+object has "npz": true.
+
+--view: the look (default: view.json next to OUTPUT_DIR, i.e. Example/<name>/view.json); copied into DIR.
+--res:  cells per side of the viewer's cubes (default: 128 for AMR levels, the grid's own size up to 256
+        for glass shells, half the grid for Planet Impact).
+update: copy the current viewer.html into built folders (data files are not touched).
+
 Output: DIR/index.html (a copy of the generic viewer.html, the same page for every dataset)
         DIR/data.json  (what the data is: frames, boxes, quantisation, file names; rebuild, don't edit)
         DIR/view.json  (title, colours, bands, shells, tone, camera; edit and reload, every key optional)
-        DIR/data/      (volumes as grayscale PNG mosaics, field lines as JSON)
+        DIR/data/      (volumes as grayscale PNG mosaics, meshes and field lines as JSON)
 Open it through any static web server (GitHub Pages, `python -m http.server` in DIR, or Jupyter:
 IFrame("DIR/index.html", "100%", 650)), or as viewer.html?data=DIR/. Opened from disk (file://) the page
 asks for the folder, because browsers block reading files next to a local page. --inline writes one
 self-contained index.html instead (double-click to open)."""
-import argparse, base64, gzip, json, os, pathlib, re, sys
+import argparse, base64, json, math, os, pathlib, re, sys
 import numpy as np
+from scipy import ndimage
 
 HERE = pathlib.Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent))
-from backend.calculate.camera_path import auto_camera_path
+from backend.export.vdb import read_vdb_metadata, read_volume_arrays, read_emission_bands, read_sequence_manifest
+from backend.calculate.camera_path import read_camera_track
+
+b64 = lambda a: base64.b64encode(np.ascontiguousarray(a).tobytes()).decode()
+VIEW_HELP = ("view.json holds the look and camera; every key is optional (automatic defaults in viewer.html). "
+             "Edit it and reload the page. data.json describes the data; rebuild it instead of editing.")
+
+
+# ---------------------------------------------------------------- encoding
 
 def pack(arr, N, C=8):
-    """uint8 volume -> list of grayscale PNG mosaics (C x rows of N x N slices, <= 4 Mpx each).
+    """uint8 volume (planes of N x N) -> grayscale PNG mosaics (C x rows of N x N slices, <= 4 Mpx each).
     PNG because the artifact host serves images (and they compress better than gzip here)."""
     import io
     from PIL import Image
@@ -53,59 +65,234 @@ def pack(arr, N, C=8):
         b = io.BytesIO(); Image.fromarray(m).save(b, "PNG", compress_level=7); parts.append(b.getvalue())
     return dict(parts=parts, per=per, cols=C, planes=pl.shape[0])
 
-VIEW_KEYS_HELP = ("view.json holds the look and camera; every key is optional (automatic defaults in viewer.html). "
-                  "Edit it and reload the page. data.json describes the data; rebuild it instead of editing.")
+
+def quantise(a, lo, hi):
+    return np.clip(np.round((np.asarray(a, np.float64) - lo) / (hi - lo) * 255), 0, 255).astype(np.uint8)
 
 
-def split_meta(meta, title="", sub="", note="", search="", fov=None):
-    """Old single META dict + page texts -> (data, view) for the generic page.
-    data.json: what the data is (frames, boxes, quantisation, file names). view.json: how it looks."""
-    meta = json.loads(json.dumps(meta)); view = dict(_help=VIEW_KEYS_HELP, title=title, subtitle=sub, note=note, description=search)
-    cam = {}
-    if fov is not None: cam["fov"] = float(fov)
-    if meta.get("renderer") == "impact" or "dmax" in meta:
-        data = dict(astrovis_viewer=1, renderer="impact", **{k: meta[k] for k in ("N", "half", "dmax", "tlo", "thi", "frames")})
-        view["theme"] = "ember"
-        view["impact"] = meta.get("look_defaults", dict(t_range=[3.25, 4.1], point_radius=0.04))
-        cam.update(meta.get("camera_defaults", dict(views={"Default": 90, "Close": 45, "Wide": 170}, elevation=55, azimuth=-90,
-                                                     distance=90, zoom_limits=[2, 600])))
-        view["camera"] = cam
-        return data, view
-    data = dict(astrovis_viewer=1, renderer="volume")
-    for k in ("mode", "N", "maxLevels", "half", "lo", "hi", "frames", "start", "autocam"):
-        if k in meta: data[k] = meta[k]
-    cam.update(direction=meta["camdir"], views=meta["views"])
-    if meta.get("coreViews"): cam["follow_views"] = meta["coreViews"]
-    if "autocam" in meta:
-        cam["auto"] = dict(form_value=meta["autocam"]["form_value"], zoom_snapshots=meta["autocam"]["zoom_snapshots"],
-                           _help="The path itself is precomputed in data.json; change these with `make_viewer.py camera DIR`.")
-    view["camera"] = cam
-    if meta.get("mode") == "glass":
-        data["layers"] = [{k: l[k] for k in ("field", "label", "level", "width", "range") if k in l} for l in meta["layers"]]
-        view["shells"] = [{k: l[k] for k in ("field", "label", "color", "gain", "fade_faces") if k in l} for l in meta["layers"]]
-        view["tone"] = meta["tone"]; view["fade"] = meta["fade"]
-    else:
-        b = meta["bands"]
-        if "levels" in b:        # emission_bands from the backend sidecar: data, read by viewer.html
-            data["bands"] = b
-        else:                    # old baked pages
-            view["bands"] = dict(centers=b["centers"], cmap_range=[b["vmin"], b["vmax"]], base=b["base"],
-                                 width=b.get("width", 0.09), slope=b.get("slope", 0.55))
-    if meta.get("lines"):
-        data["lines"], view["lines"] = [], []
-        for i, s in enumerate(meta["lines"]):
-            lid = s.get("id") or re.sub(r"[^a-z0-9]+", "_", s["name"].lower()).strip("_") or f"lines{i}"
-            if "frames" in s:        # animated (--bfield): one file per traced frame
-                fr = {str(k): v for k, v in s["frames"].items()}
-                data["lines"].append(dict(id=lid, R=s["R"], files={k: f"data/lines_{lid}_f{int(k):03d}.json" for k in fr},
-                                          _frame_arrays=fr))
-            else:
-                data["lines"].append(dict(id=lid, R=s["R"], src=f"data/lines_{lid}.json",
-                                          _arrays={k: s[k] for k in ("points", "bmag", "offsets")}))
-            view["lines"].append(dict(id=lid, name=s["name"], bmin=s["bmin"], bmax=s["bmax"], radius=s["radius"]))
-        view["lines_visible"] = True       # page opens with the field lines shown (checkbox / B key / ?bfield=0|1)
+def sample(A, lo, dx, pts):
+    """Trilinear sample of grid A ([x, y, z], cell-centred from lo, cell dx) at pts (..., 3) xyz."""
+    idx = (pts - lo) / dx - 0.5
+    return ndimage.map_coordinates(A, [idx[..., 0], idx[..., 1], idx[..., 2]], order=1, mode="nearest")
+
+
+def downsample(a, f, how="mean"):
+    """Block mean (or max) by an integer factor f per axis."""
+    if f <= 1:
+        return a
+    n = [s // f for s in a.shape[:3]]
+    b = a[:n[0] * f, :n[1] * f, :n[2] * f].reshape(n[0], f, n[1], f, n[2], f)
+    return b.max(axis=(1, 3, 5)) if how == "max" else b.mean(axis=(1, 3, 5))
+
+
+def zyx(a):
+    """[x, y, z] arrays -> the page's planar [z, y, x] order."""
+    return np.ascontiguousarray(np.asarray(a).transpose(2, 1, 0))
+
+
+# ---------------------------------------------------------------- reading the pipeline output
+
+def object_files(rec, name):
+    """Files of one export object in a sequence.json frame (an AMR levels export has one per level)."""
+    return [f for f in rec.get("files", []) if re.fullmatch(re.escape(name) + r"(_level_\d+)?", f.split("/")[0])]
+
+
+def frame_label(rec, extra=""):
+    snap, t = rec.get("snapshot_number"), rec.get("time")
+    return " · ".join(x for x in (f"snapshot {snap}" if snap is not None else f"frame {rec['frame']}",
+                                  f"t = {t:.4g}" if t is not None else "", extra) if x)
+
+
+def store(out, frame, name, blob, inline):
+    """PNG parts of one frame -> files in DIR/data (or data: URLs for --inline)."""
+    frame.update(per=blob["per"], cols=blob["cols"], planes=blob["planes"], parts=[])
+    for j, png in enumerate(blob["parts"]):
+        if inline:
+            frame["parts"].append("data:image/png;base64," + base64.b64encode(png).decode())
+        else:
+            p = f"data/{name}_{j}.png"; (out / p).write_bytes(png); frame["parts"].append(p)
+
+
+def amr_frame(out_dir, files, N, lo, hi):
+    """The levels of one frame (one .vdb per level, coarse to fine) -> uint8 [levels, N, N, N] cubes and
+    their boxes [cx, cy, cz, half]. Each level is resampled onto a cube around its box (box-averaged
+    when the cube is coarser); cube cells outside the level's data take the coarser cube's values."""
+    levels = []
+    for f in files:
+        meta = read_vdb_metadata(os.path.join(out_dir, f))
+        g = meta["grids"][0]
+        A = read_volume_arrays(os.path.join(out_dir, f), [g["name"]])[g["name"]]
+        levels.append((meta["extra"].get("level", 0), A, np.array(g["left_edge"]), float(g["cell_size"][0]), meta["extra"]))
+    levels.sort(key=lambda t: t[0])
+    cubes = []
+    for _, A, le, dx, _ in levels:
+        ext = np.array(A.shape) * dx
+        c = le + ext / 2; h = max(ext.max() / 2, N / 2 * dx); dxc = 2 * h / N
+        t = (np.arange(N) + 0.5) * dxc - h
+        X, Y, Z = np.meshgrid(t + c[0], t + c[1], t + c[2], indexing="ij")
+        pts = np.stack([X, Y, Z], -1)
+        fac = dxc / dx
+        G = sample(ndimage.uniform_filter(A, size=int(round(fac))) if fac > 1.01 else A, le, dx, pts)
+        if cubes:
+            inside = np.all((pts >= le) & (pts <= le + ext), axis=-1)
+            co = cubes[-1]
+            G = np.where(inside, G, sample(co["G"], co["c"] - co["h"], co["dx"], pts))
+        cubes.append(dict(c=c, h=h, dx=dxc, G=G))
+    q = np.stack([zyx(quantise(cu["G"], lo, hi)) for cu in cubes])
+    boxes = [[*(round(float(x), 5) for x in cu["c"]), round(float(cu["h"]), 5)] for cu in cubes]
+    return q, boxes, levels[0][4]
+
+
+def line_sets(out_dir, manifest, name, frame_index, scale):
+    """The field lines of a "lines" export object as data.json "lines" entries, one per set, each with
+    "frames" = {viewer frame index: arrays} (points int16 = x/32767 in units of R about "centre", |B|
+    float16, centre in world units), and the set's |B| colour range over all frames (view.json overrides)."""
+    from backend.export.lines import read_frame, colour_range
+    traced = {}
+    for rec in manifest["frames"]:
+        fs = object_files(rec, name)
+        if fs and rec["frame"] in frame_index:
+            traced[frame_index[rec["frame"]]] = read_frame(os.path.join(out_dir, fs[0]))
+    if not traced:
+        return [], []
+    first = next(iter(traced.values()))
+    data, view = [], []
+    for sname in first["sets"]:
+        lo, hi = colour_range(np.concatenate([t["sets"][sname]["bmag"] for t in traced.values() if sname in t["sets"]]))
+        frames = {}
+        for i, t in traced.items():
+            d = t["sets"].get(sname)
+            if d is None:
+                continue
+            frames[str(i)] = dict(centre=[round(float(x) * scale, 5) for x in d["centre"]],
+                                  points=b64(np.clip(np.round(d["points"] * 32767), -32767, 32767).astype("<i2")), points_dtype="i2",
+                                  bmag=b64(np.asarray(d["bmag"]).astype("<f2")), bmag_dtype="f2", offsets=[int(x) for x in d["offsets"]])
+            if "ids" in d:       # tracked: the same id is the same line in other frames
+                frames[str(i)]["ids"] = [int(x) for x in d["ids"]]
+        lid = sname.lower()
+        data.append(dict(id=lid, R=float(first["sets"][sname]["R"]) * scale,
+                         files={k: f"data/lines_{lid}_f{int(k):03d}.json" for k in frames}, _frame_arrays=frames))
+        view.append(dict(id=lid, name=sname, bmin=round(lo, 4), bmax=round(hi, 4), radius=0.003))
     return data, view
 
+
+# ---------------------------------------------------------------- the three kinds of viewer
+
+def build_volume(out_dir, manifest, vol, lines, view, out, res, inline):
+    """Nested AMR levels (or one grid) with emission bands, auto camera and field lines."""
+    N = res or 128
+    recs = [r for r in manifest["frames"] if object_files(r, vol)]
+    rng = list((manifest.get("field_ranges") or {}).get(vol, {}).values())
+    lo, hi = math.floor(min(r[0] for r in rng)), math.ceil(max(r[1] for r in rng))
+    frames, index = [], {}
+    for i, rec in enumerate(recs):
+        files = sorted(object_files(rec, vol), key=lambda f: int((re.findall(r"_level_(\d+)", f) or ["0"])[0]))
+        q, boxes, extra = amr_frame(out_dir, files, N, lo, hi)
+        core = (rec.get("facts") or {}).get(vol, {}).get("core") or extra.get("core")
+        f = dict(boxes=boxes, snap=rec.get("snapshot_number"), label=frame_label(rec, f"{len(boxes)} levels"))
+        if core:
+            f.update(core=[round(float(x), 5) for x in core["position"]], peak=round(float(core["max"]), 3))
+        store(out, f, f"f{i:03d}", pack(q, N), inline)
+        frames.append(f); index[rec["frame"]] = i
+        print(f"frame {rec['frame']}: {len(boxes)} levels", flush=True)
+    data = dict(astrovis_viewer=2, renderer="volume", mode="amr", N=N, maxLevels=max(len(f["boxes"]) for f in frames),
+                half=frames[0]["boxes"][0][3], lo=lo, hi=hi, frames=frames, start=len(frames) - 1 if len(frames) > 1 else 0,
+                bands=read_emission_bands(out_dir, vol))
+    auto = (view.get("camera") or {}).get("auto") or {}
+    track = read_camera_track(out_dir, auto)
+    if track and len(frames) > 1:
+        data["autocam"] = {k: track[k] for k in ("form_value", "zoom_snapshots", "smooth_snapshots", "auto")}
+        data["autocam"]["path"] = [track["frames"][r["frame"]]["target"] + [track["frames"][r["frame"]]["progress"]]
+                                   for r in recs]
+    if lines:
+        scale = read_vdb_metadata(os.path.join(out_dir, object_files(recs[0], vol)[0])).get("scale", 1.0)
+        data["lines"], defaults = line_sets(out_dir, manifest, lines, index, scale)
+        given = {v.get("id"): v for v in view.get("lines", [])}
+        view["lines"] = [dict(d, **given.get(d["id"], {})) for d in defaults]
+        view.setdefault("lines_visible", True)
+    return data
+
+
+def build_glass(out_dir, manifest, vol, view, out, res, inline):
+    """Glass shells: one channel per band of the "bands" step, from the sidecar's layer list."""
+    recs = [r for r in manifest["frames"] if object_files(r, vol)]
+    frames, layers = [], None
+    for i, rec in enumerate(recs):
+        path = os.path.join(out_dir, object_files(rec, vol)[0])
+        meta = read_vdb_metadata(path); L = meta["extra"]["layers"]
+        grids = {g["name"]: g for g in meta["grids"]}
+        arr = read_volume_arrays(path, [l["grid"] for l in L])
+        n = grids[L[0]["grid"]]["dims"][0]; f = max(1, n // res) if res else max(1, n // 256)
+        if layers is None:
+            layers = []
+            for l in L:   # 8-bit range of each shell field: a bit above its level, never beyond the data
+                top = grids[l["grid"]]["range"][1]
+                rng = round(min(top, max(1.0, 1.5 * l["level"])) if l.get("mode") == "ridge" else min(1.0, top) or 1.0, 4)
+                ion = l["field"].split("_")[0]
+                layers.append(dict(field=l["field"], label=re.sub(r"^([A-Z][a-z]?)([IVX]+)$", r"\1 \2", ion),
+                                   level=l["level"], width=l["width"], range=rng))
+        q = np.stack([zyx(quantise(downsample(arr[l["grid"]], f), 0, ly["range"])) for l, ly in zip(L, layers)])
+        N = q.shape[1]
+        fr = dict(label=frame_label(rec)); store(out, fr, f"f{i:03d}", pack(q, N), inline); frames.append(fr)
+        half = max(abs(x) for x in meta["bounds"]["left_edge"] + meta["bounds"]["right_edge"])
+    return dict(astrovis_viewer=2, renderer="volume", mode="glass", N=N, half=half, layers=layers, frames=frames)
+
+
+def build_impact(out_dir, manifest, gas, surface, points, view, out, res, inline):
+    """Surface mesh + vapour/spray volume + debris points; the vapour look over time is in view.json "impact"."""
+    from backend.export.h5 import load
+    recs = [r for r in manifest["frames"] if object_files(r, gas)]
+    rng = (manifest.get("field_ranges") or {}).get(gas, {})
+    dmax = {k: float(rng[k][1]) or 1.0 for k in ("vapour", "spray")}
+    frames = []
+    for i, rec in enumerate(recs):
+        path = os.path.join(out_dir, object_files(rec, gas)[0])
+        g = read_volume_arrays(path, ["vapour", "spray", "logT"])
+        n = g["vapour"].shape[0]; f = max(1, n // res) if res else 2
+        v, s, T = downsample(g["vapour"], f), downsample(g["spray"], f), downsample(g["logT"], f, "max")
+        gasT = T[((v + s) > 0) & (T > 0)]          # temperatures where there is gas set the 8-bit range
+        tlo, thi = (float(gasT.min()), float(gasT.max())) if gasT.size else (0.0, 1.0)
+        thi = max(thi, tlo + 1e-3)
+        vol = np.stack([zyx(quantise(np.sqrt(v / dmax["vapour"]), 0, 1)), zyx(quantise(T, tlo, thi)),
+                        zyx(quantise(np.sqrt(s / dmax["spray"]), 0, 1))])
+        N = vol.shape[1]
+        mesh = {}
+        sf = object_files(rec, surface) if surface else []
+        if sf:
+            S = next(iter(load(os.path.join(out_dir, sf[0])).values()))[0]
+            a = S.attributes or {}
+            vtx = np.asarray(S.vertices, np.float32)
+            mesh.update(v=b64(vtx), n=b64(np.clip(np.round(np.asarray(S.normals) * 127), -127, 127).astype(np.int8)),
+                        t=b64(np.asarray(a.get("logT", np.zeros(len(vtx))), np.float32)),
+                        m=b64(np.asarray(a.get("melt", np.zeros(len(vtx))), np.float32)),
+                        f=b64(np.asarray(S.faces).astype(np.uint16 if len(vtx) < 65536 else np.uint32)),
+                        nv=len(vtx), nf=len(S.faces), big=len(vtx) >= 65536)
+        else:
+            mesh.update(v="", n="", t="", m="", f="", nv=0, nf=0, big=False)
+        pf = object_files(rec, points) if points else []
+        if pf:
+            P = next(iter(load(os.path.join(out_dir, pf[0])).values()))[0]
+            fields = P.fields or {}
+            logT = np.log10(np.maximum(np.asarray(fields["T_K"], np.float64), 1.0)) if "T_K" in fields else \
+                np.asarray(fields.get("logT", np.zeros(len(P.coordinates))))
+            mesh.update(pts=b64(np.asarray(P.coordinates, np.float32)), pt=b64(logT.astype(np.float32)), np=len(P.coordinates))
+        else:
+            mesh.update(pts="", pt="", np=0)
+        fr = dict(label=f"{(rec.get('time') or 0) / 3600:.2f} h · snapshot {rec.get('snapshot_number')}",
+                  hours=round((rec.get("time") or 0) / 3600, 4), tlo=round(tlo, 4), thi=round(thi, 4))
+        store(out, fr, f"p{i:04d}", pack(vol, N), inline)
+        if inline:
+            fr["mesh"] = json.dumps(mesh)
+        else:
+            fr["mesh"] = f"data/mesh_{i:04d}.json"; (out / fr["mesh"]).write_text(json.dumps(mesh))
+        frames.append(fr)
+        print(f"frame {rec['frame']}", flush=True)
+    meta = read_vdb_metadata(os.path.join(out_dir, object_files(recs[0], gas)[0]))
+    half = max(abs(x) for x in meta["bounds"]["left_edge"] + meta["bounds"]["right_edge"])
+    return dict(astrovis_viewer=2, renderer="impact", N=N, half=half, dmax=dmax, frames=frames)
+
+
+# ---------------------------------------------------------------- folder
 
 def dump_view(view):
     """view.json text: indented, but short number lists kept on one line so it is easy to edit."""
@@ -120,22 +307,21 @@ def write_folder(out, data, view, inline=False):
     data = json.loads(json.dumps(data))
     for s in data.get("lines", []):
         fa = s.pop("_frame_arrays", None)
-        if fa is not None:
-            if inline: s["frames"] = fa; s.pop("files", None)
-            else:
-                (out / "data").mkdir(exist_ok=True)
-                for k, v in fa.items(): (out / s["files"][k]).write_text(json.dumps(v))
-        arrays = s.pop("_arrays", None)
-        if arrays is None: continue
-        if inline: s.update(arrays); s.pop("src", None)
+        if fa is None:
+            continue
+        if inline:
+            s["frames"] = fa; s.pop("files", None)
         else:
-            (out / "data").mkdir(exist_ok=True); (out / s["src"]).write_text(json.dumps(arrays))
+            (out / "data").mkdir(exist_ok=True)
+            for k, v in fa.items():
+                (out / s["files"][k]).write_text(json.dumps(v))
     html = (HERE / "viewer.html").read_text()
     if inline:
         blob = json.dumps(dict(data=data, view=view)).replace("</", "<\\/")
         html = html.replace("<script>\n'use strict';", f"<script>window.ASTROVIS_INLINE = {blob};</script>\n<script>\n'use strict';", 1)
         for f in ("data.json", "view.json"):
-            if (out / f).exists(): (out / f).unlink()
+            if (out / f).exists():
+                (out / f).unlink()
     else:
         (out / "data.json").write_text(json.dumps(data))
         (out / "view.json").write_text(dump_view(view))
@@ -143,235 +329,57 @@ def write_folder(out, data, view, inline=False):
     return out / "index.html"
 
 
-def write(meta, blobs, out, inline, title, sub, note, search, fov):
-    out = pathlib.Path(out); out.mkdir(parents=True, exist_ok=True)
-    for i, (f, b) in enumerate(zip(meta["frames"], blobs)):
-        f.update(per=b["per"], cols=b["cols"], planes=b["planes"], parts=[])
-        for j, png in enumerate(b["parts"]):
-            if inline:
-                f["parts"].append("data:image/png;base64," + base64.b64encode(png).decode())
-            else:
-                (out / "data").mkdir(exist_ok=True)
-                name = f"data/f{i:03d}_{j}.png"; (out / name).write_bytes(png); f["parts"].append(name)
-        f["bytes"] = sum(len(x) for x in b["parts"])
-    data, view = split_meta(meta, title, sub, note, search, fov)
+def build(out_dir, out, view_path=None, res=None, inline=False):
+    """Viewer folder `out` for the pipeline output `out_dir` (see the module docstring)."""
+    out_dir, out = str(out_dir), pathlib.Path(out)
+    manifest = read_sequence_manifest(out_dir, required=True)
+    view_path = view_path or os.path.join(os.path.dirname(os.path.abspath(out_dir)), "view.json")
+    view = json.loads(pathlib.Path(view_path).read_text()) if os.path.exists(view_path) else {}
+    view.setdefault("_help", VIEW_HELP)
+    view.setdefault("title", manifest.get("object_name", "AstroCanvas viewer").replace("_", " "))
+    if out.exists():                       # old data files of an earlier build
+        for f in (out / "data").glob("*") if (out / "data").exists() else []:
+            f.unlink()
+    (out / "data").mkdir(parents=True, exist_ok=True)
+    by_type = {}
+    for o in manifest.get("objects") or manifest.get("layers") or []:     # "layers": sequence.json before PR 18
+        by_type.setdefault(o["type"], []).append(o["name"])
+    vols, lines = by_type.get("volume", []), by_type.get("lines", [None])[0]
+    if not vols:
+        raise SystemExit(f"{out_dir}: the viewer needs a volume export object")
+    vol = vols[0]
+    first = next(r for r in manifest["frames"] if object_files(r, vol))
+    extra = read_vdb_metadata(os.path.join(out_dir, object_files(first, vol)[0]))["extra"]
+    if by_type.get("surface") or by_type.get("particles"):
+        data = build_impact(out_dir, manifest, vol, (by_type.get("surface") or [None])[0],
+                            (by_type.get("particles") or [None])[0], view, out, res, inline)
+    elif extra.get("layout") == "glass_bands":
+        data = build_glass(out_dir, manifest, vol, view, out, res, inline)
+    else:
+        data = build_volume(out_dir, manifest, vol, lines, view, out, res, inline)
     return write_folder(out, data, view, inline)
-
-
-def read_folder(out):
-    """(data, view) of a built viewer folder: data.json + view.json, or an old page with META baked into
-    index.html (built before the generic page), whose settings are split out the same way."""
-    out = pathlib.Path(out)
-    if (out / "data.json").exists():
-        view = json.loads((out / "view.json").read_text()) if (out / "view.json").exists() else {}
-        data = json.loads((out / "data.json").read_text())
-        for s in data.get("lines", []):
-            if "src" in s and "_arrays" not in s and "points" not in s:
-                s["_arrays"] = json.loads((out / s["src"]).read_text())
-            if "files" in s and "_frame_arrays" not in s:
-                s["_frame_arrays"] = {k: json.loads((out / v).read_text()) for k, v in s["files"].items()}
-        return data, view
-    page = (out / "index.html").read_text()
-    m = re.search(r"^const META = (\{.*\});$", page, re.M)
-    if not m: raise SystemExit(f"{out}: no data.json and no baked META in index.html")
-    meta = json.loads(m.group(1))
-    get = lambda pat, d="": (re.search(pat, page, re.S).group(1) if re.search(pat, page, re.S) else d)
-    fov = get(r'id="fov" type="range" min="\d+" max="\d+" step="1" value="([\d.]+)"', None)
-    return split_meta(meta, get(r"<title>(.*?)</title>"), get(r'<div id="sub">(.*?)</div>'), get(r'<p class="note">(.*?)</p>'),
-                      get(r'<meta name="claude:search" content="(.*?)">'), fov)
 
 
 def update_folder(out):
-    """Refresh a built viewer folder to the current generic page: index.html replaced by viewer.html,
-    old baked pages converted to data.json + view.json. Data files are not touched."""
-    data, view = read_folder(out)
-    return write_folder(out, data, view)
+    """Refresh a built viewer folder to the current viewer.html. Data files are not touched."""
+    out = pathlib.Path(out)
+    (out / "index.html").write_text((HERE / "viewer.html").read_text())
+    return out / "index.html"
 
-
-def add_auto_camera(meta, form_value=3.3, zoom_snapshots=40.0, smooth_snapshots=2.0):
-    """META["autocam"]: per-frame [x, y, z, distance] from the shared core-tracking path, using the same
-    settings as Star_Formation_Blender.py (FORM_VALUE, ZOOM_SNAPSHOTS), converted to viewer frames."""
-    fr = meta["frames"]
-    if len(fr) < 2 or any("peak" not in f or "core" not in f for f in fr):
-        meta.pop("autocam", None); return meta
-    snaps = [f.get("snap", i) for i, f in enumerate(fr)]
-    step = max(1, (snaps[-1] - snaps[0]) / (len(snaps) - 1))       # snapshots per viewer frame
-    v = meta["views"]
-    path = auto_camera_path({i: dict(position=f["core"], max=f["peak"]) for i, f in enumerate(fr)},
-                            far=v["full"], near=v["inner"], form_value=form_value,
-                            zoom_frames=max(1, round(zoom_snapshots / step)), smooth=smooth_snapshots / step)
-    meta["autocam"] = dict(form_value=form_value, zoom_snapshots=zoom_snapshots,
-                           path=[[round(x, 4) for x in path[i]["target"]] + [round(path[i]["distance"], 4)] for i in range(len(fr))])
-    return meta
-
-def bfield_sets(output_dir, snaps, name="B_lines"):
-    """The field lines the pipeline wrote (a "lines" export object: OUTPUT/<name>/<name>_NNNN.h5) as
-    META["lines"] entries, one per set (Cloud, Core, Disk), each with "frames" = {viewer frame index: arrays}.
-    Pipeline frames are matched to viewer frames by snapshot number (sequence.json). The page moves tracked
-    lines by id between the nearest frames. Per-frame arrays: points int16 (x/32767, units of R, about
-    "centre"), |B| float16, centre in viewer units. bmin/bmax: default colour range of the set over all
-    frames (view.json "lines" overrides it, like the ribbon width "radius")."""
-    from backend.export.lines import frame_files, read_frame, colour_range
-    b64 = lambda a: base64.b64encode(np.ascontiguousarray(a).tobytes()).decode()
-    seq = json.loads(pathlib.Path(output_dir, "sequence.json").read_text())
-    snap_of = {f["frame"]: f.get("snapshot_number") for f in seq["frames"]}
-    files = {snaps.index(snap_of[k]): p for k, p in frame_files(output_dir, name).items() if snap_of.get(k) in snaps}
-    if not files:
-        raise SystemExit(f"bfield: no {name} frame in {output_dir} has a snapshot number of the viewer's frames")
-    traced = {i: read_frame(p) for i, p in sorted(files.items())}
-    sets = []
-    for sname in next(iter(traced.values()))["sets"]:
-        lo, hi = colour_range(np.concatenate([t["sets"][sname]["bmag"] for t in traced.values()]))
-        frames = {}
-        for i, t in traced.items():
-            d = t["sets"][sname]
-            frames[i] = dict(centre=[round(float(x) * 128, 5) for x in d["centre"]],
-                             points=b64(np.clip(np.round(d["points"] * 32767), -32767, 32767).astype("<i2")), points_dtype="i2",
-                             bmag=b64(d["bmag"].astype("<f2")), bmag_dtype="f2", offsets=[int(x) for x in d["offsets"]])
-            if "ids" in d:       # tracked: line id per line (same id = same line in other frames, same point count)
-                frames[i]["ids"] = [int(x) for x in d["ids"]]
-        sets.append(dict(name=sname, R=float(next(iter(traced.values()))["sets"][sname]["R"]) * 128,
-                         bmin=round(lo, 4), bmax=round(hi, 4), radius=0.003, frames=frames))
-    return sets
-
-def add_bfield(out, output_dir, name="B_lines", inline=False):
-    """Add (or replace) the field lines of a pipeline output in an already built sf viewer folder,
-    keeping its volumes and look (view.json "lines" entries keep their name, radius, bmin and bmax)."""
-    data, view = read_folder(out)
-    sets = bfield_sets(output_dir, [f["snap"] for f in data["frames"]], name)
-    old = {v.get("id"): v for v in view.get("lines", [])}
-    data["lines"], view["lines"] = [], []
-    for s in sets:
-        lid = s["name"].lower()
-        fr = {str(k): v for k, v in s["frames"].items()}
-        data["lines"].append(dict(id=lid, R=s["R"], files={k: f"data/lines_{lid}_f{int(k):03d}.json" for k in fr}, _frame_arrays=fr))
-        v = dict(id=lid, name=s["name"], bmin=s["bmin"], bmax=s["bmax"], radius=s["radius"])
-        v.update({k: old[lid][k] for k in ("name", "radius", "bmin", "bmax") if lid in old and k in old[lid]})
-        view["lines"].append(v)
-    view.setdefault("lines_visible", True)
-    for f in pathlib.Path(out, "data").glob("lines_*.json"): f.unlink()
-    return write_folder(out, data, view, inline)
-
-def sf_bands(bands_from):
-    """The emission bands of the backend export (Output/ folder or its sequence.json): automatic from
-    the data, or as pipeline.json fixed them. view.json "bands" can override any key, like blender.json."""
-    from backend.export.vdb import read_emission_bands
-    return read_emission_bands(str(bands_from))
-
-
-def star_formation(files, out, inline, lines=None, form_value=3.3, zoom_snapshots=40.0, bfield=None,
-                   bands_from=HERE.parent / "Example" / "Star_Formation" / "Output"):
-    import h5py
-    bands = sf_bands(bands_from)
-    from amr_levels import build, LO, HI
-    frames, blobs = [], []
-    for fn in files:
-        q, boxes = build(fn)
-        fin = q[-1]; k, j, i = np.unravel_index(np.argmax(fin), fin.shape)
-        cx, cy, cz, h = boxes[-1]; n = fin.shape[0]
-        core = [cx - h + (i + .5) * 2 * h / n, cy - h + (j + .5) * 2 * h / n, cz - h + (k + .5) * 2 * h / n]
-        snap = int(re.findall(r"(\d+)\.athdf", fn)[0]); t = float(h5py.File(fn).attrs["Time"])
-        frames.append(dict(boxes=[[round(float(x), 5) for x in b] for b in boxes], core=[round(float(c), 4) for c in core],
-                           snap=snap, peak=round(LO + float(q.max()) / 255 * (HI - LO), 3),
-                           label=f"snapshot {snap} · t = {t:.2f} · {len(boxes)} levels"))
-        blobs.append(pack(q, 128)); print(fn, sum(map(len, blobs[-1]['parts'])) / 1e6, "MB")
-    meta = dict(mode="amr", N=128, maxLevels=8, half=64.0, lo=LO, hi=HI, frames=frames,
-                start=len(frames) - 1 if len(frames) > 1 else 0,
-                bands=bands,
-                views=dict(full=165, mid=22, inner=2.6), coreViews=["inner"], camdir=[1, 0.75, 0.6])
-    add_auto_camera(meta, form_value, zoom_snapshots)
-    if lines:
-        meta["lines"] = []
-        for spec in lines:                     # name:path:R(code units):bmin:bmax:radius(units of R)
-            name, path, R, bmin, bmax, rad = spec.split(":")
-            L = np.load(path)
-            meta["lines"].append(dict(name=name, R=float(R) * 128, bmin=float(bmin), bmax=float(bmax), radius=float(rad),
-                                      points=base64.b64encode(L["points"].astype(np.float32).tobytes()).decode(),
-                                      bmag=base64.b64encode(L["f_Bmag"].astype(np.float32).tobytes()).decode(),
-                                      offsets=[int(x) for x in L["offsets"]]))
-    if bfield:
-        meta["lines"] = bfield_sets(bfield, [f["snap"] for f in meta["frames"]])
-    title = "Star formation" if len(files) > 1 else "Star formation, " + frames[0]["label"].split(" ·")[0]
-    return write(meta, blobs, out, inline, title,
-                 "Athena++ DiskForm · nested AMR levels · log10 density bands",
-                 "",
-                 "An interactive 3D volume viewer for a star formation simulation, drawn with WebGL ray marching in the browser. "
-                 "Play the collapse over time, drag to orbit, scroll to zoom through nested refinement levels and fly with WASD keys. "
-                 "Glowing coloured density bands, like a game camera inside a nebula.", 35)
-
-def refresh_camera(out, form_value=3.3, zoom_snapshots=40.0):
-    """Recompute the auto camera of a built sf viewer folder (data.json + view.json, or an old baked
-    page) and refresh its index.html to the current generic page. Volumes are not touched."""
-    import io
-    from PIL import Image
-    out = pathlib.Path(out); data, view = read_folder(out)
-    for f in data["frames"]:
-        if "snap" not in f:
-            f["snap"] = int(re.match(r"snapshot (\d+)", f["label"]).group(1))
-        if "peak" not in f:
-            def px(src):
-                b = base64.b64decode(src.split(",", 1)[1]) if src.startswith("data:") else (out / src).read_bytes()
-                return int(np.asarray(Image.open(io.BytesIO(b))).max())
-            f["peak"] = round(data["lo"] + max(px(s) for s in f["parts"]) / 255 * (data["hi"] - data["lo"]), 3)
-    cam = view.setdefault("camera", {})
-    meta = dict(frames=data["frames"], views=cam["views"])
-    add_auto_camera(meta, form_value, zoom_snapshots)
-    if "autocam" in meta:
-        data["autocam"] = meta["autocam"]
-        cam["auto"] = dict(form_value=form_value, zoom_snapshots=zoom_snapshots,
-                           _help="The path itself is precomputed in data.json; change these with `make_viewer.py camera DIR`.")
-    else:
-        data.pop("autocam", None); cam.pop("auto", None)
-    view["note"] = view.get("note", "").split(" Auto camera (default)")[0]      # old pages appended AUTO_NOTE here
-    return write_folder(out, data, view, inline=not (out / "data").exists() and not (out / "data.json").exists())
-
-def stromgren(npz, out, inline, look_path):
-    d = np.load(npz); m = json.load(open(str(npz).replace(".npz", ".json")))
-    look = json.load(open(look_path))
-    if "objects" in look:            # blender.json: the glass-band object holds layers and tone
-        look = next(o for o in look["objects"].values() if o.get("type") == "glass_bands")
-    layers, chans = [], []
-    for L, name in zip(m["layers"], m["names"]):
-        rng = 1.0 if L["mode"] == "contour" else 1.5
-        st = look["layers"].get(L["field"], {})
-        ion = L["field"].split("_")[0]
-        layers.append(dict(field=L["field"], label=f"{ion[0]} {ion[1:]}", level=L["level"], width=L["width"], range=rng,
-                           color=st.get("color", [1, 1, 1]), gain=st.get("gain", 1.0), fade_faces=st.get("fade_faces", True)))
-        chans.append(np.clip(np.round(d[name] / rng * 255), 0, 255).astype(np.uint8))
-    q = np.stack(chans, 0).transpose(0, 3, 2, 1)       # [c,x,y,z] -> planar [c,z,y,x]; the page interleaves to RGBA
-    tone = dict(percentile=99.95, soft=0.45, saturation=1.1, exposure=1.3, gamma=1.07, face_keep=0.57, edge_lo=0.25, edge_hi=0.6)
-    tone.update(look.get("tone", {}))
-    cam = [1.05, -1.45, 0.9]
-    meta = dict(mode="glass", N=q.shape[1], half=0.5, frames=[dict(label="snapshot 0060")], layers=layers, tone=tone,
-                fade=[0.42, 0.5], views=dict(default=float(np.linalg.norm(cam)), close=1.0, inside=0.3), camdir=cam)
-    return write(meta, [pack(q, q.shape[1])], out, inline, "Strömgren ionisation front",
-                 "SWIFT/CHIMES snapshot 0060 · nitrogen ion shells · glass-band look",
-                 "Shells and colours from pipeline.json and blender.json: NI contour 0.5, NII/NIII ridge 0.9, NIV contour 0.6. "
-                 "Each shell is integrated on its own, normalised to its 99.95th percentile, face-on parts dimmed and merged with a per-pixel max, "
-                 "like composite_glass_bands.",
-                 "An interactive 3D viewer for an ionisation front around a star, drawn with WebGL in the browser. "
-                 "Orbit, zoom and fly through glowing glass-like shells of nitrogen ions in cyan, teal, violet and magenta, and switch shells on and off.", 30)
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(); ap.add_argument("kind"); ap.add_argument("inputs", nargs="+")
-    ap.add_argument("--inline", action="store_true"); ap.add_argument("--lines", nargs="*")
-    ap.add_argument("--bfield", help="sf: pipeline output folder with the field lines (B_lines/, from the lines object of pipeline.json)")
-    ap.add_argument("--form-value", type=float, default=3.3, help="sf: peak log10 rho at which the auto camera starts flying in")
-    ap.add_argument("--zoom-snapshots", type=float, default=40.0, help="sf: snapshots the auto camera takes to reach the inner view")
-    ap.add_argument("--object", default="B_lines", help="bfield: name of the lines object in pipeline.json")
-    ap.add_argument("--look", default=str(HERE.parent / "Example" / "Stromgren_Ionization_Front" / "blender.json"))
-    ap.add_argument("--bands", default=str(HERE.parent / "Example" / "Star_Formation" / "Output"),
-                    help="sf: backend export folder whose sidecars hold the emission_bands of pipeline.json")
-    ap.add_argument("--out")
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("inputs", nargs="+", help="OUTPUT_DIR, or: update DIR ...")
+    ap.add_argument("--out", help="viewer folder to write")
+    ap.add_argument("--view", help="view.json with the look (default: view.json next to OUTPUT_DIR)")
+    ap.add_argument("--res", type=int, help="cells per side of the viewer's cubes")
+    ap.add_argument("--inline", action="store_true", help="one self-contained index.html")
     a = ap.parse_args()
-    if a.kind == "sf":
-        p = star_formation(sorted(a.inputs), a.out, a.inline, a.lines, a.form_value, a.zoom_snapshots, a.bfield, a.bands)
-    elif a.kind == "bfield":
-        p = add_bfield(a.inputs[0], a.inputs[1], a.object)
-    elif a.kind == "camera":
-        p = refresh_camera(a.inputs[0], a.form_value, a.zoom_snapshots)
-    elif a.kind in ("update", "page"):   # "page" (PR 24) is the old name of update
-        for d in a.inputs: p = update_folder(d); print("updated", p)
+    if a.inputs[0] == "update":
+        for d in a.inputs[1:]:
+            print("updated", update_folder(d))
     else:
-        p = stromgren(a.inputs[0], a.out, a.inline, a.look)
-    print("wrote", p, os.path.getsize(p) / 1e6, "MB")
+        if not a.out:
+            ap.error("--out DIR is needed")
+        p = build(a.inputs[0], a.out, a.view, a.res, a.inline)
+        print("wrote", p, os.path.getsize(p) / 1e6, "MB")

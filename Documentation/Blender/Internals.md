@@ -54,7 +54,7 @@ built so far.
 | Type | Calls | Documented in |
 |---|---|---|
 | camera `look_at`, `orbit` | `SceneManager.set_camera` | [Objects and scene](Object_and_scene.md#camera-setup) |
-| camera `views` (`"view": "track"`) | `compute_core_track`, `setup_core_tracking_camera` (path from `backend/calculate/camera_path.py`) | [Animation setup](Animation_setup.md) |
+| camera `views` (`"view": "track"`) | `read_camera_track` (`backend/calculate/camera_path.py`, the track the pipeline wrote into `sequence.json`), `setup_core_tracking_camera` | [Animation setup](Animation_setup.md) |
 | object `volume` | `setup_volume_animation` on `Output/` (one object per AMR level) | [Animation setup](Animation_setup.md) |
 | object `mesh_sequence` | reads the `.h5` series listed in `sequence.json`, then `setup_mesh_animation`; debris `fragments` via `particle_fragments` (Geometry Nodes) | [Animation setup](Animation_setup.md), [Nodes and shading](Node_and_shading.md#geometry-nodes-effects) |
 | object `glass_bands` | `setup_volume_animation`, then the live viewport look or `render_glass_bands` (final composite) | [Nodes and shading](Node_and_shading.md#glass-bands) |
