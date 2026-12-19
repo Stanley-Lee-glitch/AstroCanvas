@@ -87,7 +87,7 @@ frames: for particles, the deposited grid is interpolated, not the particles.
 | loader `particles` | `load_particle_snapshot` | `yt.load` then `particle_data.load_particles`, through yt's standard particle fields, so any yt SPH frontend works ([Particle data](Particle_Data.md)) |
 | op `deposit` | `deposit` | `crop_particles` + `sph_to_grid` onto `data.grids[grid]` |
 | op `ridges` | `ridges` | `field_ops.ridge_relative_field`; with `surface`, `detect_ridges` + `poisson_chi` |
-| op `bands` | `bands` | band fields, `band_gradient_fields`, `band_crossings` (cell size in world units, from `export.space`); stores the band list on the grid |
+| op `bands` | `bands` | band fields; stores the band list on the grid |
 | object `volume` | `VolumeObject` | `export.vdb.write_volume`; a `bands` grid is written as glass bands |
 | object `surface` | `SurfaceObject` | `grid_to_surface` with faces turned outward, merges AMR blocks (`merge_surfaces`, `drop_faces_inside`), writes `.h5` |
 | object `particles` | `ParticlesObject` | positions in world units (`export.space`) and fields, writes `.h5` |
@@ -133,7 +133,7 @@ def write_fn(hierarchy, frame, interpolated):
 export_sequence("Data", "Out", load_fn, write_fn, interp_field="density", workers=1)
 ```
 
-`write_volume(data, stream, frame=None, fields=None, log=False, space=None, split="auto", bands=None,
-band_options=None, half_float=False, object_name=None, extra=None, units=None, core_field=None)`
+`write_volume(data, stream, frame=None, fields=None, log=False, space=None, split="auto",
+half_float=False, object_name=None, extra=None, units=None, core_field=None)`
 writes a `GridBlock` or a `FieldHierarchy` and returns the sidecar paths
 (details: [Volume data](Volume_Data.md)).

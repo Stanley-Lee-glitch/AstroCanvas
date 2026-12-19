@@ -34,9 +34,8 @@
     "output": {"dir": "Output"},
     "objects": [
       {"type": "volume", "grid": "ions", "half_float": true,
-       "fields": ["NI_fraction", "NII_fraction_ridge", "NIII_fraction_ridge", "NIV_fraction",
-                  "NI_fraction_grad", "NII_fraction_ridge_grad", "NIII_fraction_ridge_grad", "NIV_fraction_grad"],
-       "_fields": "the shells made by bands (contour: the field itself; ridge: <field>_ridge) and their gradients (<shell>_grad)",
+       "fields": ["NI_fraction", "NII_fraction_ridge", "NIII_fraction_ridge", "NIV_fraction"],
+       "_fields": "the shells made by bands (contour: the field itself; ridge: <field>_ridge)",
        "_half_float": "16-bit floats (126 -> 47 MB, same render)"}
     ]
   }

@@ -17,9 +17,6 @@ Band (glass shell) fields
 -------------------------
   band_grid_name           VDB grid name for a layer
   band_fields              the field each layer is drawn on ("contour" or "ridge")
-  band_gradient_name       VDB grid name of a layer's gradient
-  band_gradient_fields     gradient of each band field near its shell (for live shading)
-  band_crossings           typical number of shell crossings along a line of sight
 
 AMR levels
 ----------
@@ -244,79 +241,6 @@ def band_fields(
             logger.debug(f"  Ridge-relative field for {layer['field']} ...")
             a = ridge_relative_field(a, **ridge_kwargs)
         out[name] = a.astype(np.float32)
-    return out
-
-
-
-def band_gradient_name(layer: dict) -> str:
-    """VDB grid name of a layer's gradient: ``<band grid>_grad``."""
-    return f"{band_grid_name(layer)}_grad"
-
-
-def band_gradient_fields(
-    arrays: Dict[str, np.ndarray],
-    layers: List[dict],
-    cell_size: float,
-    smooth_sigma: float = 0.7,
-    cutoff: float = 3.0,
-) -> Dict[str, np.ndarray]:
-    """
-    Gradient of each layer's band field (from ``band_fields``), keyed by
-    ``band_gradient_name``. Arrays of shape (nx, ny, nz, 3), in field units per
-    world unit, and exactly 0 farther than ``cutoff`` x width from the shell, so the
-    VDB stores only the voxels near each shell.
-
-    The direction is the shell normal; the length says how thin the shell is (a
-    Gaussian band of width w across a gradient g is sqrt(2 pi) w / |g| thick). A
-    volume shader uses both to light the shell like a surface (bright at grazing
-    angles, see-through face-on) with the same brightness however thick it is:
-    ``glass_bands.create_live_glass_material``.
-
-    cell_size    : voxel size in world units (after normalisation)
-    smooth_sigma : Gaussian smoothing (voxels) before the derivative, for smooth normals
-    """
-    out = {}
-    for layer in layers:
-        name = band_gradient_name(layer)
-        if name in out:
-            continue
-        a = np.asarray(arrays[band_grid_name(layer)], dtype=np.float32)
-        s = ndimage.gaussian_filter(a, smooth_sigma) if smooth_sigma else a
-        g = np.stack(np.gradient(s, float(cell_size)), axis=-1).astype(np.float32)
-        g[np.abs(a - float(layer["level"])) > cutoff * float(layer["width"])] = 0.0
-        out[name] = g
-    return out
-
-
-def band_crossings(
-    arrays: Dict[str, np.ndarray],
-    gradients: Dict[str, np.ndarray],
-    layers: List[dict],
-    cell_size: float,
-) -> Dict[str, float]:
-    """
-    Median number of times a line of sight crosses each layer's shell (over the
-    lines that cross it at least once, along x, y and z), keyed by band grid name.
-    A layer made of many stacked sheets (ridge mode) crosses often and would look
-    brighter than a single shell; the live shader divides by this, like the
-    composite normalises each layer to its own brightest pixels.
-    """
-    out = {}
-    for layer in layers:
-        name = band_grid_name(layer)
-        if name in out:
-            continue
-        a = np.asarray(arrays[name], dtype=np.float32)
-        g = gradients[band_gradient_name(layer)]
-        w = float(layer["width"])
-        dens = np.exp(-0.5 * ((a - float(layer["level"])) / w) ** 2) / (np.sqrt(2 * np.pi) * w)
-        meds = []
-        for axis in range(3):
-            proj = (dens * np.abs(g[..., axis])).sum(axis) * float(cell_size)
-            hit = proj[proj > 0.5]
-            if hit.size:
-                meds.append(float(np.median(hit)))
-        out[name] = round(float(np.mean(meds)), 3) if meds else 1.0
     return out
 
 
@@ -578,7 +502,6 @@ def poisson_chi(mask: np.ndarray, normal_k: int = 20, grid_sigma: float = 1.5, i
     isovalue = float(np.percentile(chi[zi, yi, xi], isovalue_pct))
     logger.debug(f"  Isovalue     : {isovalue:.6f}  (percentile {isovalue_pct})")
     return chi, isovalue
-
 
 
 # Method 2: Ridge Surface Extraction

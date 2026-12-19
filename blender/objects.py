@@ -4,19 +4,6 @@ Utilities for managing Blender objects, shading and modifiers.
 '''
 
 
-def duplicate_object(original_obj, new_name):
-    """
-    Duplicate object data. Remove existing object if name collide.
-    """
-    new_obj = bpy.data.objects.get(new_name)
-    if new_obj is not None:
-        bpy.data.objects.remove(new_obj)
-
-    new_obj = bpy.data.objects.new(new_name, original_obj.data)  
-    bpy.context.collection.objects.link(new_obj)             
-    return new_obj
-
-
 def resolve_object(obj):
     if isinstance(obj, bpy.types.Object):
         return obj

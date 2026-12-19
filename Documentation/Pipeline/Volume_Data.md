@@ -238,7 +238,7 @@ To bring a volume into Blender for volume rendering (rather than extracting a su
 calls it). It writes through `write_vdb`, so each `.vdb` gets a `.vdb.json` sidecar
 (see [Architecture](../Architecture.md#the-vdbjson-sidecar)), and it returns the sidecar paths.
 
-### ```write_volume(data, stream, frame=None, fields=None, log=False, space=None, split="auto", bands=None, band_options=None, half_float=False, object_name=None, extra=None, background=None, units=None, core_field=None) -> list[str]```
+### ```write_volume(data, stream, frame=None, fields=None, log=False, space=None, split="auto", half_float=False, object_name=None, extra=None, background=None, units=None, core_field=None) -> list[str]```
 
 | Param | Default | Meaning |
 |---|---|---|
@@ -248,7 +248,6 @@ calls it). It writes through `write_vdb`, so each `.vdb` gets a `.vdb.json` side
 | `log` | `False` | write `log10` of the field (floored away from zero), for fields spanning many decades; recorded per grid in the sidecar |
 | `space` | `None` | code units -> world units: `{"scale": s}`, `{"center": true}`, `{"fit": L}` or a mix (`{"center": true, "fit": 1}` = box in [-0.5, 0.5]). The same rule as a pipeline's `space` |
 | `split` | `"auto"` | `FieldHierarchy` only, see below |
-| `bands`, `band_options` | `None` | glass-band layers instead of `fields`: the band field of each layer (and its gradient) is written and the layer list goes into the sidecar ([Particle data](Particle_Data.md#glass-bands)) |
 | `half_float` | `False` | 16-bit floats, about 1/3 of the file size |
 | `object_name` | stream name | name stored in the sidecar and used for grid names |
 | `extra` | `None` | anything else you want Blender to know, stored in the sidecar's `extra` |

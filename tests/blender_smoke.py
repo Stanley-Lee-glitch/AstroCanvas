@@ -28,7 +28,7 @@ if "astrocanvas" not in sys.modules:
     sys.modules["astrocanvas"] = mod
     spec.loader.exec_module(mod)
 
-from astrocanvas.blender import compat, field_lines, glass_bands, material, nodes  # noqa: E402
+from astrocanvas.blender import compat, field_lines, fragments, glass_bands, material  # noqa: E402
 
 
 def points_object(name, n=200, seed=0):
@@ -98,22 +98,29 @@ def glass_compositor_checks(tmp):
     from astrocanvas.blender.glass_bands import (GLASS_COMPOSITOR, composite_glass_bands,
                                                      unpack_glass_layers)
     sc = bpy.context.scene
-    # create_packed_glass_material fills the material of this name, so the volume can point at it
-    vol = shell_volume(bpy.data.materials.new("glass_bands_packed"))
+    # Eevee (headless, software GL) draws the Geometry Nodes shells of shell_volume black unless
+    # other volumes happen to be in the scene, so check on the real Stromgren export
+    # (Example/Stromgren_Ionization_Front/Output/Stromgren/Stromgren_0000.vdb, from the Drive
+    # example data) and skip without it.
+    ex = os.path.join(ROOT, "Example", "Stromgren_Ionization_Front")
+    if not os.path.exists(os.path.join(ex, "Output", "Stromgren", "Stromgren_0000.vdb")):
+        print("skipped: glass compositor checks (no Stromgren_0000.vdb; get the example data first)")
+        return None
+    from astrocanvas.blender.volume import setup_volume_animation
+    setup_volume_animation(os.path.join(ex, "Output"))
+    sc.frame_set(0)
+    vol = bpy.data.objects["Stromgren"]
     cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
     sc.collection.objects.link(cam)
-    cam.location = (0.0, -4.0, 0.0)
-    cam.rotation_euler = (np.pi / 2, 0.0, 0.0)
+    cam.location = (1.05, -1.45, 0.9)
+    cam.rotation_euler = (-cam.location.copy()).to_track_quat("-Z", "Y").to_euler()
     sc.camera = cam
     bpy.context.view_layer.update()       # camera placement, which the Eevee depth range uses
-    sc.render.resolution_x = sc.render.resolution_y = 48
+    sc.render.resolution_x, sc.render.resolution_y = 64, 48
     sc.render.resolution_percentage = 100
-    layers = [
-        {"grid": "density", "level": 0.3, "width": 0.04, "color": (1.0, 0.3, 0.2), "gain": 1.0},
-        {"grid": "density", "level": 0.5, "width": 0.04, "color": (0.2, 1.0, 0.3), "gain": 0.8},
-        {"grid": "density", "level": 0.7, "width": 0.04, "color": (0.3, 0.4, 1.0), "gain": 1.2,
-         "fade_faces": False},
-    ]
+    colors = [(0.25, 0.95, 0.95), (0.3, 0.75, 0.7), (1.0, 0.45, 0.3)]
+    layers = [dict(l, color=c, fade_faces=i != 0)
+              for i, (l, c) in enumerate(zip(glass_bands.load_layers(None, [vol])[:3], colors))]
     live = {"taa_samples": 8, "volumetric_samples": 64}
     info = glass_bands.setup_live_composite_view(objects=[vol], layers=layers, fade=None, live=live,
                                          viewport=False)
@@ -161,8 +168,8 @@ def glass_compositor_checks(tmp):
           f"max {diff.max():.4f})")
 
     # render_glass_bands (Cycles per-layer EXRs + numpy composite) switches the compositor off.
-    # Its per-layer white materials cannot reach a Geometry Nodes volume, so hand it the layer
-    # images unpacked above (reuse_layer_images) instead of rendering them.
+    # Hand it the layer images unpacked above (reuse_layer_images), so the composite can be
+    # compared with the compositor's pixel for pixel.
     for i, img in enumerate(imgs):
         im = bpy.data.images.new(f"layer_{i}", img.shape[1], img.shape[0], float_buffer=True)
         im.colorspace_settings.name = "Non-Color"     # write the values as they are (set before the pixels)
@@ -236,40 +243,27 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
 
-    # --- B12: materials made with apply=False must survive a save
-    material.create_volume_materials(["gas"], apply=False)
-    material.create_mesh_materials(["rock"], apply=False)
-    check(bpy.data.materials["gas_volmat"].use_fake_user, "apply=False volume material has a fake user")
-
-    # --- B14: node builders use socket names, so they work in Blender 4.2 and 5.x
-    gas = points_object("gas")
-    material.create_volume_materials(["gas"], apply=False)
-    mat = bpy.data.materials["gas_volmat"]
-    group = nodes.sph_point_to_volume(gas, attribute_name="kernel", material_name=mat.name,
-                                    voxel_size=0.05, math_multiplier=1.0)
-    p2v = next(n for n in group.nodes if n.bl_idname == "GeometryNodePointsToVolume")
-    check(abs(p2v.inputs["Voxel Size"].default_value - 0.05) < 1e-6, "Points to Volume voxel size set by name")
-    check(p2v.inputs["Radius"].is_linked, "radius attribute linked to the Radius socket")
-    evaluated(gas)
-    check(True, "sph_point_to_volume evaluates")
-
-    rock = points_object("rock", seed=1)
-    material.create_mesh_materials(["rock"], apply=False)
-    nodes.sph_point_to_mesh(rock, radius_attr="kernel", material_name="rock_meshmat", voxel_size=0.05)
-    me = evaluated(rock).to_mesh()
-    check(len(me.polygons) > 0, f"sph_point_to_mesh makes a surface ({len(me.polygons)} faces)")
-    evaluated(rock).to_mesh_clear()
-
+    # --- debris fragments (Geometry Nodes; socket names work in Blender 4.2 and 5.x)
     debris = points_object("debris", seed=2)
-    nodes.particle_fragments(debris, radius_attr="kernel", velocity_attr="vel", id_attr="pid",
-                           trail_time=0.1, voxel_size=0.05)
+    fragments.particle_fragments(debris, radius_attr="kernel", velocity_attr="vel", id_attr="pid",
+                                 trail_time=0.1, voxel_size=0.05)
     me = evaluated(debris).to_mesh()
     check(len(me.polygons) > 0, f"particle_fragments makes fragments ({len(me.polygons)} faces)")
     evaluated(debris).to_mesh_clear()
 
-    nodes.select(gas, "gas_dense", mode="attribute", attribute_name="density",
-               compare_value=0.5, operation="GREATER")
-    check("gas_dense" in bpy.data.objects, "select (attribute mode) builds")
+    # --- AMR level bands: draws the finished band list from the backend
+    from astrocanvas.backend.export.vdb import band_list
+    bands = band_list([0.3, 0.5, 0.7], 0.05, {"base": 0.003, "slope": 0.55}, "turbo", [0.0, 1.0])
+    build = material.amr_level_band_material(bands, fade=(0.8, 1.0))
+    lvl = shell_volume(None, name="level")
+    meta = {"grids": [{"name": "density"}], "bounds": {"left_edge": [-1] * 3, "right_edge": [1] * 3},
+            "extra": {"coarsest": True}}
+    mat = build(lvl, {0: meta, 1: meta})
+    cols = [tuple(round(v, 3) for v in n.inputs[0].default_value) for n in mat.node_tree.nodes
+            if n.bl_idname == "ShaderNodeVectorMath" and n.operation == "SCALE"]
+    want = [tuple(round(v, 3) for v in b["color"]) for b in bands]
+    check(all(c in cols for c in want), "amr_level_band_material draws the backend's band colours")
+    bpy.data.objects.remove(lvl)          # keep the glass checks' scene to their own volume
 
     # --- B14: volume step settings take effect in Blender 5 (Biased ray marching)
     sc.render.engine = "CYCLES"
@@ -281,7 +275,7 @@ def main():
 
     # --- glass-band live compositor (Blender 5 changed the compositor API)
     tmp = tempfile.mkdtemp()
-    glass_compositor_checks(tmp)
+    has_glass = glass_compositor_checks(tmp) is not None
 
     # --- magnetic field lines (tracked lines, Geometry Nodes blend between snapshots)
     field_lines_checks(tmp)
@@ -290,11 +284,10 @@ def main():
     path = os.path.join(tmp, "smoke.blend")
     bpy.ops.wm.save_as_mainfile(filepath=path)
     bpy.ops.wm.open_mainfile(filepath=path)
-    for name in ("gas_volmat", "rock_meshmat"):
-        check(name in bpy.data.materials, f"material '{name}' is in the reopened .blend")
-    check("gas_volnode" in bpy.data.node_groups, "node group saved")
+    check("debris_fragments" in bpy.data.node_groups, "fragments node group saved")
     from astrocanvas.blender.glass_bands import GLASS_COMPOSITOR
-    check(compat.compositor_enabled(bpy.context.scene, GLASS_COMPOSITOR), "glass compositor saved with the scene")
+    if has_glass:
+        check(compat.compositor_enabled(bpy.context.scene, GLASS_COMPOSITOR), "glass compositor saved with the scene")
     print("SMOKE TEST PASSED")
 
 

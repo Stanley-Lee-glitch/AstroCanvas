@@ -3,7 +3,7 @@ import pytest
 from scipy import ndimage
 
 from astrocanvas.backend.calculate.field_ops import (
-    band_crossings, band_fields, band_gradient_fields, band_gradient_name, band_grid_name, detect_ridges, fill_from_finer, find_core, hessian_ridge_mask,
+    band_fields, band_grid_name, detect_ridges, fill_from_finer, find_core, hessian_ridge_mask,
 )
 
 
@@ -105,23 +105,3 @@ def test_find_core_peak_and_centroid():
     assert core["max"] == pytest.approx(6.0)
 
 
-def test_band_gradient_points_across_the_shell_and_counts_two_crossings():
-    n = 48
-    z, y, x = (np.mgrid[:n, :n, :n] - (n - 1) / 2) / n          # box of side 1
-    r = np.sqrt(x * x + y * y + z * z)
-    frac = np.clip(1 - r / 0.4, 0, 1)                             # contour 0.5 at r = 0.2
-    layer = dict(field="a", mode="contour", level=0.5, width=0.05)
-    arrays = band_fields({"a": frac}, [layer], smooth_sigma=0)
-    grads = band_gradient_fields(arrays, [layer], cell_size=1.0 / n, smooth_sigma=0)
-    g = grads[band_gradient_name(layer)]
-    assert g.shape == (n, n, n, 3)
-    on = np.abs(arrays["a"] - 0.5) < 0.05
-    # the normal is radial and the length is |d frac / dr| = 1 / 0.4
-    radial = np.stack([z, y, x], -1)[on] / r[on][:, None]   # array axes 0, 1, 2 = VDB x, y, z
-    cos = np.abs(np.sum(g[on] * radial, -1)) / np.linalg.norm(g[on], axis=-1)
-    assert np.median(cos) > 0.99
-    np.testing.assert_allclose(np.median(np.linalg.norm(g[on], axis=-1)), 2.5, rtol=0.05)
-    assert not g[np.abs(arrays["a"] - 0.5) > 0.2].any()          # zero far from the shell
-    # a line of sight through a closed shell crosses it twice
-    cross = band_crossings(arrays, grads, [layer], cell_size=1.0 / n)
-    assert 1.7 < cross["a"] < 2.3
