@@ -17,7 +17,7 @@ The Backend folders follow the layers:
 Backend/
 ├── pipeline.py        runs pipeline.json: register, load_config, check, run; logging
 ├── snapshot_loop.py   the loop over snapshots: export_sequence, gaps, interpolation, sequence.json
-├── steps.py           the general steps pipeline.json can name: loaders, op deposit, layers
+├── steps.py           the general steps pipeline.json can name: loaders, deposit/ridges/bands, export objects
 ├── load/              snapshot -> data (the only code that uses yt)
 │   ├── volume_data.py   GridBlock, FieldHierarchy, load_volume
 │   └── particle_data.py SPHParticleData, load_particles
@@ -40,7 +40,7 @@ Backend/
 | 1. Load | `load/` | The only layer that uses `yt`. Returns plain containers: `FieldHierarchy` / `GridBlock` / `SPHParticleData`. |
 | 2. Calculate | `calculate/` | numpy / scipy / numba only. Arrays in, arrays out; no files, no `bpy`. |
 | 3. Export | `export/` | Writes and reads files. `write_volume` writes any grid or hierarchy; only `write_vdb` imports `openvdb`, and it always writes the sidecar. Meshes and particles go to `.h5`. |
-| 4. Sequence | `pipeline.py`, `steps.py`, `snapshot_loop.py` | `run(pipeline.json)` picks a loader, ops and layers by name (plugins) and hands them to one loop (`export_sequence`) over a snapshot folder. |
+| 4. Sequence | `pipeline.py`, `steps.py`, `snapshot_loop.py` | `run(pipeline.json)` picks a loader, calculation steps and export objects by name (plugins) and hands them to one loop (`export_sequence`) over a snapshot folder. |
 | 5. Blender | `Blender_Import/`, `Blender_Effect/` | Runs inside Blender. Reads the sidecar from each imported object (`astrovis_meta`), never parses file names for physics. |
 
 Import the first four layers from `astrocanvas.backend` (normal Python) and the Blender layer from
@@ -52,12 +52,12 @@ Every run is a `pipeline.json` (see [pipeline.json](Pipeline/pipeline_json.md)) 
 
 | You want to… | `pipeline.json` | `blender.json` |
 |---|---|---|
-| Render AMR/grid snapshots as a volume | `load: {"type": "volume", "layout": "levels"}`, `layers: [{"type": "volume"}]` | `volume` object with an `amr_level_bands` material |
+| Render AMR/grid snapshots as a volume | `loading: {"type": "volume", "layout": "levels"}`, `export.objects: [{"type": "volume"}]` | `volume` object with an `amr_level_bands` material |
 | Follow a collapsing core with the camera | the same (each level sidecar stores the core) | `camera: {"type": "views", "view": "track"}` |
-| Render SPH snapshots as a volume | `load: {"type": "particles"}`, `layers: [{"type": "volume", "res": 256}]` | `volume` object with a `glow_gas` material |
+| Render SPH snapshots as a volume | `loading: {"type": "particles"}`, `calculation: [{"op": "deposit", "res": 256}]`, `export.objects: [{"type": "volume", "grid": "grid"}]` | `volume` object with a `glow_gas` material |
 | Render glass-like species shells | a `volume` layer with `bands`, `space: {"center": true, "fit": 1}` | `glass_bands` object |
-| Render an isosurface / ridge surface as a mesh | `layers: [{"type": "surface", "field": ..., "threshold": ...}]` (or `"ridge": true`) | `mesh_sequence` object with a `glow_surface` material |
-| Animate raw particles | `layers: [{"type": "particles", "fields": [...]}]` | `mesh_sequence` object |
+| Render an isosurface / ridge surface as a mesh | `export.objects: [{"type": "surface", "field": ..., "threshold": ...}]` (ridge surface: a `ridges` step with `surface: true`, then `"field": "<f>_ridge_surface", "threshold": 0`) | `mesh_sequence` object with a `glow_surface` material |
+| Animate raw particles | `export.objects: [{"type": "particles", "fields": [...]}]` | `mesh_sequence` object |
 | Add your own calculation or output | a plugin file with an `op` or `layer` (see [Plugins](Pipeline/Plugins.md)) | a new type in `scene_config.py` (see [Blender internals](Blender/Internals.md)) |
 | Loop over snapshots in your own script | `export_sequence(input_dir, output_dir, load_fn, write_fn)` | the functions in [Blender functions](Blender/Animation_setup.md) |
 
@@ -65,7 +65,7 @@ Every run is a `pipeline.json` (see [pipeline.json](Pipeline/pipeline_json.md)) 
 
 ### ```export_sequence(input_dir, output_dir, load_fn, write_fn, start_frame=None, end_frame=None, interpolate_missing=True, max_interp_gap=3, interp_field=None, patterns=None, manifest=None, workers=1, resume=False) -> dict```
 
-`astrocanvas.run` calls this with the pipeline's loader and layers; call it yourself for a one-off script.
+`astrocanvas.run` calls this with the pipeline's loader, steps and objects; call it yourself for a one-off script.
 
 | Param | Meaning |
 |---|---|
@@ -75,7 +75,7 @@ Every run is a `pipeline.json` (see [pipeline.json](Pipeline/pipeline_json.md)) 
 | `interpolate_missing`, `max_interp_gap` | Fill gaps of at most this many missing or failed snapshots by linear interpolation of the neighbours. |
 | `interp_field` | Field to interpolate (`None` = every field). |
 | `patterns` | Glob pattern(s) for the snapshot files; default `.athdf`, `.hdf5`, `.h5`. |
-| `manifest` | Static entries for `sequence.json` (object name, layers, ...). |
+| `manifest` | Static entries for `sequence.json` (object name, objects, ...). |
 | `workers` | Export this many frames at once, one process each (`load_fn` and `write_fn` must be picklable: top-level functions or `functools.partial` of them). |
 | `resume` | Skip frames that an earlier run listed in `sequence.json` and whose files are all still there. |
 
@@ -164,7 +164,7 @@ which frames are done.
 |---|---|
 | `frames[]` | `frame`, `snapshot_number`, `source` (snapshot file), `time` (code units), `interpolated`, `files` (relative to the folder), `facts` (per layer: value `ranges`, AMR `core`, ...) |
 | `streams` | `{name: {dir, frames, format}}`: each stream is one numbered file sequence `<dir>/<name>_NNNN.vdb` or `.h5` (one AMR level, one volume, one mesh or particle layer) that Blender plays on one object |
-| `layers` | name, type and kind (`volume`, `surface`, `points`, ...) of each pipeline layer |
+| `objects` | name, type and kind (`volume`, `surface`, `points`, ...) of each export object |
 | `field_ranges` | global min/max of every written field, per layer; `field` and `field_range` too when there is only one |
 | `object_name`, `kind`, `context` | the pipeline's name, `"pipeline"`, and what setup plugins found (e.g. a fixed box centre) |
 | `snapshot_step`, `missing_snapshot_numbers`, `failed_frames`, `unfilled_frames`, `irregular_gaps` | Gap bookkeeping |

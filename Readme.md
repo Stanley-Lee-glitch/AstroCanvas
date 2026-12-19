@@ -115,21 +115,24 @@ snapshots --pipeline.json--> Output/ (.vdb, .h5, sequence.json) --blender.json--
 Reads the raw simulation snapshots and produces a sequence of files and metadata in `Output/`,
 which are rendered in Blender or the web viewer.
 
+It has four sections, in the order the work happens: **snapshot** (which files), **loading**
+(file -> data), **calculation** (one ordered list of steps that make arrays) and **export** (the
+objects to write, one file per object per frame). Export objects only write what the calculation made.
+
 ```json
 {
-  "name": "Star_Formation",
-  "input":  {"dir": "Data", "pattern": "*.athdf"},
-  "load":   {"type": "volume", "fields": ["density"], "layout": "levels"},
-  "layers": [{"type": "volume", "log": true}],
-  "space":  {"scale": 100},
-  "output": {"dir": "Output"}
+  "snapshot": {"name": "Star_Formation", "input": {"dir": "Data", "pattern": "*.athdf"}},
+  "loading":  {"type": "volume", "fields": ["density"], "layout": "levels"},
+  "export":   {"space": {"scale": 100}, "output": {"dir": "Output"},
+               "objects": [{"type": "volume", "log": true}]}
 }
 ```
 
-Every key except `input` and `layers` is optional. Keys starting with `_` (`"_comment"`) are notes and
-are ignored. Paths are relative to the folder of `pipeline.json`.
+Only `export.objects` is needed. Keys starting with `_` (`"_comment"`) are notes and are ignored. Paths
+are relative to the folder of `pipeline.json`. `"plugins"` lists Python files that add steps (a bare
+name is a file in `Backend/plugin/`).
 
-**Top level**
+**`snapshot`**
 
 | Key | Default | Choices |
 |---|---|---|
@@ -139,16 +142,8 @@ are ignored. Paths are relative to the folder of `pipeline.json`.
 | `frames.start`, `frames.end` | all | positions in the sorted snapshot list (not snapshot numbers); `end` included |
 | `frames.interpolate` | `true` | fill missing or failed snapshots from their neighbours |
 | `frames.max_gap` | `3` | longest run of missing snapshots that is filled |
-| `space` | none (code units) | `{"scale": s}`, `{"center": true}`, `{"fit": L}`, or a mix: `{"center": true, "fit": 1}` puts the box in [-0.5, 0.5] |
-| `output.dir` | `"Output"` | where files and `sequence.json` go |
-| `output.workers` | `1` | snapshots exported at once (one process each) |
-| `output.resume` | `false` | skip frames an earlier run already wrote |
-| `ops` | `[]` | steps applied to every snapshot, in order, e.g. `[{"op": "phase_fields", "eos_dir": "Data/EoS"}]` |
-| `setup` | `[]` | steps run once on the first snapshot (e.g. pick a fixed box centre) |
-| `compute` | `[]` | ops run on every snapshot after setup: your plugin's calculations (returning arrays) and `deposit` onto named grids that layers write |
-| `plugins` | `[]` | your own Python files that add loaders, ops, setups or layers |
 
-**`load`: read one snapshot** (`"type"` picks the loader)
+**`loading`: read one snapshot** (`"type"` picks the loader)
 
 | Loader | Option | Default | Meaning |
 |---|---|---|---|
@@ -162,53 +157,100 @@ are ignored. Paths are relative to the folder of `pipeline.json`.
 | | `derived` | `[]` | computed fields, e.g. `[{"type": "species_fraction", "element": "N"}]` for `NI_fraction`, `NII_fraction`, ... |
 | | `yt` | `{}` | extra `yt.load` arguments |
 
-**`layers`: what to write**, one entry per object (`"type"` picks the layer; `"name"` sets its file and object name)
+**`calculation`: one ordered list of steps**
 
-| Layer | Option | Default | Meaning |
+Each step is `{"op": name, ...options}` and runs on every snapshot, in the order written. A step with
+**`"once": true`** runs only on the first snapshot, at its place in the list, and what it returns goes
+into the **context**; later steps (and export objects) read it as `"context:<key>"`. Planet Impact's
+`impact_center` is such a step: it needs the phases from `phase_fields` before it, and the deposits
+after it use its centre. The context is also stored in `sequence.json`.
+
+Built-in steps:
+
+**`deposit`**: particle field(s) onto a named grid. This is the only way particles reach a grid.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `grid` | `"grid"` | grid name; export objects use it with `"grid"` |
+| `field`, `as` | `"density"`, same | particle field (or list) and its name(s) on the grid |
+| `intensive` | `true` | kernel-weighted average (fractions, temperature), or per-volume deposit (`false`, for mass) |
+| `res`, `box` | `256`, all | cells per side and region `{"center": [x, y, z] or "context:key", "size": L}`; set by the first deposit into a grid |
+| `kernel_scale` | `1.0` | widen every kernel |
+| `where` | all | only particles where this boolean field is true |
+| `blur` | `0` | Gaussian blur, in cells |
+| `scale` | `1` | multiply the values (number or `"context:key"`, e.g. a unit factor) |
+
+**`ridges`**: ridge detection on grid fields, shared by bands and surfaces. For each field `f` it adds
+`f_ridge` (f / the height of the nearest ridge, so 0.9 = 90 % of the local peak) and, with
+`surface`, `f_ridge_surface`, whose isosurface at 0 is the ridge surface.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `grid` | `"grid"` | a grid made by `deposit` |
+| `field` | `"density"` | field (or list) to find ridges in |
+| `smooth` | `0.8` | Gaussian smoothing (cells) first |
+| `sigma`, `lambda_pct`, `min_cluster_size` | `1.2`, `10`, `250` | the Hessian ridge finder: its smoothing, the eigenvalue percentile that counts as a ridge (higher: more), the smallest ridge piece kept (cells) |
+| `max_distance`, `min_height` | `12`, `0.001` | `f_ridge` is 0 further than this (cells) from a ridge, or near ridges lower than this |
+| `surface` | `false` | also make `f_ridge_surface`; then `normal_k` (20), `grid_sigma` (1.5), `isovalue_pct` (50: lower grows the surface) tune the Poisson reconstruction |
+
+**`bands`**: glass-shell fields of a grid (Strömgren). Each band lights one thin shell of one field.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `grid` | `"grid"` | a grid made by `deposit` |
+| `as` | same grid | name of the band grid (by default the grid's fields are replaced by the band fields) |
+| `bands` | `[]` | `[{"field", "mode", "level", "width"}]`; `mode` `"contour"`: shell where field = `level`; `"ridge"`: shell where `field_ridge` (from a `ridges` step) = `level`; `width`: shell thickness |
+| `smooth` | `0.8` | contour bands: Gaussian smoothing (cells) first |
+| `gradients` | `true` | also make each band's gradient (Blender fades face-on parts with it) |
+
+Steps tied to one code or material are example plugins in `Backend/plugin/`, named under
+`"plugins"` by file name: `"aneos_phase"` (step `phase_fields`: ANEOS temperature, phase, melt and
+vapour fractions; Planet Impact) and `"swift_chimes_species"` (derived `species_fraction`: SWIFT/CHIMES
+ion fractions; Strömgren) ([Plugins](Documentation/Pipeline/Plugins.md)).
+
+**`export`**
+
+| Key | Default | Choices |
+|---|---|---|
+| `space` | none (code units) | `{"scale": s}`, `{"center": true}`, `{"fit": L}`, or a mix: `{"center": true, "fit": 1}` puts the box in [-0.5, 0.5] |
+| `output.dir` | `"Output"` | where files and `sequence.json` go |
+| `output.workers` | `1` | snapshots exported at once (one process each) |
+| `output.resume` | `false` | skip frames an earlier run already wrote |
+| `objects` | (needed) | one entry per object, below |
+
+**`export.objects`: the full object settings**
+
+Each object writes **its own file per frame**, named after the object: `<output>/<name>/<name>_NNNN.vdb`
+or `.h5`. `"type"` picks the object, `"name"` its name (default: the snapshot name, or
+`<name>_<type><i>` when there are several). Blender's `blender.json` points at an object by this name.
+Objects only write what the calculation made: with particle data, a volume or surface takes a `grid`
+from a `deposit` step.
+
+| Object | Option | Default | Meaning |
 |---|---|---|---|
-| `volume` → VDB | `fields` | all loaded (particles: `["density"]`) | fields to write, one VDB grid each |
+| `volume` → `.vdb` | `grid` | the loaded grids | a grid made by `deposit` or `bands` |
+| | `fields` | all fields of the grid | fields to write, one VDB grid each |
 | | `log` | `false` | write log10 of the values |
-| | `split` | `"auto"` | AMR: `"levels"`, `"blocks"`, or `"single"` (one file) |
-| | `bands` | none | glass shells instead of fields: `[{"field", "mode": "contour" or "ridge", "level", "width"}]` |
-| | `band_options` | `{}` | `smooth_sigma`, `ridge_kwargs` |
-| | `half_float` | `false` | 16-bit floats, about 1/3 of the size |
-| | `core_field` | first field | AMR levels: field whose peak is stored as the core (for the tracking camera) |
-| | `grid` | none | write this named grid (made by `deposit` under `compute`) |
 | | `background` | min - 1 | value outside the data: a number or `{field: number}` |
-| `surface` → mesh `.h5` | `field` | `"density"` | field of the surface |
-| | `threshold` | (needed) | isosurface value |
-| | `ridge`, `ridge_options` | `false`, `{}` | a ridge surface instead of an isosurface |
-| | `grid` | none | the surface of this named grid |
+| | `half_float` | `false` | 16-bit floats, about 1/3 of the size |
+| | `split` | `"levels"` when `loading.layout` is `"levels"`, else `"single"` | AMR: `"single"` (all blocks in one file) or `"levels"` (one file per level, which Blender blends) |
+| | `core_field` | first field | `split: "levels"`: field whose peak is stored as the core (for the tracking camera) |
+| `surface` → mesh `.h5` | `grid` | the loaded grids | a grid made by `deposit` |
+| | `field` | `"density"` | field of the surface |
+| | `threshold` | (needed) | isosurface value; normals always point outward (from high values to low). A ridge surface is `"field": "f_ridge_surface", "threshold": 0` after a `ridges` step with `surface: true` |
 | | `attributes` | `{}` | per-vertex values from grid fields: `{name: field}` or `{name: {"field": f, "inward": cells}}` |
-| | `flip_faces` | `false` | reverse the face winding |
 | `particles` → points `.h5` | `fields` | all loaded | values stored on each point |
 | | `where` | all | only particles where this boolean field is true |
 | | `origin` | none | subtract this point from positions (`[x, y, z]` or `"context:key"`) |
-| `surface`, `particles` | `file` | the layer name | layers with the same `file` share `<file>/<file>_NNNN.h5` |
-| particles in any layer | `res` | `256` | grid cells per side for the SPH deposit |
-| | `intensive` | `true` | kernel-weighted average (fractions, temperature) or per-volume deposit (mass) |
-| | `kernel_scale` | `1.0` | widen every particle's kernel |
-| | `box` | all particles | only a region: `{"center": [x, y, z], "size": L}` in code units |
+| | `box`, `kernel_scale` | all, `1.0` | only particles whose kernel reaches this region |
 
-Built-in op: `deposit` (particle `field` onto the named `grid`, as `as`, with `intensive`, `res`, `box`, `kernel_scale`,
-`where`, `blur`, `scale`).
-
-Ops and derived fields tied to one code or material are example plugins in `Backend/plugin/`,
-named under `"plugins"` by file name: `"aneos_phase"` (op `phase_fields`: ANEOS temperature, phase,
-melt and vapour fractions; Planet Impact) and `"swift_chimes_species"` (derived `species_fraction`:
-SWIFT/CHIMES ion fractions; Strömgren). They show how to define your own arrays
-([Plugins](Documentation/Pipeline/Plugins.md)).
-
-**Several objects per frame.** A frame can hold any number of objects, each a built-in layer that
-names the grid or particle fields it is made from. Your plugin only calculates: its ops return
-`{name: array}`, `deposit` puts fields on named grids, and the layers write them. Planet Impact
-writes a gas volume, a surface and debris particles this way
-([Several objects per frame](Documentation/Pipeline/pipeline_json.md#several-objects-per-frame)).
+A `pipeline.json` in the old layout (top-level `load`, `ops`, `setup`, `compute`, `layers`) stops with a
+message saying where each key moved ([Old layout](Documentation/Pipeline/pipeline_json.md#old-layout)).
 
 ```bash
 astrocanvas check pipeline.json     # lists mistakes before anything runs
-astrocanvas run pipeline.json       # --workers 4, --resume, --start/--end, --set layers.0.res=128
-astrocanvas plugins                 # every loader, op and layer, with its options
+astrocanvas run pipeline.json       # --workers 4, --resume, --start/--end, --set calculation.3.res=128
+astrocanvas plugins                 # every loader, step and object, with its options
 ```
 
 Your own steps go in a small Python file listed under `"plugins"`; see
@@ -323,7 +365,7 @@ Keys starting with `_` are comments; paths are relative to `blender.json`.
 | Type | Imports | Keys |
 |---|---|---|
 | `volume` | the VDB sequence in `Output/` (one object per AMR level for level exports) | `material` |
-| `mesh_sequence` | per-frame meshes from the `.h5` files | `dataset`, `material`, `fragments` (debris fragments with their own `material`) |
+| `mesh_sequence` | per-frame meshes from `Output/<object>/<object>_NNNN.h5` | `object` (the export object's name in pipeline.json), `material`, `fragments` (debris fragments with their own `material`) |
 | `glass_bands` | the VDB as glass-like shells | `layers` (per field: `color`, `gain`, `fade_faces`, `live_gain`, `live_face`), `tone`, `live`, `fade`, `absorption`, `samples`, `render` (`none` / `live` / `composite`), `reuse_layers`, `render_dir`, `prefix` |
 | `field_lines` | tracked magnetic field lines from a built viewer folder | `dir`, `sets`, `frames_per_snapshot`, `scale`, `strength`, `radius_scale`, `resolution` |
 

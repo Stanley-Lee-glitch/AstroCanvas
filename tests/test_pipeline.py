@@ -314,3 +314,18 @@ def test_cli_sets_list_entries(tmp_path):
     o = _apply_list_sets(str(p), o)
     assert o["calculation"][1]["box"] == {"center": [0, 0, 0], "size": 5}
     assert o["export"]["objects"] == [{"type": "volume", "res": 64}] and o["export"]["output"] == {"dir": "X"}
+
+
+def test_ridges_step_feeds_bands_and_a_ridge_surface(tmp_path, snapshots):
+    """One "ridges" step; its fields serve a "ridge" band and an isosurface at 0 (the ridge surface)."""
+    snapshots("par", numbers=(0,))
+    pipeline.run(_cfg(tmp_path, calculation=[
+        {"op": "deposit", "res": 24},
+        {"op": "ridges", "field": "density", "surface": True, "min_cluster_size": 5, "normal_k": 8},
+        {"op": "bands", "as": "shells", "bands": [{"field": "density", "mode": "ridge", "level": 0.9, "width": 0.05}]}],
+        objects=[{"type": "surface", "name": "Ridge", "grid": "grid", "field": "density_ridge_surface", "threshold": 0.0}]))
+    s = load_h5(str(tmp_path / "Output" / "Ridge" / "Ridge_0000.h5"))["Ridge"][0]
+    assert len(s.vertices) > 0
+    problems = pipeline.check(_cfg(tmp_path, calculation=[{"op": "bands", "ridge": {}}],
+                                   objects=[{"type": "particles"}]))
+    assert any("['ridge']" in p for p in problems)

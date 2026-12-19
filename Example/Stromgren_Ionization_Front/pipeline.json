@@ -17,8 +17,10 @@
   "calculation": [
     {"op": "deposit", "grid": "ions", "field": ["NI_fraction", "NII_fraction", "NIII_fraction", "NIV_fraction"], "res": 256,
      "_res": "256 takes about 1 min per snapshot"},
+    {"op": "ridges", "grid": "ions", "field": ["NII_fraction", "NIII_fraction"],
+     "_comment": "adds NII_fraction_ridge and NIII_fraction_ridge: each fraction / the height of its nearest ridge"},
     {"op": "bands", "grid": "ions",
-     "_bands": "each band lights one thin shell of one ion. contour: shell where the fraction == level. ridge: shell at level x the height of the nearest ridge. width: shell thickness. Outside -> in: NI rim (the front), NII shell, NIII body, NIV core",
+     "_bands": "each band lights one thin shell of one ion. contour: shell where the fraction == level. ridge: shell where <field>_ridge (from the ridges step) == level, i.e. at that fraction of the nearest ridge's height. width: shell thickness. Outside -> in: NI rim (the front), NII shell, NIII body, NIV core",
      "bands": [
        {"field": "NI_fraction",   "mode": "contour", "level": 0.5, "width": 0.02},
        {"field": "NII_fraction",  "mode": "ridge",   "level": 0.9, "width": 0.04},

@@ -16,11 +16,9 @@ See also the [Readme Quickstart](https://github.com/Stanley-Lee-glitch/AstroCanv
 **Volume → VDB sequence**, for volume rendering:
 ```json
 {
-  "name": "Gas",
-  "input":  {"dir": "snapshots"},
-  "load":   {"type": "volume", "vtype": "gas", "fields": ["density"], "layout": "auto"},
-  "layers": [{"type": "volume", "log": true}],
-  "output": {"dir": "exports"}
+  "snapshot": {"name": "Gas", "input": {"dir": "snapshots"}},
+  "loading":  {"type": "volume", "vtype": "gas", "fields": ["density"], "layout": "auto"},
+  "export":   {"output": {"dir": "exports"}, "objects": [{"type": "volume", "log": true}]}
 }
 ```
 ```python
@@ -35,10 +33,10 @@ for `"levels"` when blocks overlap. Every VDB is written with a `.vdb.json` side
 ranges, units, boxes, and `extra` data such as the AMR level box or the core position). The Blender side
 reads this file instead of guessing from file names.
 
-**Volume → surface HDF5 sequence**, for isosurface rendering instead of a volume: use a `surface` layer
-(it can sit next to the `volume` layer in the same pipeline):
+**Volume → surface HDF5 sequence**, for isosurface rendering instead of a volume: use a `surface` object
+(it can sit next to the `volume` object in the same pipeline):
 ```json
-"layers": [{"type": "surface", "field": "density", "threshold": 1e-21}]
+"export": {"objects": [{"type": "surface", "field": "density", "threshold": 1e-21}]}
 ```
 > **Note:** on AMR data the surface is stitched together per block (or, with `layout="levels"`, per
 > level, dropping triangles inside the next finer level), and hasn't been validated across a wide range

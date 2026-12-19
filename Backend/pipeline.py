@@ -360,7 +360,8 @@ def run_step(data, step: dict, context: dict):
     op = get_plugin("op", step["op"])
     out = op(data, _options(op, step, "op", []), context)
     if step.get("once"):
-        context.update(out or {})
+        if isinstance(out, dict):
+            context.update(out)
         return data
     return add_results(data, out) if isinstance(out, dict) else out
 

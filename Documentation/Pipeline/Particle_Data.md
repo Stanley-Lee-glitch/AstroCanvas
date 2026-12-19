@@ -7,27 +7,29 @@ Particle data refers to simulation snapshots produced by **Smoothed Particle Hyd
 ## Overview of the Particle Data Pipeline
 
 If you just want to go from a directory of SPH snapshots to Blender-ready files, write a `pipeline.json`
-with the `particles` loader and one or more layers (all keys: [Pipeline](pipeline_json.md)). See the
+with the `particles` loader, a `deposit` step and one or more export objects (all keys: [Pipeline](pipeline_json.md)). See the
 [Readme Quickstart](https://github.com/Stanley-Lee-glitch/AstroCanvas#quickstart) for the Blender side.
 
 ```json
 {
-  "name": "Gas",
-  "input":  {"dir": "snapshots", "pattern": "*.hdf5"},
-  "load":   {"type": "particles", "ptype": "PartType0", "fields": ["Temperatures"]},
-  "layers": [
-    {"type": "volume", "fields": ["density"], "log": true, "res": 256},
-    {"type": "surface", "field": "density", "threshold": 0.5, "res": 128},
-    {"type": "particles", "fields": ["Temperatures"]}
-  ],
-  "space": {"center": true, "fit": 1}
+  "snapshot": {"name": "Gas", "input": {"dir": "snapshots", "pattern": "*.hdf5"}},
+  "loading":  {"type": "particles", "ptype": "PartType0", "fields": ["Temperatures"]},
+  "calculation": [{"op": "deposit", "grid": "gas", "field": "density", "res": 256}],
+  "export": {
+    "space": {"center": true, "fit": 1},
+    "objects": [
+      {"type": "volume", "grid": "gas", "fields": ["density"], "log": true},
+      {"type": "surface", "grid": "gas", "field": "density", "threshold": 0.5},
+      {"type": "particles", "fields": ["Temperatures"]}
+    ]
+  }
 }
 ```
 
 ```bash
 astrocanvas run pipeline.json
 # -> Output/Gas_volume0/Gas_volume0_NNNN.vdb (+ .vdb.json), Output/Gas_surface1/Gas_surface1_NNNN.h5,
-#    Output/Gas_particles2/Gas_particles2_NNNN.h5, Output/sequence.json   (give a layer "name" to choose)
+#    Output/Gas_particles2/Gas_particles2_NNNN.h5, Output/sequence.json   (give an object "name" to choose)
 ```
 
 A wrong `ptype` stops the run at the first snapshot and lists the particle types the file has.
@@ -59,12 +61,15 @@ covers all particles.
 Glass bands (the Strömgren example): one thin shell per ion, rendered in Blender with `render_glass_bands`.
 
 ```json
-"load": {"type": "particles", "ptype": "PartType0", "derived": [{"type": "species_fraction", "element": "N"}]},
-"layers": [{"type": "volume", "res": 256, "half_float": true, "bands": [
-  {"field": "NI_fraction",  "mode": "contour", "level": 0.5, "width": 0.02},
-  {"field": "NII_fraction", "mode": "ridge",   "level": 0.9, "width": 0.04}
-]}],
-"space": {"center": true, "fit": 1}
+"loading": {"type": "particles", "ptype": "PartType0", "derived": [{"type": "species_fraction", "element": "N"}]},
+"calculation": [
+  {"op": "deposit", "grid": "ions", "field": ["NI_fraction", "NII_fraction"], "res": 256},
+  {"op": "ridges", "grid": "ions", "field": "NII_fraction"},
+  {"op": "bands", "grid": "ions", "bands": [
+    {"field": "NI_fraction",  "mode": "contour", "level": 0.5, "width": 0.02},
+    {"field": "NII_fraction", "mode": "ridge",   "level": 0.9, "width": 0.04}]}
+],
+"export": {"space": {"center": true, "fit": 1}, "objects": [{"type": "volume", "grid": "ions", "half_float": true}]}
 ```
 
 Each band lights one thin shell of one field:
@@ -72,11 +77,11 @@ Each band lights one thin shell of one field:
 | Band key | Meaning |
 |---|---|
 | `field` | Grid field, e.g. `"NII_fraction"`. |
-| `mode` | `"contour"`: shell where the field equals `level`. `"ridge"`: shell at `level` × the height of the nearest ridge (`field_ops.ridge_relative_field`), so it follows ridges whose height changes along the shell. |
+| `mode` | `"contour"`: shell where the field equals `level`. `"ridge"`: shell where `<field>_ridge` (from the `ridges` step, `field_ops.ridge_relative_field`) equals `level`, i.e. at that fraction of the nearest ridge's height, so it follows ridges whose height changes along the shell. |
 | `level`, `width` | Shell position and thickness (Gaussian width). |
 | `color`, `gain`, `fade_faces` | Only used when compositing in Blender. |
 
-`band_options`: `smooth_sigma` (0.8), `ridge_kwargs`. The bands are stored in the sidecar
+The `bands` step's `smooth` (0.8) smooths contour bands; the ridge options are on the `ridges` step. The bands are stored in the sidecar
 (`extra["layers"]`, each with its VDB `grid` name), so `render_glass_bands` in Blender reads them from
 the imported object. In your own script the same file comes from
 `write_volume(grid, "Output/Stromgren", frame=0, bands=LAYERS, space={"center": True, "fit": 1})`.

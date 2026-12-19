@@ -175,22 +175,88 @@ deposit.options = {
 register("op", "deposit")(deposit)
 
 
+def ridges(data, options, context):
+    """
+    Ridge detection on fields of a grid, shared by the volume and the surface objects.
+    For each field f it adds ``f_ridge``: f / height of the nearest ridge (0.9 = 90 % of the
+    local peak; a "ridge" band uses it), and with ``surface`` also ``f_ridge_surface``, whose
+    isosurface at 0 is the ridge surface ({"type": "surface", "field": "f_ridge_surface",
+    "threshold": 0}).
+    """
+    from scipy.ndimage import gaussian_filter
+    from .calculate.field_ops import ridge_relative_field, detect_ridges, poisson_chi
+    g = _named_grid(data, options["grid"])
+    fields = options["field"] if isinstance(options["field"], list) else [options["field"]]
+    find = {k: options[k] for k in ("sigma", "lambda_pct", "min_cluster_size")}
+    for f in fields:
+        a = np.nan_to_num(np.asarray(g.fields[f], dtype=np.float64))
+        if options["smooth"]:
+            a = gaussian_filter(a, options["smooth"])
+        g.fields[f"{f}_ridge"] = ridge_relative_field(a, max_distance=options["max_distance"],
+                                                      min_height=options["min_height"], **find).astype(np.float32)
+        if options["surface"]:
+            mask = detect_ridges(a, **find)["mask"]
+            chi, iso = poisson_chi(mask, normal_k=options["normal_k"], grid_sigma=options["grid_sigma"],
+                                   isovalue_pct=options["isovalue_pct"])
+            g.fields[f"{f}_ridge_surface"] = chi - iso
+    return data
+
+
+ridges.options = {
+    "grid": "grid",          # grid made by "deposit"
+    "field": "density",      # field (or list) to find ridges in
+    "smooth": 0.8,           # Gaussian smoothing (cells) first
+    "sigma": 1.2,            # smoothing of the Hessian ridge finder
+    "lambda_pct": 10,        # percentile of the Hessian eigenvalue that counts as a ridge (higher: more)
+    "min_cluster_size": 250, # drop ridge pieces smaller than this (cells)
+    "max_distance": 12.0,    # f_ridge is 0 further than this (cells) from any ridge
+    "min_height": 1e-3,      # ridges lower than this are ignored
+    "surface": False,        # also make f_ridge_surface (isosurface at 0 = the ridge surface)
+    "normal_k": 20, "grid_sigma": 1.5, "isovalue_pct": 50,   # surface: Poisson reconstruction
+}
+register("op", "ridges")(ridges)
+
+
 def bands(data, options, context):
     """
-    Glass-shell band fields of a grid made by "deposit": each band lights one thin shell of
-    one field ("contour": where field == level; "ridge": at level x the height of the
-    nearest ridge). The grid ``as`` (default: the same grid, whose fields are replaced)
-    then holds one field per band (and its gradient), and remembers the band list, which
-    the volume object writes into the sidecar for Blender.
+    Glass-shell band fields of a grid: each band lights one thin shell of one field
+    ("contour": where the field == level; "ridge": where f_ridge from a "ridges" step ==
+    level, i.e. at that fraction of the nearest ridge's height). The grid ``as`` (default:
+    the same grid, whose fields are replaced) then holds one field per band (and its
+    gradient), and remembers the band list, which the volume object writes into the
+    sidecar for Blender.
     """
-    from .export.vdb import _band_arrays, space_transform, data_bounds
+    from scipy.ndimage import gaussian_filter
+    from .export.vdb import space_transform, data_bounds
+    from .calculate.field_ops import band_grid_name, band_gradient_fields, band_gradient_name, band_crossings
     g = _named_grid(data, options["grid"])
     lo, hi = data_bounds(g)
     s, _ = space_transform(lo, hi, context.get("space") or {})
     first = next(iter(g.fields.values()))
     cell = float(((hi - lo) / np.asarray(np.shape(first)[:3])).max()) * s   # world units, as written
-    arrays, layers = _band_arrays(g, options["bands"], cell, smooth_sigma=options["smooth"],
-                                  ridge_kwargs=options["ridge"] or None, gradients=options["gradients"])
+    arrays = {}
+    for b in options["bands"]:
+        name = band_grid_name(b)
+        if name in arrays:
+            continue
+        if b.get("mode", "contour") == "ridge":
+            if name not in g.fields:
+                raise KeyError(f"bands: a \"ridge\" band of {b['field']!r} needs {name!r}; add "
+                               f"{{\"op\": \"ridges\", \"field\": \"{b['field']}\"}} before \"bands\".")
+            arrays[name] = np.asarray(g.fields[name], dtype=np.float32)
+        elif b.get("mode", "contour") == "contour":
+            a = np.nan_to_num(np.asarray(g.fields[b["field"]], dtype=np.float64))
+            if options["smooth"]:
+                a = gaussian_filter(a, options["smooth"])
+            arrays[name] = a.astype(np.float32)
+        else:
+            raise ValueError(f"bands: mode {b.get('mode')!r}; use \"contour\" or \"ridge\".")
+    layers = [dict(b, grid=band_grid_name(b)) for b in options["bands"]]
+    if options["gradients"]:
+        grads = band_gradient_fields(arrays, options["bands"], cell)
+        cross = band_crossings(arrays, grads, options["bands"], cell)
+        arrays.update(grads)
+        layers = [dict(b, gradient=band_gradient_name(b), crossings=cross[b["grid"]]) for b in layers]
     out = copy.copy(g)
     out.fields, out.band_layers = arrays, layers
     data.grids[options["as"] or options["grid"]] = out
@@ -201,9 +267,8 @@ bands.options = {
     "grid": "grid",          # grid made by "deposit"
     "as": None,              # name of the band grid (default: replace the fields of "grid")
     "bands": [],             # [{"field", "mode": "contour" | "ridge", "level", "width"}]
-    "smooth": 0.8,           # Gaussian smoothing (cells) before the bands and gradients
+    "smooth": 0.8,           # contour bands: Gaussian smoothing (cells) first
     "gradients": True,       # also write each band's gradient (Blender uses it to fade face-on parts)
-    "ridge": {},             # options of the ridge finder for "ridge" bands (field_ops.ridge_relative_field)
 }
 register("op", "bands")(bands)
 
