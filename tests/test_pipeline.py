@@ -85,14 +85,16 @@ def test_check_lists_every_problem(tmp_path):
     assert "No object plugin named 'nope'" in text
     assert "fit or scale" in text
     ok = _cfg(tmp_path, loading={"type": "particles", "ptype": "io"},
-              objects=[{"type": "surface", "threshold": 1.0, "_comment": "ignored"}])
+              calculation=[{"op": "deposit"}],
+              objects=[{"type": "surface", "grid": "grid", "threshold": 1.0, "_comment": "ignored"}])
     assert pipeline.check(ok) == []
 
 
 def test_surface_from_particles_with_gap_and_manifest_v2(tmp_path, snapshots):
     snapshots("par")
     r = pipeline.run(_cfg(tmp_path, loading={"type": "particles", "ptype": "io"},
-                          objects=[{"type": "surface", "field": "density", "threshold": 0.5, "res": 20}],
+                          calculation=[{"op": "deposit", "res": 20}],
+                          objects=[{"type": "surface", "grid": "grid", "field": "density", "threshold": 0.5}],
                           space={"center": True, "scale": 10}))
     assert r["interpolated_frames"] == [2] and [e["frame"] for e in r["exports"]] == [0, 1, 2, 3, 4]
     m = json.load(open(tmp_path / "Output" / "sequence.json"))
@@ -151,7 +153,8 @@ class Stats:
 def test_resume_skips_finished_frames(tmp_path, snapshots):
     snapshots("par", numbers=(0, 1, 2))
     cfg = _cfg(tmp_path, loading={"type": "particles", "ptype": "io"},
-               objects=[{"type": "surface", "threshold": 0.5, "res": 16}])
+               calculation=[{"op": "deposit", "res": 16}],
+               objects=[{"type": "surface", "grid": "grid", "threshold": 0.5}])
     pipeline.run(cfg)
     os.remove(tmp_path / "Output" / "Obj" / "Obj_0001.h5")
     r = pipeline.run(cfg, export={"output": {"resume": True}})
@@ -163,9 +166,9 @@ def test_resume_skips_finished_frames(tmp_path, snapshots):
                     reason="the patched yt.load only reaches worker processes with fork")
 def test_workers_give_the_same_files(tmp_path, snapshots):
     snapshots("par")
-    layers = [{"type": "surface", "threshold": 0.5, "res": 16}]
-    a = pipeline.run(_cfg(tmp_path, loading={"type": "particles", "ptype": "io"}, objects=layers))
-    b = pipeline.run(_cfg(tmp_path, loading={"type": "particles", "ptype": "io"}, objects=layers,
+    kw = dict(calculation=[{"op": "deposit", "res": 16}], objects=[{"type": "surface", "grid": "grid", "threshold": 0.5}])
+    a = pipeline.run(_cfg(tmp_path, **kw))
+    b = pipeline.run(_cfg(tmp_path, **kw,
                           output={"dir": str(tmp_path / "Par"), "workers": 2}))
     assert [e["frame"] for e in b["exports"]] == [0, 1, 2, 3, 4] and b["interpolated_frames"] == [2]
     for f in range(5):
@@ -261,6 +264,38 @@ def test_old_layout_gives_a_hint(tmp_path):
     assert "load -> loading" in problems[0] and "layers -> export.objects" in problems[0]
     with pytest.raises(ValueError, match="old layout"):
         pipeline.load_config(old)
+
+
+def test_particles_reach_a_grid_only_through_deposit(tmp_path, snapshots):
+    snapshots("par", numbers=(0,))
+    with pytest.raises(ValueError, match="deposit"):
+        pipeline.run(_cfg(tmp_path, objects=[{"type": "surface", "threshold": 0.5}]))
+    assert pipeline.check(_cfg(tmp_path, objects=[{"type": "particles"}])) == []   # particles objects need no grid
+    problems = pipeline.check(_cfg(tmp_path, objects=[{"type": "volume", "res": 64, "split": "blocks"}]))
+    assert any("['res']" in p for p in problems) and any("split" in p for p in problems)
+
+
+def test_surface_normals_point_outward(tmp_path, snapshots):
+    """Face winding agrees with the vertex normals, which point from high density to low."""
+    snapshots("par", numbers=(0,))
+    pipeline.run(_cfg(tmp_path, calculation=[{"op": "deposit", "res": 24}],
+                      objects=[{"type": "surface", "grid": "grid", "threshold": 0.5}]))
+    s = load_h5(str(tmp_path / "Output" / "Obj" / "Obj_0000.h5"))["Obj"][0]
+    v, f = np.asarray(s.vertices), np.asarray(s.faces)
+    n = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    centre = v[f].mean(axis=1) - v.mean(axis=0)            # the blob is centred: outward = away from the middle
+    assert np.mean(np.sum(n * centre, axis=1) > 0) > 0.9
+
+
+def test_bands_step_gives_the_glass_band_volume(tmp_path, snapshots):
+    pytest.importorskip("openvdb")
+    snapshots("par", numbers=(0,))
+    pipeline.run(_cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["frac"]},
+                      calculation=[{"op": "deposit", "field": "frac", "res": 16},
+                                   {"op": "bands", "bands": [{"field": "frac", "mode": "contour", "level": 0.5, "width": 0.1}]}],
+                      objects=[{"type": "volume", "grid": "grid"}]))
+    side = json.load(open(tmp_path / "Output" / "Obj" / "Obj_0000.vdb.json"))
+    assert side["extra"]["layout"] == "glass_bands" and side["extra"]["layers"][0]["grid"] == "frac"
 
 
 def test_shared_file_option_is_gone(tmp_path):

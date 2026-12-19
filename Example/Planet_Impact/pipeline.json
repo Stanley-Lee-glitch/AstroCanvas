@@ -41,7 +41,6 @@
        "background": {"vapour": 0.0, "spray": 0.0, "logT": 3.0}},
       {"type": "surface", "name": "Impact_surface", "grid": "planet", "field": "condensed", "threshold": 1.0,
        "attributes": {"logT": {"field": "logT", "inward": 1.5}, "melt": "melt", "vapour_fraction": "vapour_fraction"},
-       "flip_faces": true,
        "_comment": "threshold: surface at a condensed density of 1 g/cm3; logT is sampled 1.5 cells inside"},
       {"type": "particles", "name": "Impact_debris", "where": "debris", "origin": "context:impact_center",
        "fields": ["T_K", "vel", "kernel", "melt", "fluidity", "pid"]}

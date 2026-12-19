@@ -14,23 +14,25 @@
     "derived": [{"type": "species_fraction", "element": "N", "_comment": "CHIMES element whose ions are shown (N, O, C, ...)"}]
   },
 
+  "calculation": [
+    {"op": "deposit", "grid": "ions", "field": ["NI_fraction", "NII_fraction", "NIII_fraction", "NIV_fraction"], "res": 256,
+     "_res": "256 takes about 1 min per snapshot"},
+    {"op": "bands", "grid": "ions",
+     "_bands": "each band lights one thin shell of one ion. contour: shell where the fraction == level. ridge: shell at level x the height of the nearest ridge. width: shell thickness. Outside -> in: NI rim (the front), NII shell, NIII body, NIV core",
+     "bands": [
+       {"field": "NI_fraction",   "mode": "contour", "level": 0.5, "width": 0.02},
+       {"field": "NII_fraction",  "mode": "ridge",   "level": 0.9, "width": 0.04},
+       {"field": "NIII_fraction", "mode": "ridge",   "level": 0.9, "width": 0.04},
+       {"field": "NIV_fraction",  "mode": "contour", "level": 0.6, "width": 0.03}
+     ]}
+  ],
+
   "export": {
     "space": {"center": true, "fit": 1, "_comment": "the box becomes [-0.5, 0.5], so cameras and fades don't depend on units"},
     "output": {"dir": "Output"},
     "objects": [
-      {
-        "type": "volume",
-        "res": 256,
-        "half_float": true,
-        "_res": "256 takes about 1 min per snapshot; half_float stores 16-bit floats (126 -> 47 MB, same render)",
-        "_bands": "each band lights one thin shell of one ion. contour: shell where the fraction == level. ridge: shell at level x the height of the nearest ridge. width: shell thickness. Outside -> in: NI rim (the front), NII shell, NIII body, NIV core",
-        "bands": [
-          {"field": "NI_fraction",   "mode": "contour", "level": 0.5, "width": 0.02},
-          {"field": "NII_fraction",  "mode": "ridge",   "level": 0.9, "width": 0.04},
-          {"field": "NIII_fraction", "mode": "ridge",   "level": 0.9, "width": 0.04},
-          {"field": "NIV_fraction",  "mode": "contour", "level": 0.6, "width": 0.03}
-        ]
-      }
+      {"type": "volume", "grid": "ions", "half_float": true,
+       "_half_float": "16-bit floats (126 -> 47 MB, same render)"}
     ]
   }
 }

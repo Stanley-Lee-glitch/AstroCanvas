@@ -320,6 +320,9 @@ def check(config: Union[str, dict], raise_on_error: bool = False) -> List[str]:
                 problems.append(f"export.objects: two objects are named {name!r}; give each a \"name\".")
             names.add(name)
             opts = _options(plugin, obj, f"export.objects[{i}] {obj.get('type')} {name!r}", problems)
+            if cfg["loading"].get("type") == "particles" and "grid" in opts and not opts["grid"]:
+                problems.append(f"export.objects[{i}] {name!r}: particles reach a grid only through a "
+                                f"\"deposit\" step under calculation; give the object that step's \"grid\".")
             validate = getattr(plugin, "validate", None)
             if validate:
                 problems += [f"export.objects[{i}] {name!r}: {p}" for p in validate(opts, cfg)]
@@ -464,7 +467,7 @@ def run(config: Union[str, dict], **overrides) -> dict:
     snap, out = cfg["snapshot"], output_dir(cfg)
     name = snap["name"]
 
-    context = {"output_dir": out, "name": name, "base_dir": cfg["_base"]}
+    context = {"output_dir": out, "name": name, "base_dir": cfg["_base"], "space": cfg["export"]["space"]}
     run_once_steps(cfg, context)
 
     objects = []
@@ -486,7 +489,7 @@ def run(config: Union[str, dict], **overrides) -> dict:
     public["export"]["output"]["dir"] = "."
     public["plugins"] = [rel(p) for p in public["plugins"]]
     static = {"kind": "pipeline", "object_name": name, "objects": objects,
-              "context": {k: v for k, v in context.items() if k not in ("output_dir", "base_dir")},
+              "context": {k: v for k, v in context.items() if k not in ("output_dir", "base_dir", "space")},
               "export": export_info("astrocanvas.run", public)}
     result = export_sequence(
         snap["input"]["dir"], out,
