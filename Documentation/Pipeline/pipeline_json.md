@@ -21,9 +21,9 @@ in the viewer's `view.json`, so changing the look never re-runs the backend.
 Every snapshot goes through the same stages. Each stage is a **plugin** picked by name:
 
 ```text
-input  -> load -> ops -> layers -> files in output/  (+ output/sequence.json)
-          ^ loader  ^ op    ^ layer
-setup: runs once, on the first snapshot, before the loop (e.g. pick a fixed box)
+input  -> load -> ops -> compute -> layers -> files in output/  (+ output/sequence.json)
+          ^ loader  ^ op   ^ op      ^ layer (several per frame)
+setup: runs once, on the first snapshot after "ops", before the loop (e.g. pick a fixed box)
 space: one rule for code units -> Blender/world units, used by every layer
 ```
 
@@ -35,6 +35,7 @@ space: one rule for code units -> Blender/world units, used by every layer
 | `load` | the loader plugin and its options | `{"type": "volume", "fields": ["density"], "layout": "levels"}` |
 | `ops` | op plugins, applied in order to every snapshot | `[{"op": "phase_fields", "eos_dir": "Data/EoS"}]` |
 | `setup` | setup plugins, run once on the first snapshot; what they return is shared with every layer | `[{"type": "impact_center"}]` |
+| `compute` | ops run on every snapshot after setup: your plugin's calculations and `deposit` onto named grids | `[{"op": "deposit", "grid": "gas", "field": "m_vap"}]` |
 | `layers` | one entry per output object: a layer plugin and its options | `[{"type": "volume", "log": true}]` |
 | `space` | code units -> world units | `{"scale": 100}` |
 | `output` | where and how | `{"dir": "Output", "workers": 4, "resume": true}` |
@@ -61,6 +62,7 @@ start with `_` (`"_comment"`, `"_res"`, ...) are notes and are ignored.
 | `output.resume` | `false` | skip frames an earlier run already wrote |
 | `ops` | `[]` | steps applied to every snapshot, in order, e.g. `[{"op": "phase_fields", "eos_dir": "Data/EoS"}]` |
 | `setup` | `[]` | steps run once on the first snapshot (e.g. pick a fixed box centre) |
+| `compute` | `[]` | ops run on every snapshot after setup, so they can use `"context:key"` values; see [Several objects per frame](#several-objects-per-frame) |
 | `plugins` | `[]` | your own Python files that add loaders, ops, setups or layers |
 
 **`load`: read one snapshot** (`"type"` picks the loader)
@@ -88,17 +90,59 @@ start with `_` (`"_comment"`, `"_res"`, ...) are notes and are ignored.
 | | `band_options` | `{}` | `smooth_sigma`, `ridge_kwargs` |
 | | `half_float` | `false` | 16-bit floats, about 1/3 of the size |
 | | `core_field` | first field | AMR levels: field whose peak is stored as the core (for the tracking camera) |
+| | `grid` | none | write this named grid (made by `deposit` under `compute`) |
+| | `background` | min - 1 | value outside the data: a number or `{field: number}` |
 | `surface` → mesh `.h5` | `field` | `"density"` | field of the surface |
 | | `threshold` | (needed) | isosurface value |
 | | `ridge`, `ridge_options` | `false`, `{}` | a ridge surface instead of an isosurface |
+| | `grid` | none | the surface of this named grid |
+| | `attributes` | `{}` | per-vertex values from grid fields: `{name: field}` or `{name: {"field": f, "inward": cells}}` |
+| | `flip_faces` | `false` | reverse the face winding |
 | `particles` → points `.h5` | `fields` | all loaded | values stored on each point |
+| | `where` | all | only particles where this boolean field is true |
+| | `origin` | none | subtract this point from positions (`[x, y, z]` or `"context:key"`) |
+| `surface`, `particles` | `file` | the layer name | layers with the same `file` share `<file>/<file>_NNNN.h5`, one object per layer |
 | particles in any layer | `res` | `256` | grid cells per side for the SPH deposit |
 | | `intensive` | `true` | kernel-weighted average (fractions, temperature) or per-volume deposit (mass) |
 | | `kernel_scale` | `1.0` | widen every particle's kernel |
 | | `box` | all particles | only a region: `{"center": [x, y, z], "size": L}` in code units |
 
-Built-in op: `phase_fields` (ANEOS temperature, phase, melt and vapour fractions for planetary SPH;
-options `eos_dir`, `materials`, `material_field`, `energy_field`, `vapour_threshold`).
+Built-in ops: `phase_fields` (ANEOS temperature, phase, melt and vapour fractions for planetary SPH;
+options `eos_dir`, `materials`, `material_field`, `energy_field`, `vapour_threshold`) and `deposit`
+(below).
+
+### Several objects per frame
+
+One frame can hold any number of objects (a gas volume, a surface and particles, say), each a
+built-in layer that names what it is made from. Your plugin only calculates: an op returns
+`{name: array}` (new particle fields), and the built-in `deposit` op puts particle fields onto a
+**named grid** that layers share:
+
+| `deposit` option | Default | Meaning |
+|---|---|---|
+| `grid` | `"grid"` | grid name; layers use it with `"grid"` |
+| `field`, `as` | `"density"`, same | particle field (or list) and its name(s) on the grid |
+| `intensive` | `true` | kernel-weighted average, or per-volume deposit (`false`, for mass) |
+| `res`, `box` | `256`, all | cells per side and region; set by the first deposit into a grid |
+| `kernel_scale` | `1.0` | widen every kernel |
+| `where` | all | only particles where this boolean field is true |
+| `blur` | `0` | Gaussian blur, in cells |
+| `scale` | `1` | multiply the values (number or `"context:key"`, e.g. a unit factor) |
+
+```json
+"compute": [
+  {"op": "impact_fields"},
+  {"op": "deposit", "grid": "gas", "field": "m_vap", "as": "vapour", "intensive": false, "res": 384,
+   "box": {"center": "context:impact_center", "size": 110.0}}
+],
+"layers": [
+  {"type": "volume", "name": "Impact_gas", "grid": "gas", "fields": ["vapour"]},
+  {"type": "particles", "name": "Impact_debris", "where": "debris", "fields": ["T_K", "vel"]}
+]
+```
+
+`ops` run before setup (setup can use their fields); `compute` runs after it, so its options can read
+`"context:key"`. Planet Impact is the full example ([Plugins](Plugins.md#a-full-example-planet-impact)).
 
 ### Notes
 
@@ -136,6 +180,7 @@ first and stops on a problem.
 astrocanvas run pipeline.json --start 0 --end 4         # a few frames
 astrocanvas run pipeline.json --workers 4 --resume      # 4 processes, skip finished frames
 astrocanvas run pipeline.json --set layers.0.res=128    # override any setting (dotted key = JSON value)
+astrocanvas run pipeline.json --set compute.1.box.size=80   # list entries by position (layers, compute, ops, setup)
 astrocanvas run pipeline.json --set output.dir=Output_test --quiet
 astrocanvas plugins [pipeline.json]                     # every plugin, its options and defaults
 ```
@@ -146,7 +191,7 @@ astrocanvas plugins [pipeline.json]                     # every plugin, its opti
 Output/
   sequence.json                         frames, layers, value ranges, the whole pipeline, versions
   <name>/<name>_NNNN.vdb (+ .vdb.json)  a volume layer (AMR levels: <name>_level_<L>/...)
-  <name>/<name>_NNNN.h5                 a surface or particles layer
+  <name>/<name>_NNNN.h5                 a surface or particles layer (or <file>/<file>_NNNN.h5, shared)
 ```
 
 `sequence.json` (version 2) is rewritten after every finished frame with `"complete": false` until the

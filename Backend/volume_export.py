@@ -111,7 +111,8 @@ def _block_entries(block, names, s, shift, log10, background, grid_name=None, un
         a = np.asarray(a, dtype=np.float32) if vector else prepare_values(a, log=log10)
         cell = (re - le) / np.asarray(a.shape[:3]) * s
         entry = make_grid_entry(grid_name or name, a, (le + shift) * s, cell, field=name,
-                                log=False if vector else log10, background=background)
+                                log=False if vector else log10,
+                                background=background.get(name) if isinstance(background, dict) else background)
         if units and name in units:
             entry["units"] = units[name]
         entries.append(entry)
@@ -131,7 +132,7 @@ def write_volume(
     half_float: bool = False,
     object_name: Optional[str] = None,
     extra: Optional[dict] = None,
-    background: Optional[float] = None,
+    background: Optional[Union[float, Dict[str, float]]] = None,
     units: Optional[Dict[str, str]] = None,
     core_field: Optional[str] = None,
 ) -> List[str]:

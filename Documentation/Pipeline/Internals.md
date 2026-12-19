@@ -59,7 +59,7 @@ options, a layer's own `validate(o, cfg)` results, and an input folder with no m
 
 | Function | Does |
 |---|---|
-| `load_frame(cfg, context, path)` | loader → every op in order → each layer's `prepare`; returns a `Frame` (a dict of prepared data per layer, with `.time`) |
+| `load_frame(cfg, context, path)` | loader → every op in `ops`, then `compute` (`run_ops`; an op's `{name: array}` result is stored by `add_results`) → each layer's `prepare`; returns a `Frame` (a dict of prepared data per layer, with `.time`) |
 | `write_frame(cfg, context, frame, frame_num, interpolated)` | each layer's `write`; returns `{"files": [...], "facts": {layer: {...}}}` for `sequence.json` |
 
 Heavy work belongs in `prepare` (it runs in the load phase), because interpolation between two
@@ -69,7 +69,7 @@ particles.
 ### `run(config, **overrides)`
 
 1. `load_config` and `check`.
-2. If there are `setup` plugins: load the first snapshot, apply the ops, call each setup plugin, and
+2. If there are `setup` plugins: load the first snapshot, apply `ops` (not `compute`), call each setup plugin, and
    merge what they return into `context`.
 3. Decide whether gaps can be interpolated (only if every layer is `interpolable`).
 4. Hand `load_frame` and `write_frame` to `workflow.export_sequence`, together with the static part of

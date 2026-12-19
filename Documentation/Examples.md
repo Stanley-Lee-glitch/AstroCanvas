@@ -87,11 +87,15 @@ After changing only colours, `--set objects.shells.reuse_layers=true` redoes the
 
 **`pipeline.json`** shows how far plugins go. It loads SWIFT particles, runs the built-in
 `phase_fields` op (temperature, phase, melt and vapour fractions from ANEOS tables, downloaded into
-`Data/EoS/` on the first run), then two steps from its own plugin file `planet_impact.py`:
+`Data/EoS/` on the first run). Its own plugin file `planet_impact.py` only calculates:
 
 - a `setup` step, `impact_center`, that fixes one box on the target body at the first snapshot;
-- a `layer`, `planet_impact`, that writes per frame a gas VDB (vapour, spray, temperature), a surface
-  mesh of the condensed material, and the debris particles.
+- ops that return arrays: `impact_fields` (condensed and vapour mass, temperature, spray and debris
+  fields per particle), `gas_temperature` and `debris` (condensed particles outside the surface).
+
+The built-in `deposit` op puts those fields on two grids, and three built-in layers write each frame:
+a gas VDB (`volume`: vapour, spray, temperature), a surface mesh of the condensed material
+(`surface`) and the debris particles (`particles`).
 
 **`blender.json`** puts the gas in a `glow_gas` volume, the surface on a `glow_surface` mesh (rough
 dark crust, glossy glowing melt) and the debris as fragments, all coloured by one `amber` temperature

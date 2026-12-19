@@ -5,6 +5,7 @@ loader   volume      yt AMR or uniform grid data -> FieldHierarchy
          particles   yt SPH particles            -> SPHParticleData
 derived  species_fraction   SWIFT/CHIMES ion fractions, e.g. "NII_fraction"
 op       phase_fields       ANEOS temperature, phase, melt and vapour fractions
+         deposit            particle field(s) -> a named grid (data.grids), for layers to use
 layer    volume      -> VDB sequence(s)          (grids as they are, or particles deposited on a grid)
          surface     -> mesh sequence (.h5)      (isosurface or ridge surface)
          particles   -> particle sequence (.h5)
@@ -121,12 +122,78 @@ phase_fields.options = {"material_field": "MaterialIDs", "energy_field": "Intern
 register("op", "phase_fields")(phase_fields)
 
 
+def _is_particles(data):
+    return hasattr(data, "smoothing_lengths")
+
+
+def from_context(value, context):
+    """"context:key" -> context[key] (a value a setup plugin returned); anything else as it is."""
+    if isinstance(value, str) and value.startswith("context:"):
+        return (context or {})[value.split(":", 1)[1]]
+    return value
+
+
+def deposit(data, options, context):
+    """
+    Particle field(s) -> fields of the named grid ``data.grids[grid]``, which layers then
+    write ({"type": "volume", "grid": ...}, {"type": "surface", "grid": ...}). The first
+    deposit into a grid sets its box and res; later ones add fields on the same cells.
+    """
+    from scipy.ndimage import gaussian_filter
+    from .sph_particle_to_grid import sph_to_grid
+    if not _is_particles(data):
+        raise ValueError("deposit needs the particles loader.")
+    grids = getattr(data, "grids", None)
+    if grids is None:
+        grids = data.grids = {}
+    fields = options["field"] if isinstance(options["field"], list) else [options["field"]]
+    names = options["as"] or fields
+    names = names if isinstance(names, list) else [names]
+    if len(names) != len(fields):
+        raise ValueError(f"deposit: \"as\" needs one name per field ({fields}).")
+    box = options["box"]
+    if box:
+        box = dict(box, center=from_context(box.get("center", [0.0, 0.0, 0.0]), context))
+    old = grids.get(options["grid"])
+    res = options["res"]
+    if old is not None:
+        box, res = old.box, old.res
+    mask = data.fields[options["where"]] if options["where"] else None
+    q = crop_particles(data, box, options["kernel_scale"], context, mask=mask)
+    g = sph_to_grid(q, fields=fields, res=res, intensive=options["intensive"], center=False)
+    scale = float(from_context(options["scale"], context))
+    for f, n in zip(fields, names):
+        a = g.fields[f] * scale if scale != 1.0 else g.fields[f]
+        if options["blur"]:
+            a = gaussian_filter(a, options["blur"])
+        g.fields[n] = a
+    if old is None:
+        g.fields = {n: g.fields[n] for n in names}
+        g.box, g.res = box, res
+        grids[options["grid"]] = g
+    else:
+        old.fields.update({n: g.fields[n] for n in names})
+    return data
+
+
+deposit.options = {
+    "grid": "grid",          # name of the grid; layers use it with "grid"
+    "field": "density",      # particle field (or list) to deposit
+    "as": None,              # name(s) on the grid (default: the particle field names)
+    "intensive": True,       # kernel-weighted average (True) or per-volume deposit of an extensive field
+    "res": 256,              # cells per side (first deposit into the grid)
+    "box": None,             # {"center": [x, y, z] or "context:key", "size": L} (first deposit)
+    "kernel_scale": 1.0,     # widen every kernel by this factor
+    "where": None,           # only particles where this (boolean) particle field is true
+    "blur": 0.0,             # Gaussian blur, in cells
+    "scale": 1.0,            # multiply the values (number or "context:key"), e.g. a unit factor
+}
+register("op", "deposit")(deposit)
+
+
 # ==================================================================
 # Layers
 # ==================================================================
-
-def _is_particles(data):
-    return hasattr(data, "smoothing_lengths")
 
 
 def crop_particles(p, box, kernel_scale=1.0, context=None, mask=None):
@@ -148,10 +215,7 @@ def crop_particles(p, box, kernel_scale=1.0, context=None, mask=None):
         return SPHParticleData(coordinates=p.coordinates, smoothing_lengths=h, masses=p.masses,
                                densities=p.densities, fields=p.fields, time=p.time, units=p.units,
                                left_edge=p.left_edge, right_edge=p.right_edge)
-    center = box.get("center", [0.0, 0.0, 0.0])
-    if isinstance(center, str) and center.startswith("context:"):
-        center = (context or {})[center.split(":", 1)[1]]
-    center = np.asarray(center, dtype=np.float64)
+    center = np.asarray(from_context(box.get("center", [0.0, 0.0, 0.0]), context), dtype=np.float64)
     half = float(box["size"]) / 2.0
     x = np.asarray(p.coordinates) - center
     keep = np.all(np.abs(x) < half - h[:, None], axis=1)
@@ -168,6 +232,31 @@ def _deposit(p, fields, options, context):
     grid = sph_to_grid(q, fields=fields, res=options["res"], intensive=options["intensive"], center=False)
     grid.time = p.time
     return grid
+
+
+def _named_grid(data, name):
+    """A grid made by "deposit", with the snapshot time and its box for the sidecar."""
+    grids = getattr(data, "grids", {}) or {}
+    if name not in grids:
+        raise KeyError(f"No grid {name!r}; grids made by \"deposit\": {sorted(grids)}.")
+    g = grids[name]
+    g.time = data.time
+    g.extra = {"time": float(data.time)}
+    if g.box:
+        g.extra.update(center=np.asarray(g.box["center"], dtype=float).tolist(), box=float(g.box["size"]))
+    return g
+
+
+def _file_path(cfg, name, o, frame):
+    """<name>/<name>_NNNN.h5, or the shared file named by the layer's "file" option."""
+    stem = o.get("file") or name
+    return os.path.join(cfg["output"]["dir"], stem, f"{stem}_{frame:04d}.h5")
+
+
+def _save_object(path, name, obj, shared):
+    from .save_load_hdf5 import save
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    save(path, {name: obj}, mode="a" if shared else "w")
 
 
 def _units_of(data, fields):
@@ -193,6 +282,8 @@ class VolumeLayer:
         "band_options": {},      # smooth_sigma, ridge_kwargs, gradients
         "half_float": False,     # 16-bit floats, about 1/3 of the file size
         "core_field": None,      # AMR levels: field whose peak is the "core" (default: first field)
+        "grid": None,            # write this named grid (made by "deposit" under "compute")
+        "background": None,      # value outside the data: a number or {field: number} (default: min - 1)
     }
 
     @staticmethod
@@ -208,6 +299,8 @@ class VolumeLayer:
         return problems
 
     def prepare(self, data, o, cfg, context):
+        if o["grid"]:
+            return _named_grid(data, o["grid"])
         if _is_particles(data):
             fields = sorted({b["field"] for b in o["bands"]}) if o["bands"] else (o["fields"] or ["density"])
             return _deposit(data, fields, o, context)
@@ -221,7 +314,8 @@ class VolumeLayer:
         sidecars = write_volume(grid, os.path.join(cfg["output"]["dir"], name), frame=frame, fields=fields,
                                 log=o["log"], space=cfg["space"], split=o["split"], bands=o["bands"],
                                 band_options=o["band_options"], half_float=o["half_float"], object_name=name,
-                                units=units, core_field=o["core_field"])
+                                units=units, core_field=o["core_field"], background=o["background"],
+                                extra=getattr(grid, "extra", None))
         ranges, core = {}, None
         for sc in sidecars:
             meta = read_vdb_metadata(sc[:-len(".json")])
@@ -285,6 +379,11 @@ class SurfaceLayer:
         "ridge": False,          # surface along ridges instead (grid_to_ridge_surface)
         "ridge_options": {},
         "res": 256, "intensive": True, "kernel_scale": 1.0, "box": None,   # particles, as in "volume"
+        "grid": None,            # take the surface of this named grid (made by "deposit")
+        "attributes": {},        # uniform grid: per-vertex values sampled from grid fields,
+                                 # {name: field} or {name: {"field": f, "inward": cells}}
+        "flip_faces": False,     # reverse the winding (normals point the other way)
+        "file": None,            # write into <file>/<file>_NNNN.h5, shared with other layers
     }
 
     @staticmethod
@@ -294,9 +393,31 @@ class SurfaceLayer:
         return []
 
     def prepare(self, data, o, cfg, context):
+        if o["grid"]:
+            return _named_grid(data, o["grid"])
         if _is_particles(data):
             return _deposit(data, [o["field"]], o, context)
         return data
+
+    @staticmethod
+    def _decorate(surface, block, o):
+        """Vertex attributes sampled from the grid's fields, and the face winding."""
+        from scipy.ndimage import map_coordinates
+        if o["attributes"]:
+            le, re = np.asarray(block.left_edge, float), np.asarray(block.right_edge, float)
+            first = next(iter(block.fields.values()))
+            cell = (re - le) / np.asarray(np.shape(first)[:3])
+            idx = (np.asarray(surface.vertices) - le) / cell - 0.5          # world -> voxel index
+            attrs = dict(surface.attributes or {})
+            for aname, spec in o["attributes"].items():
+                spec = {"field": spec} if isinstance(spec, str) else spec
+                at = idx - float(spec.get("inward", 0.0)) * np.asarray(surface.normals)
+                attrs[aname] = map_coordinates(block.fields[spec["field"]], at.T, order=1,
+                                               mode="nearest").astype(np.float32)
+            surface.attributes = attrs
+        if o["flip_faces"]:
+            surface.faces = np.ascontiguousarray(np.asarray(surface.faces)[:, ::-1])
+        return surface
 
     def _extract(self, block, o):
         from .grid_to_surface import grid_to_surface, grid_to_ridge_surface
@@ -313,7 +434,6 @@ class SurfaceLayer:
                                plot_surface=False)
 
     def write(self, data, name, frame, o, cfg, context):
-        from .save_load_hdf5 import save
         if hasattr(data, "levels"):
             level_ids = sorted(data.levels)
             parts = []
@@ -329,13 +449,14 @@ class SurfaceLayer:
             surface = merge_surfaces(parts) if parts else None
         else:
             surface = self._extract(data, o)
-        path = os.path.join(cfg["output"]["dir"], name, f"{name}_{frame:04d}.h5")
+            if surface is not None:
+                surface = self._decorate(surface, data, o)
+        path = _file_path(cfg, name, o, frame)
         if surface is None:
             logger.warning(f"  Frame {frame}: no surface for {name!r} at threshold {o['threshold']}")
             return {"files": [], "facts": {"vertices": 0}}
         surface.vertices = _to_world(surface.vertices, data, cfg["space"])
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        save(path, {name: surface})
+        _save_object(path, name, surface, bool(o["file"]))
         return {"files": [path], "facts": {"vertices": int(len(surface.vertices)), "threshold": o["threshold"]}}
 
 
@@ -346,26 +467,39 @@ class ParticlesLayer:
     """Particles (positions in world units, chosen fields) -> <name>/<name>_NNNN.h5 per frame."""
     kind = "points"
     interpolable = False      # particles differ in number and order between snapshots
-    options = {"fields": None, "box": None, "kernel_scale": 1.0}
+    options = {
+        "fields": None,          # particle fields to write (default: all)
+        "where": None,           # only particles where this (boolean) particle field is true
+        "origin": None,          # subtract this point from the positions ([x, y, z] or "context:key")
+        "box": None, "kernel_scale": 1.0,   # keep only particles inside the box (as in "volume")
+        "file": None,            # write into <file>/<file>_NNNN.h5, shared with other layers
+    }
 
     def prepare(self, data, o, cfg, context):
+        from .particle_data import SPHParticleData
         if not _is_particles(data):
             raise ValueError("The particles layer needs the particles loader.")
-        p = crop_particles(data, o["box"], o["kernel_scale"], context)
+        p = data
+        if o["where"]:
+            p = p.filter(np.asarray(p.fields[o["where"]], dtype=bool))
+        if o["origin"] is not None:
+            c = np.asarray(from_context(o["origin"], context), dtype=np.float64)
+            p = SPHParticleData(coordinates=np.asarray(p.coordinates) - c, smoothing_lengths=p.smoothing_lengths,
+                                masses=p.masses, densities=p.densities, fields=p.fields, time=p.time, units=p.units,
+                                left_edge=np.asarray(p.left_edge) - c, right_edge=np.asarray(p.right_edge) - c)
+        p = crop_particles(p, o["box"], o["kernel_scale"], context)
         if o["fields"] is not None:
             p.fields = type(p.fields)(data={f: p.fields[f] for f in o["fields"]})
         return p
 
     def write(self, p, name, frame, o, cfg, context):
-        from .save_load_hdf5 import save
         from .particle_data import SPHParticleData
         out = SPHParticleData(coordinates=_to_world(p.coordinates, p, cfg["space"]),
                               smoothing_lengths=p.smoothing_lengths, masses=p.masses, densities=p.densities,
                               fields=p.fields, time=p.time, units=p.units,
                               left_edge=p.left_edge, right_edge=p.right_edge)
-        path = os.path.join(cfg["output"]["dir"], name, f"{name}_{frame:04d}.h5")
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        save(path, {name: out})
+        path = _file_path(cfg, name, o, frame)
+        _save_object(path, name, out, bool(o["file"]))
         return {"files": [path], "facts": {"count": int(p.N)}}
 
 

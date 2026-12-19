@@ -145,6 +145,7 @@ are ignored. Paths are relative to the folder of `pipeline.json`.
 | `output.resume` | `false` | skip frames an earlier run already wrote |
 | `ops` | `[]` | steps applied to every snapshot, in order, e.g. `[{"op": "phase_fields", "eos_dir": "Data/EoS"}]` |
 | `setup` | `[]` | steps run once on the first snapshot (e.g. pick a fixed box centre) |
+| `compute` | `[]` | ops run on every snapshot after setup: your plugin's calculations (returning arrays) and `deposit` onto named grids that layers write |
 | `plugins` | `[]` | your own Python files that add loaders, ops, setups or layers |
 
 **`load`: read one snapshot** (`"type"` picks the loader)
@@ -172,17 +173,33 @@ are ignored. Paths are relative to the folder of `pipeline.json`.
 | | `band_options` | `{}` | `smooth_sigma`, `ridge_kwargs` |
 | | `half_float` | `false` | 16-bit floats, about 1/3 of the size |
 | | `core_field` | first field | AMR levels: field whose peak is stored as the core (for the tracking camera) |
+| | `grid` | none | write this named grid (made by `deposit` under `compute`) |
+| | `background` | min - 1 | value outside the data: a number or `{field: number}` |
 | `surface` → mesh `.h5` | `field` | `"density"` | field of the surface |
 | | `threshold` | (needed) | isosurface value |
 | | `ridge`, `ridge_options` | `false`, `{}` | a ridge surface instead of an isosurface |
+| | `grid` | none | the surface of this named grid |
+| | `attributes` | `{}` | per-vertex values from grid fields: `{name: field}` or `{name: {"field": f, "inward": cells}}` |
+| | `flip_faces` | `false` | reverse the face winding |
 | `particles` → points `.h5` | `fields` | all loaded | values stored on each point |
+| | `where` | all | only particles where this boolean field is true |
+| | `origin` | none | subtract this point from positions (`[x, y, z]` or `"context:key"`) |
+| `surface`, `particles` | `file` | the layer name | layers with the same `file` share `<file>/<file>_NNNN.h5` |
 | particles in any layer | `res` | `256` | grid cells per side for the SPH deposit |
 | | `intensive` | `true` | kernel-weighted average (fractions, temperature) or per-volume deposit (mass) |
 | | `kernel_scale` | `1.0` | widen every particle's kernel |
 | | `box` | all particles | only a region: `{"center": [x, y, z], "size": L}` in code units |
 
-Built-in op: `phase_fields` (ANEOS temperature, phase, melt and vapour fractions for planetary SPH;
-options `eos_dir`, `materials`, `material_field`, `energy_field`, `vapour_threshold`).
+Built-in ops: `phase_fields` (ANEOS temperature, phase, melt and vapour fractions for planetary SPH;
+options `eos_dir`, `materials`, `material_field`, `energy_field`, `vapour_threshold`) and `deposit`
+(particle `field` onto the named `grid`, as `as`, with `intensive`, `res`, `box`, `kernel_scale`,
+`where`, `blur`, `scale`).
+
+**Several objects per frame.** A frame can hold any number of objects, each a built-in layer that
+names the grid or particle fields it is made from. Your plugin only calculates: its ops return
+`{name: array}`, `deposit` puts fields on named grids, and the layers write them. Planet Impact
+writes a gas volume, a surface and debris particles this way
+([Several objects per frame](Documentation/Pipeline/pipeline_json.md#several-objects-per-frame)).
 
 ```bash
 astrocanvas check pipeline.json     # lists mistakes before anything runs

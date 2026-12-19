@@ -15,7 +15,7 @@
 # Settings (environment variables):
 #   BLENDER        path to the Blender 4.2+ executable
 #   PYTHON         Python with yt + openvdb for the backend
-#   RES, BOX, THRESHOLD  override the planet_impact layer in pipeline.json
+#   RES, BOX, THRESHOLD  override the grids (compute) and surface threshold in pipeline.json
 #   FRAME_START, FRAME_END  frame range for the backend (pipeline.json) and for Blender
 #   CAM_TARGET, CAM_DIST, CAM_ELEV, CAM_AZ, SAMPLES   change camera / render.samples of blender.json
 #   BLENDER_SET    more blender.json changes for this run, e.g. BLENDER_SET="render.resolution_percentage=100"
@@ -47,9 +47,9 @@ if [ "${SKIP_BACKEND:-0}" = "1" ]; then
 else
     rm -rf Output/Impact_* Output/sequence.json Output/.export_done
     ARGS=()
-    [ -n "${RES:-}" ] && ARGS+=(--set "layers.0.res=$RES")
-    [ -n "${BOX:-}" ] && ARGS+=(--set "layers.0.box=$BOX")
-    [ -n "${THRESHOLD:-}" ] && ARGS+=(--set "layers.0.threshold=$THRESHOLD")
+    [ -n "${RES:-}" ] && ARGS+=(--set "compute.1.res=$RES" --set "compute.3.res=$RES")
+    [ -n "${BOX:-}" ] && ARGS+=(--set "compute.1.box.size=$BOX" --set "compute.3.box.size=$BOX")
+    [ -n "${THRESHOLD:-}" ] && ARGS+=(--set "layers.1.threshold=$THRESHOLD" --set "compute.7.threshold=$THRESHOLD")
     [ -n "${FRAME_START:-}" ] && ARGS+=(--start "$FRAME_START")
     [ -n "${FRAME_END:-}" ] && ARGS+=(--end "$FRAME_END")
     ( "$PYTHON" -u ../../cli.py run pipeline.json "${ARGS[@]}" > Output/backend.log 2>&1; echo $? > Output/.export_done ) &
