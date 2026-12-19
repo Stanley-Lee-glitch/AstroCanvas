@@ -3,6 +3,9 @@ import numpy as np
 from dataclasses import dataclass, field
 from typing import Union, Dict, Tuple, List, Optional, Callable
 
+import logging
+logger = logging.getLogger("astrocanvas")
+
 
 @dataclass
 class GridBlock:
@@ -137,8 +140,7 @@ class FieldHierarchy:
 
         # Codes that keep parent grids under their refined children (Enzo, FLASH, ...)
         # overlap across levels: the parent's cells there would be drawn as well.
-        nested_pairs = _cross_level_overlaps(ds.index.grids)
-        overlapping_pairs += nested_pairs
+        overlapping_pairs += _cross_level_overlaps(ds.index.grids)
 
         refine_by = int(np.atleast_1d(getattr(ds, "refine_by", 2))[0])
 
@@ -239,7 +241,7 @@ class FieldHierarchy:
         valid_fields = [f for f in fields if any(f in block.fields for _, block in all_blocks)]
         for field_name in fields:
             if field_name not in valid_fields:
-                print(f"  [WARNING] Field '{field_name}' not found in any block; skipping.")
+                logger.warning(f"  Field '{field_name}' not found in any block; skipping.")
         if not valid_fields:
             return {"fields": [], "ranges": {}, "preview": None}
 
@@ -313,7 +315,7 @@ class FieldHierarchy:
             fig.savefig(output_path, dpi=180)
             plt.close(fig)
             preview = {"path": output_path, "axis": axis, "slice_pos": slice_pos}
-            print(f"  Preview saved to: {output_path}  |  axis={axis}  |  slice_pos={slice_pos:.4g}")
+            logger.debug(f"  Preview saved to: {output_path}  |  axis={axis}  |  slice_pos={slice_pos:.4g}")
 
         return {
             "fields": valid_fields,
@@ -387,7 +389,7 @@ def load_volume(
         Stored on the returned FieldHierarchy as `.object_name` -- an
         identity for this hierarchy paralleling the dict key you'd use in
         save({object_name: [...]}) for particle/surface data. Optional;
-        used by export_volume_vdb_sequence/grid_to_vdb for naming when set,
+        used by write_volume for naming when set,
         falls back to the field name otherwise (unchanged from before this
         was added).
 
@@ -409,27 +411,26 @@ def load_volume(
 
     field_names, field_callables = _resolve_volume_fields(fields)
 
-    print(f"\n{'='*50}")
-    print(f"Loading volume data from dataset: {ds}. Inspecting grid structure...")
-    print(f"{'-'*50}")
+    logger.debug(f"Loading volume data from dataset: {ds}. Inspecting grid structure...")
+    logger.debug(f"{'-'*50}")
 
     report = FieldHierarchy.analyze_grid_structure(ds)
-    print(f"  Levels found: {report.levels}")
-    print(f"  Grids per level: {report.grids_per_level}")
+    logger.debug(f"  Levels found: {report.levels}")
+    logger.debug(f"  Grids per level: {report.grids_per_level}")
 
     if layout == "auto":
         layout = "levels" if report.has_overlap else "blocks"
         if report.has_overlap:
-            print(f"  Overlapping grids detected ({len(report.overlapping_pairs)} pair(s)); using layout='levels'.")
+            logger.debug(f"  Overlapping grids detected ({len(report.overlapping_pairs)} pair(s)); using layout='levels'.")
         else:
-            print("  No overlapping grids detected; using layout='blocks'.")
+            logger.debug("  No overlapping grids detected; using layout='blocks'.")
     if layout == "levels":
         return _load_level_volume(ds, vtype=vtype, field_names=field_names, field_callables=field_callables,
                                   levels=levels, region=region, verbose=bool(verbose), object_name=object_name)
     if layout != "blocks":
         raise ValueError(f"Unknown layout '{layout}'; use 'auto', 'blocks' or 'levels'.")
     if report.has_overlap:
-        print("  [WARN] layout='blocks' on overlapping grids: overlapping cells will be drawn twice.")
+        logger.warning("  layout='blocks' on overlapping grids: overlapping cells will be drawn twice.")
     return _load_amr_volume(ds, vtype=vtype, field_names=field_names, field_callables=field_callables,
                             levels=levels, region=region, verbose=bool(verbose), object_name=object_name)
 
@@ -475,10 +476,10 @@ def _load_amr_volume(ds, vtype, field_names, field_callables, levels, region, ve
     )
 
     all_field_names = field_names + list(field_callables.keys())
-    print(f"{'-'*50}")
-    print(f"Loading volume data directly...")
-    print(f"  Unit: length={ds.length_unit}, mass={ds.mass_unit}, time={ds.time_unit}")
-    print(f"  Field units: {hierarchy.field_units}")
+    logger.debug(f"{'-'*50}")
+    logger.debug(f"Loading volume data directly...")
+    logger.debug(f"  Unit: length={ds.length_unit}, mass={ds.mass_unit}, time={ds.time_unit}")
+    logger.debug(f"  Field units: {hierarchy.field_units}")
 
     for grid in ds.index.grids:
         level = int(grid.Level)
@@ -512,12 +513,12 @@ def _load_amr_volume(ds, vtype, field_names, field_callables, levels, region, ve
         hierarchy.add_block(level=level, block=block, cell_size=cell_size)
 
         if verbose:
-            print(f"  Added Block {grid.id} at Level {level}: Left Edge: {left_edge}, Right Edge: {right_edge}, Dims: {dims}")
+            logger.debug(f"  Added Block {grid.id} at Level {level}: Left Edge: {left_edge}, Right Edge: {right_edge}, Dims: {dims}")
 
     hierarchy.get_field_value_ranges(fields=all_field_names, log=False)
-    print(f"{'='*50}")
-    print(f"Field ranges: {hierarchy.field_ranges}")
-    print(f"Finished loading volume dataset {ds}.")
+    logger.debug(f"{'='*50}")
+    logger.debug(f"Field ranges: {hierarchy.field_ranges}")
+    logger.debug(f"Finished loading volume dataset {ds}.")
     return hierarchy
 
 
@@ -531,7 +532,7 @@ def _region_bbox(region) -> Optional[Tuple[np.ndarray, np.ndarray]]:
     if hasattr(region, "get_bbox"):
         left, right = region.get_bbox()
         return np.array([float(x) for x in left]), np.array([float(x) for x in right])
-    print("  [WARN] Could not read a bounding box from `region`; loading the full levels.")
+    logger.warning("  Could not read a bounding box from `region`; loading the full levels.")
     return None
 
 
@@ -567,8 +568,8 @@ def _load_level_volume(ds, vtype, field_names, field_callables, levels=None, reg
         layout="levels",
     )
     all_field_names = field_names + list(field_callables.keys())
-    print(f"{'-'*50}")
-    print("Loading volume data as one grid per AMR level...")
+    logger.debug(f"{'-'*50}")
+    logger.debug("Loading volume data as one grid per AMR level...")
 
     boxes = _level_boxes(ds)
     dx0 = (ds.domain_width / ds.domain_dimensions).to("code_length").value
@@ -582,7 +583,7 @@ def _load_level_volume(ds, vtype, field_names, field_callables, levels=None, reg
     lmin = min(boxes)
     n_ghost = np.maximum(np.round((dle - boxes[lmin][0]) / (dx0 / r ** lmin)), 0).astype(int)
     if n_ghost.any():
-        print(f"  Blocks include {n_ghost} ghost cells per side; trimming them.")
+        logger.debug(f"  Blocks include {n_ghost} ghost cells per side; trimming them.")
     bbox = _region_bbox(region)
     for L in list(boxes):
         dxl = dx0 / r ** L
@@ -611,13 +612,13 @@ def _load_level_volume(ds, vtype, field_names, field_callables, levels=None, reg
                 data[name] = fill_from_finer(data[name], le, dx, finer.fields[name], finer.left_edge, r)
         if verbose:
             unfilled = {k: int((v == 0).sum()) for k, v in data.items()}
-            print(f"  Level {L}: box {np.round(le, 5)} .. {np.round(re, 5)}, dims {dims}, zero cells: {unfilled}")
+            logger.debug(f"  Level {L}: box {np.round(le, 5)} .. {np.round(re, 5)}, dims {dims}, zero cells: {unfilled}")
         block = GridBlock(block_id=L, left_edge=le, right_edge=re, dims=dims, fields=data)
         hierarchy.add_block(level=L, block=block, cell_size=dx)
         finer = block
 
     hierarchy.levels = dict(sorted(hierarchy.levels.items()))
     hierarchy.get_field_value_ranges(fields=all_field_names, log=False)
-    print(f"  Levels: {list(hierarchy.levels)}")
-    print(f"{'='*50}")
+    logger.debug(f"  Levels: {list(hierarchy.levels)}")
+    logger.debug(f"{'='*50}")
     return hierarchy

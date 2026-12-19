@@ -1,5 +1,5 @@
 # Planet Impact, step 2 (inside Blender): gas as a volume, the condensed planet surface as a
-# mesh, and the debris as fragments, from the export of Planet_Impact_Backend.py.
+# mesh, and the debris as fragments, from the export of pipeline.json.
 #
 # Two ways to run it:
 #   * open Planet_Impact.blend (this script is inside it, in the Scripting tab) and press
@@ -178,7 +178,7 @@ manifest = read_sequence_manifest(OUTPUT, required=True)
 frames = [r for r in manifest["frames"]
           if r["frame"] >= FRAME_START and (FRAME_END is None or r["frame"] <= FRAME_END)]
 if not frames:
-    raise SystemExit(f"No exported frames in {OUTPUT} (run Planet_Impact_Backend.py first)")
+    raise SystemExit(f"No exported frames in {OUTPUT} (run `astrocanvas run pipeline.json` first)")
 
 # gas: one volume object playing Impact_gas_NNNN.vdb as a sequence
 setup_volume_animation(OUTPUT, material=gas_material(), start_frame=FRAME_START, end_frame=FRAME_END)

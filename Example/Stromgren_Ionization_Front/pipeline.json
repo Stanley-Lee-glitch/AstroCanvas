@@ -1,0 +1,27 @@
+{
+  "_comment": "Strömgren: SWIFT snapshots -> ion-fraction grids -> one glass-band VDB per snapshot. Run: astrocanvas run pipeline.json. Colours, gains and face fading are set in look.json, read by Stromgren_Blender.py.",
+  "name": "Stromgren",
+  "input": {"dir": "Data"},
+  "load": {
+    "type": "particles",
+    "ptype": "PartType0",
+    "derived": [{"type": "species_fraction", "element": "N", "_comment": "CHIMES element whose ions are shown (N, O, C, ...)"}]
+  },
+  "layers": [
+    {
+      "type": "volume",
+      "res": 256,
+      "half_float": true,
+      "_res": "256 takes about 1 min per snapshot; half_float stores 16-bit floats (126 -> 47 MB, same render)",
+      "_bands": "each band lights one thin shell of one ion. contour: shell where the fraction == level. ridge: shell at level x the height of the nearest ridge. width: shell thickness. Outside -> in: NI rim (the front), NII shell, NIII body, NIV core",
+      "bands": [
+        {"field": "NI_fraction",   "mode": "contour", "level": 0.5, "width": 0.02},
+        {"field": "NII_fraction",  "mode": "ridge",   "level": 0.9, "width": 0.04},
+        {"field": "NIII_fraction", "mode": "ridge",   "level": 0.9, "width": 0.04},
+        {"field": "NIV_fraction",  "mode": "contour", "level": 0.6, "width": 0.03}
+      ]
+    }
+  ],
+  "space": {"center": true, "fit": 1, "_comment": "the box becomes [-0.5, 0.5], so cameras and fades don't depend on units"},
+  "output": {"dir": "Output"}
+}

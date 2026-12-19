@@ -5,7 +5,7 @@
 #SBATCH --cpus-per-task=24
 #SBATCH --mem=64G
 
-# Planet Impact, headless, in one job: the backend exports the snapshots in Data/ to Output/
+# Planet Impact, headless, in one job: the backend (pipeline.json) exports the snapshots in Data/ to Output/
 # while Blender renders each frame as soon as it is ready.
 #   sbatch run.sh            (or: bash run.sh)
 # Renders go to Blender_Plot/frame_XXXX.png. Logs: Output/backend.log, Blender_Plot/blender.log.
@@ -15,7 +15,8 @@
 # Settings (environment variables):
 #   BLENDER        path to the Blender 4.2+ executable
 #   PYTHON         Python with yt + openvdb for the backend
-#   RES, BOX, THRESHOLD, FRAME_START, FRAME_END       passed to Planet_Impact_Backend.py
+#   RES, BOX, THRESHOLD  override the planet_impact layer in pipeline.json
+#   FRAME_START, FRAME_END  frame range for the backend (pipeline.json) and for Blender
 #   CAM_TARGET, CAM_DIST, CAM_ELEV, CAM_AZ, SAMPLES   passed to Planet_Impact_Blender.py
 #   SKIP_BACKEND=1 only render frames that are already in Output/
 
@@ -35,7 +36,13 @@ if [ "${SKIP_BACKEND:-0}" = "1" ]; then
     BACKEND_PID=""
 else
     rm -rf Output/Impact_* Output/sequence.json Output/.export_done
-    ( "$PYTHON" -u Planet_Impact_Backend.py > Output/backend.log 2>&1; echo $? > Output/.export_done ) &
+    ARGS=()
+    [ -n "${RES:-}" ] && ARGS+=(--set "layers.0.res=$RES")
+    [ -n "${BOX:-}" ] && ARGS+=(--set "layers.0.box=$BOX")
+    [ -n "${THRESHOLD:-}" ] && ARGS+=(--set "layers.0.threshold=$THRESHOLD")
+    [ -n "${FRAME_START:-}" ] && ARGS+=(--start "$FRAME_START")
+    [ -n "${FRAME_END:-}" ] && ARGS+=(--end "$FRAME_END")
+    ( "$PYTHON" -u ../../cli.py run pipeline.json "${ARGS[@]}" > Output/backend.log 2>&1; echo $? > Output/.export_done ) &
     BACKEND_PID=$!
     echo "Backend export started (pid $BACKEND_PID), log: Output/backend.log"
 fi

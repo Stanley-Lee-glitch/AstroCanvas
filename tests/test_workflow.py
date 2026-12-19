@@ -2,9 +2,8 @@
 import numpy as np
 
 from astrocanvas.Backend.volume_data import FieldHierarchy, GridBlock
-from astrocanvas.Backend.workflow import (
-    _drop_faces_inside, _interpolate_field_hierarchy, export_sequence,
-)
+from astrocanvas.Backend.workflow import _interpolate_field_hierarchy, export_sequence
+from astrocanvas.Backend.builtin_plugins import drop_faces_inside
 from astrocanvas.Backend.surface_data import SurfaceData
 
 
@@ -71,7 +70,7 @@ def test_hierarchy_interpolation_skips_moved_boxes():
 def test_drop_faces_inside_child_box():
     v = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [5, 5, 5], [6, 5, 5], [5, 6, 5]], float)
     s = SurfaceData(vertices=v, faces=np.array([[0, 1, 2], [3, 4, 5]]), normals=None)
-    out = _drop_faces_inside(s, [4, 4, 4], [7, 7, 7])
+    out = drop_faces_inside(s, [4, 4, 4], [7, 7, 7])
     assert out.faces.tolist() == [[0, 1, 2]]
 
 
@@ -109,6 +108,7 @@ def test_export_sequence_writes_manifest_after_every_frame(tmp_path):
     f3 = m["frames"][3]
     assert f3["interpolated"] and f3["snapshot_number"] == 3 and f3["source"] is None
     assert m["frames"][4]["time"] == 2.0 and m["frames"][4]["source"] == "snap_0004.hdf5"
-    assert m["streams"]["Cloud_level_1"] == {"dir": "Cloud_level_1", "frames": [0, 1, 2, 3, 4]}
+    assert m["streams"]["Cloud_level_1"] == {"dir": "Cloud_level_1", "format": "vdb", "frames": [0, 1, 2, 3, 4]}
+    assert m["astrovis_sequence"] == 2 and m["versions"]["numpy"]
     assert m["frames"][0]["files"][0] == "Cloud_level_0/Cloud_level_0_0000.vdb"
     assert (2, False, [0, 1]) in seen

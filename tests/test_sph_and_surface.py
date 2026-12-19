@@ -7,7 +7,6 @@ pytest.importorskip("numba")
 from astrocanvas.Backend.particle_data import SPHParticleData, SPHFields
 from astrocanvas.Backend.sph_particle_to_grid import sph_to_grid
 from astrocanvas.Backend.volume_data import FieldHierarchy, GridBlock
-from astrocanvas.Backend.workflow import _frame_range, _preview_slab
 
 
 def _particles(left=(10.0, 10.0, 10.0), size=(1.0, 1.0, 1.0), n=12, mass=2.0, temp=None):
@@ -87,25 +86,6 @@ def test_write_obj(tmp_path):
     assert lines[-1] == "f 1 2 3" and sum(l.startswith("v ") for l in lines) == 3
 
 
-def test_num_snapshot_is_a_count():
-    assert _frame_range(None, None, 10) == (None, 9)
-    assert _frame_range(5, None, 10) == (5, 14)
-    assert _frame_range(2, 7, None) == (2, 7)
-    with pytest.raises(ValueError):
-        _frame_range(0, 5, 3)
-
-
-def test_preview_slab_keeps_one_cell():
-    h = FieldHierarchy(unit={}, layout="levels")
-    big = np.random.default_rng(0).random((8, 8, 8))
-    h.add_block(level=0, block=GridBlock(block_id=0, left_edge=np.zeros(3), right_edge=np.ones(3),
-                                         dims=np.array([8, 8, 8]), fields={"density": big}),
-                cell_size=np.full(3, 1 / 8))
-    slab, pos = _preview_slab(h, "density")
-    b = slab.levels[0].blocks[0]
-    assert pos == 0.5 and b.fields["density"].shape == (1, 8, 8)
-    np.testing.assert_array_equal(b.fields["density"][0], big[4])
-    assert h.levels[0].blocks[0].fields["density"].shape == (8, 8, 8)
 
 
 def test_builtin_colormaps_match_matplotlib():

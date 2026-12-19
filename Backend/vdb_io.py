@@ -1,8 +1,8 @@
 """
 One way to write VDB files, with a JSON metadata sidecar for every file.
 
-Every exporter in AstroCanvas (grid_to_vdb, hierarchy_to_vdb, hierarchy_to_multiple_vdbs,
-the AMR level export, the glass-band export) writes through ``write_vdb``, so each
+Every exporter in AstroCanvas (volume_export.write_volume and the plugins that use it)
+writes through ``write_vdb``, so each
 ``<name>.vdb`` always has a ``<name>.vdb.json`` next to it. The Blender side reads it
 with ``read_vdb_metadata`` instead of guessing from file names.
 
@@ -22,6 +22,7 @@ Sidecar schema (version 1)
      "right_edge": [x, y, z],
      "cell_size": [dx, dy, dz],
      "dims": [nx, ny, nz],
+     "units": "g/cm**3",             # unit of the field before any log (when known)
      "type": "vec3"}                 # only for vector grids (3 values per voxel; range = length)
   ],
   "bounds": {"left_edge": [...], "right_edge": [...]},   # union of all grids
@@ -38,6 +39,9 @@ import os
 from typing import Dict, List, Optional, Sequence
 
 import numpy as np
+
+import logging
+logger = logging.getLogger("astrocanvas")
 
 SCHEMA_VERSION = 1
 
@@ -143,6 +147,8 @@ def write_vdb(
         }
         if vector:
             entry["type"] = "vec3"   # "range" is then the range of the vector length
+        if g.get("units"):
+            entry["units"] = g["units"]
         entries.append(entry)
     vdb.write(path, grids=vdb_grids)
 
@@ -174,7 +180,7 @@ def read_vdb_metadata(vdb_path: str, required: bool = True) -> Optional[dict]:
     with open(p) as fh:
         meta = json.load(fh)
     if meta.get("astrovis_vdb") != SCHEMA_VERSION:
-        print(f"  Warning: {p} has schema version {meta.get('astrovis_vdb')}, expected {SCHEMA_VERSION}.")
+        logger.warning(f"  Warning: {p} has schema version {meta.get('astrovis_vdb')}, expected {SCHEMA_VERSION}.")
     return meta
 
 
@@ -182,7 +188,8 @@ def read_vdb_metadata(vdb_path: str, required: bool = True) -> Optional[dict]:
 # Sequence manifest: one sequence.json per export folder
 # ------------------------------------------------------------------
 MANIFEST_NAME = "sequence.json"
-MANIFEST_VERSION = 1
+MANIFEST_VERSION = 2
+SUPPORTED_MANIFEST_VERSIONS = (1, 2)
 
 
 def manifest_path(folder: str) -> str:
@@ -206,16 +213,23 @@ def read_sequence_manifest(folder: str, required: bool = False) -> Optional[dict
     Read ``folder/sequence.json`` (or the file itself if a .json path is given).
     Returns None when there is none and required=False.
 
-    Schema (version 1):
-      astrovis_sequence : 1
+    Schema (version 2; version 1 files are still read):
+      astrovis_sequence : 2
       complete          : False while the export is still running
-      object_name, field, field_range (global [min, max] over all frames), layout
+      object_name       : name of the run (pipeline "name")
+      layers            : [{name, type, kind}] one per pipeline layer (kind: volume, surface, points)
+      field_ranges      : {layer: {grid: [min, max]}} over all frames, as written (log10 if logged)
+      field, field_range: the same, when the run wrote exactly one grid
       snapshot_step     : spacing of the snapshot numbers
-      frames  : [{frame, snapshot_number, source, time, interpolated, files: [paths relative to folder]}]
-      streams : {name: {dir, frames}}: each stream is one numbered file sequence
-                ``<dir>/<name>_NNNN.vdb`` that Blender plays on one object
+      frames  : [{frame, snapshot_number, source, time, interpolated,
+                  files: [paths relative to folder],
+                  facts: {layer: {ranges, core, vertices, count, ...}}}]   per-frame values
+      streams : {name: {dir, format, frames}}: each stream is one numbered file sequence
+                ``<dir>/<name>_NNNN.vdb`` (or .h5) that Blender plays on one object
       missing_snapshot_numbers, failed_frames, unfilled_frames, irregular_gaps
-      export  : {function, arguments, astrovis_commit, written}
+      context : values computed once for the run by setup plugins
+      versions: {astrocanvas, astrocanvas_commit, python, numpy, yt, openvdb, ...}
+      export  : {function, arguments (the whole pipeline), astrovis_commit, written}
     """
     path = folder if folder.lower().endswith(".json") else manifest_path(folder)
     if not os.path.exists(path):
@@ -224,6 +238,6 @@ def read_sequence_manifest(folder: str, required: bool = False) -> Optional[dict
         return None
     with open(path) as fh:
         meta = json.load(fh)
-    if meta.get("astrovis_sequence") != MANIFEST_VERSION:
-        print(f"  Warning: {path} has manifest version {meta.get('astrovis_sequence')}, expected {MANIFEST_VERSION}.")
+    if meta.get("astrovis_sequence") not in SUPPORTED_MANIFEST_VERSIONS:
+        logger.warning(f"  Warning: {path} has manifest version {meta.get('astrovis_sequence')}, expected {MANIFEST_VERSION}.")
     return meta
