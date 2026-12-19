@@ -19,7 +19,7 @@ bfield: add animated magnetic field lines to an already built sf viewer: Cloud/C
         from snapshot to snapshot, so the same lines are followed and the page moves them smoothly in
         between (files need Bcc1-3 and vel1-3; DIR/data/lines_accuracy.json says how well each gap went).
         --crossfade: the older way, independent lines per snapshot cross-faded (Bcc1-3 only).
-strom : glass-band ion shells, colours/tone from Example/Stromgren_Ionization_Front/look.json.
+strom : glass-band ion shells, colours/tone from Example/Stromgren_Ionization_Front/blender.json (objects.shells).
 update: copy the current generic viewer.html into built folders (old pages with baked settings are
         converted to data.json + view.json; data files are not touched).
 Output: DIR/index.html (a copy of the generic viewer.html, the same page for every dataset)
@@ -355,6 +355,8 @@ def refresh_camera(out, form_value=3.3, zoom_snapshots=40.0):
 def stromgren(npz, out, inline, look_path):
     d = np.load(npz); m = json.load(open(str(npz).replace(".npz", ".json")))
     look = json.load(open(look_path))
+    if "objects" in look:            # blender.json: the glass-band object holds layers and tone
+        look = next(o for o in look["objects"].values() if o.get("type") == "glass_bands")
     layers, chans = [], []
     for L, name in zip(m["layers"], m["names"]):
         rng = 1.0 if L["mode"] == "contour" else 1.5
@@ -371,7 +373,7 @@ def stromgren(npz, out, inline, look_path):
                 fade=[0.42, 0.5], views=dict(default=float(np.linalg.norm(cam)), close=1.0, inside=0.3), camdir=cam)
     return write(meta, [pack(q, q.shape[1])], out, inline, "Strömgren ionisation front",
                  "SWIFT/CHIMES snapshot 0060 · nitrogen ion shells · glass-band look",
-                 "Shells and colours from pipeline.json and look.json: NI contour 0.5, NII/NIII ridge 0.9, NIV contour 0.6. "
+                 "Shells and colours from pipeline.json and blender.json: NI contour 0.5, NII/NIII ridge 0.9, NIV contour 0.6. "
                  "Each shell is integrated on its own, normalised to its 99.95th percentile, face-on parts dimmed and merged with a per-pixel max, "
                  "like composite_glass_bands.",
                  "An interactive 3D viewer for an ionisation front around a star, drawn with WebGL in the browser. "
@@ -384,7 +386,7 @@ if __name__ == "__main__":
     ap.add_argument("--form-value", type=float, default=3.3, help="sf: peak log10 rho at which the auto camera starts flying in")
     ap.add_argument("--zoom-snapshots", type=float, default=40.0, help="sf: snapshots the auto camera takes to reach the inner view")
     ap.add_argument("--crossfade", action="store_true", help="bfield: independent lines per snapshot, cross-faded (no velocity needed)")
-    ap.add_argument("--look", default=str(HERE.parent / "Example" / "Stromgren_Ionization_Front" / "look.json"))
+    ap.add_argument("--look", default=str(HERE.parent / "Example" / "Stromgren_Ionization_Front" / "blender.json"))
     ap.add_argument("--out")
     a = ap.parse_args()
     if a.kind == "sf":

@@ -2,7 +2,7 @@
 
 What the three examples look like once rendered. Each section has a short video and a few stills.
 
-- **Blender** images come from the example `*_Blender.py` scripts (Cycles or Eevee).
+- **Blender** images come from each example's `blender.json`, built by `blender_scene.py` (Cycles or Eevee).
 - **Viewer** images and videos are recorded from the [interactive viewers](Viewers.md) (WebGL in the browser), which
   use the same bands and colours as the Blender scripts with simpler lighting.
 
@@ -36,7 +36,7 @@ collapsing core (the **Auto camera**, same path as the Blender example's `VIEW=t
 ## Strömgren ionisation front
 
 SWIFT/CHIMES SPH snapshot 0060: shells of nitrogen ions around an ionising source, rendered as coloured glass bands
-(`look.json`).
+(`blender.json`).
 
 <video controls muted loop playsinline preload="metadata" width="100%" poster="../assets/gallery/stromgren_turntable_poster.jpg">
   <source src="../assets/gallery/stromgren_turntable.mp4" type="video/mp4">
@@ -74,4 +74,4 @@ spray as a volume, debris as points, all coloured by temperature.
 
 - Stills from a viewer: the **Save PNG (2×)** button in its side panel.
 - Videos from a viewer: the recording script `Tools/record_viewer.js` (see its header for usage).
-- Blender frames: run an example's `*_Blender.py` script, or open its `.blend` and render.
+- Blender frames: run `blender_scene.py` on an example's `blender.json`, or open its `.blend` and render.

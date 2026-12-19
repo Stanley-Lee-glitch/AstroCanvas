@@ -15,7 +15,8 @@
 #   PYTHON         Python with yt + openvdb for the backend
 #   RES            render size, e.g. RES=400,300 for a quick test (default 800,600)
 #   SKIP_BACKEND=1 only render what is already in Output/Stromgren/
-#   REUSE_LAYERS=1 with SKIP_BACKEND=1: only redo the colour composite (see Stromgren_Blender.py)
+#   REUSE_LAYERS=1 with SKIP_BACKEND=1: only redo the colour composite (objects.shells.reuse_layers in blender.json)
+#   BLENDER_SET    more blender.json changes for this run, e.g. BLENDER_SET="objects.shells.samples=16"
 
 set -u
 cd "$(dirname "$0")"
@@ -25,6 +26,12 @@ PYTHON=${PYTHON:-python}
 export PYTHONUNBUFFERED=1
 OUT=Output/Stromgren
 mkdir -p "$OUT" Render
+
+# blender.json changes from the environment (--set key=value for ../../blender_scene.py)
+BSET=()
+[ -n "${RES:-}" ] && BSET+=(--set "render.resolution=[$RES]")
+[ "${REUSE_LAYERS:-0}" = "1" ] && BSET+=(--set "objects.shells.reuse_layers=true")
+for s in ${BLENDER_SET:-}; do BSET+=(--set "$s"); done
 
 # The export rewrites Output/sequence.json after every finished frame.
 done_frames() { "$PYTHON" -c "import json; print(' '.join(str(f['frame']) for f in json.load(open('Output/sequence.json'))['frames']))" 2>/dev/null; }
@@ -59,7 +66,7 @@ while true; do
     fi
     echo "Rendering frame $frame"
     FRAME_START=$frame FRAME_END=$frame GALLIUM_DRIVER=llvmpipe "$BLENDER" -b --factory-startup \
-        --python Stromgren_Blender.py >> Render/blender.log 2>&1 \
+        --python ../../blender_scene.py -- blender.json "${BSET[@]}" >> Render/blender.log 2>&1 \
         || echo "  Blender failed on frame $frame (see Render/blender.log)"
     frame=$((frame + 1))
 done
