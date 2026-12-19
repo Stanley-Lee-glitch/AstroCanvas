@@ -4,15 +4,18 @@ Planet Impact plugin for astrocanvas run (named in pipeline.json under "plugins"
 This file only does the calculations. What is written each frame, and from which
 field, is declared in pipeline.json:
 
-  ops      phase_fields (Backend/plugin/aneos_phase.py) material state of every particle from the ANEOS tables
-  setup    impact_center             box centred on the target body, density unit in g/cm3
-  compute  impact_fields             per particle: condensed and vapour mass, log T, spray, ...
-           deposit (built in)        those fields onto the "planet" and "gas" grids
-           gas_temperature           log T of the gas grid, 3 (1000 K) where it is empty
-           debris                    condensed particles outside the surface
-  layers   volume "Impact_gas"       grids vapour, spray, logT
-           surface "Impact_surface"  condensed density isosurface, with logT, melt, vapour_fraction
-           particles "Impact_debris" debris particles (same file as the surface: Impact_mesh)
+  calculation (one ordered list, run on every snapshot)
+    phase_fields (Backend/plugin/aneos_phase.py)  material state of every particle from the ANEOS tables
+    impact_center (once: true)  first snapshot only: box centred on the target body, density unit in g/cm3
+    impact_fields               per particle: condensed and vapour mass, log T, spray, ...
+    deposit (built in)          those fields onto the "planet" and "gas" grids
+    gas_temperature             log T of the gas grid, 3 (1000 K) where it is empty
+    debris                      condensed particles outside the surface
+  export objects (one file each per frame)
+    volume "Impact_gas"         grids vapour, spray, logT              -> Impact_gas/Impact_gas_NNNN.vdb
+    surface "Impact_surface"    condensed density isosurface, with logT, melt, vapour_fraction
+                                                                       -> Impact_surface/Impact_surface_NNNN.h5
+    particles "Impact_debris"   debris particles                       -> Impact_debris/Impact_debris_NNNN.h5
 """
 import numpy as np
 from scipy.ndimage import map_coordinates
@@ -20,12 +23,13 @@ from scipy.ndimage import map_coordinates
 from astrocanvas.backend import register
 
 
-@register("setup", "impact_center")
-def impact_center(first, options, cfg):
+@register("op", "impact_center")
+def impact_center(first, options, context):
     """
     One fixed box for the whole sequence, centred on the target body at the first snapshot
     (the mass-weighted centre of its solid particles). The target barely moves in this run,
     so the camera can stay put; no per-frame recentring. Also the density unit in g/cm3.
+    Run it with "once": true: its results go into the context for the later steps.
     """
     solid = first["phase_state"] == 0
     center = np.average(first.coordinates[solid], axis=0, weights=first.masses[solid])

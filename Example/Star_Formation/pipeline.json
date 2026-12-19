@@ -1,20 +1,27 @@
 {
-  "_comment": "Star Formation: Athena++ AMR snapshots -> one seamless VDB sequence per AMR level. Run: astrocanvas run pipeline.json (or python ../../cli.py run pipeline.json). Render with Star_Formation_Blender.py.",
-  "name": "Star_Formation",
-  "input": {"dir": "Data", "pattern": "*.athdf"},
-  "load": {
+  "_comment": "Star Formation: Athena++ AMR snapshots -> one seamless VDB sequence per AMR level. Run: astrocanvas run pipeline.json (or python ../../cli.py run pipeline.json). Render with blender_scene.py and blender.json.",
+
+  "snapshot": {
+    "name": "Star_Formation",
+    "input": {"dir": "Data", "pattern": "*.athdf"}
+  },
+
+  "loading": {
     "type": "volume",
     "fields": ["density"],
     "layout": "levels",
     "_layout": "levels: each AMR level becomes one complete grid (cells under a finer level hold its average)"
   },
-  "layers": [
-    {
-      "type": "volume",
-      "log": true,
-      "_comment": "Output/Star_Formation_level_<L>/Star_Formation_level_<L>_NNNN.vdb; each sidecar stores the level box, the next finer box and the core, which Blender uses to blend levels and follow the core"
-    }
-  ],
-  "space": {"scale": 100},
-  "output": {"dir": "Output"}
+
+  "export": {
+    "space": {"scale": 100},
+    "output": {"dir": "Output"},
+    "objects": [
+      {
+        "type": "volume",
+        "log": true,
+        "_comment": "Output/Star_Formation_level_<L>/Star_Formation_level_<L>_NNNN.vdb; each sidecar stores the level box, the next finer box and the core, which Blender uses to blend levels and follow the core"
+      }
+    ]
+  }
 }

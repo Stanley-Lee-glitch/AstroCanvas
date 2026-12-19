@@ -54,50 +54,60 @@ def snapshots(tmp_path, monkeypatch):
     return make
 
 
-def _cfg(tmp_path, **kw):
-    cfg = {"name": "Obj", "input": {"dir": str(tmp_path / "Data"), "pattern": "*.hdf5"},
-           "output": {"dir": str(tmp_path / "Output")}}
-    cfg.update(kw)
+def _cfg(tmp_path, loading=None, calculation=None, objects=(), space=None, output=None, frames=None,
+         plugins=None, **extra):
+    """A pipeline in the four-section layout, reading tmp_path/Data and writing tmp_path/Output."""
+    cfg = {"snapshot": {"name": "Obj", "input": {"dir": str(tmp_path / "Data"), "pattern": "*.hdf5"}},
+           "loading": loading or {"type": "particles", "ptype": "io"},
+           "calculation": calculation or [],
+           "export": {"output": dict({"dir": str(tmp_path / "Output")}, **(output or {})), "objects": list(objects)}}
+    if frames:
+        cfg["snapshot"]["frames"] = frames
+    if space:
+        cfg["export"]["space"] = space
+    if plugins:
+        cfg["plugins"] = plugins
+    cfg.update(extra)
     return cfg
 
 
 def test_check_lists_every_problem(tmp_path):
     (tmp_path / "Data").mkdir()
     problems = pipeline.check(_cfg(tmp_path, colour={}, frames={"start": -1},
-                                   load={"type": "particles", "ptypee": "io"},
-                                   layers=[{"type": "surface"}, {"type": "nope"}],
+                                   loading={"type": "particles", "ptypee": "io"},
+                                   objects=[{"type": "surface"}, {"type": "nope"}],
                                    space={"scale": 2, "fit": 1}))
     text = "\n".join(problems)
-    assert "Unknown section(s) ['colour']" in text
-    assert "frames.start" in text
+    assert "pipeline.json: unknown option(s) ['colour']" in text
+    assert "snapshot.frames.start" in text
     assert "unknown option(s) ['ptypee']" in text
     assert "needs a \"threshold\"" in text
-    assert "No layer plugin named 'nope'" in text
+    assert "No object plugin named 'nope'" in text
     assert "fit or scale" in text
-    ok = _cfg(tmp_path, load={"type": "particles", "ptype": "io"},
-              layers=[{"type": "surface", "threshold": 1.0, "_comment": "ignored"}])
+    ok = _cfg(tmp_path, loading={"type": "particles", "ptype": "io"},
+              objects=[{"type": "surface", "threshold": 1.0, "_comment": "ignored"}])
     assert pipeline.check(ok) == []
 
 
 def test_surface_from_particles_with_gap_and_manifest_v2(tmp_path, snapshots):
     snapshots("par")
-    r = pipeline.run(_cfg(tmp_path, load={"type": "particles", "ptype": "io"},
-                          layers=[{"type": "surface", "field": "density", "threshold": 0.5, "res": 20}],
+    r = pipeline.run(_cfg(tmp_path, loading={"type": "particles", "ptype": "io"},
+                          objects=[{"type": "surface", "field": "density", "threshold": 0.5, "res": 20}],
                           space={"center": True, "scale": 10}))
     assert r["interpolated_frames"] == [2] and [e["frame"] for e in r["exports"]] == [0, 1, 2, 3, 4]
     m = json.load(open(tmp_path / "Output" / "sequence.json"))
-    assert m["astrovis_sequence"] == 2 and m["complete"] and m["layers"] == [{"name": "Obj", "type": "surface", "kind": "surface"}]
+    assert m["astrovis_sequence"] == 2 and m["complete"] and m["objects"] == [{"name": "Obj", "type": "surface", "kind": "surface"}]
     assert m["streams"]["Obj"] == {"dir": "Obj", "format": "h5", "frames": [0, 1, 2, 3, 4]}
     assert m["frames"][2]["interpolated"] and m["frames"][0]["facts"]["Obj"]["vertices"] > 0
-    assert m["export"]["function"] == "astrocanvas.run" and m["export"]["arguments"]["layers"][0]["threshold"] == 0.5
+    assert m["export"]["function"] == "astrocanvas.run" and m["export"]["arguments"]["export"]["objects"][0]["threshold"] == 0.5
     v = np.asarray(load_h5(str(tmp_path / "Output" / "Obj" / "Obj_0000.h5"))["Obj"][0].vertices)
     assert np.abs(v).max() <= 10.0 + 1e-6      # world units: centred box of side 2, times 10
 
 
 def test_particles_layer_is_not_interpolated(tmp_path, snapshots):
     snapshots("par")
-    r = pipeline.run(_cfg(tmp_path, load={"type": "particles", "ptype": "io", "fields": ["frac"]},
-                          layers=[{"type": "particles", "fields": ["frac"]}]))
+    r = pipeline.run(_cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["frac"]},
+                          objects=[{"type": "particles", "fields": ["frac"]}]))
     assert r["interpolated_frames"] == [] and r["unfilled_frames"] == [2]
     assert os.path.exists(tmp_path / "Output" / "Obj" / "Obj_0004.h5")
 
@@ -115,36 +125,36 @@ def double_frac(data, options, context):
     return data
 double_frac.options = {"factor": 2.0}
 
-@register("layer", "stats")
+@register("object", "stats")
 class Stats:
     kind = "table"
     options = {"field": "frac2"}
     def prepare(self, data, o, cfg, context):
         return data
     def write(self, data, name, frame, o, cfg, context):
-        path = os.path.join(cfg["output"]["dir"], name, f"{name}_{frame:04d}.json")
+        path = os.path.join(cfg["export"]["output"]["dir"], name, f"{name}_{frame:04d}.json")
         os.makedirs(os.path.dirname(path), exist_ok=True)
         json.dump({"max": float(data.fields[o["field"]].max())}, open(path, "w"))
         return {"files": [path], "facts": {"max": float(data.fields[o["field"]].max())}}
 ''')
-    cfg = _cfg(tmp_path, load={"type": "particles", "ptype": "io", "fields": ["frac"]},
-               ops=[{"op": "double_frac", "factor": 3.0}], layers=[{"type": "stats"}],
+    cfg = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["frac"]},
+               calculation=[{"op": "double_frac", "factor": 3.0}], objects=[{"type": "stats"}],
                plugins=[str(plugin)])
     with open(tmp_path / "pipeline.json", "w") as fh:
         json.dump(cfg, fh)
     assert pipeline.check(str(tmp_path / "pipeline.json")) == []
     r = pipeline.run(str(tmp_path / "pipeline.json"))
     assert r["exports"][0]["facts"]["Obj"]["max"] == pytest.approx(3.0, rel=0.05)
-    assert "stats" in pipeline.available("layer")
+    assert "stats" in pipeline.available("object")
 
 
 def test_resume_skips_finished_frames(tmp_path, snapshots):
     snapshots("par", numbers=(0, 1, 2))
-    cfg = _cfg(tmp_path, load={"type": "particles", "ptype": "io"},
-               layers=[{"type": "surface", "threshold": 0.5, "res": 16}])
+    cfg = _cfg(tmp_path, loading={"type": "particles", "ptype": "io"},
+               objects=[{"type": "surface", "threshold": 0.5, "res": 16}])
     pipeline.run(cfg)
     os.remove(tmp_path / "Output" / "Obj" / "Obj_0001.h5")
-    r = pipeline.run(cfg, output={"resume": True})
+    r = pipeline.run(cfg, export={"output": {"resume": True}})
     assert r["resumed_frames"] == [0, 2] and [e["frame"] for e in r["exports"]] == [0, 1, 2]
     assert os.path.exists(tmp_path / "Output" / "Obj" / "Obj_0001.h5")
 
@@ -154,8 +164,8 @@ def test_resume_skips_finished_frames(tmp_path, snapshots):
 def test_workers_give_the_same_files(tmp_path, snapshots):
     snapshots("par")
     layers = [{"type": "surface", "threshold": 0.5, "res": 16}]
-    a = pipeline.run(_cfg(tmp_path, load={"type": "particles", "ptype": "io"}, layers=layers))
-    b = pipeline.run(_cfg(tmp_path, load={"type": "particles", "ptype": "io"}, layers=layers,
+    a = pipeline.run(_cfg(tmp_path, loading={"type": "particles", "ptype": "io"}, objects=layers))
+    b = pipeline.run(_cfg(tmp_path, loading={"type": "particles", "ptype": "io"}, objects=layers,
                           output={"dir": str(tmp_path / "Par"), "workers": 2}))
     assert [e["frame"] for e in b["exports"]] == [0, 1, 2, 3, 4] and b["interpolated_frames"] == [2]
     for f in range(5):
@@ -167,8 +177,8 @@ def test_workers_give_the_same_files(tmp_path, snapshots):
 def test_volume_levels_end_to_end(tmp_path, snapshots):
     pytest.importorskip("openvdb")
     snapshots("amr")
-    r = pipeline.run(_cfg(tmp_path, load={"type": "volume", "layout": "levels"},
-                          layers=[{"type": "volume", "log": True}], space={"scale": 100}))
+    r = pipeline.run(_cfg(tmp_path, loading={"type": "volume", "layout": "levels"},
+                          objects=[{"type": "volume", "log": True}], space={"scale": 100}))
     m = json.load(open(tmp_path / "Output" / "sequence.json"))
     assert sorted(m["streams"]) == ["Obj_level_0", "Obj_level_1"]
     assert m["field"] == "density" and m["field_range"][1] == pytest.approx(np.log10(5.01), abs=0.01)
@@ -181,10 +191,11 @@ def test_cli_check_and_set(tmp_path, capsys):
     from astrocanvas.cli import main, _set
     (tmp_path / "Data").mkdir()
     good = tmp_path / "good.json"
-    good.write_text(json.dumps({"input": {"dir": "Data"}, "load": {"type": "particles"},
-                                "layers": [{"type": "particles"}]}))
+    good.write_text(json.dumps({"snapshot": {"input": {"dir": "Data"}}, "loading": {"type": "particles"},
+                                "export": {"objects": [{"type": "particles"}]}}))
     bad = tmp_path / "bad.json"
-    bad.write_text(json.dumps({"input": {"dir": "Data"}, "layers": [{"type": "volume", "colour": 1}]}))
+    bad.write_text(json.dumps({"snapshot": {"input": {"dir": "Data"}},
+                               "export": {"objects": [{"type": "volume", "colour": 1}]}}))
     assert main(["check", str(good)]) == 0
     assert main(["check", str(bad)]) == 1 and "colour" in capsys.readouterr().out
     o = {}
@@ -193,16 +204,18 @@ def test_cli_check_and_set(tmp_path, capsys):
 
 
 def test_several_objects_per_frame_from_plugin_fields(tmp_path, snapshots):
-    """A plugin op only returns arrays; deposit builds a named grid; built-in layers write
-    a surface (with sampled attributes) and selected particles into one shared file."""
+    """A plugin op only returns arrays; a "once" step puts a centre in the context; deposit
+    builds a named grid; a surface (with sampled attributes) and selected particles are
+    written, each object to its own file."""
     snapshots("par", numbers=(0, 1))
     plugin = tmp_path / "calc.py"
     plugin.write_text('''
 import numpy as np
 from astrocanvas.backend import register
 
-@register("setup", "middle")
-def middle(data, options, cfg):
+@register("op", "middle")
+def middle(data, options, context):
+    assert "hot" in data.fields.keys()          # runs after "split", in its place in the list
     return {"middle": [0.0, 0.0, 0.0]}
 middle.options = {}
 
@@ -216,36 +229,53 @@ def double_grid(p, o, context):
     return {"g/twice": 2 * p.grids["g"].fields["frac"]}
 double_grid.options = {}
 ''')
-    cfg = _cfg(tmp_path, load={"type": "particles", "ptype": "io", "fields": ["frac"]},
-               setup=[{"type": "middle"}],
-               compute=[{"op": "split", "cut": 0.3},
-                        {"op": "deposit", "grid": "g", "field": "density", "res": 20,
-                         "box": {"center": "context:middle", "size": 1.6}, "blur": 0.5},
-                        {"op": "deposit", "grid": "g", "field": "frac"},
-                        {"op": "double_grid"}],
-               layers=[{"type": "surface", "name": "Surf", "grid": "g", "field": "density", "threshold": 0.5,
-                        "attributes": {"twice": "twice", "frac_in": {"field": "frac", "inward": 1.0}},
-                        "file": "Both"},
-                       {"type": "particles", "name": "Hot", "where": "hot", "origin": "context:middle",
-                        "fields": ["frac", "inner"], "file": "Both"}],
+    cfg = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["frac"]},
+               calculation=[{"op": "split", "cut": 0.3},
+                            {"op": "middle", "once": True},
+                            {"op": "deposit", "grid": "g", "field": "density", "res": 20,
+                             "box": {"center": "context:middle", "size": 1.6}, "blur": 0.5},
+                            {"op": "deposit", "grid": "g", "field": "frac"},
+                            {"op": "double_grid"}],
+               objects=[{"type": "surface", "name": "Surf", "grid": "g", "field": "density", "threshold": 0.5,
+                         "attributes": {"twice": "twice", "frac_in": {"field": "frac", "inward": 1.0}}},
+                        {"type": "particles", "name": "Hot", "where": "hot", "origin": "context:middle",
+                         "fields": ["frac", "inner"]}],
                plugins=[str(plugin)])
     assert pipeline.check(cfg) == []
     r = pipeline.run(cfg)
     rec = r["exports"][0]
-    assert len(rec["files"]) == 1 and rec["files"][0].endswith("Both_0000.h5")
-    objs = load_h5(str(tmp_path / "Output" / "Both" / "Both_0000.h5"))
-    surf, hot = objs["Surf"][0], objs["Hot"][0]
+    assert [os.path.basename(f) for f in rec["files"]] == ["Surf_0000.h5", "Hot_0000.h5"]
+    surf = load_h5(str(tmp_path / "Output" / "Surf" / "Surf_0000.h5"))["Surf"][0]
+    hot = load_h5(str(tmp_path / "Output" / "Hot" / "Hot_0000.h5"))["Hot"][0]
     assert set(surf.attributes) >= {"twice", "frac_in"} and len(surf.attributes["twice"]) == len(surf.vertices)
     assert hot.N > 0 and np.all(np.asarray(hot.fields["frac"]) > 0.3) and set(hot.fields.keys()) == {"frac", "inner"}
+    m = json.load(open(tmp_path / "Output" / "sequence.json"))
+    assert m["context"]["middle"] == [0.0, 0.0, 0.0]
+
+
+def test_old_layout_gives_a_hint(tmp_path):
+    (tmp_path / "Data").mkdir()
+    old = {"input": {"dir": "Data"}, "load": {"type": "particles"}, "layers": [{"type": "particles", "file": "x"}]}
+    problems = pipeline.check(old)
+    assert len(problems) == 1 and "old layout" in problems[0]
+    assert "load -> loading" in problems[0] and "layers -> export.objects" in problems[0]
+    with pytest.raises(ValueError, match="old layout"):
+        pipeline.load_config(old)
+
+
+def test_shared_file_option_is_gone(tmp_path):
+    (tmp_path / "Data").mkdir()
+    problems = pipeline.check(_cfg(tmp_path, objects=[{"type": "particles", "file": "Both"}]))
+    assert any("unknown option(s) ['file']" in p for p in problems)
 
 
 def test_cli_sets_list_entries(tmp_path):
     from astrocanvas.cli import _apply_list_sets, _set
     p = tmp_path / "p.json"
-    p.write_text(json.dumps({"compute": [{"op": "a"}, {"op": "deposit", "box": {"center": [0, 0, 0], "size": 2}}],
-                             "layers": [{"type": "volume"}]}))
+    p.write_text(json.dumps({"calculation": [{"op": "a"}, {"op": "deposit", "box": {"center": [0, 0, 0], "size": 2}}],
+                             "export": {"objects": [{"type": "volume"}], "output": {"dir": "Output"}}}))
     o = {}
-    _set(o, "compute.1.box.size=5"); _set(o, "layers.0.res=64"); _set(o, "output.dir=X")
+    _set(o, "calculation.1.box.size=5"); _set(o, "export.objects.0.res=64"); _set(o, "export.output.dir=X")
     o = _apply_list_sets(str(p), o)
-    assert o["compute"][1]["box"] == {"center": [0, 0, 0], "size": 5}
-    assert o["layers"] == [{"type": "volume", "res": 64}] and o["output"] == {"dir": "X"}
+    assert o["calculation"][1]["box"] == {"center": [0, 0, 0], "size": 5}
+    assert o["export"]["objects"] == [{"type": "volume", "res": 64}] and o["export"]["output"] == {"dir": "X"}

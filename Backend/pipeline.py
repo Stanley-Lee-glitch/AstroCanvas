@@ -5,26 +5,28 @@ Run a whole export from one settings file: ``pipeline.json``.
     astrocanvas.run("pipeline.json")       # Python, same thing
 
 A pipeline says what to compute; how it looks (colours, camera) lives in Blender or
-view.json, so a look change never re-runs this. Every snapshot goes through the same
-stages, and every stage is a plugin picked by name:
+view.json, so a look change never re-runs this. It has four sections, in the order
+the work happens, plus the plugin files it uses:
 
-    input   which files           {"dir": "Data", "pattern": "*.athdf"}
-    load    file -> data          loader plugin: "volume" (AMR grids) or "particles" (SPH)
-    ops     data -> data          op plugins, in order: "phase_fields", or your own
-    setup   once                  setup plugins on the first snapshot (after the ops)
-    compute data -> named results ops run every frame after setup: your plugin's calculations
-                                  ({name: array} per particle) and "deposit" onto named grids
-    layers  data -> files         layer plugins, one entry per output object:
-                                  "volume" (VDB), "surface" (mesh), "particles";
-                                  several per frame, each naming the grid or fields it uses
-    space   data -> world units   {"scale": s} | {"center": true} | {"fit": L}
-    output  where and how         {"dir": "Output", "workers": 4, "resume": true}
+    plugins       Python files that register more steps (bare name = Backend/plugin/<name>.py)
+    snapshot      which files      {"name": "Impact", "input": {"dir": "Data", "pattern": "*.hdf5"},
+                                    "frames": {"start", "end", "interpolate", "max_gap"}}
+    loading       file -> data     {"type": "volume" (AMR grids) | "particles" (SPH), ...}
+    calculation   data -> data     one ordered list of steps, each {"op": name, ...options}.
+                                   A step with "once": true runs only on the first snapshot,
+                                   at its place in the list; what it returns goes into the
+                                   context, which later steps read as "context:<key>".
+    export        data -> files    {"space": {...}, "output": {"dir", "workers", "resume"},
+                                    "objects": [one entry per object: "volume" (VDB),
+                                                "surface" (mesh .h5), "particles" (.h5)]}
+                                   Each object writes its own file per frame:
+                                   <output>/<object name>/<object name>_NNNN.vdb or .h5
 
 A minimal pipeline:
 
-    {"input":  {"dir": "Data", "pattern": "*.athdf"},
-     "load":   {"type": "volume", "fields": ["density"], "layout": "levels"},
-     "layers": [{"type": "volume", "log": true}]}
+    {"snapshot": {"input": {"dir": "Data", "pattern": "*.athdf"}},
+     "loading":  {"type": "volume", "fields": ["density"], "layout": "levels"},
+     "export":   {"objects": [{"type": "volume", "log": true}]}}
 
 Everything not given has a default (``DEFAULTS`` below and each plugin's ``options``).
 ``check(config)`` lists every problem before anything runs.
@@ -38,11 +40,8 @@ Your own plugin is a Python file named in ``"plugins"``; it registers functions:
         return {"T": ...}                # new particle field(s); "grid/field" for a grid field
 
 Plugin kinds: "loader", "derived" (field getters built from the first snapshot),
-"op", "setup" (run once on the first snapshot, results go into the context),
-"layer" (a class with ``options``, ``prepare`` and ``write``).
-Ops listed under "compute" run after setup, so they can use its results; a layer
-names what it writes ({"type": "volume", "grid": "gas"}, {"type": "particles",
-"where": "debris"}), so one frame can hold several objects.
+"op" (a calculation step) and "object" (an export object: a class with ``options``,
+``prepare`` and ``write``).
 """
 
 import copy
@@ -84,7 +83,7 @@ def set_log_level(level) -> None:
 # Registry
 # ==================================================================
 
-KINDS = ("loader", "derived", "op", "setup", "layer")
+KINDS = ("loader", "derived", "op", "object")
 _REGISTRY: Dict[str, Dict[str, object]] = {k: {} for k in KINDS}
 
 
@@ -127,19 +126,25 @@ def load_plugin_file(path: str) -> None:
 # ==================================================================
 
 DEFAULTS = {
-    "name": None,                 # object name; default: the output folder's parent folder name
-    "input": {"dir": "Data", "pattern": None},
-    "frames": {"start": None, "end": None, "interpolate": True, "max_gap": 3},
-    "load": {"type": "volume"},
-    "ops": [],
-    "setup": [],
-    "compute": [],
-    "layers": [],
-    "space": {},
-    "output": {"dir": "Output", "workers": 1, "resume": False},
     "plugins": [],
+    "snapshot": {
+        "name": None,             # default: the folder that holds pipeline.json's output folder
+        "input": {"dir": "Data", "pattern": None},
+        "frames": {"start": None, "end": None, "interpolate": True, "max_gap": 3},
+    },
+    "loading": {"type": "volume"},
+    "calculation": [],
+    "export": {
+        "space": {},
+        "output": {"dir": "Output", "workers": 1, "resume": False},
+        "objects": [],
+    },
 }
-_SECTIONS_DICT = ("input", "frames", "load", "space", "output")
+SECTION_KEYS = {"snapshot": ("name", "input", "frames"), "export": ("space", "output", "objects")}
+OLD_LAYOUT = {"name": "snapshot.name", "input": "snapshot.input", "frames": "snapshot.frames",
+              "load": "loading", "ops": "calculation", "setup": "calculation (with \"once\": true)",
+              "compute": "calculation", "layers": "export.objects", "space": "export.space",
+              "output": "export.output"}
 
 
 def _merge(defaults: dict, given: dict) -> dict:
@@ -150,6 +155,17 @@ def _merge(defaults: dict, given: dict) -> dict:
         else:
             out[k] = copy.deepcopy(v)
     return out
+
+
+def old_layout_hint(given: dict) -> Optional[str]:
+    """A sentence on how to move an old-layout pipeline.json (top-level load/ops/layers...) over."""
+    old = [k for k in given if k in OLD_LAYOUT]
+    if not old:
+        return None
+    moves = ", ".join(f"{k} -> {OLD_LAYOUT[k]}" for k in old)
+    return ("This pipeline.json uses the old layout. Sections are now snapshot, loading, calculation "
+            f"and export (see Documentation/Pipeline/pipeline_json.md). Move: {moves}. Every \"file\" "
+            "option goes away (each object writes its own file).")
 
 
 def load_config(config: Union[str, dict], overrides: Optional[dict] = None) -> dict:
@@ -165,16 +181,20 @@ def load_config(config: Union[str, dict], overrides: Optional[dict] = None) -> d
         base = os.path.dirname(path)
     else:
         given, base = dict(config), os.getcwd()
+    hint = old_layout_hint(given)
+    if hint:
+        raise ValueError(hint)
     cfg = _merge(DEFAULTS, given)
     if overrides:
         cfg = _merge(cfg, overrides)
     absolute = lambda p: p if p is None or os.path.isabs(p) else os.path.normpath(os.path.join(base, p))
-    cfg["input"]["dir"] = absolute(cfg["input"]["dir"])
-    cfg["output"]["dir"] = absolute(cfg["output"]["dir"])
+    snap, exp = cfg["snapshot"], cfg["export"]
+    snap["input"]["dir"] = absolute(snap["input"]["dir"])
+    exp["output"]["dir"] = absolute(exp["output"]["dir"])
     cfg["plugins"] = [_plugin_path(p, absolute) for p in cfg["plugins"]]
     cfg["_base"] = base
-    if cfg["name"] is None:
-        cfg["name"] = os.path.basename(os.path.dirname(cfg["output"]["dir"].rstrip(os.sep))) or "Object"
+    if snap["name"] is None:
+        snap["name"] = os.path.basename(os.path.dirname(exp["output"]["dir"].rstrip(os.sep))) or "Object"
     _ensure_plugins(cfg)
     return cfg
 
@@ -201,101 +221,117 @@ def _ensure_plugins(cfg: dict) -> None:
             _loaded_plugin_files.add(p)
 
 
-def _layer_name(cfg: dict, i: int, layer: dict) -> str:
-    if layer.get("name"):
-        return layer["name"]
-    return cfg["name"] if len(cfg["layers"]) == 1 else f"{cfg['name']}_{layer.get('type')}{i}"
+def output_dir(cfg: dict) -> str:
+    return cfg["export"]["output"]["dir"]
+
+
+def object_name(cfg: dict, i: int, obj: dict) -> str:
+    """The object's "name", or the pipeline's name (one object), or <name>_<type><i>."""
+    if obj.get("name"):
+        return obj["name"]
+    name = cfg["snapshot"]["name"]
+    return name if len(cfg["export"]["objects"]) == 1 else f"{name}_{obj.get('type')}{i}"
+
+
+STEP_KEYS = ("type", "name", "op", "once")
 
 
 def _options(plugin, given: dict, where: str, problems: List[str]) -> dict:
     """Plugin defaults + given options; unknown keys are reported."""
     defaults = getattr(plugin, "options", {}) or {}
     given = {k: v for k, v in given.items() if not str(k).startswith("_")}   # "_comment" etc.
-    unknown = set(given) - set(defaults) - {"type", "name", "op"}
+    unknown = set(given) - set(defaults) - set(STEP_KEYS)
     if unknown:
         problems.append(f"{where}: unknown option(s) {sorted(unknown)}; known: {sorted(defaults)}")
     out = copy.deepcopy(defaults)
-    out.update({k: v for k, v in given.items() if k not in ("type", "name", "op")})
+    out.update({k: v for k, v in given.items() if k not in STEP_KEYS})
     return out
+
+
+def _unknown_keys(node: dict, known, where: str, problems: List[str]) -> None:
+    bad = {k for k in node if not str(k).startswith("_")} - set(known)
+    if bad:
+        problems.append(f"{where}: unknown option(s) {sorted(bad)}; known: {sorted(known)}")
 
 
 def check(config: Union[str, dict], raise_on_error: bool = False) -> List[str]:
     """
     Every problem in a pipeline, as plain sentences (empty list = fine to run).
     Checks section names, plugin names, plugin options, frame numbers, the space rule,
-    layer names and whether the input folder has snapshots.
+    object names and whether the input folder has snapshots.
     """
     problems: List[str] = []
     try:
         cfg = config if isinstance(config, dict) and "_checked" in config else load_config(config)
-    except Exception as e:     # unreadable json, missing plugin file
+    except Exception as e:     # unreadable json, old layout, missing plugin file
         problems.append(f"Could not read the pipeline: {e}")
         cfg = None
     if cfg is not None:
-        unknown = {k for k in cfg if not k.startswith("_")} - set(DEFAULTS)
-        if unknown:
-            problems.append(f"Unknown section(s) {sorted(unknown)}; known: {sorted(DEFAULTS)}")
-        for sec in _SECTIONS_DICT:
+        _unknown_keys(cfg, DEFAULTS, "pipeline.json", problems)
+        for sec in ("snapshot", "loading", "export"):
             if not isinstance(cfg[sec], dict):
                 problems.append(f"\"{sec}\" must be an object {{...}}.")
-        for k in {k for k in cfg["frames"] if not k.startswith("_")} - set(DEFAULTS["frames"]):
-            problems.append(f"frames: unknown option {k!r}; known: {sorted(DEFAULTS['frames'])}")
+        if not isinstance(cfg["calculation"], list):
+            problems.append("\"calculation\" must be a list of steps [{\"op\": ...}, ...].")
+            cfg["calculation"] = []
+        snap, exp = cfg["snapshot"], cfg["export"]
+        _unknown_keys(snap, SECTION_KEYS["snapshot"], "snapshot", problems)
+        _unknown_keys(exp, SECTION_KEYS["export"], "export", problems)
+        _unknown_keys(snap["frames"], DEFAULTS["snapshot"]["frames"], "snapshot.frames", problems)
         for k in ("start", "end"):
-            v = cfg["frames"].get(k)
+            v = snap["frames"].get(k)
             if v is not None and (not isinstance(v, int) or v < 0):
-                problems.append(f"frames.{k} must be a frame number >= 0 or null, not {v!r}.")
-        for k in {k for k in cfg["output"] if not k.startswith("_")} - set(DEFAULTS["output"]):
-            problems.append(f"output: unknown option {k!r}; known: {sorted(DEFAULTS['output'])}")
-        if not isinstance(cfg["output"].get("workers", 1), int) or cfg["output"].get("workers", 1) < 1:
-            problems.append("output.workers must be a whole number >= 1.")
-        bad_space = {k for k in cfg["space"] if not k.startswith("_")} - {"scale", "center", "fit"}
-        if bad_space:
-            problems.append(f"space: unknown option(s) {sorted(bad_space)}; use scale, center, fit.")
-        if cfg["space"].get("fit") is not None and "scale" in cfg["space"]:
-            problems.append("space: give fit or scale, not both.")
+                problems.append(f"snapshot.frames.{k} must be a frame number >= 0 or null, not {v!r}.")
+        _unknown_keys(exp["output"], DEFAULTS["export"]["output"], "export.output", problems)
+        if not isinstance(exp["output"].get("workers", 1), int) or exp["output"].get("workers", 1) < 1:
+            problems.append("export.output.workers must be a whole number >= 1.")
+        _unknown_keys(exp["space"], ("scale", "center", "fit"), "export.space", problems)
+        if exp["space"].get("fit") is not None and "scale" in exp["space"]:
+            problems.append("export.space: give fit or scale, not both.")
 
         try:
-            loader = get_plugin("loader", cfg["load"].get("type"))
-            _options(loader, cfg["load"], "load", problems)
-            for d in cfg["load"].get("derived", []) or []:
+            loader = get_plugin("loader", cfg["loading"].get("type"))
+            _options(loader, cfg["loading"], "loading", problems)
+            for d in cfg["loading"].get("derived", []) or []:
                 try:
-                    _options(get_plugin("derived", d.get("type")), d, f"load.derived {d.get('type')}", problems)
+                    _options(get_plugin("derived", d.get("type")), d, f"loading.derived {d.get('type')}", problems)
                 except KeyError as e:
                     problems.append(str(e.args[0]))
         except KeyError as e:
             problems.append(str(e.args[0]))
-        for section, kind, key in (("ops", "op", "op"), ("setup", "setup", "type"), ("compute", "op", "op")):
-            for i, entry in enumerate(cfg[section]):
-                try:
-                    _options(get_plugin(kind, entry.get(key)), entry, f"{section}[{i}] {entry.get(key)}", problems)
-                except KeyError as e:
-                    problems.append(str(e.args[0]))
-        if not cfg["layers"]:
-            problems.append("\"layers\" is empty: say what to write, e.g. [{\"type\": \"volume\"}].")
-        names = set()
-        for i, layer in enumerate(cfg["layers"]):
+        for i, step in enumerate(cfg["calculation"]):
             try:
-                plugin = get_plugin("layer", layer.get("type"))
+                _options(get_plugin("op", step.get("op")), step, f"calculation[{i}] {step.get('op')}", problems)
+            except KeyError as e:
+                problems.append(str(e.args[0]))
+            if not isinstance(step.get("once", False), bool):
+                problems.append(f"calculation[{i}] {step.get('op')}: \"once\" must be true or false.")
+        if not exp["objects"]:
+            problems.append("\"export.objects\" is empty: say what to write, e.g. [{\"type\": \"volume\"}].")
+        names = set()
+        for i, obj in enumerate(exp["objects"]):
+            try:
+                plugin = get_plugin("object", obj.get("type"))
             except KeyError as e:
                 problems.append(str(e.args[0]))
                 continue
-            name = _layer_name(cfg, i, layer)
+            name = object_name(cfg, i, obj)
             if name in names:
-                problems.append(f"layers: two layers are named {name!r}; give each a \"name\".")
+                problems.append(f"export.objects: two objects are named {name!r}; give each a \"name\".")
             names.add(name)
-            opts = _options(plugin, layer, f"layers[{i}] {layer.get('type')} {name!r}", problems)
+            opts = _options(plugin, obj, f"export.objects[{i}] {obj.get('type')} {name!r}", problems)
             validate = getattr(plugin, "validate", None)
             if validate:
-                problems += [f"layers[{i}] {name!r}: {p}" for p in validate(opts, cfg)]
-        if cfg["input"]["dir"] and not os.path.isdir(cfg["input"]["dir"]):
-            problems.append(f"input.dir {cfg['input']['dir']} does not exist.")
+                problems += [f"export.objects[{i}] {name!r}: {p}" for p in validate(opts, cfg)]
+        if snap["input"]["dir"] and not os.path.isdir(snap["input"]["dir"]):
+            problems.append(f"snapshot.input.dir {snap['input']['dir']} does not exist.")
     if problems and raise_on_error:
         raise ValueError("The pipeline has problems:\n  - " + "\n  - ".join(problems))
     return problems
 
 
 # ==================================================================
-# One frame: load (+ ops + prepare each layer), then write each layer
+# One frame: load, calculate, prepare each object; then write each object
 # ==================================================================
 
 def add_results(data, results: dict):
@@ -315,17 +351,27 @@ def add_results(data, results: dict):
     return data
 
 
-def run_ops(data, entries: list, context: dict):
-    """Run op entries in order. An op returns the data, or a dict of new fields (add_results)."""
-    for entry in entries:
-        op = get_plugin("op", entry["op"])
-        out = op(data, _options(op, entry, "op", []), context)
-        data = add_results(data, out) if isinstance(out, dict) else out
+def run_step(data, step: dict, context: dict):
+    """One calculation step. An op returns the data, or a dict of results: new fields
+    (add_results), or for a "once" step, values that go into the context."""
+    op = get_plugin("op", step["op"])
+    out = op(data, _options(op, step, "op", []), context)
+    if step.get("once"):
+        context.update(out or {})
+        return data
+    return add_results(data, out) if isinstance(out, dict) else out
+
+
+def run_steps(data, steps: list, context: dict):
+    """Run steps in order (for every snapshot: "once" steps are left out, their results are in the context)."""
+    for step in steps:
+        if not step.get("once"):
+            data = run_step(data, step, context)
     return data
 
 
 class Frame(dict):
-    """{layer name: prepared data} for one snapshot, with its time."""
+    """{object name: prepared data} for one snapshot, with its time."""
     time = None
 
 
@@ -334,41 +380,44 @@ _derived_cache: Dict[str, dict] = {}
 
 def _derived_getters(cfg: dict, ds) -> dict:
     """Field getters from the "derived" plugins, built once per process from the first snapshot."""
-    key = json.dumps(cfg["load"].get("derived", []), sort_keys=True, default=str)
+    key = json.dumps(cfg["loading"].get("derived", []), sort_keys=True, default=str)
     if key not in _derived_cache:
         getters = {}
-        for d in cfg["load"].get("derived", []) or []:
+        for d in cfg["loading"].get("derived", []) or []:
             plugin = get_plugin("derived", d["type"])
             getters.update(plugin(ds, _options(plugin, d, "derived", [])))
         _derived_cache[key] = getters
     return _derived_cache[key]
 
 
+def _load(cfg: dict, context: dict, path: str):
+    loader = get_plugin("loader", cfg["loading"]["type"])
+    return loader(path, _options(loader, cfg["loading"], "loading", []), cfg, context)
+
+
 def load_frame(cfg: dict, context: dict, path: str) -> Frame:
-    """Load one snapshot, run the ops, and let every layer prepare its data."""
+    """Load one snapshot, run the calculation, and let every object prepare its data."""
     _ensure_plugins(cfg)
-    loader = get_plugin("loader", cfg["load"]["type"])
-    data = loader(path, _options(loader, cfg["load"], "load", []), cfg, context)
-    data = run_ops(data, cfg["ops"] + cfg["compute"], context)
+    data = run_steps(_load(cfg, context, path), cfg["calculation"], context)
     frame = Frame()
     frame.time = getattr(data, "time", None)
-    for i, layer in enumerate(cfg["layers"]):
-        plugin = get_plugin("layer", layer["type"])
-        opts = _options(plugin, layer, "layer", [])
-        frame[_layer_name(cfg, i, layer)] = plugin().prepare(data, opts, cfg, context)
+    for i, obj in enumerate(cfg["export"]["objects"]):
+        plugin = get_plugin("object", obj["type"])
+        opts = _options(plugin, obj, "object", [])
+        frame[object_name(cfg, i, obj)] = plugin().prepare(data, opts, cfg, context)
     return frame
 
 
 def write_frame(cfg: dict, context: dict, frame: Frame, frame_num: int, interpolated: bool) -> dict:
-    """Write every layer of one frame; returns the frame's record for sequence.json."""
+    """Write every object of one frame (one file each); returns the frame's record for sequence.json."""
     _ensure_plugins(cfg)
     files, facts = [], {}
-    for i, layer in enumerate(cfg["layers"]):
-        plugin = get_plugin("layer", layer["type"])
-        name = _layer_name(cfg, i, layer)
-        opts = _options(plugin, layer, "layer", [])
+    for i, obj in enumerate(cfg["export"]["objects"]):
+        plugin = get_plugin("object", obj["type"])
+        name = object_name(cfg, i, obj)
+        opts = _options(plugin, obj, "object", [])
         out = plugin().write(frame[name], name, frame_num, opts, cfg, context) or {}
-        files += [f for f in out.get("files", []) if f not in files]   # layers may share a file
+        files += out.get("files", [])
         if out.get("facts"):
             facts[name] = out["facts"]
     logger.info(f"Frame {frame_num}: wrote {len(files)} file(s)" + (" (interpolated)" if interpolated else ""))
@@ -381,17 +430,30 @@ def write_frame(cfg: dict, context: dict, frame: Frame, frame_num: int, interpol
 
 def _first_snapshot(cfg):
     from .snapshot_loop import collect_snapshot_files
-    files = collect_snapshot_files(cfg["input"]["dir"], patterns=cfg["input"]["pattern"])
+    inp = cfg["snapshot"]["input"]
+    files = collect_snapshot_files(inp["dir"], patterns=inp["pattern"])
     if not files:
-        raise FileNotFoundError(f"No snapshots in {cfg['input']['dir']} (pattern {cfg['input']['pattern']}).")
-    start = cfg["frames"]["start"] or 0
+        raise FileNotFoundError(f"No snapshots in {inp['dir']} (pattern {inp['pattern']}).")
+    start = cfg["snapshot"]["frames"]["start"] or 0
     return files[min(start, len(files) - 1)]
+
+
+def run_once_steps(cfg: dict, context: dict) -> None:
+    """The "once" steps, on the first snapshot: the calculation runs in order up to the
+    last "once" step, and each "once" step's results go into the context."""
+    steps = cfg["calculation"]
+    last = max((i for i, s in enumerate(steps) if s.get("once")), default=None)
+    if last is None:
+        return
+    data = _load(cfg, context, _first_snapshot(cfg))
+    for step in steps[:last + 1]:
+        data = run_step(data, step, context)
 
 
 def run(config: Union[str, dict], **overrides) -> dict:
     """
     Run a pipeline (path to pipeline.json, or the same as a dict). Keyword overrides
-    are merged on top, e.g. ``run("pipeline.json", frames={"start": 10, "end": 12})``.
+    are merged on top, e.g. ``run("pipeline.json", snapshot={"frames": {"start": 10, "end": 12}})``.
     Returns the summary of the export (see snapshot_loop.export_sequence).
     """
     from .snapshot_loop import export_sequence, export_info, finish_manifest
@@ -399,27 +461,20 @@ def run(config: Union[str, dict], **overrides) -> dict:
 
     cfg = load_config(config, overrides)
     check(dict(cfg, _checked=True), raise_on_error=True)
-    out = cfg["output"]["dir"]
+    snap, out = cfg["snapshot"], output_dir(cfg)
+    name = snap["name"]
 
-    # setup plugins run once, on the first snapshot (after the ops); their results are shared
-    context = {"output_dir": out, "name": cfg["name"], "base_dir": cfg["_base"]}
-    if cfg["setup"]:
-        loader = get_plugin("loader", cfg["load"]["type"])
-        data = loader(_first_snapshot(cfg), _options(loader, cfg["load"], "load", []), cfg, context)
-        data = run_ops(data, cfg["ops"], context)
-        for entry in cfg["setup"]:
-            plugin = get_plugin("setup", entry["type"])
-            context.update(plugin(data, _options(plugin, entry, "setup", []), cfg) or {})
-        del data
+    context = {"output_dir": out, "name": name, "base_dir": cfg["_base"]}
+    run_once_steps(cfg, context)
 
-    layers = []
-    interpolate = cfg["frames"]["interpolate"]
-    for i, layer in enumerate(cfg["layers"]):
-        plugin = get_plugin("layer", layer["type"])
-        layers.append({"name": _layer_name(cfg, i, layer), "type": layer["type"],
-                       "kind": getattr(plugin, "kind", layer["type"])})
+    objects = []
+    interpolate = snap["frames"]["interpolate"]
+    for i, obj in enumerate(cfg["export"]["objects"]):
+        plugin = get_plugin("object", obj["type"])
+        objects.append({"name": object_name(cfg, i, obj), "type": obj["type"],
+                        "kind": getattr(plugin, "kind", obj["type"])})
         if interpolate and not getattr(plugin, "interpolable", True):
-            logger.info(f"Layer {layers[-1]['name']!r} ({layer['type']}) can't be interpolated, "
+            logger.info(f"Object {objects[-1]['name']!r} ({obj['type']}) can't be interpolated, "
                         f"so missing snapshots stay missing.")
             interpolate = False
 
@@ -427,26 +482,26 @@ def run(config: Union[str, dict], **overrides) -> dict:
     # folder (where sequence.json is), so the record holds no machine-specific paths
     public = copy.deepcopy({k: v for k, v in cfg.items() if not k.startswith("_")})
     rel = lambda p: p if p is None else os.path.relpath(p, out).replace(os.sep, "/")
-    public["input"]["dir"] = rel(public["input"]["dir"])
-    public["output"]["dir"] = "."
+    public["snapshot"]["input"]["dir"] = rel(public["snapshot"]["input"]["dir"])
+    public["export"]["output"]["dir"] = "."
     public["plugins"] = [rel(p) for p in public["plugins"]]
-    static = {"kind": "pipeline", "object_name": cfg["name"], "layers": layers,
+    static = {"kind": "pipeline", "object_name": name, "objects": objects,
               "context": {k: v for k, v in context.items() if k not in ("output_dir", "base_dir")},
               "export": export_info("astrocanvas.run", public)}
     result = export_sequence(
-        cfg["input"]["dir"], out,
+        snap["input"]["dir"], out,
         functools.partial(load_frame, cfg, context), functools.partial(write_frame, cfg, context),
-        start_frame=cfg["frames"]["start"], end_frame=cfg["frames"]["end"],
-        interpolate_missing=interpolate, max_interp_gap=cfg["frames"]["max_gap"],
-        patterns=cfg["input"]["pattern"], manifest=static,
-        workers=cfg["output"]["workers"], resume=cfg["output"]["resume"])
+        start_frame=snap["frames"]["start"], end_frame=snap["frames"]["end"],
+        interpolate_missing=interpolate, max_interp_gap=snap["frames"]["max_gap"],
+        patterns=snap["input"]["pattern"], manifest=static,
+        workers=cfg["export"]["output"]["workers"], resume=cfg["export"]["output"]["resume"])
 
     # global value range of every written field, over all frames
     ranges: Dict[str, Dict[str, list]] = {}
     for rec in result["exports"]:
-        for lname, f in (rec.get("facts") or {}).items():
+        for oname, f in (rec.get("facts") or {}).items():
             for field, (lo, hi) in (f.get("ranges") or {}).items():
-                r = ranges.setdefault(lname, {}).setdefault(field, [lo, hi])
+                r = ranges.setdefault(oname, {}).setdefault(field, [lo, hi])
                 r[0], r[1] = min(r[0], lo), max(r[1], hi)
     static["field_ranges"] = ranges
     if len(ranges) == 1:
@@ -454,7 +509,7 @@ def run(config: Union[str, dict], **overrides) -> dict:
         if len(only) == 1:
             static["field"], static["field_range"] = next(iter(only.items()))
     finish_manifest(out, result, static)
-    result.update({"object_name": cfg["name"], "field_ranges": ranges})
+    result.update({"object_name": name, "field_ranges": ranges})
     logger.info(f"Done: {len(result['exports'])} frame(s) in {out}"
                 + (f"; interpolated {result['interpolated_frames']}" if result["interpolated_frames"] else "")
                 + (f"; missing {result['unfilled_frames']}" if result["unfilled_frames"] else ""))

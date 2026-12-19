@@ -3,14 +3,16 @@ The general plugins that ship with AstroCanvas (see pipeline.py for how plugins 
 
 loader   volume      yt AMR or uniform grid data -> FieldHierarchy
          particles   yt SPH particles            -> SPHParticleData
-op       deposit            particle field(s) -> a named grid (data.grids), for layers to use
+op       deposit     particle field(s) -> a named grid (data.grids), for export objects to use
 
 Plugins tied to one code or material (SWIFT CHIMES species, ANEOS phases) are in
 Backend/plugin/; a pipeline.json names them under "plugins" by file name.
 
-layer    volume      -> VDB sequence(s)          (grids as they are, or particles deposited on a grid)
-         surface     -> mesh sequence (.h5)      (isosurface or ridge surface)
-         particles   -> particle sequence (.h5)
+object   volume      -> <name>/<name>_NNNN.vdb   (grids as they are, or particles deposited on a grid)
+         surface     -> <name>/<name>_NNNN.h5    (isosurface or ridge surface)
+         particles   -> <name>/<name>_NNNN.h5    (selected particles)
+
+Every export object writes its own file per frame, named after the object.
 """
 
 import logging
@@ -31,7 +33,7 @@ def _yt_load(path, options):
 
 
 def _base_dir(cfg):
-    return os.path.dirname(cfg["output"]["dir"].rstrip(os.sep))
+    return os.path.dirname(cfg["export"]["output"]["dir"].rstrip(os.sep))
 
 
 # ==================================================================
@@ -43,7 +45,7 @@ def load_volume_snapshot(path, options, cfg, context):
     from .load.volume_data import load_volume
     ds = _yt_load(path, options)
     hierarchy = load_volume(ds, vtype=options["vtype"], fields=options["fields"], levels=options["levels"],
-                            object_name=cfg["name"], layout=options["layout"])
+                            object_name=cfg["snapshot"]["name"], layout=options["layout"])
     hierarchy.time = float(ds.current_time.to("code_time").value)
     return hierarchy
 
@@ -108,7 +110,7 @@ def from_context(value, context):
 
 
 def _box(box, context):
-    """A layer's "box" with a "context:key" centre replaced by the value a setup plugin returned."""
+    """An object's "box" with a "context:key" centre replaced by the value a "once" step returned."""
     if not box:
         return box
     return dict(box, center=from_context(box.get("center", [0.0, 0.0, 0.0]), context))
@@ -116,7 +118,7 @@ def _box(box, context):
 
 def deposit(data, options, context):
     """
-    Particle field(s) -> fields of the named grid ``data.grids[grid]``, which layers then
+    Particle field(s) -> fields of the named grid ``data.grids[grid]``, which export objects then
     write ({"type": "volume", "grid": ...}, {"type": "surface", "grid": ...}). The first
     deposit into a grid sets its box and res; later ones add fields on the same cells.
     """
@@ -198,16 +200,15 @@ def _named_grid(data, name):
     return g
 
 
-def _file_path(cfg, name, o, frame):
-    """<name>/<name>_NNNN.h5, or the shared file named by the layer's "file" option."""
-    stem = o.get("file") or name
-    return os.path.join(cfg["output"]["dir"], stem, f"{stem}_{frame:04d}.h5")
+def _file_path(cfg, name, frame):
+    """<output>/<name>/<name>_NNNN.h5: one file per object and frame."""
+    return os.path.join(cfg["export"]["output"]["dir"], name, f"{name}_{frame:04d}.h5")
 
 
-def _save_object(path, name, obj, shared):
+def _save_object(path, name, obj):
     from .export.h5 import save
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    save(path, {name: obj}, mode="a" if shared else "w")
+    save(path, {name: obj}, mode="w")
 
 
 def _units_of(data, fields):
@@ -217,7 +218,7 @@ def _units_of(data, fields):
     return {}
 
 
-class VolumeLayer:
+class VolumeObject:
     """Grids (or particles deposited on a grid) -> one VDB sequence per stream."""
     kind = "volume"
     interpolable = True
@@ -233,7 +234,7 @@ class VolumeLayer:
         "band_options": {},      # smooth_sigma, ridge_kwargs, gradients
         "half_float": False,     # 16-bit floats, about 1/3 of the file size
         "core_field": None,      # AMR levels: field whose peak is the "core" (default: first field)
-        "grid": None,            # write this named grid (made by "deposit" under "compute")
+        "grid": None,            # write this named grid (made by a "deposit" step)
         "background": None,      # value outside the data: a number or {field: number} (default: min - 1)
     }
 
@@ -262,8 +263,8 @@ class VolumeLayer:
         from .export.vdb import read_vdb_metadata
         fields = None if o["bands"] else o["fields"]
         units = _units_of(grid, fields or getattr(grid, "field_units", {}) or [])
-        sidecars = write_volume(grid, os.path.join(cfg["output"]["dir"], name), frame=frame, fields=fields,
-                                log=o["log"], space=cfg["space"], split=o["split"], bands=o["bands"],
+        sidecars = write_volume(grid, os.path.join(cfg["export"]["output"]["dir"], name), frame=frame, fields=fields,
+                                log=o["log"], space=cfg["export"]["space"], split=o["split"], bands=o["bands"],
                                 band_options=o["band_options"], half_float=o["half_float"], object_name=name,
                                 units=units, core_field=o["core_field"], background=o["background"],
                                 extra=getattr(grid, "extra", None))
@@ -281,7 +282,7 @@ class VolumeLayer:
         return {"files": [sc[:-len(".json")] for sc in sidecars], "facts": facts}
 
 
-register("layer", "volume")(VolumeLayer)
+register("object", "volume")(VolumeObject)
 
 
 def _to_world(points, data, space):
@@ -290,7 +291,7 @@ def _to_world(points, data, space):
     return (np.asarray(points, dtype=np.float64) + shift) * s
 
 
-class SurfaceLayer:
+class SurfaceObject:
     """Isosurface (or ridge surface) of one field -> <name>/<name>_NNNN.h5 per frame."""
     kind = "surface"
     interpolable = True
@@ -304,7 +305,6 @@ class SurfaceLayer:
         "attributes": {},        # uniform grid: per-vertex values sampled from grid fields,
                                  # {name: field} or {name: {"field": f, "inward": cells}}
         "flip_faces": False,     # reverse the winding (normals point the other way)
-        "file": None,            # write into <file>/<file>_NNNN.h5, shared with other layers
     }
 
     @staticmethod
@@ -372,19 +372,19 @@ class SurfaceLayer:
             surface = self._extract(data, o)
             if surface is not None:
                 surface = self._decorate(surface, data, o)
-        path = _file_path(cfg, name, o, frame)
+        path = _file_path(cfg, name, frame)
         if surface is None:
             logger.warning(f"  Frame {frame}: no surface for {name!r} at threshold {o['threshold']}")
             return {"files": [], "facts": {"vertices": 0}}
-        surface.vertices = _to_world(surface.vertices, data, cfg["space"])
-        _save_object(path, name, surface, bool(o["file"]))
+        surface.vertices = _to_world(surface.vertices, data, cfg["export"]["space"])
+        _save_object(path, name, surface)
         return {"files": [path], "facts": {"vertices": int(len(surface.vertices)), "threshold": o["threshold"]}}
 
 
-register("layer", "surface")(SurfaceLayer)
+register("object", "surface")(SurfaceObject)
 
 
-class ParticlesLayer:
+class ParticlesObject:
     """Particles (positions in world units, chosen fields) -> <name>/<name>_NNNN.h5 per frame."""
     kind = "points"
     interpolable = False      # particles differ in number and order between snapshots
@@ -393,13 +393,12 @@ class ParticlesLayer:
         "where": None,           # only particles where this (boolean) particle field is true
         "origin": None,          # subtract this point from the positions ([x, y, z] or "context:key")
         "box": None, "kernel_scale": 1.0,   # keep only particles inside the box (as in "volume")
-        "file": None,            # write into <file>/<file>_NNNN.h5, shared with other layers
     }
 
     def prepare(self, data, o, cfg, context):
         from .load.particle_data import SPHParticleData
         if not _is_particles(data):
-            raise ValueError("The particles layer needs the particles loader.")
+            raise ValueError("The particles object needs the particles loader.")
         p = data
         if o["where"]:
             p = p.filter(np.asarray(p.fields[o["where"]], dtype=bool))
@@ -415,13 +414,13 @@ class ParticlesLayer:
 
     def write(self, p, name, frame, o, cfg, context):
         from .load.particle_data import SPHParticleData
-        out = SPHParticleData(coordinates=_to_world(p.coordinates, p, cfg["space"]),
+        out = SPHParticleData(coordinates=_to_world(p.coordinates, p, cfg["export"]["space"]),
                               smoothing_lengths=p.smoothing_lengths, masses=p.masses, densities=p.densities,
                               fields=p.fields, time=p.time, units=p.units,
                               left_edge=p.left_edge, right_edge=p.right_edge)
-        path = _file_path(cfg, name, o, frame)
-        _save_object(path, name, out, bool(o["file"]))
+        path = _file_path(cfg, name, frame)
+        _save_object(path, name, out)
         return {"files": [path], "facts": {"count": int(p.N)}}
 
 
-register("layer", "particles")(ParticlesLayer)
+register("object", "particles")(ParticlesObject)
