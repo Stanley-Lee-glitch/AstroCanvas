@@ -1,23 +1,28 @@
 #!/usr/bin/env python3
-"""Download the AstroCanvas example data from Google Drive into the right folders.
+"""Download the AstroCanvas example data and web viewers from Google Drive into place.
 
-Run it from anywhere inside your clone:
+Run it from the root of your clone:
 
-    python Tools/get_example_data.py stromgren          # 88 MB, renders without the backend
-    python Tools/get_example_data.py planet_impact      # 3.9 GB
-    python Tools/get_example_data.py star_formation     # 9.4 GB
+    python Tools/get_example_data.py stromgren          # 90 MB, renders without the backend
+    python Tools/get_example_data.py planet_impact      # 3.6 GB
+    python Tools/get_example_data.py star_formation     # 8.8 GB
     python Tools/get_example_data.py all
+    python Tools/get_example_data.py all --viewer-only  # only the web viewers (106 MB)
     python Tools/get_example_data.py --list             # what is available, and what you have
 
-Only the Python standard library is needed. Files that are already in place with the
-right size are skipped, so an interrupted download can simply be run again.
+Each example gets its simulation snapshots (Data/, Output/) and its web viewer
+(Example/<name>/Viewer/, stored in Drive as a zip, split in parts under 7 MB).
 
-The file list (Drive file ids, target paths and sizes) is in example_data.json next
-to this script. If files are added to the Drive folder, add them there.
+Only the Python standard library is needed. Files already in place are skipped, so an
+interrupted download can simply be run again.
+
+The file list (Drive file ids, target paths, sizes) is in example_data.json next to
+this script. When a file in the Drive folder is added or replaced, update it there.
 """
 
 import argparse
 import fnmatch
+import hashlib
 import json
 import os
 import shutil
@@ -25,6 +30,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -45,8 +51,100 @@ def have(entry, root):
     return os.path.isfile(path) and os.path.getsize(path) == entry["size"]
 
 
-def download(entry, root, retries=4):
-    dest = os.path.join(root, entry["path"])
+def viewer_marker(viewer, root):
+    return os.path.join(root, viewer["path"], ".download.json")
+
+
+def have_viewer(viewer, root):
+    try:
+        with open(viewer_marker(viewer, root), encoding="utf-8") as fh:
+            return json.load(fh).get("sha256") == viewer["sha256"]
+    except (OSError, ValueError):
+        return False
+
+
+def download_viewer(viewer, root):
+    """Download the viewer zip (in parts), check it, and unzip it into the example folder."""
+    dest = os.path.join(root, viewer["unzip_to"])
+    zpath = os.path.join(dest, os.path.basename(viewer["path"]) + "_download.zip")
+    os.makedirs(dest, exist_ok=True)
+    try:
+        with open(zpath, "wb") as out:
+            for i, part in enumerate(viewer["parts"]):
+                ppath = zpath + f".{i:02d}"
+                download(part, ppath)
+                with open(ppath, "rb") as fh:
+                    shutil.copyfileobj(fh, out)
+                os.remove(ppath)
+        digest = hashlib.sha256()
+        with open(zpath, "rb") as fh:
+            for chunk in iter(lambda: fh.read(CHUNK), b""):
+                digest.update(chunk)
+        if digest.hexdigest() != viewer["sha256"]:
+            raise RuntimeError("the viewer zip does not match its checksum (Drive copy changed?)")
+        base = os.path.realpath(dest)
+        with zipfile.ZipFile(zpath) as zf:
+            for name in zf.namelist():
+                target = os.path.realpath(os.path.join(dest, name))
+                if os.path.commonpath([base, target]) != base:
+                    raise RuntimeError(f"unsafe path in zip: {name}")
+            zf.extractall(dest)
+        with open(viewer_marker(viewer, root), "w", encoding="utf-8") as fh:
+            json.dump({"sha256": viewer["sha256"]}, fh)
+    finally:
+        for leftover in [zpath] + [zpath + f".{i:02d}" for i in range(len(viewer["parts"]))]:
+            if os.path.exists(leftover):
+                os.remove(leftover)
+
+
+PART_SIZE = 6_800_000   # the Google Drive connector uploads at most ~7 MB per file
+
+
+def pack_viewer(name, examples, root, out_dir):
+    """Zip an example's Viewer/ folder and split it into parts small enough to upload to Drive."""
+    viewer = examples[name]["viewer"]
+    src = os.path.join(root, viewer["path"])
+    if not os.path.isfile(os.path.join(src, "index.html")):
+        raise SystemExit(f"{src} has no index.html: build or download the viewer first")
+    os.makedirs(out_dir, exist_ok=True)
+    stem = os.path.basename(viewer["unzip_to"]) + "_Viewer.zip"
+    zpath = os.path.join(out_dir, stem)
+    base = os.path.join(root, viewer["unzip_to"])
+    with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as zf:
+        for dirpath, dirnames, filenames in os.walk(src):
+            dirnames.sort()
+            for fn in sorted(filenames):
+                if fn == ".download.json":
+                    continue
+                full = os.path.join(dirpath, fn)
+                zf.write(full, os.path.relpath(full, base).replace(os.sep, "/"))
+    digest = hashlib.sha256()
+    parts = []
+    with open(zpath, "rb") as fh:
+        while True:
+            chunk = fh.read(PART_SIZE)
+            if not chunk:
+                break
+            digest.update(chunk)
+            ppath = f"{zpath}.part{len(parts):02d}"
+            with open(ppath, "wb") as out:
+                out.write(chunk)
+            parts.append((os.path.basename(ppath), len(chunk)))
+    print(f"Wrote {len(parts)} part(s) of {zpath} ({human(os.path.getsize(zpath))}):")
+    for pname, size in parts:
+        print(f"  {pname}  ({human(size)})")
+    print(f"\nUpload the parts to the {name} folder in Drive (subfolder Viewer_zip_parts), share them like the")
+    print(f"rest of the folder, and set examples.{name}.viewer in {os.path.relpath(MANIFEST, root)} to:")
+    print(f'  "size": {os.path.getsize(zpath)}, "sha256": "{digest.hexdigest()}",')
+    print('  "parts": [' + ", ".join(f'{{"id": "<Drive id of {p}>", "size": {n}}}' for p, n in parts) + "]")
+
+
+def download_file(entry, root):
+    download(entry, os.path.join(root, entry["path"]))
+
+
+def download(entry, dest, retries=4):
+    """Download one Drive file (entry: id, size) to dest, via dest.part, with retries."""
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     tmp = dest + ".part"
     url = URL.format(id=entry["id"])
@@ -82,7 +180,7 @@ def download(entry, root, retries=4):
             if os.path.exists(tmp):
                 os.remove(tmp)
             if attempt == retries:
-                raise RuntimeError(f"{entry['path']}: {err}") from err
+                raise RuntimeError(f"{os.path.basename(dest)}: {err}") from err
             wait = 2 ** attempt
             print(f"    failed ({err}), retrying in {wait} s")
             time.sleep(wait)
@@ -102,24 +200,42 @@ def main(argv=None):
     parser.add_argument("--list", action="store_true", help="show the examples and what is already downloaded")
     parser.add_argument("--only", metavar="PATTERN",
                         help="only files whose name matches this pattern, e.g. '*0140*' or 'demo_impact_n50_00*'")
+    part = parser.add_mutually_exclusive_group()
+    part.add_argument("--viewer-only", action="store_true", help="only the web viewers, no snapshots")
+    part.add_argument("--data-only", action="store_true", help="only the snapshots, no web viewers")
     parser.add_argument("--dest", default=REPO, help="root of the clone to fill (default: this clone)")
+    parser.add_argument("--pack-viewer", metavar="EXAMPLE",
+                        help="for maintainers: zip and split Example/<name>/Viewer into parts to upload to Drive")
     parser.add_argument("--dry-run", action="store_true", help="print what would be downloaded and stop")
     args = parser.parse_args(argv)
 
     def selected(name):
-        files = examples[name]["files"]
+        """(viewer or None, data files) of one example, after --only / --viewer-only / --data-only."""
+        ex = examples[name]
+        files = [] if args.viewer_only else ex["files"]
         if args.only:
             files = [f for f in files if fnmatch.fnmatch(os.path.basename(f["path"]), args.only)]
-        return files
+        viewer = None if (args.data_only or args.only) else ex.get("viewer")
+        return viewer, files
+
+    if args.pack_viewer:
+        if args.pack_viewer not in examples:
+            parser.error(f"unknown example {args.pack_viewer}. Choose from: {', '.join(examples)}")
+        pack_viewer(args.pack_viewer, examples, args.dest, os.path.join(args.dest, "viewer_upload"))
+        return 0
 
     if args.list or not args.names:
         print(f"Example data (from {manifest['drive_folder']}):\n")
         for name, ex in examples.items():
-            files = selected(name)
-            got = sum(have(f, args.dest) for f in files)
-            size = sum(f["size"] for f in files)
-            print(f"  {name:<16} {human(size):>9}   {got}/{len(files)} files present")
-            print(f"  {'':<16} {ex['description']}")
+            viewer, files = selected(name)
+            print(f"  {name}: {ex['description']}")
+            if files:
+                got = sum(have(f, args.dest) for f in files)
+                size = sum(f["size"] for f in files)
+                print(f"    snapshots  {human(size):>9}   {got}/{len(files)} files present")
+            if viewer:
+                state = "present" if have_viewer(viewer, args.dest) else "not downloaded"
+                print(f"    web viewer {human(viewer['size']):>9}   {state}")
         if not args.names:
             print("\nDownload with:  python Tools/get_example_data.py <example> [<example> ...]  (or: all)")
         return 0
@@ -129,34 +245,42 @@ def main(argv=None):
     if unknown:
         parser.error(f"unknown example(s): {', '.join(unknown)}. Choose from: {', '.join(examples)}, all")
 
-    todo = [f for n in names for f in selected(n) if not have(f, args.dest)]
-    need = sum(f["size"] for f in todo)
+    todo = []   # (label, size, function)
+    for n in names:
+        viewer, files = selected(n)
+        if viewer and not have_viewer(viewer, args.dest):
+            todo.append((viewer["path"] + "/  (web viewer, unzipped)", viewer["size"],
+                         lambda v=viewer: download_viewer(v, args.dest)))
+        for f in files:
+            if not have(f, args.dest):
+                todo.append((f["path"], f["size"], lambda f=f: download_file(f, args.dest)))
+    need = sum(size for _, size, _ in todo)
     if not todo:
         print("Everything is already in place.")
         return 0
-    print(f"{len(todo)} file(s) to download, {human(need)} in total, into {os.path.abspath(args.dest)}")
+    print(f"{len(todo)} item(s) to download, about {human(need)}, into {os.path.abspath(args.dest)}")
     free = shutil.disk_usage(args.dest).free
-    if free < need:
+    if free < need * 1.2 + 200e6:   # viewer zips are unpacked next to themselves
         print(f"Not enough disk space: {human(free)} free, {human(need)} needed.")
         return 1
     if args.dry_run:
-        for f in todo:
-            print(f"  {f['path']}  ({human(f['size'])})")
+        for label, size, _ in todo:
+            print(f"  {label}  ({human(size)})")
         return 0
 
     failed = []
-    for i, f in enumerate(todo, 1):
-        print(f"[{i}/{len(todo)}] {f['path']}  ({human(f['size'])})", flush=True)
+    for i, (label, size, fetch) in enumerate(todo, 1):
+        print(f"[{i}/{len(todo)}] {label}  ({human(size)})", flush=True)
         try:
-            download(f, args.dest)
+            fetch()
         except (RuntimeError, KeyboardInterrupt) as err:
             if isinstance(err, KeyboardInterrupt):
                 print("\nStopped. Run the same command again to continue.")
                 return 130
             print(f"    giving up: {err}")
-            failed.append(f["path"])
+            failed.append(label)
     if failed:
-        print(f"\n{len(failed)} file(s) failed. Run the same command again to retry them, or download them "
+        print(f"\n{len(failed)} item(s) failed. Run the same command again to retry them, or download them "
               f"by hand from {manifest['drive_folder']}:")
         for p in failed:
             print("  " + p)

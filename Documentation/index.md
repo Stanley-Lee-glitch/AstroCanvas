@@ -65,9 +65,9 @@ Blender_Effect/
 See the [README](https://github.com/Stanley-Lee-glitch/AstroCanvas#installation) for the full steps. In short:
 
 ```bash
-git clone --depth 1 --filter=blob:none --sparse https://github.com/Stanley-Lee-glitch/AstroCanvas   # lightweight: code only (~1 MB)
+git clone --depth 1 https://github.com/Stanley-Lee-glitch/AstroCanvas      # code + light example files (~4 MB)
 cd AstroCanvas
-git sparse-checkout add Backend Blender_Import Blender_Effect Viewer Tools tests Documentation   # or `git sparse-checkout disable` for the examples
+python Tools/get_example_data.py stromgren                                       # optional: example data + viewer from Google Drive
 conda install -c conda-forge openvdb                                             # VDB export (not on PyPI)
 pip install -e .                                                                 # the AstroCanvas package + its dependencies
 ```

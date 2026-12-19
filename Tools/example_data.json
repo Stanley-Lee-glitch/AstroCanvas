@@ -3,6 +3,15 @@
   "examples": {
     "stromgren": {
       "description": "Strömgren ionization front: one trimmed SWIFT/CHIMES snapshot and the precomputed VDB, so the .blend renders without running the backend",
+      "viewer": {
+        "path": "Example/Stromgren_Ionization_Front/Viewer",
+        "unzip_to": "Example/Stromgren_Ionization_Front",
+        "size": 6534626,
+        "sha256": "9a214c9c44dbc2b5853f74270ac134c2f6ef2368302b582b90c44aa441c62a0a",
+        "parts": [
+          {"id": "1dvoaxW4cr5ynKy8rx3liDNOkD6CYvPqJ", "size": 6534626}
+        ]
+      },
       "files": [
         {"path": "Example/Stromgren_Ionization_Front/Output/Stromgren/Stromgren_0000.vdb", "id": "1iMRM7LBsIbOmlw5PEnh7EYuHIKQLl07u", "size": 60201079},
         {"path": "Example/Stromgren_Ionization_Front/Data/output_7bin_HHeZdust_real_0060.hdf5", "id": "1D63KXhjEpS4lA1Fix500AKJur574HmzP", "size": 27693266}
@@ -10,6 +19,17 @@
     },
     "planet_impact": {
       "description": "Planet impact: 300 SPH snapshots (demo_impact_n50_0000-0299.hdf5)",
+      "viewer": {
+        "path": "Example/Planet_Impact/Viewer",
+        "unzip_to": "Example/Planet_Impact",
+        "size": 15019238,
+        "sha256": "b6669ba74ca80fb0f7d31a5f91dd0fe7a164bbc8189126236166c60bced517de",
+        "parts": [
+          {"id": "1u1bhFtIgaO-cuDV8zo5Oo08GUAN-QfZ-", "size": 6800000},
+          {"id": "1pr0IrzS4L9qHJjYM4LIuesQAmSD1ZPxF", "size": 6800000},
+          {"id": "1GOJs3XBSrlcskvr5blwCMu18aWs9aloS", "size": 1419238}
+        ]
+      },
       "files": [
         {"path": "Example/Planet_Impact/Data/demo_impact_n50_0000.hdf5", "id": "1hYm5_n1H9ZuvpHrXDwJrng7TZ2DFYbxm", "size": 12892623},
         {"path": "Example/Planet_Impact/Data/demo_impact_n50_0001.hdf5", "id": "1DlPpyoowbsqUrQiAYP7u7uGCCOANqUzD", "size": 12892646},
@@ -315,6 +335,26 @@
     },
     "star_formation": {
       "description": "Star formation: 29 Athena++ AMR snapshots (every 5th, 00000-00140) with density, velocity and B field",
+      "viewer": {
+        "path": "Example/Star_Formation/Viewer",
+        "unzip_to": "Example/Star_Formation",
+        "size": 80516559,
+        "sha256": "efbad4e5d458dce3dec6204155bf5dfeb7a9a01fe7377048139a6507bd0beb37",
+        "parts": [
+          {"id": "117A1XjZsePchJQIzNjvSUTq_LoHFNjvG", "size": 6800000},
+          {"id": "1ZcZ2Xtxt_dX_sS5uYZMbTeGePsl7769_", "size": 6800000},
+          {"id": "1lSQypOmBsLyIDlWXhOjElQAtlBDJ76zM", "size": 6800000},
+          {"id": "1WRPyxUgg5nAWSNTtxHuOjHb_gHg56kl7", "size": 6800000},
+          {"id": "1F2rQUk9JF3yiowYm5P8RoJEHqeMT7zi0", "size": 6800000},
+          {"id": "1OtVe2r-SS29VCV0oTkHGpTUBmJ_NffU5", "size": 6800000},
+          {"id": "1-h75HkxtrtmPVxT2OS3-nPzN2FzYyqAl", "size": 6800000},
+          {"id": "1HKIAMltylw_NrNeku-MvkfwpikLjaDGs", "size": 6800000},
+          {"id": "1_JyO7x07ljS21ncH8RWCljJYynegJv4V", "size": 6800000},
+          {"id": "1aB2Lkz2KLvGEo2eUdDN5OTgjAflQY6BE", "size": 6800000},
+          {"id": "1wvHTd4YKI4UWXzwzu5G-dAe-9umiwaJX", "size": 6800000},
+          {"id": "1c53w1ePCBWyNKLG7Fepq7vdvsjdySpYy", "size": 5716559}
+        ]
+      },
       "files": [
         {"path": "Example/Star_Formation/Data/DiskForm.hydro.00000.athdf", "id": "1F79l3dfDauTr1c9VFijG4hidmG3iCphR", "size": 222628946},
         {"path": "Example/Star_Formation/Data/DiskForm.hydro.00005.athdf", "id": "1Ter-MUUQqkvI1TlfyiNrADosqFTFaCZF", "size": 111807087},

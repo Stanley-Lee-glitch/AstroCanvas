@@ -21,7 +21,9 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install mkdocs mkdocs-material
-      # Interactive viewers: copy them into the site, so they open at <site>/viewer/<name>/.
+      # Interactive viewers: they live in the AstroCanvas Google Drive folder, not in git.
+      # Download them, then copy them into the site, so they open at <site>/viewer/<name>/.
+      - run: python Tools/get_example_data.py all --viewer-only
       - run: |
           mkdir -p Documentation/viewer
           cp -r Example/Star_Formation/Viewer             Documentation/viewer/star-formation

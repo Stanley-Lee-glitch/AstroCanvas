@@ -43,3 +43,6 @@ Example/Planet_Impact/Data/EoS/
 build/
 dist/
 *.egg-info/
+# Web viewers of the examples live in the Drive folder: python Tools/get_example_data.py all --viewer-only
+Example/*/Viewer/
+viewer_upload/
