@@ -1,66 +1,92 @@
-"""Generic viewer page: data.json / view.json split, folder writing, and migration of old baked pages."""
+"""Viewer builder: data.json from a pipeline output folder (sidecars + .npz arrays, no openvdb needed)."""
 import json
 import pathlib
 import sys
 
+import numpy as np
+import pytest
+
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "Viewer"))
 import make_viewer as mv  # noqa: E402
+from astrocanvas.backend.calculate.camera_path import camera_track  # noqa: E402
 
-AMR = dict(mode="amr", N=128, maxLevels=8, half=64.0, lo=-2.0, hi=8.0, start=0,
-           frames=[dict(boxes=[[0, 0, 0, 64]], core=[1, 2, 3], label="snapshot 0", parts=["data/f000_0.png"])],
-           bands=dict(centers=[0.0, 1.0], vmin=-0.3, vmax=1.3, base=0.003), views=dict(full=165, inner=2.6),
-           coreViews=["inner"], camdir=[1, 0.75, 0.6],
-           lines=[dict(name="Core", R=12.8, bmin=-6, bmax=-3, radius=0.004, points="AAAA", bmag="AAAA", offsets=[0, 1])])
-GLASS = dict(mode="glass", N=64, half=0.5, frames=[dict(label="snapshot 0060", parts=["data/f000_0.png"])],
-             layers=[dict(field="NI_fraction", label="N I", level=0.5, width=0.02, range=1.0, color=[0, 1, 1], gain=1.6, fade_faces=False)],
-             tone=dict(percentile=99.95), fade=[0.42, 0.5], views=dict(default=2.0), camdir=[1, -1, 1])
-IMPACT = dict(N=192, half=55.0, dmax=1.0, tlo=3.0, thi=4.4, frames=[dict(label="0 h", parts=[], mesh="data/mesh_0000.json")])
+pytest.importorskip("PIL")
 
 
-def test_split_keeps_data_and_look_apart():
-    data, view = mv.split_meta(AMR, "Title", "Sub", "Note", "Search", 35)
-    assert data["renderer"] == "volume" and data["frames"] == AMR["frames"]
-    assert "bands" not in data and "views" not in data and "camdir" not in data
-    assert view["bands"]["centers"] == [0.0, 1.0] and view["bands"]["cmap_range"] == [-0.3, 1.3]
-    assert view["camera"] == dict(fov=35.0, direction=[1, 0.75, 0.6], views=dict(full=165, inner=2.6), follow_views=["inner"])
-    assert data["lines"][0]["R"] == 12.8 and "bmin" not in data["lines"][0]
-    assert view["lines"][0] == dict(id="core", name="Core", bmin=-6, bmax=-3, radius=0.004)
-
-    data, view = mv.split_meta(GLASS)
-    assert data["layers"] == [dict(field="NI_fraction", label="N I", level=0.5, width=0.02, range=1.0)]
-    assert view["shells"] == [dict(field="NI_fraction", label="N I", color=[0, 1, 1], gain=1.6, fade_faces=False)]
-
-    data, view = mv.split_meta(IMPACT, "Planet impact")
-    assert data["renderer"] == "impact" and view["theme"] == "ember" and view["camera"]["views"]["Default"] == 90
+def _grid(path, grids, extra, bounds):
+    """A .vdb's sidecar + its .npz copy (what the pipeline writes with "npz": true), without openvdb."""
+    path = pathlib.Path(path); path.parent.mkdir(parents=True, exist_ok=True)
+    side = dict(astrovis_vdb=1, vdb=path.name, object_name=path.parent.name, scale=1.0, extra=extra,
+                bounds=dict(left_edge=bounds[0], right_edge=bounds[1]),
+                grids=[dict(name=n, field=n, log=False, range=[float(a.min()), float(a.max())], background=0.0,
+                            left_edge=le, right_edge=[l + d * s for l, s in zip(le, a.shape)], cell_size=[d] * 3,
+                            dims=list(a.shape), **kw) for n, (a, le, d, kw) in grids.items()])
+    pathlib.Path(str(path) + ".json").write_text(json.dumps(side))
+    np.savez(str(path)[:-4] + ".npz", **{n: g[0] for n, g in grids.items()})
 
 
-def test_write_and_read_folder_roundtrip(tmp_path):
-    data, view = mv.split_meta(AMR, "Title")
-    mv.write_folder(tmp_path, data, view)
-    assert (tmp_path / "index.html").read_text() == (mv.HERE / "viewer.html").read_text()
-    written = json.loads((tmp_path / "data.json").read_text())
-    assert written["lines"][0]["src"] == "data/lines_core.json" and "_arrays" not in written["lines"][0]
-    assert json.loads((tmp_path / "data/lines_core.json").read_text())["offsets"] == [0, 1]
-    assert json.loads((tmp_path / "view.json").read_text()) == view
-    d2, v2 = mv.read_folder(tmp_path)
-    assert v2 == view and d2["lines"][0]["_arrays"]["points"] == "AAAA"
+def _amr_output(out):
+    frames, rng = [], [np.inf, -np.inf]
+    for f, peak in enumerate([1.0, 2.0, 7.0, 7.0]):
+        core = dict(position=[1.0, 0.0, 0.0], max=peak)
+        files = []
+        for lvl, (le, d) in enumerate([([-50.0] * 3, 12.5), ([-12.5] * 3, 3.125)]):
+            a = np.full((8, 8, 8), peak - lvl, np.float32); a[0, 0, 0] = -1.0
+            name = f"Cloud_level_{lvl}/Cloud_level_{lvl}_{f:04d}.vdb"
+            dist = dict(field="density", log=True, min=-1.0, max=peak, percentiles={"1": -1.0})
+            _grid(out / name, {"density": (a, le, d, {})}, dict(level=lvl, core=core, distribution=dist),
+                  ([-50.0] * 3, [50.0] * 3))
+            files.append(name); rng = [min(rng[0], -1.0), max(rng[1], peak)]
+        frames.append(dict(frame=f, snapshot_number=5 * f, time=0.1 * f, files=files,
+                           facts={"Cloud": {"core": core}}))
+    seq = dict(astrovis_sequence=2, frames=frames, objects=[dict(name="Cloud", type="volume", kind="volume")],
+               object_name="Cloud", field_ranges={"Cloud": {"density": rng}})
+    seq["camera_track"] = json.loads(json.dumps(camera_track({f["frame"]: f["facts"]["Cloud"]["core"] for f in frames}, 5)))
+    (out / "sequence.json").write_text(json.dumps(seq))
+
+
+def test_amr_levels_bands_and_camera_from_the_output(tmp_path):
+    _amr_output(tmp_path / "Output")
+    (tmp_path / "view.json").write_text(json.dumps({"title": "Cloud", "camera": {"views": {"full": 165, "inner": 2.6}}}))
+    mv.build(tmp_path / "Output", tmp_path / "viewer", res=8)
+    data = json.loads((tmp_path / "viewer/data.json").read_text())
+    view = json.loads((tmp_path / "viewer/view.json").read_text())
+    assert view["title"] == "Cloud"                                   # view.json next to Output/ is used
+    assert data["mode"] == "amr" and data["N"] == 8 and data["lo"] == -1 and data["hi"] == 7
+    f = data["frames"][2]
+    assert f["boxes"] == [[0.0, 0.0, 0.0, 50.0], [0.0, 0.0, 0.0, 12.5]] and f["peak"] == 7.0 and f["snap"] == 10
+    assert len(f["parts"]) == 1 and (tmp_path / "viewer" / f["parts"][0]).exists()
+    assert data["bands"]["levels"]                                    # automatic, from the sidecars
+    path = data["autocam"]["path"]
+    assert path[0][3] == 0 and path[-1][3] == 1 and data["autocam"]["auto"]
+    # view.json camera.auto overrides the stored track: computed again from the stored cores
+    (tmp_path / "view.json").write_text(json.dumps({"camera": {"auto": {"form_value": 100}}}))
+    mv.build(tmp_path / "Output", tmp_path / "viewer2", res=8)
+    data2 = json.loads((tmp_path / "viewer2/data.json").read_text())
+    assert data2["autocam"]["form_value"] == 100 and all(p[3] == 0 for p in data2["autocam"]["path"])
+
+
+def test_glass_shells_from_the_band_sidecar(tmp_path):
+    out = tmp_path / "Output"
+    a = np.linspace(0, 1, 16 ** 3, dtype=np.float32).reshape(16, 16, 16)
+    layers = [dict(field="NI_fraction", mode="contour", level=0.5, width=0.02, grid="NI_fraction"),
+              dict(field="NII_fraction", mode="ridge", level=0.9, width=0.04, grid="NII_fraction_ridge")]
+    _grid(out / "Ions/Ions_0000.vdb", {"NI_fraction": (a, [-0.5] * 3, 1 / 16, {}),
+                                       "NII_fraction_ridge": (a * 3, [-0.5] * 3, 1 / 16, {})},
+          dict(layout="glass_bands", layers=layers), ([-0.5] * 3, [0.5] * 3))
+    (out / "sequence.json").write_text(json.dumps(dict(
+        astrovis_sequence=2, objects=[dict(name="Ions", type="volume", kind="volume")],
+        frames=[dict(frame=0, snapshot_number=60, files=["Ions/Ions_0000.vdb"])])))
+    mv.build(out, tmp_path / "viewer")
+    data = json.loads((tmp_path / "viewer/data.json").read_text())
+    assert data["mode"] == "glass" and data["N"] == 16 and data["half"] == 0.5
+    assert [l["label"] for l in data["layers"]] == ["N I", "N II"]
+    assert data["layers"][0]["range"] == 1.0 and data["layers"][1]["range"] == 1.35
+    assert data["frames"][0]["planes"] == 2 * 16
 
 
 def test_inline_folder_embeds_everything(tmp_path):
-    data, view = mv.split_meta(GLASS, "Glass")
-    mv.write_folder(tmp_path, data, view, inline=True)
+    mv.write_folder(tmp_path, dict(renderer="volume", mode="glass", frames=[]), {"title": "Glass"}, inline=True)
     page = (tmp_path / "index.html").read_text()
     assert "window.ASTROVIS_INLINE" in page and '"Glass"' in page
     assert not (tmp_path / "data.json").exists()
-
-
-def test_old_baked_page_is_migrated(tmp_path):
-    old = ('<title>Old</title><meta name="claude:search" content="S"><div id="sub">Sub</div>'
-           '<input id="fov" type="range" min="15" max="90" step="1" value="40"><p class="note">N</p>\n'
-           f'const META = {json.dumps(GLASS)};\n')
-    (tmp_path / "index.html").write_text(old)
-    mv.update_folder(tmp_path)
-    view = json.loads((tmp_path / "view.json").read_text())
-    assert view["title"] == "Old" and view["camera"]["fov"] == 40.0 and view["note"] == "N"
-    assert json.loads((tmp_path / "data.json").read_text())["mode"] == "glass"
-    assert "const META = {" not in (tmp_path / "index.html").read_text()

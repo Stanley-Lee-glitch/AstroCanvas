@@ -86,10 +86,14 @@ def write_vdb(
     scale: float = 1.0,
     extra: Optional[dict] = None,
     half_float: bool = False,
+    npz: bool = False,
 ) -> str:
     """
     Write ``grids`` (entries from ``make_grid_entry``) into one VDB plus its JSON
     sidecar. Returns the sidecar path.
+
+    npz : also write the same arrays as ``<name>.npz`` next to the ``.vdb``, so tools
+          without openvdb (the web viewer builder) can read them (read_volume_arrays).
 
     half_float : store the values as 16-bit floats (OpenVDB saveFloatAsHalf). About
                  1/3 of the file size; ~3 significant digits, which is plenty for
@@ -151,6 +155,9 @@ def write_vdb(
             entry["units"] = g["units"]
         entries.append(entry)
     vdb.write(path, grids=vdb_grids)
+    if npz:
+        np.savez_compressed(path[:-len(".vdb")] + ".npz", **{
+            g["name"]: np.asarray(g["data"], np.float16 if half_float else np.float32) for g in grids})
 
     meta = {
         "astrovis_vdb": SCHEMA_VERSION,
@@ -423,6 +430,7 @@ def write_volume(
     bands: Optional[List[dict]] = None,
     band_options: Optional[dict] = None,
     half_float: bool = False,
+    npz: bool = False,
     object_name: Optional[str] = None,
     extra: Optional[dict] = None,
     background: Optional[Union[float, Dict[str, float]]] = None,
@@ -470,7 +478,7 @@ def write_volume(
         entries = _block_entries(data, names, s, shift, log, background, units=units)
         path = stream_file_path(stream, frame)
         logger.debug(f"  {path}: grids {names}, cell {entries[0]['cell_size'][0]:.4g}")
-        return [write_vdb(path, entries, object_name=name, scale=s, extra=info, half_float=half_float)]
+        return [write_vdb(path, entries, object_name=name, scale=s, extra=info, half_float=half_float, npz=npz)]
 
     # ---- AMR hierarchy
     if bands:
@@ -497,7 +505,7 @@ def write_volume(
         info = {"layout": "hierarchy_single_file"}
         info.update(base_extra)
         return [write_vdb(stream_file_path(stream, frame), entries, object_name=name, scale=s, extra=info,
-                          half_float=half_float)]
+                          half_float=half_float, npz=npz)]
 
     # split "levels": one stream per level; each sidecar knows the next finer box and the core
     from ..calculate.field_ops import find_core
@@ -526,7 +534,7 @@ def write_volume(
             info.update(base_extra)
             entries = _block_entries(block, present, s, shift, log, background, units=units)
             paths.append(write_vdb(stream_file_path(f"{stream}_level_{level_id}", frame), entries, object_name=name,
-                                   scale=s, extra=info, half_float=half_float))
+                                   scale=s, extra=info, half_float=half_float, npz=npz))
     logger.debug(f"  wrote {len(paths)} VDB files for {name} (split={split})")
     return paths
 
@@ -567,3 +575,31 @@ def add_band_gradients(vdb_path: str, half_float: bool = True, smooth_sigma: flo
                      extra=extra, half_float=half_float)
     logger.info(f"  Added gradient grids {list(grads)} to {vdb_path}")
     return path
+
+
+def read_volume_arrays(vdb_path: str, names: Optional[List[str]] = None) -> Dict[str, np.ndarray]:
+    """
+    {grid name: dense float32 array, indexed [x, y, z]} of a ``.vdb`` written by ``write_vdb``
+    (its sidecar gives each grid's dims and background). Reads the ``.vdb`` with openvdb; where
+    openvdb is not installed, reads ``<name>.npz`` next to it instead (written with npz=True,
+    i.e. ``"npz": true`` on the volume object in pipeline.json). Vector grids are skipped.
+    """
+    meta = read_vdb_metadata(vdb_path)
+    want = [g for g in meta["grids"] if g.get("type") != "vec3" and (names is None or g["name"] in names)]
+    npz_path = vdb_file_path(vdb_path)[:-len(".vdb")] + ".npz"
+    try:
+        import openvdb as vdb
+    except ImportError:
+        vdb = None
+    if vdb is None or not os.path.exists(vdb_file_path(vdb_path)):
+        if not os.path.exists(npz_path):
+            raise ImportError(f"Reading {vdb_path} needs openvdb (conda install -c conda-forge openvdb), or an .npz "
+                              f"copy: add \"npz\": true to the volume object in pipeline.json and run it again.")
+        with np.load(npz_path) as z:
+            return {g["name"]: z[g["name"]].astype(np.float32) for g in want}
+    out = {}
+    for g in want:
+        a = np.full(g["dims"], g["background"], np.float32)
+        vdb.read(vdb_file_path(vdb_path), g["name"]).copyToArray(a, ijk=(0, 0, 0))
+        out[g["name"]] = a
+    return out

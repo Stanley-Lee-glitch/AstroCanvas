@@ -201,6 +201,7 @@ never compute new arrays. With particle data, a volume takes a `grid` from a `de
 | | `log` | `false` | write log10 of the values |
 | | `background` | min - 1 | value outside the data: a number or `{field: number}` |
 | | `half_float` | `false` | 16-bit floats, about 1/3 of the size |
+| | `npz` | `false` | also write each `.vdb`'s arrays as `.npz` next to it, so the web viewer can be built where `openvdb` is not installed |
 | | `split` | `"levels"` when `loading.layout` is `"levels"`, else `"single"` | AMR: `"single"` (all blocks in one file) or `"levels"` (one file per level, which Blender blends) |
 | | `core_field` | first field | `split: "levels"`: field whose peak is stored as the core (for the tracking camera) |
 | | `emission_bands` | automatic | optional. Every volume sidecar stores `extra.distribution` of the written field (min, max, percentiles, a 64-bin histogram), and Blender and the web viewer pick shader band levels from it: 10 levels evenly over 10–90% of [lowest 1st percentile, highest max] of the whole sequence, width 0.12 × the level spacing, turbo colours over levels ± 0.3, amplitude `0.003 × 10^(0.55 × (level − lowest level))`. Give any of `levels`, `count`, `width`, `cmap`, `cmap_range`, `amplitude {base, slope}` here to fix it for both; `blender.json` and `view.json` can still override each key |

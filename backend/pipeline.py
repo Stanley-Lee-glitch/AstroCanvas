@@ -510,6 +510,19 @@ def run(config: Union[str, dict], **overrides) -> dict:
                 r = ranges.setdefault(oname, {}).setdefault(field, [lo, hi])
                 r[0], r[1] = min(r[0], lo), max(r[1], hi)
     static["field_ranges"] = ranges
+    # camera track over the whole run, from the per-frame core positions (AMR "levels" volumes);
+    # its settings are automatic from the data, blender.json / view.json can override them
+    from .snapshot_loop import build_manifest
+    from .calculate.camera_path import camera_track, sequence_cores, snapshot_step
+    m = build_manifest(out, result, static)
+    track = camera_track(sequence_cores(m), snapshot_step(m))
+    if track:
+        static["camera_track"] = dict(
+            _help="Where the camera looks per frame (target) and how far it has flown in from the whole view to the "
+                  "core (progress 0..1). form_value: peak at which the core counts as formed; zoom_snapshots / "
+                  "smooth_snapshots: length of the fly-in and of the path smoothing, in snapshots. All automatic "
+                  "from the data (listed in auto); blender.json camera / view.json camera.auto can override them.",
+            **track)
     if len(ranges) == 1:
         only = next(iter(ranges.values()))
         if len(only) == 1:

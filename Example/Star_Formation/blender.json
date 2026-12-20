@@ -1,5 +1,5 @@
 {
-  "_help": "Blender look of Star Formation, read by ../../blender_scene.py (also inside Star_Formation.blend). Layered Gaussian density bands on the per-level export of pipeline.json. camera.view: track (follows the collapsing core) or full/mid/inner/core (fixed views; [distance, [fade r0, r1]], box is -50..50). snapshot_step: snapshots per frame (5 for the Data/ in the repo, 1 for the full run). Set objects.field_lines.enabled to true for the magnetic field lines that pipeline.json traces (Output/B_lines/); field_lines.sets only sets their look (tube radius in units of the set's R, |B| colour range; same as view.json).",
+  "_help": "Blender look of Star Formation, read by ../../blender_scene.py (also inside Star_Formation.blend). Layered Gaussian density bands on the per-level export of pipeline.json. camera.view: track (follows the collapsing core along the camera_track the pipeline wrote into Output/sequence.json, automatic from the data; form_value / zoom_snapshots / smooth_snapshots here override it) or full/mid/inner/core (fixed views; [distance, [fade r0, r1]], box is -50..50). Set objects.field_lines.enabled to true for the magnetic field lines that pipeline.json traces (Output/B_lines/); field_lines.sets only sets their look (tube radius in units of the set's R, |B| colour range; same as view.json).",
   "output": "Output",
   "camera": {
     "type": "views",
@@ -8,11 +8,7 @@
     "direction": [1.0, 0.75, 0.6],
     "far": "full",
     "near": "inner",
-    "form_value": 3.3,
-    "zoom_snapshots": 40,
-    "smooth_snapshots": 2.0,
-    "snapshot_step": 5,
-    "_comment": "track: start on the whole cloud; once the peak log rho reaches form_value fly in over zoom_snapshots snapshots to the near view and follow the core"
+    "_comment": "track: start on the whole cloud (far view), fly in to the near view and follow the core, along Output/sequence.json camera_track"
   },
   "objects": {
     "density": {

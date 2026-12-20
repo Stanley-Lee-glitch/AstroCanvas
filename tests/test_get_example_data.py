@@ -17,7 +17,7 @@ def test_refresh_viewer_uses_repo_page_and_look(tmp_path):
 
 
 def test_refresh_viewer_keeps_inline_page(tmp_path):
-    viewer = dict(path="Example/Planet_Impact/Viewer", unzip_to="Example/Planet_Impact")
+    viewer = dict(path="Example/Inline_Only/Viewer", unzip_to="Example/Inline_Only")   # no view.json in the repo
     folder = tmp_path / viewer["path"]; folder.mkdir(parents=True)
     (folder / "index.html").write_text("self-contained page")
     assert ged.refresh_viewer(viewer, str(tmp_path)) == []
