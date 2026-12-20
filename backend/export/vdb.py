@@ -226,6 +226,8 @@ def read_sequence_manifest(folder: str, required: bool = False) -> Optional[dict
       object_name       : name of the run (pipeline "name")
       layers            : [{name, type, kind}] one per pipeline layer (kind: volume, surface, points)
       field_ranges      : {layer: {grid: [min, max]}} over all frames, as written (log10 if logged)
+      emission_bands    : {volume object: read_emission_bands result}: the suggested bands
+                          (automatic or as pipeline.json fixed them), with the finished "bands" list
       field, field_range: the same, when the run wrote exactly one grid
       snapshot_step     : spacing of the snapshot numbers
       frames  : [{frame, snapshot_number, source, time, interpolated,
@@ -269,14 +271,36 @@ def auto_emission_bands(distributions, count: int = 10) -> dict:
             "amplitude": {"base": 0.003, "slope": 0.55}}
 
 
+def band_list(levels, width, amplitude, cmap, cmap_range) -> list:
+    """
+    The finished bands that Blender and the web viewer draw, one dict per level:
+    {level, width, amplitude, color [r, g, b]}.
+
+    amplitude = base x 10^(slope x (level - lowest level)): denser gas sits in much smaller
+    regions, so a band at a higher log density needs more emission per unit length to be seen
+    next to the large, diffuse outer layers (slope 0.55 balanced Star Formation).
+    color = cmap at 0.15 + 0.85 x (level - cmap_range[0]) / (cmap_range[1] - cmap_range[0]).
+    """
+    from ..calculate.colormaps import get_cmap
+    cm = get_cmap(cmap)
+    lo, hi = cmap_range
+    c0 = min(levels)
+    return [{"level": float(c), "width": float(width),
+             "amplitude": float(amplitude["base"] * 10 ** (amplitude["slope"] * (c - c0))),
+             "color": [round(v, 4) for v in cm(0.15 + 0.85 * (c - lo) / max(hi - lo, 1e-9))[:3]]}
+            for c in levels]
+
+
 def read_emission_bands(folder: str, obj: Optional[str] = None, override: Optional[dict] = None) -> dict:
     """
     The emission bands Blender and the web viewer draw on a volume export, from its folder's
     sidecars. Each key comes from, first to last: ``override`` (blender.json material /
     view.json bands), the object's "emission_bands" in pipeline.json (extra.emission_bands),
     then the automatic rule (auto_emission_bands) over every frame's extra.distribution.
-    ``obj`` picks one export object by name (default: the first volume). The result also has
-    "auto": the keys that were computed automatically.
+    ``obj`` picks one export object by name (default: the first volume). The result has the
+    settings (levels, width, cmap, cmap_range, amplitude {base, slope}), "bands": the finished
+    list to draw (band_list), "auto": the keys that were computed automatically, and "object".
+    The pipeline writes the result for every volume object into sequence.json "emission_bands".
     """
     manifest = read_sequence_manifest(folder, required=True)
     base = os.path.dirname(folder) if folder.lower().endswith(".json") else folder
@@ -308,7 +332,9 @@ def read_emission_bands(folder: str, obj: Optional[str] = None, override: Option
     out["amplitude"] = dict(auto.get("amplitude", {"base": 0.003, "slope": 0.55}), **given.get("amplitude", {}))
     out["levels"] = [float(x) for x in out["levels"]]
     out["cmap_range"] = given.get("cmap_range") or [min(out["levels"]) - 0.3, max(out["levels"]) + 0.3]
+    out["bands"] = band_list(out["levels"], out["width"], out["amplitude"], out["cmap"], out["cmap_range"])
     out["auto"] = auto_keys
+    out["object"] = obj
     if dists:
         out["data_range"] = [min(d["min"] for d in dists), max(d["max"] for d in dists)]
     return out
@@ -385,21 +411,6 @@ def stream_file_path(stream: str, frame: Optional[int] = None) -> str:
 # write_volume
 # ------------------------------------------------------------------
 
-def _band_arrays(block, layers: List[dict], cell: float, smooth_sigma: float, ridge_kwargs: Optional[dict],
-                 gradients: bool) -> Tuple[Dict[str, np.ndarray], List[dict]]:
-    """Band fields (and their gradients) of one block, and the layer list for the sidecar."""
-    from ..calculate.field_ops import band_fields, band_grid_name, band_gradient_fields, band_gradient_name, band_crossings
-
-    arrays = band_fields(block.fields, layers, smooth_sigma=smooth_sigma, ridge_kwargs=ridge_kwargs)
-    layers_out = [dict(layer, grid=band_grid_name(layer)) for layer in layers]
-    if gradients:
-        grads = band_gradient_fields(arrays, layers, cell)
-        cross = band_crossings(arrays, grads, layers, cell)
-        arrays.update(grads)
-        layers_out = [dict(layer, gradient=band_gradient_name(layer), crossings=cross[layer["grid"]])
-                      for layer in layers_out]
-    return arrays, layers_out
-
 
 def _block_entries(block, names, s, shift, log10, background, grid_name=None, units=None):
     le = np.asarray(block.left_edge, dtype=np.float64)
@@ -427,8 +438,6 @@ def write_volume(
     log: bool = False,
     space: Optional[dict] = None,
     split: Optional[str] = None,
-    bands: Optional[List[dict]] = None,
-    band_options: Optional[dict] = None,
     half_float: bool = False,
     npz: bool = False,
     object_name: Optional[str] = None,
@@ -445,12 +454,6 @@ def write_volume(
     log     : store log10 of the values (recorded per grid in the sidecar)
     split   : FieldHierarchy only. "levels" (one stream per level, the default for a hierarchy
               loaded with layout="levels") or "single" (every block a grid in one file)
-    bands   : glass-band layers (see field_ops.band_fields). Instead of ``fields``, the
-              band fields of each layer (and their gradients) are written, the layers go
-              into the sidecar's ``extra["layers"]``, and the background is 0.
-              Each layer: field, mode ("contour" or "ridge"), level, width, and the
-              Blender-only color, gain, fade_faces.
-    band_options : smooth_sigma (0.8), ridge_kwargs, gradients (True)
     units   : {field: unit string}, stored per grid
     core_field : field used to find the core (densest point) of a "levels" export,
                  stored in each level's sidecar (default: the first field)
@@ -464,16 +467,6 @@ def write_volume(
         # ---- one uniform grid
         names = [fields] if isinstance(fields, str) else list(fields or data.fields)
         info = {"block_id": int(getattr(data, "block_id", 0))}
-        if bands:
-            opts = dict(smooth_sigma=0.8, ridge_kwargs=None, gradients=True)
-            opts.update(band_options or {})
-            first = next(iter(data.fields.values()))
-            cell = float(((box_re - box_le) / np.asarray(np.shape(first)[:3])).max()) * s
-            arrays, layers_out = _band_arrays(data, bands, cell, **opts)
-            data = type(data)(block_id=getattr(data, "block_id", 0), left_edge=data.left_edge,
-                              right_edge=data.right_edge, dims=data.dims, fields=arrays)
-            names, log, background = list(arrays), False, 0.0
-            info.update(layout="glass_bands", layers=layers_out)
         info.update(base_extra)
         entries = _block_entries(data, names, s, shift, log, background, units=units)
         path = stream_file_path(stream, frame)
@@ -481,8 +474,6 @@ def write_volume(
         return [write_vdb(path, entries, object_name=name, scale=s, extra=info, half_float=half_float, npz=npz)]
 
     # ---- AMR hierarchy
-    if bands:
-        raise ValueError("bands work on a uniform grid; resample the hierarchy first.")
     hierarchy = data
     if split is None:
         split = "levels" if getattr(hierarchy, "layout", "blocks") == "levels" else "single"
@@ -537,44 +528,6 @@ def write_volume(
                                    scale=s, extra=info, half_float=half_float, npz=npz))
     logger.debug(f"  wrote {len(paths)} VDB files for {name} (split={split})")
     return paths
-
-
-def add_band_gradients(vdb_path: str, half_float: bool = True, smooth_sigma: float = 0.7,
-                       cutoff: float = 3.0) -> str:
-    """
-    Add the gradient grids (see ``write_volume(bands=...)``) to a band VDB written
-    without them, in place, so older exports can be shown live in Blender without
-    running the whole export again. Returns the sidecar path.
-    """
-    import openvdb as vdb
-    from ..calculate.field_ops import band_gradient_fields, band_gradient_name, band_crossings, band_grid_name
-
-    meta = read_vdb_metadata(vdb_path)
-    extra = dict(meta.get("extra", {}))
-    layers = extra.get("layers")
-    if extra.get("layout") != "glass_bands" or not layers:
-        raise ValueError(f"{vdb_path} is not a band VDB (no glass_bands layers in its sidecar).")
-    entries, arrays = [], {}
-    for g in meta["grids"]:
-        if g.get("type") == "vec3":
-            continue   # old gradients are recomputed
-        a = np.zeros(g["dims"], dtype=np.float32)
-        vdb.read(vdb_path, g["name"]).copyToArray(a)
-        arrays[g["name"]] = a
-        entries.append(make_grid_entry(g["name"], a, g["left_edge"], g["cell_size"], field=g["field"],
-                                       log=g["log"], background=g["background"]))
-    ref = meta["grids"][0]
-    grads = band_gradient_fields(arrays, layers, float(max(ref["cell_size"])),
-                                 smooth_sigma=smooth_sigma, cutoff=cutoff)
-    for gname, a in grads.items():
-        entries.append(make_grid_entry(gname, a, ref["left_edge"], ref["cell_size"], field=gname))
-    cross = band_crossings(arrays, grads, layers, float(max(ref["cell_size"])))
-    extra["layers"] = [dict(layer, gradient=band_gradient_name(layer), crossings=cross[band_grid_name(layer)])
-                       for layer in layers]
-    path = write_vdb(vdb_path, entries, object_name=meta.get("object_name"), scale=meta.get("scale", 1.0),
-                     extra=extra, half_float=half_float)
-    logger.info(f"  Added gradient grids {list(grads)} to {vdb_path}")
-    return path
 
 
 def read_volume_arrays(vdb_path: str, names: Optional[List[str]] = None) -> Dict[str, np.ndarray]:

@@ -1,21 +1,11 @@
 # Blender Object and Scene Utilities
 
-*Covers `blender/objects.py` and `blender/scene_manager.py`.*
+*Covers `blender/objects.py` and the scene basics at the top of `blender/scene.py`.*
 
-This page summarizes the practical Blender-side helpers that AstroCanvas uses after data has already been imported. These utilities are the small building blocks for:
-
-- resolving Blender objects by name,
-- assigning materials,
-- creating or duplicating helper objects,
-- managing modifier stacks,
-- clearing scenes safely,
-- configuring cameras, lights, world background, and render settings.
-
-## When to use these helpers
-
-Use `object.py` when you already know **which Blender object** you want to operate on.
-
-Use `scene.py` when you want to manage the **whole scene state**: cleanup, light setup, camera framing, output path, and render defaults.
+Small building blocks that the `blender.json` builders use: resolving objects by name, assigning materials,
+adding Geometry Nodes modifiers, clearing the scene, placing the camera and setting the background.
+Normally `blender_scene.py` calls them for you; lights and render settings are plain `blender.json` keys
+(`lights`, `render`, see [blender.json](blender_json.md)).
 
 ## Controlling the Objects
 
@@ -44,16 +34,6 @@ from astrocanvas.blender.objects import create_object
 obj = create_object("DebugMesh")
 ```
 
-### `duplicate_object(original_obj, new_name) -> bpy.types.Object`
-
-Creates a new object linked to the original object's data block.
-
-```python
-from astrocanvas.blender.objects import duplicate_object
-
-dense_obj = duplicate_object("ImpactParticles", "ImpactParticles_copy")
-```
-
 ### `set_object_shader(obj, shader_name=None)`
 
 Assign a material to an object.
@@ -77,170 +57,32 @@ This is useful when building Geometry Nodes workflows incrementally.
 ```python
 from astrocanvas.blender.objects import add_gn_modifer
 
-modifier, node_group = add_gn_modifer("ImpactParticles", "ImpactParticles_select")
+modifier, node_group = add_gn_modifer("Impact_debris", "Impact_debris_fragments")
 ```
 
-## Controlling the Scene
+## Scene basics (`blender/scene.py`)
 
-### `SceneManager`
+### `clear_scene()`
 
-`SceneManager` is the high-level wrapper for scene-wide operations.
+Removes every object, collection and unused data block (materials, meshes, volumes, lights, cameras, curves),
+but keeps the open `.blend` and its script, so `blender.json` can be run again from the Scripting tab.
 
-If you omit `export_dir`, AstroCanvas uses a user-writable default:
+### `set_camera(location, look_at, lens=50.0) -> bpy.types.Object`
 
-```text
-~\AstroCanvas\output
-```
+The scene camera (made if there is none) at `location`, looking at `look_at`.
+
+### `set_world(color=(0, 0, 0, 1), strength=0.0)`
+
+A plain background colour.
 
 ```python
-from astrocanvas.blender.scene_manager import SceneManager
-
-scene = SceneManager(scene_name="ShockScene", export_dir=r"C:\renders")
-```
-
-## Scene cleanup
-
-### `clear_scene(use_empty=True)`
-
-Two cleanup modes are supported:
-
-1. `use_empty=True` reloads Blender's empty startup scene.
-2. `use_empty=False` performs structured cleanup through AstroCanvas helpers.
-
-```python
-scene.clear_scene(use_empty=False)
-```
-
-### Focused cleanup helpers
-
-- `clear_all(...)`
-- `clear_objects(object_types=None, exclude_names=None, clear_data=True)`
-- `clear_mesh_objects()`
-- `clear_volume_objects()`
-- `clear_lights()`
-- `clear_cameras()`
-- `clear_collections()`
-- `clear_materials()`
-- `clear_node_groups()`
-- `clear_images()`
-- `clear_orphan_data()`
-
-These are useful when you want to keep part of a scene while replacing only one layer of imported data.
-
-```python
-scene.clear_volume_objects()
-scene.clear_lights()
-```
-
-## Camera setup
-
-### `set_camera(...)`
-
-Creates or reuses a camera, points it toward `look_at`, and assigns it to the active scene.
-
-```python
-scene.set_camera(
-    location=(8, -8, 5),
-    look_at=(0, 0, 0),
-    lens=45,
-)
-```
-
-## Lighting setup
-
-### `set_light(...)` and `add_light(...)`
-
-Use these for one light at a time. They support light type, energy, color, size, collection placement, and optional `look_at`.
-
-```python
-scene.set_light(
-    name="SunKey",
-    light_type="SUN",
-    location=(6, -6, 8),
-    energy=2.5,
-    size=0.12,
-)
-```
-
-### `set_lights(light_configs, clear_existing=False, collection_name="Lights")`
-
-Use this when you want to define several lights in one call.
-
-```python
-scene.set_lights(
-    [
-        {"name": "Key", "light_type": "AREA", "location": (4, -4, 5), "energy": 2000.0, "size": 2.0},
-        {"name": "Fill", "light_type": "POINT", "location": (0, 4, 2), "energy": 150.0, "size": 0.2},
-        {"name": "Rim", "light_type": "POINT", "location": (-3, 2, 4), "energy": 300.0, "size": 0.2},
-    ],
-    clear_existing=True,
-)
-```
-
-### `add_light_grid(...)`
-
-This is useful for the exact case of “many small lights at once”.
-
-```python
-scene.add_light_grid(
-    name_prefix="Fill",
-    count_x=3,
-    count_y=3,
-    spacing=(2.5, 2.5),
-    center=(0.0, 0.0, 0.0),
-    height=3.0,
-    light_type="POINT",
-    energy=200.0,
-    size=0.2,
-)
-```
-
-## World and render settings
-
-### `set_world_background(color=(0, 0, 0, 1), strength=1.0)`
-
-Rebuilds the world node tree as a simple background shader.
-
-```python
-scene.set_world_background(color=(0.0, 0.0, 0.0, 1.0), strength=0.02)
-```
-
-### `set_render(...)`
-
-Sets render engine, samples, resolution, transparency, output filepath, and optional FPS.
-
-```python
-scene.set_render(
-    engine="CYCLES",
-    samples=128,
-    resolution=(1920, 1080),
-    filepath="shock_render.png",
-)
-```
-
-### `get_export_path(filename="output.png")`
-
-Builds a path under the `export_dir` given to `SceneManager`.
-
-```python
-output_path = scene.get_export_path("frame_0100.png")
-```
-
-## Typical workflow
-
-```python
-from astrocanvas.blender.scene_manager import SceneManager
+from astrocanvas.blender.scene import clear_scene, set_camera, set_world
 from astrocanvas.blender.objects import set_object_shader
 
-scene = SceneManager(scene_name="VolumeScene", export_dir=r"C:\renders")
-scene.clear_scene(use_empty=False)
-scene.set_world_background(color=(0.0, 0.0, 0.0, 1.0), strength=0.02)
-scene.set_camera(location=(8, -8, 5), look_at=(0, 0, 0), lens=45)
-scene.set_light(name="SunKey", light_type="SUN", location=(6, -6, 8), energy=2.5, size=0.12)
-scene.add_light_grid(name_prefix="Fill", count_x=3, count_y=3, spacing=(2.5, 2.5), height=3.0, light_type="POINT", energy=200.0, size=0.2)
-
-set_object_shader("Gas_density_l0_b0", "Gas_volmat")
-scene.set_render(engine="CYCLES", samples=128, resolution=(1920, 1080))
+clear_scene()
+set_world((0.0, 0.0, 0.0, 1.0), 0.02)
+set_camera((8, -8, 5), (0, 0, 0), lens=45)
+set_object_shader("Gas", "Gas_volmat")
 ```
 
 ## See also

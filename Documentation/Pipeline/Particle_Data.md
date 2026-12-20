@@ -86,8 +86,9 @@ Each band lights one thin shell of one field:
 
 The `bands` step's `smooth` (0.8) smooths contour bands; the ridge options are on the `ridges` step. The bands are stored in the sidecar
 (`extra["layers"]`, each with its VDB `grid` name), so `render_glass_bands` in Blender reads them from
-the imported object. In your own script the same file comes from
-`write_volume(grid, "Output/Stromgren", frame=0, bands=LAYERS, space={"center": True, "fit": 1})`.
+the imported object. In your own script, calculate the band fields with `field_ops.band_fields` and
+write them with `write_volume(..., background=0.0, extra={"layout": "glass_bands", "layers": [...]})`
+(see the Strömgren notebook): export only writes.
 
 
 ## Data Structures

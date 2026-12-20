@@ -93,7 +93,7 @@ and write it).
 | loader `particles` | `load_particle_snapshot` | `yt.load` then `particle_data.load_particles`, through yt's standard particle fields, so any yt SPH frontend works ([Particle data](Particle_Data.md)) |
 | op `deposit` | `deposit` | `crop_particles` + `sph_to_grid` onto `data.grids[grid]` |
 | op `ridges` | `ridges` | `field_ops.ridge_relative_field`; with `surface`, `detect_ridges` + `poisson_chi` |
-| op `bands` | `bands` | band fields, `band_gradient_fields`, `band_crossings` (cell size in world units, from `export.space`); stores the band list on the grid |
+| op `bands` | `bands` | band fields; stores the band list on the grid |
 | op `isosurface` | `isosurface` | `field_ops.grid_to_surface` (faces outward); AMR levels merged (`merge_surfaces`, `drop_faces_inside`); `attributes` sampled at the vertices; stored in `data.surfaces[as]` with the grid's box |
 | op `field_lines` | `field_lines` | `calculate.field_lines`: `LineTracker` (kept in the run's context, one `step` per snapshot) or `trace_line_sets`; reads the snapshot again through yt (`BlockField`, path from `data.source_path`) |
 | object `volume` | `VolumeObject` | `export.vdb.write_volume`; a `bands` grid is written as glass bands; the sidecar gets `extra.distribution` (`calculate.distribution.value_distribution`) |
@@ -142,7 +142,7 @@ def write_fn(hierarchy, frame, interpolated):
 export_sequence("Data", "Out", load_fn, write_fn, interp_field="density", workers=1)
 ```
 
-`write_volume(data, stream, frame=None, fields=None, log=False, space=None, split=None, bands=None,
-band_options=None, half_float=False, object_name=None, extra=None, units=None, core_field=None)`
+`write_volume(data, stream, frame=None, fields=None, log=False, space=None, split=None,
+half_float=False, object_name=None, extra=None, units=None, core_field=None)`
 writes a `GridBlock` or a `FieldHierarchy` and returns the sidecar paths
 (details: [Volume data](Volume_Data.md)).

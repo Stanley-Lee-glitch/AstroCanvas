@@ -78,7 +78,7 @@ def test_surface_vertices_are_in_data_units():
 
 def test_builtin_colormaps_match_matplotlib():
     import importlib.util, os
-    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "blender", "colormaps.py")
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "backend", "calculate", "colormaps.py")
     spec = importlib.util.spec_from_file_location("astrovis_colormaps", path)
     cmaps = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(cmaps)    # no bpy needed

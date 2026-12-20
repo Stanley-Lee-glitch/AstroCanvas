@@ -1,5 +1,5 @@
 """
-Built-in colormaps for the Blender side, so materials do not need matplotlib
+Built-in colormaps for emission band colours, so neither the backend nor Blender needs matplotlib
 (which Blender's bundled Python does not ship). Each table holds 33 RGB stops
 sampled from matplotlib; colours in between are interpolated linearly, within
 2.5% of matplotlib per channel (turbo is the worst case). With matplotlib installed,

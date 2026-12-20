@@ -140,11 +140,9 @@ Built-in steps:
 | `as` | same grid | name of the band grid (by default the grid's fields are replaced by the band fields) |
 | `bands` | `[]` | `[{"field", "mode", "level", "width"}]`; `mode` `"contour"`: shell where field = `level`; `"ridge"`: shell where `field_ridge` (from a `ridges` step) = `level`; `width`: shell thickness |
 | `smooth` | `0.8` | contour bands: Gaussian smoothing (cells) first |
-| `gradients` | `true` | also make each band's gradient (Blender fades face-on parts with it) |
 
 Field names `bands` puts on the grid: one shell field per band, `f` for a contour band and `f_ridge` for a
-ridge band, and with `gradients` one `<shell>_grad` each (e.g. `NII_fraction_ridge`,
-`NII_fraction_ridge_grad`). The volume object writes them; list them in its `fields` to make them visible.
+ridge band (e.g. `NII_fraction_ridge`). The volume object writes them; list them in its `fields` to make them visible.
 
 **`isosurface`**: a triangle mesh where a grid field equals `threshold` (marching cubes), for a
 `surface` export object. Normals point outward (from high values to low). On AMR grids every level is
@@ -204,7 +202,7 @@ never compute new arrays. With particle data, a volume takes a `grid` from a `de
 | | `npz` | `false` | also write each `.vdb`'s arrays as `.npz` next to it, so the web viewer can be built where `openvdb` is not installed |
 | | `split` | `"levels"` when `loading.layout` is `"levels"`, else `"single"` | AMR: `"single"` (all blocks in one file) or `"levels"` (one file per level, which Blender blends) |
 | | `core_field` | first field | `split: "levels"`: field whose peak is stored as the core (for the tracking camera) |
-| | `emission_bands` | automatic | optional. Every volume sidecar stores `extra.distribution` of the written field (min, max, percentiles, a 64-bin histogram), and Blender and the web viewer pick shader band levels from it: 10 levels evenly over 10–90% of [lowest 1st percentile, highest max] of the whole sequence, width 0.12 × the level spacing, turbo colours over levels ± 0.3, amplitude `0.003 × 10^(0.55 × (level − lowest level))`. Give any of `levels`, `count`, `width`, `cmap`, `cmap_range`, `amplitude {base, slope}` here to fix it for both; `blender.json` and `view.json` can still override each key |
+| | `emission_bands` | automatic | optional. Every volume sidecar stores `extra.distribution` of the written field (min, max, percentiles, a 64-bin histogram), and Blender and the web viewer pick shader band levels from it: 10 levels evenly over 10–90% of [lowest 1st percentile, highest max] of the whole sequence, width 0.12 × the level spacing, turbo colours over levels ± 0.3, amplitude `0.003 × 10^(0.55 × (level − lowest level))`. Give any of `levels`, `count`, `width`, `cmap`, `cmap_range`, `amplitude {base, slope}` here to fix it for both; `blender.json` and `view.json` can still override each key. The result, with the finished band list (`bands`: level, width, amplitude, colour, which Blender only draws), is written to `sequence.json` under `emission_bands.<object>` |
 | `surface` → mesh `.h5` | `surface` | the only `isosurface` result | which `isosurface` step's mesh (its `as`). Meshes are not interpolated over missing snapshots |
 | `particles` → points `.h5` | `fields` | all loaded | values stored on each point |
 | | `where` | all | only particles where this boolean field is true |

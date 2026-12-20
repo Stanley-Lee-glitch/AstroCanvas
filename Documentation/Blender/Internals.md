@@ -45,7 +45,7 @@ Every `type` in `blender.json` is a key in one of three dicts, each mapping to a
 | `OBJECTS` | `volume`, `mesh_sequence`, `glass_bands`, `field_lines` | `f(ctx, object_settings, name)` → what the object built |
 | `MATERIALS` | `amr_level_bands`, `glow_gas`, `glow_surface` | `f(ctx, material_settings, name)` → a `bpy` material |
 
-`Context` is what the builders share: the settings, a `SceneManager`, the frame range, the output
+`Context` is what the builders share: the settings, the frame range, the output
 folder, named palettes, the camera fade (for materials with `"fade": "camera"`), and every object
 built so far.
 
@@ -53,13 +53,13 @@ built so far.
 
 | Type | Calls | Documented in |
 |---|---|---|
-| camera `look_at`, `orbit` | `SceneManager.set_camera` | [Objects and scene](Object_and_scene.md#camera-setup) |
+| camera `look_at`, `orbit` | `set_camera` (top of `scene.py`) | [Objects and scene](Object_and_scene.md#scene-basics-blenderscenepy) |
 | camera `views` (`"view": "track"`) | `read_camera_track` (`backend/calculate/camera_path.py`, the track the pipeline wrote into `sequence.json`), `setup_core_tracking_camera` | [Animation setup](Animation_setup.md) |
 | object `volume` | `setup_volume_animation` on `Output/` (one object per AMR level) | [Animation setup](Animation_setup.md) |
-| object `mesh_sequence` | reads the `.h5` series listed in `sequence.json`, then `setup_mesh_animation`; debris `fragments` via `particle_fragments` (Geometry Nodes) | [Animation setup](Animation_setup.md), [Nodes and shading](Node_and_shading.md#geometry-nodes-effects) |
+| object `mesh_sequence` | reads the `.h5` series listed in `sequence.json`, then `setup_mesh_animation`; debris `fragments` via `particle_fragments` (Geometry Nodes) | [Animation setup](Animation_setup.md), [Nodes and shading](Node_and_shading.md#debris-fragments) |
 | object `glass_bands` | `setup_volume_animation`, then the live viewport look or `render_glass_bands` (final composite) | [Nodes and shading](Node_and_shading.md#glass-bands) |
 | object `field_lines` | `import_field_lines` from the pipeline's `lines` files | [Animation setup](Animation_setup.md) |
-| material `amr_level_bands` | `amr_level_band_material` | [Nodes and shading](Node_and_shading.md#shader-factories) |
+| material `amr_level_bands` | `read_emission_bands` (backend: the finished band list), then `amr_level_band_material` draws it | [Nodes and shading](Node_and_shading.md#band-materials) |
 | material `glow_gas`, `glow_surface` | node trees built in `blender/scene.py` from a palette (colour ramp over a log attribute) | this page |
 | `lights`, `world`, `render` | `add_lights`, `set_world_background`, `apply_render` | [Objects and scene](Object_and_scene.md) |
 

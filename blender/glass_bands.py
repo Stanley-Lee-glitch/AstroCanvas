@@ -18,23 +18,14 @@ By default every volume object visible at the current frame is rendered.
 The scene camera is used as-is. The scene is switched to Cycles with the Standard
 view transform and EXR output while the layers render.
 
-Live look in the viewport (no render needed), two ways:
+Live look in the viewport (no render needed), up to 4 layers:
 
     setup_volume_animation("Output")
-    setup_live_composite_view()  # up to 4 layers: the composite itself, live (see below)
-    setup_live_glass_view()      # any number of layers: one summed volume shader
+    setup_live_composite_view()
 
-``setup_live_composite_view`` packs the layers into the R, G, B and alpha of Eevee's image
-and lets the viewport compositor run the composite's steps (normalise, face fade, MAX).
-It matches render_glass_bands up to Eevee's coarser volume sampling.
-
-``create_live_glass_material`` does the edge highlight and face fade inside the
-volume shader, from the band gradient grids (``<grid>_grad``) that write_volume(bands=...)
-writes. Every shell crossing gives the same brightness however thick the shell is,
-times  face / sqrt(|N.I|^2 + face^2)  (N: shell normal, I: view ray): 1 edge-on, `face`
-face-on. That is the limb brightening of a thin shell, capped, so edges glow and faces
-stay see-through, as in the composite. The layers add up instead of taking the
-per-pixel maximum, so it is close to, not the same as, render_glass_bands.
+It packs the layers into the R, G, B and alpha of Eevee's image and lets the viewport
+compositor run the composite's steps (normalise, face fade, MAX). It matches
+render_glass_bands up to Eevee's coarser volume sampling.
 """
 
 import json
@@ -59,14 +50,8 @@ DEFAULT_TONE = {
     "edge_hi": 0.6,
 }
 
-# Live (viewport) look, used by create_live_glass_material / setup_live_glass_view.
+# Live (viewport) look: Eevee settings for setup_live_composite_view.
 DEFAULT_LIVE = {
-    "face": 0.1,           # brightness of a shell seen face-on (1 = edge-on); smaller = thinner, sharper edges.
-                           # fade_faces layers use face x face_keep (tone)
-    "brightness": 0.6,     # overall emission scale (on top of the tone exposure)
-    "specular": 0.0,       # > 0: white glints from a light along `light_dir` on every shell
-    "shininess": 60.0,
-    "light_dir": (0.6, -0.3, 0.75),
     "volumetric_samples": 128,   # Eevee depth slices: thin shells need many
     "volumetric_tile_size": "2",
     "taa_samples": 64,     # Eevee viewport samples (the image refines while the view is still)
@@ -174,147 +159,6 @@ def _vmath(nt, op, a=None, b=None, scale=None):
         else:
             nt.links.new(scale, n.inputs["Scale"])
     return n.outputs["Value"] if op in ("DOT_PRODUCT", "LENGTH", "DISTANCE") else n.outputs["Vector"]
-
-
-def create_live_glass_material(
-    layers: Sequence[dict],
-    name: str = "glass_bands_live",
-    fade: Optional[Sequence[float]] = (0.42, 0.5),
-    tone: Optional[dict] = None,
-    live: Optional[dict] = None,
-    object_scale: float = 1.0,
-) -> bpy.types.Material:
-    """
-    One emission volume material that shows the glass-band look directly (Eevee
-    viewport, Eevee or Cycles F12), without the per-layer renders and composite.
-
-    layers : from ``load_layers`` (grid, gradient, crossings, level, width, color, gain,
-             fade_faces). Optional per layer: live_gain (extra brightness in the live look
-             only) and live_face (its own `face`; thick shells look fuller face-on).
-             A layer without a ``gradient`` grid (VDB exported before gradients
-             existed) falls back to a plain band; add the grids with
-             ``backend.add_band_gradients``.
-    tone   : DEFAULT_TONE overrides; saturation, exposure and face_keep are used here.
-    live   : DEFAULT_LIVE overrides (face, brightness, specular, ...).
-    object_scale : world size of one object unit (the shell normalisation is per world unit).
-    """
-    t = dict(DEFAULT_TONE, **(tone or {}))
-    lv = dict(DEFAULT_LIVE, **(live or {}))
-    mat = _get_or_create_material(name)
-    mat.cycles.volume_interpolation = "CUBIC"
-    nt = mat.node_tree
-    for node in list(nt.nodes):
-        nt.nodes.remove(node)
-    lum_w = np.array([0.2126, 0.7152, 0.0722])
-
-    incoming = nt.nodes.new("ShaderNodeNewGeometry").outputs["Incoming"]
-    light = np.asarray(lv["light_dir"], dtype=np.float64)
-    light = tuple(light / np.linalg.norm(light))
-    half = _vmath(nt, "NORMALIZE", _vmath(nt, "ADD", incoming, light)) if lv["specular"] else None
-    attrs, grads, total = {}, {}, None
-    for layer in layers:
-        b = _gaussian(nt, attrs, layer)
-        c = np.asarray(layer.get("color", (1, 1, 1))[:3], dtype=np.float64)
-        lum = float(c @ lum_w)
-        c = lum + t["saturation"] * (c - lum)
-        # a layer of many stacked sheets (ridge mode) is crossed more often: divide by its typical count
-        amp = (float(layer.get("gain", 1.0)) * t["exposure"] * float(lv["brightness"])
-               * float(layer.get("live_gain", 1.0)) / max(float(layer.get("crossings", 1.0)), 1e-3))
-        grad = layer.get("gradient")
-        if grad:
-            if grad not in grads:
-                a = nt.nodes.new("ShaderNodeAttribute")
-                a.attribute_name = grad
-                g = a.outputs["Vector"]
-                glen = _vmath(nt, "LENGTH", g)
-                n = _vmath(nt, "NORMALIZE", g)
-                facing = _math(nt, "ABSOLUTE", _vmath(nt, "DOT_PRODUCT", n, incoming))
-                grads[grad] = (glen, n, facing)
-            glen, n, facing = grads[grad]
-            # b x |grad| / (sqrt(2 pi) width) integrates to 1 across the shell; x |N.I| makes
-            # that true at any viewing angle, so the brightness of a crossing is set by `profile`
-            per_world = 1.0 / (np.sqrt(2 * np.pi) * float(layer["width"]) * float(object_scale))
-            flat = _math(nt, "MULTIPLY", _math(nt, "MULTIPLY", b, glen), _math(nt, "MULTIPLY", facing, per_world))
-            # brightness of one crossing: 1 edge-on, `face` face-on, falling like face / |N.I| in
-            # between (a thin shell's natural limb brightening, capped), as in the composite
-            face = float(layer.get("live_face", lv["face"])) * (t["face_keep"] if layer.get("fade_faces", True) else 1.0)
-            profile = _math(nt, "DIVIDE", face, _math(nt, "SQRT", _math(
-                nt, "ADD", _math(nt, "MULTIPLY", facing, facing), face * face)))
-            strength = _math(nt, "MULTIPLY", flat, _math(nt, "MULTIPLY", profile, amp))
-            if half is not None:
-                spec = _math(nt, "POWER", _math(nt, "ABSOLUTE", _vmath(nt, "DOT_PRODUCT", n, half)),
-                             float(lv["shininess"]))
-                glint = _vmath(nt, "SCALE", (1.0, 1.0, 1.0),
-                               scale=_math(nt, "MULTIPLY", flat, _math(nt, "MULTIPLY", spec, float(lv["specular"]))))
-        else:
-            # no gradient: plain band (thickness not normalised), dimmed to a typical shell
-            strength = _math(nt, "MULTIPLY", b, amp * 20.0 / float(object_scale))
-            glint = None
-        col = _vmath(nt, "SCALE", tuple(c), scale=strength)
-        if grad and half is not None:
-            col = _vmath(nt, "ADD", col, glint)
-        total = col if total is None else _vmath(nt, "ADD", total, col)
-
-    if fade is not None:
-        pos = nt.nodes.new("ShaderNodeTexCoord").outputs["Object"]
-        dist = _vmath(nt, "DISTANCE", pos, (0.0, 0.0, 0.0))
-        total = _vmath(nt, "SCALE", total, scale=_smooth_window(nt, dist, fade[0], fade[1], "SMOOTHERSTEP"))
-    em = nt.nodes.new("ShaderNodeEmission")
-    nt.links.new(total, em.inputs["Color"])
-    em.inputs["Strength"].default_value = 1.0
-    out = _add_output_node(nt, location=(600, 0))
-    nt.links.new(em.outputs[0], out.inputs["Volume"])
-    return mat
-
-
-def setup_live_glass_view(
-    objects: Union[None, str, bpy.types.Object, Sequence] = None,
-    layers: Union[None, str, List[dict]] = None,
-    fade: Optional[Sequence[float]] = (0.42, 0.5),
-    tone: Optional[dict] = None,
-    live: Optional[dict] = None,
-    viewport: bool = True,
-) -> bpy.types.Material:
-    """
-    Make the glass-band look visible live: put ``create_live_glass_material`` on the
-    band volumes, switch the scene to Eevee (black world, Raw view transform as in the composite,
-    fine volumetrics) and, when Blender has a window, set every 3D viewport to
-    Rendered shading through the scene camera. F12 then renders the same look.
-
-    objects / layers : as in render_glass_bands (default: visible volumes, layers
-                       from their sidecar). Colours / gains in the layer dicts.
-    """
-    if objects is None:
-        objs = _visible_volume_objects()
-    else:
-        objs = objects if isinstance(objects, (list, tuple)) else [objects]
-        objs = [bpy.data.objects[o] if isinstance(o, str) else o for o in objs]
-    if not objs:
-        raise RuntimeError("setup_live_glass_view: no volume object found.")
-    layers = load_layers(layers, objs)
-    if not any(l.get("gradient") for l in layers):
-        print("  Note: the band VDB has no gradient grids, so edges are not highlighted live. "
-              "Add them with astrocanvas.backend.export.vdb.add_band_gradients(<vdb>) or export again.")
-    lv = dict(DEFAULT_LIVE, **(live or {}))
-    scale = max(objs[0].matrix_world.to_scale())
-    mat = create_live_glass_material(layers, fade=fade, tone=tone, live=lv, object_scale=scale)
-    for o in objs:
-        o.data.render.space = "OBJECT"
-        o.data.render.step_size = 0.0
-        o.data.materials.clear()
-        o.data.materials.append(mat)
-
-    sc = bpy.context.scene
-    _setup_eevee(sc, objs, lv, gamma=dict(DEFAULT_TONE, **(tone or {}))["gamma"])
-    cam = sc.camera
-
-    # the summed look needs no compositor; switch off the one setup_live_composite_view adds
-    sc.render.film_transparent = False
-    if sc.get("astrovis_glass_compositor"):
-        set_compositor_enabled(sc, False, GLASS_COMPOSITOR)
-    if viewport:
-        _set_viewports_rendered(cam, compositor="DISABLED")
-    return mat
 
 
 def _setup_eevee(sc, objs, lv: dict, gamma: float = 1.0) -> None:
@@ -494,7 +338,7 @@ def create_packed_glass_material(
     """
     if len(layers) > 4:
         raise ValueError(f"The live composite packs at most 4 layers into R, G, B, A; got {len(layers)}. "
-                         "Use setup_live_glass_view or render_glass_bands for more.")
+                         "Use render_glass_bands for more.")
     mat = _get_or_create_material(name)
     mat.cycles.volume_interpolation = "CUBIC"
     nt = mat.node_tree

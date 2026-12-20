@@ -351,6 +351,13 @@ def test_emission_bands_are_automatic_and_can_be_overridden(tmp_path, snapshots)
     assert lo < b["levels"][0] < b["levels"][-1] < hi and hi == pytest.approx(np.log10(2.01), abs=0.01)
     o = read_emission_bands(str(tmp_path / "Output"), override={"levels": [-1.0, 0.0], "amplitude": {"slope": 0.3}})
     assert o["levels"] == [-1.0, 0.0] and o["cmap_range"] == [-1.3, 0.3] and o["amplitude"] == {"base": 0.003, "slope": 0.3}
+    # the finished list Blender and the viewer draw: amplitude rises by 10^slope per unit level
+    assert [x["level"] for x in o["bands"]] == [-1.0, 0.0] and all(x["width"] == 0.2 for x in o["bands"])
+    assert o["bands"][1]["amplitude"] / o["bands"][0]["amplitude"] == pytest.approx(10 ** 0.3)
+    assert all(len(x["color"]) == 3 and 0 <= min(x["color"]) <= max(x["color"]) <= 1 for x in o["bands"])
+    # the pipeline wrote the suggestion into sequence.json
+    seq = json.load(open(tmp_path / "Output" / "sequence.json"))
+    assert seq["emission_bands"]["Obj"]["levels"] == b["levels"] and len(seq["emission_bands"]["Obj"]["bands"]) == 10
 
 
 def test_emission_bands_are_checked(tmp_path):

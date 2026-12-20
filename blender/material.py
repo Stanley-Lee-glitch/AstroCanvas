@@ -1,13 +1,12 @@
-## This module provides functions to create volume and mesh materials in Blender, including
-#  - create_volume_materials: Create individual volume materials for multiple species.
-#  - create_mesh_materials: Create individual Principled BSDF mesh materials for multiple species.
-#  - create_combined_grid_material: Create combined volume materials from multiple VDB grids via binary tree reduction.
-#  - create_field_volume_material: Create continuous field-driven volume materials using a matplotlib colormap.
-#  - create_transparent_mesh_materials: Create Principled BSDF mesh materials with Fresnel-driven transparency.
-#  - create_band_material: Emission-only volume material made of Gaussian bands (yt / swiftsimio layers),
-#    with optional fade sphere, AMR level blending and absorption. Used for glass bands and AMR levels.
-#  - amr_level_band_material: per-object builder for setup_volume_animation on AMR level exports.
+"""Shader-drawn Gaussian bands for volumes.
 
+  - create_band_material: Emission-only volume material made of Gaussian bands, with optional
+    fade sphere, AMR level blending and absorption. Used for glass bands and AMR levels.
+  - amr_level_band_material: per-object builder for setup_volume_animation on AMR level exports.
+
+The band list itself (levels, widths, amplitudes, colours) comes from the backend
+(backend/export/vdb.py read_emission_bands); this module only draws it.
+"""
 
 import bpy
 import colorsys
@@ -21,148 +20,6 @@ def _add_output_node(
     location: tuple = (400, 0),
 ) -> bpy.types.Node:
     node = nt.nodes.new("ShaderNodeOutputMaterial")
-    node.location = location
-    return node
-
-
-def _add_volume_principled(
-    nt: bpy.types.NodeTree,
-    density: float = 0.0,
-    location: tuple = (100, 0),
-) -> bpy.types.Node:
-    node = nt.nodes.new("ShaderNodeVolumePrincipled")
-    node.location = location
-    node.inputs["Density"].default_value = density
-    return node
-
-
-def _add_attr_node(
-    nt: bpy.types.NodeTree,
-    attribute_name: str,
-    location: tuple = (-400, 0),
-) -> bpy.types.Node:
-    node = nt.nodes.new("ShaderNodeAttribute")
-    node.attribute_name = attribute_name
-    node.location = location
-    return node
-
-
-def _add_map_range(
-    nt: bpy.types.NodeTree,
-    from_min: float = 0.0,
-    from_max: float = 1.0,
-    to_min: float = 0.0,
-    to_max: float = 1.0,
-    clamp: bool = True,
-    location: tuple = (-550, 0),
-    interpolation: str = "SMOOTHERSTEP" 
-) -> bpy.types.Node:
-    node = nt.nodes.new("ShaderNodeMapRange")
-    node.location = location
-    node.clamp = clamp
-    node.inputs["From Min"].default_value = from_min
-    node.inputs["From Max"].default_value = from_max
-    node.inputs["To Min"].default_value = to_min
-    node.inputs["To Max"].default_value = to_max
-    node.interpolation_type = interpolation
-
-    return node
-
-
-def _add_color_ramp(
-    nt: bpy.types.NodeTree,
-    stops: list[tuple],
-    interpolation: str = "LINEAR",
-    location: tuple = (-200, 200),
-) -> bpy.types.Node:
-    """
-    Create a ColorRamp node from a list of stops.
-
-    Args:
-        stops: list of (position, R, G, B, A) tuples, at least 2 entries.
-               Use `sample_matplotlib_cmap` to build this.
-        interpolation: ColorRamp interpolation mode.
-
-    Returns:
-        The ColorRamp node.
-    """
-    node = nt.nodes.new("ShaderNodeValToRGB")
-    node.location = location
-    node.color_ramp.interpolation = interpolation
-
-    # Remove all but the first element (Blender always keeps at least one)
-    while len(node.color_ramp.elements) > 1:
-        node.color_ramp.elements.remove(node.color_ramp.elements[1])
-
-    # Set the first stop
-    node.color_ramp.elements[0].position = stops[0][0]
-    node.color_ramp.elements[0].color = stops[0][1:]
-
-    # Add remaining stops
-    for pos, r, g, b, a in stops[1:]:
-        el = node.color_ramp.elements.new(pos)
-        el.color = (r, g, b, a)
-
-    return node
-
-
-def _add_emission_math(
-    nt: bpy.types.NodeTree,
-    multiplier: float = 0.1,
-    location: tuple = (-200, -200),
-) -> bpy.types.Node:
-    node = nt.nodes.new("ShaderNodeMath")
-    node.operation = "MULTIPLY"
-    node.inputs[1].default_value = multiplier
-    node.location = location
-    return node
-
-
-def _add_principled_bsdf(
-    nt: bpy.types.NodeTree,
-    base_color: tuple = (0.54, 0.20, 0.0, 1.0),
-    emission_color: tuple = (0.57, 0.15, 0.0, 1.0),
-    emission_strength: float = 0.15,
-    metallic: float = 0.0,
-    roughness: float = 1.0,
-    ior: float = 1.5,
-    alpha: float = 1.0,
-    location: tuple = (0, 0),
-) -> bpy.types.Node:
-    node = nt.nodes.new("ShaderNodeBsdfPrincipled")
-    node.location = location
-    node.inputs["Base Color"].default_value = base_color
-    node.inputs["Metallic"].default_value = metallic
-    node.inputs["Roughness"].default_value = roughness
-    node.inputs["IOR"].default_value = ior
-    node.inputs["Alpha"].default_value = alpha
-    node.inputs["Emission Color"].default_value = emission_color
-    node.inputs["Emission Strength"].default_value = emission_strength
-    return node
-
-def _add_fresnel_node(
-    nt: bpy.types.NodeTree,
-    location: tuple = (0, 0),
-    ior: float = 1.1
-) -> bpy.types.Node:
-    node = nt.nodes.new("ShaderNodeFresnel")
-    node.location = location
-    node.inputs["IOR"].default_value = ior
-    return node
-
-def _add_add_shader(
-    nt: bpy.types.NodeTree,
-    location: tuple = (0, 0),
-) -> bpy.types.Node:
-    node = nt.nodes.new("ShaderNodeAddShader")
-    node.location = location
-    return node
-
-def _add_mix_shader(
-    nt: bpy.types.NodeTree,
-    location: tuple = (0, 0),
-) -> bpy.types.Node:
-    node = nt.nodes.new("ShaderNodeMixShader")
     node.location = location
     return node
 
@@ -185,482 +42,10 @@ def _get_or_create_material(mat_name: str) -> bpy.types.Material:
     return mat
 
 
-def _normalize_species_names(
-    species_names: Union[str, bpy.types.Object, list[str], list[bpy.types.Object]]
-) -> list[str]:
-    """
-    Normalize any accepted species/object input shape into a flat list of name strings.
-
-    Accepts: a single name string, a single bpy.types.Object, or a list mixing
-    either of those, in any combination.
-    """
-    if isinstance(species_names, str):
-        return [species_names]
-    elif isinstance(species_names, bpy.types.Object):
-        return [species_names.name]
-    elif isinstance(species_names, list):
-        return [obj.name if isinstance(obj, bpy.types.Object) else obj for obj in species_names]
-    else:
-        raise TypeError(
-            f"species_names must be a str, bpy.types.Object, or list of either; got {type(species_names)}"
-        )
-
-
-def _apply_material_to_object(name: str, mat: bpy.types.Material) -> bool:
-    """Apply `mat` to bpy.data.objects[name].data if the object exists. Returns success."""
-    obj = bpy.data.objects.get(name)
-    if obj is None:
-        print(f"  Warning: Object '{name}' not found in bpy.data.objects. Material '{mat.name}' not applied.")
-        return False
-    obj.data.materials.clear()
-    obj.data.materials.append(mat)
-    print(f"  Applied '{mat.name}' to object '{obj.name}'.")
-    return True
-
-
-def _apply_or_keep(name: str, mat: bpy.types.Material, apply: bool):
-    """
-    apply=True: put `mat` on object `name` (returns True/False for success).
-    Otherwise, or when the object is missing, the material has no users, and Blender drops
-    data with no users when the .blend is saved. Give it a fake user so it is kept
-    (returns None when apply=False).
-    """
-    applied = _apply_material_to_object(name, mat) if apply else None
-    if not applied:
-        mat.use_fake_user = True
-    return applied
-
-
 ## Colour helpers
-
-def sample_matplotlib_cmap(
-    cmap_name: str = "viridis",
-    n_stops: int = 8,
-) -> list[tuple]:
-    """
-    Sample a matplotlib colormap to produce ColorRamp stops.
-
-    Args:
-        cmap_name: matplotlib colormap name e.g. 'viridis', 'inferno', 'magma'
-        n_stops:   number of stops to sample
-
-    Returns:
-        List of (R, G, B, A) tuples with values in [0, 1].
-    """
-    from .colormaps import get_cmap
-    cmap = get_cmap(cmap_name)
-    return [cmap(t) for t in np.linspace(0, 1, n_stops)]
-
-
-def autogenerate_colors(n: int, alpha: float = 1.0) -> list[tuple]:
-    """Generate N evenly-spaced HSV colors, returned as list of (R, G, B, A)."""
-    return [colorsys.hsv_to_rgb(i / n, 0.6, 1) + (alpha,) for i in range(n)]
 
 
 #  Public shader factories
-
-def create_volume_materials(
-    species_names: Union[str, bpy.types.Object, list[str], list[bpy.types.Object]],
-    field_attribute: str = "density",
-    species_colors_map: dict[str, tuple] = None,
-    emission_multiplier: float = 0.1,
-    apply: bool = True,
-) -> dict[str, tuple]:
-    """
-    Create volume materials for one or more species.
-    Existing materials with the same name will be overwritten.
-
-    Args:
-        species_names:       (list of) object/species name(s), or bpy.types.Object(s)
-        field_attribute:     attribute field to visualise for all species
-        species_colors_map:  optional dict mapping species_name to (R, G, B, A) color tuple
-        emission_multiplier: scaling for emission strength
-        apply:                if True, apply each material directly to the matching object
-
-    Returns:
-        dict: {species_name: (bpy_material, applied)}
-    """
-    species_names = _normalize_species_names(species_names)
-    N = len(species_names)
-
-    if species_colors_map is None:
-        colors = autogenerate_colors(N)
-        species_colors_map = {name: colors[i] for i, name in enumerate(species_names)}
-
-    print(f"\n{'='*50}")
-    print(f"Creating volume materials for species: {species_names}")
-    print("-" * 50)
-    print(f"  Field attribute: {field_attribute}")
-    print(f"  Colors: {species_colors_map}")
-    print(f"  Emission multiplier: {emission_multiplier}")
-    print("-" * 50)
-
-    stops = {
-        name: [(0.0, *species_colors_map[name]), (1.0, *species_colors_map[name])]
-        for name in species_names
-    }
-
-    materials = {}
-
-    for name in species_names:
-        mat = _get_or_create_material(f"{name}_volmat")
-        nt = mat.node_tree
-        _clear_node_tree(nt)
-
-        # Nodes
-        output_node  = _add_output_node(nt, location=(400, 0))
-        volume_node  = _add_volume_principled(nt, location=(100, 0))
-        attr_node    = _add_attr_node(nt, field_attribute, location=(-400, 0))
-        ramp_node    = _add_color_ramp(nt, stops[name], location=(-200, 200))
-        math_node    = _add_emission_math(nt, emission_multiplier, location=(-200, -200))
-
-        # Links
-        nt.links.new(attr_node.outputs["Fac"],   math_node.inputs[0])
-        nt.links.new(attr_node.outputs["Fac"],   ramp_node.inputs["Fac"])
-        nt.links.new(math_node.outputs[0],       volume_node.inputs["Emission Strength"])
-        nt.links.new(ramp_node.outputs["Color"], volume_node.inputs["Emission Color"])
-        nt.links.new(volume_node.outputs["Volume"], output_node.inputs["Volume"])
-
-        print(f"Created volume material '{mat.name}' for species '{name}'.")
-        applied = _apply_or_keep(name, mat, apply)
-        materials[name] = (mat, applied)
-
-    print("=" * 50)
-
-    return materials
-
-
-def create_mesh_materials(
-    species_names: Union[str, bpy.types.Object, list[str], list[bpy.types.Object]],
-    base_color: dict[str, tuple] = None,
-    emission_color: dict[str, tuple] = None,
-    emission_strength: float = 0.15,
-    apply: bool = True,
-) -> dict[str, tuple]:
-    """
-    Create Principled BSDF mesh materials for one or more species.
-
-    Args:
-        species_names:      (list of) object/species name(s), or bpy.types.Object(s)
-        base_color:         dict mapping species names to (R, G, B, A) base color tuples
-        emission_color:     dict mapping species names to (R, G, B, A) emission color tuples
-        emission_strength:  emission strength
-        apply:                if True, apply each material directly to the matching object
-
-    Returns:
-        dict: {species_name: (bpy_material, applied)}
-    """
-    species_names = _normalize_species_names(species_names)
-
-    if base_color is None:
-        base_color = {name: (0.54, 0.20, 0.0, 1.0) for name in species_names}
-
-    if emission_color is None:
-        emission_color = {name: (0.57, 0.15, 0.0, 1.0) for name in species_names}
-
-    print(f"\n{'='*50}")
-    print(f"Creating mesh materials for species: {species_names}")
-    print("-" * 50)
-    print(f"  Base colors: {base_color}")
-    print(f"  Emission colors: {emission_color}")
-    print(f"  Emission strength: {emission_strength}")
-    print("-" * 50)
-
-    materials = {}
-
-    for name in species_names:
-        mat = _get_or_create_material(f"{name}_meshmat")
-        nt = mat.node_tree
-        _clear_node_tree(nt)
-
-        # Nodes
-        output_node = _add_output_node(nt, location=(400, 0))
-        bsdf_node   = _add_principled_bsdf(
-            nt,
-            base_color=base_color.get(name),
-            emission_color=emission_color.get(name),
-            emission_strength=emission_strength,
-            location=(0, 0),
-        )
-
-        # Links
-        nt.links.new(bsdf_node.outputs["BSDF"], output_node.inputs["Surface"])
-
-        print(f"Created mesh material '{mat.name}' for species '{name}'.")
-        applied = _apply_or_keep(name, mat, apply)
-        materials[name] = (mat, applied)
-
-    print("=" * 50)
-
-    return materials
-
-
-def create_combined_grid_material(
-    species_names: Union[str, bpy.types.Object, list[str], list[bpy.types.Object]],
-    field_min: float = 0.0,
-    field_max: float = 1.0,
-    emission_multiplier: float = 0.1,
-    cmap_name: str = "viridis",
-    apply: bool = True,
-) -> dict[str, tuple]:
-    """
-    Create combined volume materials, each merging all grids from one VDB volume
-    using an AddShader binary tree reduction.
-
-    Legacy: only needed for the single-file block layout (write_volume(split="single")). For AMR
-    data prefer layout="levels" with amr_level_band_material, which has no seams.
-
-    Args:
-        species_names:        (list of) volume object/species name(s) in bpy.data.volumes
-        field_min:            minimum field value for Map Range node
-        field_max:            maximum field value for Map Range node
-        emission_multiplier:  scaling for emission strength
-        cmap_name:            name of the matplotlib colormap
-        apply:                 if True, apply each material directly to the matching object
-
-    Returns:
-        dict: {species_name: (bpy_material, applied)}
-    """
-    species_names = _normalize_species_names(species_names)
-
-    print(f"\n{'='*50}")
-    print(f"Creating combined grid materials for species: {species_names}")
-    print("-" * 50)
-    print(f"  Field range: [{field_min}, {field_max}]")
-    print(f"  Emission multiplier: {emission_multiplier}")
-    print(f"  Colormap: {cmap_name}")
-    print("-" * 50)
-
-    bpy.context.scene.render.engine = "CYCLES"
-
-    colors = sample_matplotlib_cmap(cmap_name)
-    stops = [(i / 7, *color) for i, color in enumerate(colors)]  ## Default 8 stops in colour map
-
-    materials = {}
-
-    for species_name in species_names:
-        bpy.data.volumes[species_name].grids.load()
-        grid_list = list(bpy.data.volumes[species_name].grids.keys())
-        print(f"  '{species_name}': found {len(grid_list)} grids.")
-
-        mat = _get_or_create_material(f"{species_name}_volmat")
-        nt = mat.node_tree
-        _clear_node_tree(nt)
-
-        output_node   = _add_output_node(nt, location=(1000, 0))
-        volume_outputs = []
-
-        for i, grid_name in enumerate(grid_list):
-            y = i * -300
-
-            attr_node    = _add_attr_node(nt, grid_name, location=(-800, y))
-            map_node     = _add_map_range(nt, field_min, field_max, location=(-550, y))
-            ramp_node    = _add_color_ramp(nt, stops, location=(-300, y))
-            math_node    = _add_emission_math(nt, emission_multiplier, location=(-300, y - 150))
-            volume_node  = _add_volume_principled(nt, location=(0, y))
-
-            nt.links.new(attr_node.outputs["Fac"],    map_node.inputs["Value"])
-            nt.links.new(map_node.outputs["Result"],  ramp_node.inputs["Fac"])
-            nt.links.new(map_node.outputs["Result"],  math_node.inputs[0])
-            nt.links.new(ramp_node.outputs["Color"],  volume_node.inputs["Emission Color"])
-            nt.links.new(math_node.outputs[0],        volume_node.inputs["Emission Strength"])
-
-            volume_outputs.append(volume_node.outputs["Volume"])
-
-        # Binary tree reduction using AddShader nodes
-        add_x = 350
-        level_counter = 0
-        nodes_in_current_level = len(volume_outputs)
-
-        while len(volume_outputs) > 1:
-            out1 = volume_outputs.pop(0)
-            out2 = volume_outputs.pop(0)
-
-            add_shader = _add_add_shader(nt, location=(add_x, -level_counter * 80))
-            level_counter += 1
-
-            nt.links.new(out1, add_shader.inputs[0])
-            nt.links.new(out2, add_shader.inputs[1])
-
-            volume_outputs.append(add_shader.outputs["Shader"])
-
-            nodes_in_current_level -= 2
-            if nodes_in_current_level <= 1:
-                add_x += 220
-                nodes_in_current_level = len(volume_outputs)
-
-        if volume_outputs:
-            nt.links.new(volume_outputs[0], output_node.inputs["Volume"])
-
-        print(f"Created combined grid material '{mat.name}' for species '{species_name}'.")
-        applied = _apply_or_keep(species_name, mat, apply)
-        materials[species_name] = (mat, applied)
-
-    print("=" * 50)
-
-    return materials
-
-
-def create_field_volume_material(
-    species_names: Union[str, bpy.types.Object, list[str], list[bpy.types.Object]],
-    field: str = "density",
-    field_min: float = 0.0,
-    field_max: float = 1.0,
-    emission_multiplier: float = 0.1,
-    cmap_name: str = "viridis",
-    apply: bool = True,
-    ) -> dict[str, bpy.types.Material]:
-    """
-    Create volume material(s) driven by a field value using a matplotlib colormap.
-
-    Args:
-        species_names:        (list of) species name(s), or bpy.types.Object(s)
-        field:                attribute field to visualise
-        field_min:            minimum field value for Map Range node
-        field_max:            maximum field value for Map Range node
-        emission_multiplier:  scaling for emission strength
-        cmap_name:            matplotlib colormap name e.g. 'viridis', 'inferno'
-        apply:                 if True, apply each material directly to the matching object
-
-    Returns:
-        dict: {species_name: bpy_material}
-    """
-    species_names = _normalize_species_names(species_names)
-
-    print(f"\n{'='*50}")
-    print(f"Creating field volume materials for species: {species_names}")
-    print("-" * 50)
-    print(f"  Field: {field}")
-    print(f"  Field range: [{field_min}, {field_max}]")
-    print(f"  Emission multiplier: {emission_multiplier}")
-    print(f"  Colormap: {cmap_name}")
-    print("-" * 50)
-
-    colors = sample_matplotlib_cmap(cmap_name)
-    stops = [(i / 7, *color) for i, color in enumerate(colors)]  ## Default 8 stops in colour map
-
-    materials = {}
-
-    for species_name in species_names:
-        mat = _get_or_create_material(f"{species_name}_volmat")
-        nt = mat.node_tree
-        _clear_node_tree(nt)
-
-        # Nodes
-        output_node    = _add_output_node(nt, location=(600, 0))
-        volume_node    = _add_volume_principled(nt, location=(300, 0))
-        attr_node      = _add_attr_node(nt, field, location=(-600, 0))
-        map_range_node = _add_map_range(nt, field_min, field_max, location=(-350, 0))
-        ramp_node      = _add_color_ramp(nt, stops, location=(-100, 200))
-        math_node      = _add_emission_math(nt, emission_multiplier, location=(-100, -200))
-
-        # Links
-        nt.links.new(attr_node.outputs["Fac"],    map_range_node.inputs["Value"])
-        nt.links.new(map_range_node.outputs["Result"], ramp_node.inputs["Fac"])
-        nt.links.new(map_range_node.outputs["Result"], volume_node.inputs["Density"])
-        nt.links.new(map_range_node.outputs["Result"], math_node.inputs[0])
-        nt.links.new(math_node.outputs[0],        volume_node.inputs["Emission Strength"])
-        nt.links.new(ramp_node.outputs["Color"],  volume_node.inputs["Emission Color"])
-        nt.links.new(volume_node.outputs["Volume"], output_node.inputs["Volume"])
-
-        print(f"Created field volume material '{mat.name}' for species '{species_name}'.")
-        applied = _apply_or_keep(species_name, mat, apply)
-        materials[species_name] = mat
-
-    print("=" * 50)
-
-    return materials
-
-
-def create_transparent_mesh_materials(
-    species_names: Union[str, bpy.types.Object, list[str], list[bpy.types.Object]],
-    refractive_index: float = 1.1,
-    constrast_index: tuple = (0.0, 1.0),
-    base_color: dict[str, tuple] = None,
-    emission_color: dict[str, tuple] = None,
-    emission_strength: float = 5,
-    apply: bool = True,
-) -> dict[str, tuple]:
-    """
-    Create Principled BSDF mesh materials for one or more species using a Fresnel node.
-
-    Args:
-        species_names:      (list of) object/species name(s), or bpy.types.Object(s)
-        base_color:         dict mapping species names to (R, G, B, A) base color tuples
-        emission_color:     dict mapping species names to (R, G, B, A) emission color tuples
-        emission_strength:  emission strength
-        apply:                if True, apply each material directly to the matching object
-
-    Returns:
-        dict: {species_name: (bpy_material, applied)}
-    """
-    species_names = _normalize_species_names(species_names)
-    N = len(species_names)
-
-    if base_color is None:
-        base_color = {name: c for name, c in zip(species_names, autogenerate_colors(N))}
-
-    if emission_color is None:
-        emission_color = base_color
-
-    print(f"\n{'='*50}")
-    print(f"Creating transparent mesh materials for species: {species_names}")
-    print("-" * 50)
-    print(f"  Base colors: {base_color}")
-    print(f"  Emission colors: {emission_color}")
-    print(f"  Emission strength: {emission_strength}")
-    print(f"  Refractive index: {refractive_index}")
-    print(f"  Contrast index: {constrast_index}")
-    print("-" * 50)
-
-    materials = {}
-
-    for name in species_names:
-        mat = _get_or_create_material(f"{name}_tranmeshmat")
-        nt = mat.node_tree
-        _clear_node_tree(nt)
-
-        # Nodes
-        bsdf_node_trans = _add_principled_bsdf(
-            nt,
-            base_color=base_color[name],
-            emission_color=emission_color[name],
-            emission_strength=0.0,
-            alpha=0.0,
-            location=(-300, -100),
-        )
-
-        bsdf_node_col = _add_principled_bsdf(
-            nt,
-            base_color=base_color[name],
-            emission_color=emission_color[name],
-            emission_strength=emission_strength,
-            location=(-300, -500),
-        )
-
-        fresnel_node = _add_fresnel_node(nt, location=(-400, 200), ior=refractive_index)
-        color_ramp_node = _add_color_ramp(
-            nt,
-            [(constrast_index[0], 0.0, 0.0, 0.0, 1.0), (constrast_index[1], 1.0, 1.0, 1.0, 1.0)],
-            location=(-200, 200),
-        )
-        mix_shader_node = _add_mix_shader(nt, location=(200, 0))
-        output_node = _add_output_node(nt, location=(400, 0))
-
-        # Links
-        nt.links.new(bsdf_node_trans.outputs["BSDF"], mix_shader_node.inputs[1])
-        nt.links.new(bsdf_node_col.outputs["BSDF"], mix_shader_node.inputs[2])
-        nt.links.new(fresnel_node.outputs["Fac"], color_ramp_node.inputs[0])
-        nt.links.new(color_ramp_node.outputs["Color"], mix_shader_node.inputs[0])
-        nt.links.new(mix_shader_node.outputs["Shader"], output_node.inputs["Surface"])
-
-        print(f"Created transparent mesh material '{mat.name}' for species '{name}'.")
-        applied = _apply_or_keep(name, mat, apply)
-        materials[name] = (mat, applied)
-
-    print("=" * 50)
-
-    return materials
 
 
 # ==================================================================
@@ -673,48 +58,6 @@ def create_transparent_mesh_materials(
 # It combines three parts: the bands (emission colour), a spatial weight (fade
 # sphere, AMR level box) and the output (emission, optional black absorption).
 # Positions are object coordinates, i.e. the coordinates the VDB was exported in.
-
-def log_band_amplitudes(centers, base: float = 0.003, slope: float = 0.55) -> list:
-    """
-    Amplitudes for bands on a log field: base * 10**(slope * (c - c_min)).
-
-    Denser gas sits in much smaller regions, so a band at higher log density
-    needs more emission per unit length to be seen next to the large, diffuse
-    outer layers. slope=0.55 balanced the Star_Formation example (log rho from
-    -1 to 5.4 over 4 decades in size).
-    """
-    c0 = min(centers)
-    return [base * 10 ** (slope * (c - c0)) for c in centers]
-
-
-def gaussian_bands(
-    centers,
-    widths=0.05,
-    amplitudes=1.0,
-    colors: list = None,
-    cmap_name: str = "turbo",
-    vmin: float = None,
-    vmax: float = None,
-    grid: str = "density",
-) -> list:
-    """
-    Band list for create_band_material: one dict per centre with keys
-    grid, level, width, amplitude, color. widths/amplitudes may be scalars.
-    Colours default to `cmap_name` sampled over [vmin, vmax] (default: the centres' range).
-    """
-    centers = list(centers)
-    nb = len(centers)
-    widths = [widths] * nb if isinstance(widths, (int, float)) else list(widths)
-    amplitudes = [amplitudes] * nb if isinstance(amplitudes, (int, float)) else list(amplitudes)
-    if colors is None:
-        vmin = min(centers) if vmin is None else vmin
-        vmax = max(centers) if vmax is None else vmax
-        from .colormaps import get_cmap
-        cm = get_cmap(cmap_name)
-        colors = [cm(0.15 + 0.85 * (c - vmin) / max(vmax - vmin, 1e-9)) for c in centers]
-    return [{"grid": grid, "level": float(c), "width": float(w), "amplitude": float(a), "color": tuple(col[:3])}
-            for c, w, a, col in zip(centers, widths, amplitudes, colors)]
-
 
 def _math(nt, op, a=None, b=None):
     """Math node; a/b are sockets or numbers. Returns its output socket."""
@@ -880,7 +223,7 @@ def create_band_material(
     translucent isosurfaces; several bands show nested structures at once.
 
     bands       : dicts with "grid", "level", "width" and optional "amplitude" (1)
-                  and "color" (white). Build them with `gaussian_bands`, or use the
+                  and "color" (white). Take them from read_emission_bands(...)["bands"] (plus "grid"), or use the
                   glass-band layers from a write_volume(bands=...) sidecar.
     fade        : (r0, r1): emission fades smoothly to 0 between these distances from
                   `fade_center` (object coordinates). Hides the box edge.
@@ -972,13 +315,7 @@ def create_band_material(
 
 
 def amr_level_band_material(
-    centers,
-    widths=0.09,
-    amplitudes=None,
-    colors: list = None,
-    cmap_name: str = "turbo",
-    vmin: float = None,
-    vmax: float = None,
+    bands,
     fade: tuple = None,
     fade_center: tuple = (0.0, 0.0, 0.0),
     frame_fade: dict = None,
@@ -989,40 +326,22 @@ def amr_level_band_material(
     Material builder for AMR level exports (a volume layer loaded with layout "levels"),
     to pass as `setup_volume_animation(..., material=amr_level_band_material(...))`.
 
-    For each imported level it reads the sidecar (grid name, level box, next finer
-    box) and builds a create_band_material that blends the level into its neighbours.
-    Band arguments go to `gaussian_bands`; amplitudes=None uses log_band_amplitudes.
+    bands: the finished band list from the backend, read_emission_bands(...)["bands"]
+    ({level, width, amplitude, color} each); this only draws it. For each level object it
+    reads the sidecars (grid name, level box, next finer box per frame) and builds one
+    create_band_material that blends the level into its neighbours.
 
     fade / fade_center: soft spherical fade (r0, r1), the same for every frame.
     frame_fade: {frame: (center, (r0, r1))} overrides it per frame, e.g. the output of
     `setup_core_tracking_camera`, so the fade follows the camera.
     """
-    if amplitudes is None:
-        amplitudes = log_band_amplitudes(centers)
-
-    def build(obj, meta, frame):
-        if not meta:
-            raise ValueError(f"{obj.name}: no AstroCanvas metadata; export with a volume layer loaded with layout \"levels\".")
-        extra = meta.get("extra", {})
-        bands = gaussian_bands(centers, widths, amplitudes, colors, cmap_name, vmin, vmax,
-                               grid=meta["grids"][0]["name"])
-        f_center, f_fade = fade_center, fade
-        if frame_fade is not None and frame in frame_fade:
-            f_center, f_fade = frame_fade[frame]
-        # march each level at its own voxel size
-        obj.data.render.space = "OBJECT"
-        obj.data.render.step_size = 0.0
-        return create_band_material(
-            f"{obj.name}_mat", bands, fade=f_fade, fade_center=tuple(f_center),
-            level_box=None if extra.get("coarsest") else meta["bounds"],
-            child_box=extra.get("child_bounds"), blend=blend, absorption=absorption)
-
     def for_sequence(obj, metas):
         """One material for a VDB sequence object; boxes and fade keyframed per frame."""
         first = min(metas)
-        bands = gaussian_bands(centers, widths, amplitudes, colors, cmap_name, vmin, vmax,
-                               grid=metas[first]["grids"][0]["name"])
-        obj.data.render.space = "OBJECT"
+        if not metas[first]:
+            raise ValueError(f"{obj.name}: no AstroCanvas metadata; export with a volume layer loaded with layout \"levels\".")
+        grid = metas[first]["grids"][0]["name"]
+        obj.data.render.space = "OBJECT"     # march each level at its own voxel size
         obj.data.render.step_size = 0.0
         for frame, meta in sorted(metas.items()):
             extra = meta.get("extra", {})
@@ -1033,8 +352,7 @@ def amr_level_band_material(
                                        level_box=None if extra.get("coarsest") else meta["bounds"],
                                        child_box=extra.get("child_bounds"), fade=f_fade,
                                        fade_center=tuple(f_center))
-        return create_band_material(f"{obj.name}_mat", bands, blend=blend, absorption=absorption,
-                                    per_object=True)
+        return create_band_material(f"{obj.name}_mat", [dict(b, grid=grid) for b in bands],
+                                    blend=blend, absorption=absorption, per_object=True)
 
-    build.for_sequence = for_sequence
-    return build
+    return for_sequence
