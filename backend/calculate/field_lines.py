@@ -1,7 +1,7 @@
 """
 Magnetic field lines (streamlines of a vector field) for AstroCanvas.
 
-numpy / scipy only, no Blender. Used by the WebGL viewer (Viewer/make_viewer.py --bfield) and
+numpy / scipy only, no Blender. Used by the pipeline's field_lines step (read by the WebGL viewer and
 meant for the Blender side too (lines -> hair curves).
 
 Samplers (anything with .vec(p), .scalar(name, p), .inside(p), .lo, .hi works)

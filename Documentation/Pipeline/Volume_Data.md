@@ -33,10 +33,11 @@ for `"levels"` when blocks overlap. Every VDB is written with a `.vdb.json` side
 ranges, units, boxes, and `extra` data such as the AMR level box or the core position). The Blender side
 reads this file instead of guessing from file names.
 
-**Volume → surface HDF5 sequence**, for isosurface rendering instead of a volume: use a `surface` object
-(it can sit next to the `volume` object in the same pipeline):
+**Volume → surface HDF5 sequence**, for isosurface rendering instead of a volume: an `isosurface` step
+makes the mesh and a `surface` object writes it (it can sit next to the `volume` object in the same pipeline):
 ```json
-"export": {"objects": [{"type": "surface", "field": "density", "threshold": 1e-21}]}
+"calculation": [{"op": "isosurface", "field": "density", "threshold": 1e-21}],
+"export": {"objects": [{"type": "surface"}]}
 ```
 > **Note:** on AMR data the surface is stitched together per block (or, with `layout="levels"`, per
 > level, dropping triangles inside the next finer level), and hasn't been validated across a wide range
@@ -65,21 +66,11 @@ snapshot = "snapshot_000.hdf5"
 ds = yt.load(snapshot)
 hierarchy = load_volume(ds, vtype="gas", fields=["density"])
 
-# 2) inspect field statistics explicitly
-analysis = hierarchy.analyze_field_data(fields="density", log=True)
-print(analysis["ranges"]["density"])
+# 2) look at the values (the volume object stores the same summary in each sidecar)
+from astrocanvas.backend.calculate.distribution import value_distribution
+print(value_distribution(hierarchy, "density", log=True)["percentiles"])
 
-# 3) optionally save a preview image with your chosen field range
-hierarchy.analyze_field_data(
-    fields="density",
-    output_path="density_preview.png",
-    log=True,
-    axis=0,
-    percentile=50,
-    value_ranges={"density": analysis["ranges"]["density"]},
-)
-
-# 4) export the frame to VDB files: density/density_l<L>_b<B>.vdb (or density_level_<L>.vdb for layout="levels")
+# 3) export the frame to VDB files: density.vdb (every block a grid), or density_level_<L>.vdb for layout="levels"
 write_volume(hierarchy, "density", fields="density", log=True)
 ```
 
@@ -94,7 +85,6 @@ The basic unit of volume data — a single uniform rectangular grid.
 | `left_edge`, `right_edge` | `(3,) ndarray` | Physical bounds of the block |
 | `dims` | `(3,) ndarray` | Voxel resolution along each axis |
 | `fields` | `dict[str, ndarray]` | Field name → 3D array |
-| `field_ranges` | `dict[str, tuple[float, float]]` | Cached min/max for each field in this block |
 
 ### `GridLevel`
 Groups all `GridBlock`s at one AMR refinement level (same `cell_size`, not necessarily spatially contiguous).
@@ -104,7 +94,6 @@ Groups all `GridBlock`s at one AMR refinement level (same `cell_size`, not neces
 | `level` | `int` | AMR refinement level |
 | `cell_size` | `(3,) ndarray` | Physical spacing at this level |
 | `blocks` | `list[GridBlock]` | Blocks that belong to the level |
-| `field_ranges` | `dict[str, tuple[float, float]]` | Cached aggregated min/max for the whole level |
 
 ### `FieldHierarchy`
 The full multi-level AMR volume.
@@ -114,7 +103,7 @@ The full multi-level AMR volume.
 | `unit` | `dict` | Length/mass/time units |
 | `field_units` | `dict` | Per-field units |
 | `levels` | `dict[int, GridLevel]` | All levels, keyed by level index |
-| `field_ranges` | `dict[str, tuple[float, float]]` | Cached global min/max across the hierarchy |
+| `layout` | `str` | `"blocks"` or `"levels"` (see below) |
 
 ## Loading the Data
 
@@ -172,9 +161,6 @@ Useful attributes and methods:
 | Member | Meaning |
 |---|---|
 | `GridBlock.keys()` | Shortcut for `.fields.keys()` |
-| `GridBlock.get_field_value_ranges(fields=None, log=False)` | Compute min/max for the block and cache them |
-| `GridLevel.get_field_value_ranges(fields=None, log=False)` | Aggregate min/max across blocks on a level |
-| `FieldHierarchy.get_field_value_ranges(fields=None, log=False)` | Aggregate min/max across the hierarchy |
 | `FieldHierarchy.add_block(level, block, cell_size)` | Insert a `GridBlock` |
 
 ```python
@@ -184,42 +170,6 @@ block.keys()                          # ['density', 'pressure']
 finest_level = max(hierarchy.levels)
 for block in hierarchy.levels[finest_level].blocks:
     print(block.block_id, block.dims)
-
-print(hierarchy.get_field_value_ranges(fields="density", log=True)["density"])
-```
-
-### ```FieldHierarchy.analyze_field_data(fields=None, log=False, axis=0, percentile=50.0, slice_pos=None, levels=None, output_path=None, value_ranges=None) -> dict```
-
-This is the central inspection method on the loaded hierarchy. It can:
-
-- compute the global field range for one or more fields
-- optionally build a slice preview image with `output_path`
-- optionally reuse a fixed value range for consistent color scaling across frames
-
-It is the single place where the volume inspection and preview logic are combined, so the export pipeline and the manual inspection path share the same behavior.
-
-```python
-analysis = hierarchy.analyze_field_data(fields="density", log=True)
-print(analysis["ranges"]["density"])
-
-hierarchy.analyze_field_data(
-    fields="density",
-    output_path="density_slice.png",
-    log=True,
-    axis=0,
-    percentile=50,
-)
-```
-
-### Field ranges stored on the hierarchy
-
-`load_volume(...)` computes and caches the global `(min, max)` values directly on the returned `FieldHierarchy` as `hierarchy.field_ranges`.
-
-This is the clean default for the volume API: once the hierarchy is loaded, the field range is attached to the object and can be reused for preview scaling, export, and Blender material setup.
-
-```python
-hierarchy = load_volume(ds, vtype="gas", fields=["density"])
-print(hierarchy.field_ranges["density"])
 ```
 
 ### ```analyze_grid_structure(ds) -> GridStructureReport```
@@ -238,7 +188,7 @@ To bring a volume into Blender for volume rendering (rather than extracting a su
 calls it). It writes through `write_vdb`, so each `.vdb` gets a `.vdb.json` sidecar
 (see [Architecture](../Architecture.md#the-vdbjson-sidecar)), and it returns the sidecar paths.
 
-### ```write_volume(data, stream, frame=None, fields=None, log=False, space=None, split="auto", half_float=False, object_name=None, extra=None, background=None, units=None, core_field=None) -> list[str]```
+### ```write_volume(data, stream, frame=None, fields=None, log=False, space=None, split=None, half_float=False, object_name=None, extra=None, background=None, units=None, core_field=None) -> list[str]```
 
 | Param | Default | Meaning |
 |---|---|---|
@@ -247,7 +197,7 @@ calls it). It writes through `write_vdb`, so each `.vdb` gets a `.vdb.json` side
 | `fields` | all | field name or list; each becomes a grid with that name |
 | `log` | `False` | write `log10` of the field (floored away from zero), for fields spanning many decades; recorded per grid in the sidecar |
 | `space` | `None` | code units -> world units: `{"scale": s}`, `{"center": true}`, `{"fit": L}` or a mix (`{"center": true, "fit": 1}` = box in [-0.5, 0.5]). The same rule as a pipeline's `space` |
-| `split` | `"auto"` | `FieldHierarchy` only, see below |
+| `split` | `None` | `FieldHierarchy` only, see below |
 | `half_float` | `False` | 16-bit floats, about 1/3 of the file size |
 | `object_name` | stream name | name stored in the sidecar and used for grid names |
 | `extra` | `None` | anything else you want Blender to know, stored in the sidecar's `extra` |
@@ -259,15 +209,16 @@ calls it). It writes through `write_vdb`, so each `.vdb` gets a `.vdb.json` side
 
 | `split` | Files | Blender result |
 |---|---|---|
-| `"levels"` (the `"auto"` choice for `layout="levels"`) | one per AMR level, `<stream>_level_<L>` | one object per level; the sidecar's `extra` holds `level`, `coarsest`, `child_bounds` (box of the next finer level) and `core` (densest gas, from the finest level), all in world units. `amr_level_band_material` and the core-tracking camera read these. Seamless AMR rendering |
-| `"blocks"` (the `"auto"` choice otherwise) | one per simulation block, `<stream>_l<L>_b<B>` | one object per block |
-| `"single"` | one file, one internal grid per block (`<name>_l<L>_b<B>`) | one volume object made of nested internal grids (Cycles only); `create_combined_grid_material` shades it |
+| `"levels"` (the default for `layout="levels"`) | one per AMR level, `<stream>_level_<L>` | one object per level; the sidecar's `extra` holds `level`, `coarsest`, `child_bounds` (box of the next finer level) and `core` (densest gas, from the finest level), all in world units. `amr_level_band_material` and the core-tracking camera read these. Seamless AMR rendering |
+| `"single"` (the default otherwise) | one file, one internal grid per block (`<name>_l<L>_b<B>`) | one volume object made of nested internal grids (Cycles only); `create_combined_grid_material` shades it |
 
 Use `split="levels"` with `layout="levels"` for AMR data; use `"single"` for a static frame you want to treat as one object.
 
 ## Extracting Surfaces from a Volume
 
-Once you have a `GridBlock` (or a single block pulled from a `FieldHierarchy`), you can extract a mesh surface from it directly — useful for rendering a shock front or density threshold as a solid, rather than as a volume.
+In a pipeline an `isosurface` calculation step makes the mesh and a `surface` export object writes it
+([pipeline.json](pipeline_json.md)). The step calls these functions, which you can also use by hand on a
+`GridBlock` (or one block of a `FieldHierarchy`).
 
 ### `SurfaceData`
 The resulting container.
@@ -277,39 +228,33 @@ The resulting container.
 | `vertices` | `(N,3) ndarray` | Mesh vertices |
 | `faces` | `(M,3) ndarray` | Mesh faces |
 | `normals` | `(N,3) ndarray`, optional | Per-vertex normals |
+| `attributes` | `dict[str, (N,) ndarray]` | Per-vertex values (Blender point attributes) |
 
 Also exposes `.N_vertices`, `.N_faces`.
 
-There are two extraction methods.
+### ```grid_to_surface(block, threshold, field="density") -> SurfaceData```
 
-### 1. Isosurface extraction 
-### ```grid_to_surface(grid_data, threshold, field=None, center=True, scale=1.0, plot_surface=True, axis=0, slice_idx=None) -> SurfaceData```
-
-A marching-cubes isosurface at a given `threshold` value of `field` (via `skimage.measure.marching_cubes`).  
-Vertices are placed in world units (voxel i centred at `left_edge + (i + 0.5) * cell`, as in the VDB export) and multiplied by `scale`. `center=True` puts the box centre at the origin, so surfaces of a sequence stay aligned frame to frame. Only marching cubes needs scikit-image. `plot_surface=True` saves a diagnostic 2D slice with the isosurface threshold contour overlaid, for a quick visual check before committing to a full 3D extraction.
+A marching-cubes isosurface at `threshold` of `field` (via `skimage.measure.marching_cubes`), in data
+coordinates (voxel i centred at `left_edge + (i + 0.5) * cell`, as in the VDB export), with faces wound
+outward (from high values to low). `None` if the field never reaches `threshold`. The `surface` export
+object moves it into world units with `export.space`.
 
 ```python
 block = hierarchy.levels[max(hierarchy.levels)].blocks[0]  # a single finest-level block
 surface = grid_to_surface(block, threshold=1.5, field="density")
 ```
 
-### ```grid_to_surfaces(grid_data, threshold, fields=None, **kwargs) -> dict[str, SurfaceData]```
+### Ridge surfaces
 
-Runs `grid_to_surface` across multiple fields (`str`, `list[str]`, or `None` for every field in the block), passing through any keyword arguments.
+For **filament/ridge-like structures** (e.g. shocks, dense filaments), where no single threshold cleanly
+separates structure from background, a `ridges` step with `"surface": true` adds `<f>_ridge_surface`, and an
+`isosurface` step at threshold 0 of that field is the ridge surface:
 
-### 2. Ridge surface extraction ```grid_to_ridge_surface(grid_data, field=None, sigma=1.2, lambda_pct=10, min_cluster_size=250, normal_k=20, grid_sigma=1.5, isovalue_pct=50, plot_check=True, print_components=True, axis=0, slice_idx=None, center=True, scale=1.0) -> SurfaceData```
+1. **Ridge detection** (`detect_ridges`) — Gaussian-smooths the field (`sigma`), computes the Hessian at every voxel, and finds voxels where the smallest eigenvalue `l3` is below a percentile threshold (`lambda_pct`) *and* less than the second eigenvalue `l2` (indicating a ridge rather than a blob or plane). Non-maximum suppression along the dominant eigenvector direction thins this into a 1-voxel-wide ridge.
+2. **Component filtering** — connected-component labeling on the ridge voxels; components smaller than `min_cluster_size` are discarded as noise.
+3. **Poisson surface reconstruction** (`poisson_chi`) — estimates a normal vector at each ridge point via local PCA of its `normal_k` nearest neighbors (oriented outward from the point cloud centroid), splats the normal field onto the grid, smooths it (`grid_sigma`), and solves the Poisson equation for an implicit scalar field `chi` via FFT. `<f>_ridge_surface` is `chi` minus its `isovalue_pct` percentile, so the surface is where it is 0.
 
-For extracting **filament/ridge-like structures** (e.g. shocks, dense filaments) rather than a fixed-value isosurface — useful when there isn't a single threshold that cleanly separates structure from background.
-
-#### Methodology
-
-1. **Ridge detection** — Gaussian-smooths the field (`sigma`), computes the Hessian at every voxel, and finds voxels where the smallest eigenvalue `l3` is below a percentile threshold (`lambda_pct`) *and* less than the second eigenvalue `l2` (indicating a ridge rather than a blob or plane). Non-maximum suppression along the dominant eigenvector direction thins this into a 1-voxel-wide ridge.
-2. **Component filtering** — connected-component labeling on the ridge voxels; components smaller than `min_cluster_size` are discarded as noise. Set `print_components=True` to see a size-ranked table of kept/discarded components.
-3. **Poisson surface reconstruction** — estimates a normal vector at each ridge point via local PCA of its `normal_k` nearest neighbors (oriented outward from the point cloud centroid), splats the normal field onto the grid, smooths it (`grid_sigma`), and solves the Poisson equation for an implicit scalar field `chi` via FFT. The final surface is the `isovalue_pct` percentile isocontour of `chi`, extracted via marching cubes.
-
-`plot_check=True` saves a 3-panel diagnostic (raw ridge, cleaned ridge, chi field + isocontour).  
-It is worth checking on a new field/dataset since `sigma`, `lambda_pct`, and `min_cluster_size` are dataset-dependent. 
-
+`sigma`, `lambda_pct` and `min_cluster_size` are dataset-dependent; check them on a new field.
 
 ### Saving the surface
 You can save the surface into a .hdf5 file and prepare it for Blender.

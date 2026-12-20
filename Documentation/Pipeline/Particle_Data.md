@@ -14,12 +14,13 @@ with the `particles` loader, a `deposit` step and one or more export objects (al
 {
   "snapshot": {"name": "Gas", "input": {"dir": "snapshots", "pattern": "*.hdf5"}},
   "loading":  {"type": "particles", "ptype": "PartType0", "fields": ["Temperatures"]},
-  "calculation": [{"op": "deposit", "grid": "gas", "field": "density", "res": 256}],
+  "calculation": [{"op": "deposit", "grid": "gas", "field": "density", "res": 256},
+                  {"op": "isosurface", "grid": "gas", "field": "density", "threshold": 0.5}],
   "export": {
     "space": {"center": true, "fit": 1},
     "objects": [
       {"type": "volume", "grid": "gas", "fields": ["density"], "log": true},
-      {"type": "surface", "grid": "gas", "field": "density", "threshold": 0.5},
+      {"type": "surface"},
       {"type": "particles", "fields": ["Temperatures"]}
     ]
   }
@@ -43,13 +44,15 @@ A wrong `ptype` stops the run at the first snapshot and lists the particle types
 | `derived` | `[]` | derived plugins whose getters are added, e.g. `[{"type": "species_fraction", "element": "N"}]` for SWIFT/CHIMES `NI_fraction`, `NII_fraction`, ... |
 | `yt` | `{}` | extra `yt.load` arguments |
 
-### Layers on particles
+### From particles to files
 
-| Layer | Particle options | Writes |
+| Step or object | Options | Makes or writes |
 |---|---|---|
-| `volume` | `res` (grid cells per side, the same every frame so missing frames can be interpolated), `intensive` (kernel-weighted average, `true`, or per-volume deposit), `kernel_scale` (widen every kernel), `box` | `fields` (default `["density"]`) or glass `bands` to VDB |
-| `surface` | the same, plus `field` and `threshold` (or `ridge: true`) | the isosurface as a mesh `.h5` |
-| `particles` | `box` | positions in world units and `fields`; not interpolated |
+| `deposit` step | `grid`, `field`, `res` (cells per side, the same every frame so missing frames can be interpolated), `intensive` (kernel-weighted average, `true`, or per-volume deposit), `kernel_scale` (widen every kernel), `box` | the named grid |
+| `isosurface` step | `grid`, `field`, `threshold` | a mesh |
+| `volume` object | `grid`, `fields`, `log` | the grid as VDB |
+| `surface` object | `surface` | the mesh as `.h5`; not interpolated |
+| `particles` object | `fields`, `where`, `box` | positions in world units and `fields`; not interpolated |
 
 **Region.** `box: {"center": [x, y, z], "size": L}` (code units) deposits or keeps only the particles in
 that cube, so a small disc in a big box gets the whole grid. `"center": "context:key"` takes the centre

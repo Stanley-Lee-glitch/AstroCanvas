@@ -42,7 +42,7 @@ in the order they are listed, after the camera.
 |---|---|
 | `look_at` | `location`, `look_at`, `lens` |
 | `orbit` | `target`, `dist`, `elev` (degrees above the xy plane), `az` (degrees from +x), `lens` |
-| `views` | `views` (`name: [distance, [fade r0, r1]]`), `view` (one of them, or `track`), `direction`; for `track`: `far`, `near`, `form_value`, `zoom_snapshots`, `smooth_snapshots`, `snapshot_step` (core-tracking camera, `compute_core_track`) |
+| `views` | `views` (`name: [distance, [fade r0, r1]]`), `view` (one of them, or `track`), `direction`; for `track` (core-tracking camera along `Output/sequence.json` `camera_track`, which the pipeline computes with settings chosen from the data): `far`, `near`, and `form_value`, `zoom_snapshots`, `smooth_snapshots` to override the automatic settings |
 
 All take `clip_start`, `clip_end`. A `views` camera also sets the fade sphere that an `amr_level_bands` material with `"fade": "camera"` uses.
 

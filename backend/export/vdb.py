@@ -36,7 +36,7 @@ VDB covers exactly [left_edge, right_edge] with no stretch and no half-cell shif
 
 import json
 import os
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -86,10 +86,14 @@ def write_vdb(
     scale: float = 1.0,
     extra: Optional[dict] = None,
     half_float: bool = False,
+    npz: bool = False,
 ) -> str:
     """
     Write ``grids`` (entries from ``make_grid_entry``) into one VDB plus its JSON
     sidecar. Returns the sidecar path.
+
+    npz : also write the same arrays as ``<name>.npz`` next to the ``.vdb``, so tools
+          without openvdb (the web viewer builder) can read them (read_volume_arrays).
 
     half_float : store the values as 16-bit floats (OpenVDB saveFloatAsHalf). About
                  1/3 of the file size; ~3 significant digits, which is plenty for
@@ -151,6 +155,9 @@ def write_vdb(
             entry["units"] = g["units"]
         entries.append(entry)
     vdb.write(path, grids=vdb_grids)
+    if npz:
+        np.savez_compressed(path[:-len(".vdb")] + ".npz", **{
+            g["name"]: np.asarray(g["data"], np.float16 if half_float else np.float32) for g in grids})
 
     meta = {
         "astrovis_vdb": SCHEMA_VERSION,
@@ -231,7 +238,7 @@ def read_sequence_manifest(folder: str, required: bool = False) -> Optional[dict
       missing_snapshot_numbers, failed_frames, unfilled_frames, irregular_gaps
       context : values computed once for the run by setup plugins
       versions: {astrocanvas, astrocanvas_commit, python, numpy, yt, openvdb, ...}
-      export  : {function, arguments (the whole pipeline), astrovis_commit, written}
+      export  : {function, arguments (the whole pipeline), written}
     """
     path = folder if folder.lower().endswith(".json") else manifest_path(folder)
     if not os.path.exists(path):
@@ -336,42 +343,23 @@ def read_emission_bands(folder: str, obj: Optional[str] = None, override: Option
 # ===========================================================================
 # Grids -> VDB files
 # ===========================================================================
-
-"""
-One way to turn a volume (a GridBlock or an AMR FieldHierarchy) into VDB files.
-
-``write_volume`` replaces the old grid_to_vdb, hierarchy_to_vdb, hierarchy_to_multiple_vdbs
-and grid_to_band_vdb. It always writes through ``write_vdb``, so every ``.vdb`` has
-its ``.vdb.json`` sidecar.
-
-Where the files go (``stream`` is a path prefix such as ``Output/Star_Formation``):
-
-    GridBlock                         <stream>/<name>_NNNN.vdb               (one stream)
-    FieldHierarchy, split="levels"    <stream>_level_<L>/..._level_<L>_NNNN.vdb   (one stream per level)
-    FieldHierarchy, split="blocks"    <stream>_l<L>_b<B>/..._l<L>_b<B>_NNNN.vdb   (one stream per block)
-    FieldHierarchy, split="single"    <stream>/<name>_NNNN.vdb, every block a grid in one file
-
-Each stream is a numbered file sequence that Blender plays on one object. With
-``frame=None`` the file is ``<stream>.vdb`` instead.
-
-Space: data coordinates become world (Blender) coordinates with one rule, ``space``:
-
-    {"scale": s}               world = data * s                       (default s = 1)
-    {"center": true}           move the centre of the data box to the origin first
-    {"fit": L}                 scale so the longest side of the box is L (overrides scale)
-
-``{"center": true, "fit": 1}`` is the old ``normalize=True``.
-"""
-
-import logging
-import os
-from typing import Dict, List, Optional, Sequence, Tuple, Union
-
-import numpy as np
-
-
-logger = logging.getLogger("astrocanvas")
-
+#
+# write_volume turns a volume (a GridBlock or an AMR FieldHierarchy) into VDB files, always
+# through write_vdb, so every .vdb has its .vdb.json sidecar. Where the files go (``stream``
+# is a path prefix such as Output/Star_Formation):
+#
+#     GridBlock                         <stream>/<name>_NNNN.vdb               (one stream)
+#     FieldHierarchy, split="levels"    <stream>_level_<L>/..._level_<L>_NNNN.vdb   (one stream per level)
+#     FieldHierarchy, split="single"    <stream>/<name>_NNNN.vdb, every block a grid in one file
+#
+# Each stream is a numbered file sequence that Blender plays on one object. With frame=None
+# the file is <stream>.vdb instead.
+#
+# Space: data coordinates become world (Blender) coordinates with one rule, ``space``:
+#
+#     {"scale": s}               world = data * s                       (default s = 1)
+#     {"center": true}           move the centre of the data box to the origin first
+#     {"fit": L}                 scale so the longest side of the box is L (overrides scale)
 
 # ------------------------------------------------------------------
 # Space rule
@@ -449,8 +437,9 @@ def write_volume(
     fields: Optional[Union[str, List[str]]] = None,
     log: bool = False,
     space: Optional[dict] = None,
-    split: str = "auto",
+    split: Optional[str] = None,
     half_float: bool = False,
+    npz: bool = False,
     object_name: Optional[str] = None,
     extra: Optional[dict] = None,
     background: Optional[Union[float, Dict[str, float]]] = None,
@@ -463,8 +452,8 @@ def write_volume(
 
     fields  : field name(s) to write, each becomes a grid of that name (default: all fields)
     log     : store log10 of the values (recorded per grid in the sidecar)
-    split   : FieldHierarchy only. "auto" = "levels" for a hierarchy loaded with
-              layout="levels", else "blocks"; or "levels", "blocks", "single"
+    split   : FieldHierarchy only. "levels" (one stream per level, the default for a hierarchy
+              loaded with layout="levels") or "single" (every block a grid in one file)
     units   : {field: unit string}, stored per grid
     core_field : field used to find the core (densest point) of a "levels" export,
                  stored in each level's sidecar (default: the first field)
@@ -482,14 +471,14 @@ def write_volume(
         entries = _block_entries(data, names, s, shift, log, background, units=units)
         path = stream_file_path(stream, frame)
         logger.debug(f"  {path}: grids {names}, cell {entries[0]['cell_size'][0]:.4g}")
-        return [write_vdb(path, entries, object_name=name, scale=s, extra=info, half_float=half_float)]
+        return [write_vdb(path, entries, object_name=name, scale=s, extra=info, half_float=half_float, npz=npz)]
 
     # ---- AMR hierarchy
     hierarchy = data
-    if split == "auto":
-        split = "levels" if getattr(hierarchy, "layout", "blocks") == "levels" else "blocks"
-    if split not in ("levels", "blocks", "single"):
-        raise ValueError(f"split must be auto, levels, blocks or single, not {split!r}")
+    if split is None:
+        split = "levels" if getattr(hierarchy, "layout", "blocks") == "levels" else "single"
+    if split not in ("levels", "single"):
+        raise ValueError(f"split must be levels or single, not {split!r}")
     level_ids = sorted(hierarchy.levels)
     all_names = sorted({f for lvl in hierarchy.levels.values() for b in lvl.blocks for f in b.fields})
     names = [fields] if isinstance(fields, str) else list(fields or all_names)
@@ -507,18 +496,18 @@ def write_volume(
         info = {"layout": "hierarchy_single_file"}
         info.update(base_extra)
         return [write_vdb(stream_file_path(stream, frame), entries, object_name=name, scale=s, extra=info,
-                          half_float=half_float)]
+                          half_float=half_float, npz=npz)]
 
+    # split "levels": one stream per level; each sidecar knows the next finer box and the core
+    from ..calculate.field_ops import find_core
+    to_world = lambda p: ((np.asarray(p, dtype=np.float64) + shift) * s).tolist()
     core = None
-    if split == "levels":
-        from ..calculate.field_ops import find_core
-        cf = core_field or names[0]
-        finest = hierarchy.levels[level_ids[-1]].blocks[0]
-        if cf in finest.fields:
-            c = find_core(finest.fields[cf], finest.left_edge, hierarchy.levels[level_ids[-1]].cell_size)
-            to_world = lambda p: ((np.asarray(p, dtype=np.float64) + shift) * s).tolist()
-            core = {"peak": to_world(c["peak"]), "position": to_world(c["position"]),
-                    "max": c["max"], "level": int(level_ids[-1])}
+    finest = hierarchy.levels[level_ids[-1]].blocks[0]
+    cf = core_field or names[0]
+    if cf in finest.fields:
+        c = find_core(finest.fields[cf], finest.left_edge, hierarchy.levels[level_ids[-1]].cell_size)
+        core = {"peak": to_world(c["peak"]), "position": to_world(c["position"]),
+                "max": c["max"], "level": int(level_ids[-1])}
 
     paths = []
     for k, level_id in enumerate(level_ids):
@@ -527,24 +516,43 @@ def write_volume(
             if not present:
                 logger.warning(f"Block {block.block_id} has none of the fields {names}; skipped.")
                 continue
-            if split == "levels":
-                child = None
-                if k + 1 < len(level_ids):
-                    cb = hierarchy.levels[level_ids[k + 1]].blocks[0]
-                    child = {"left_edge": ((np.asarray(cb.left_edge, dtype=np.float64) + shift) * s).tolist(),
-                             "right_edge": ((np.asarray(cb.right_edge, dtype=np.float64) + shift) * s).tolist()}
-                sub = f"{stream}_level_{level_id}"
-                info = {"layout": "amr_level", "level": int(level_id), "coarsest": k == 0,
-                        "child_bounds": child, "core": core}
-            else:
-                sub = f"{stream}_l{level_id}_b{block.block_id}"
-                info = {"layout": "hierarchy_block", "level": int(level_id)}
-            info["block_id"] = int(block.block_id)
+            child = None
+            if k + 1 < len(level_ids):
+                cb = hierarchy.levels[level_ids[k + 1]].blocks[0]
+                child = {"left_edge": to_world(cb.left_edge), "right_edge": to_world(cb.right_edge)}
+            info = {"layout": "amr_level", "level": int(level_id), "coarsest": k == 0,
+                    "child_bounds": child, "core": core, "block_id": int(block.block_id)}
             info.update(base_extra)
             entries = _block_entries(block, present, s, shift, log, background, units=units)
-            paths.append(write_vdb(stream_file_path(sub, frame), entries, object_name=name, scale=s,
-                                   extra=info, half_float=half_float))
+            paths.append(write_vdb(stream_file_path(f"{stream}_level_{level_id}", frame), entries, object_name=name,
+                                   scale=s, extra=info, half_float=half_float, npz=npz))
     logger.debug(f"  wrote {len(paths)} VDB files for {name} (split={split})")
     return paths
 
 
+def read_volume_arrays(vdb_path: str, names: Optional[List[str]] = None) -> Dict[str, np.ndarray]:
+    """
+    {grid name: dense float32 array, indexed [x, y, z]} of a ``.vdb`` written by ``write_vdb``
+    (its sidecar gives each grid's dims and background). Reads the ``.vdb`` with openvdb; where
+    openvdb is not installed, reads ``<name>.npz`` next to it instead (written with npz=True,
+    i.e. ``"npz": true`` on the volume object in pipeline.json). Vector grids are skipped.
+    """
+    meta = read_vdb_metadata(vdb_path)
+    want = [g for g in meta["grids"] if g.get("type") != "vec3" and (names is None or g["name"] in names)]
+    npz_path = vdb_file_path(vdb_path)[:-len(".vdb")] + ".npz"
+    try:
+        import openvdb as vdb
+    except ImportError:
+        vdb = None
+    if vdb is None or not os.path.exists(vdb_file_path(vdb_path)):
+        if not os.path.exists(npz_path):
+            raise ImportError(f"Reading {vdb_path} needs openvdb (conda install -c conda-forge openvdb), or an .npz "
+                              f"copy: add \"npz\": true to the volume object in pipeline.json and run it again.")
+        with np.load(npz_path) as z:
+            return {g["name"]: z[g["name"]].astype(np.float32) for g in want}
+    out = {}
+    for g in want:
+        a = np.full(g["dims"], g["background"], np.float32)
+        vdb.read(vdb_file_path(vdb_path), g["name"]).copyToArray(a, ijk=(0, 0, 0))
+        out[g["name"]] = a
+    return out

@@ -180,7 +180,7 @@ Built-in steps:
 | `blur` | `0` | Gaussian blur, in cells |
 | `scale` | `1` | multiply the values (number or `"context:key"`, e.g. a unit factor) |
 
-**`ridges`**: ridge detection on grid fields, shared by bands and surfaces. For each field `f` it adds
+**`ridges`**: ridge detection on grid fields, shared by `bands` and `isosurface`. For each field `f` it adds
 `f_ridge` (f / the height of the nearest ridge, so 0.9 = 90 % of the local peak) and, with
 `surface`, `f_ridge_surface`, whose isosurface at 0 is the ridge surface.
 
@@ -190,7 +190,7 @@ Built-in steps:
 | `field` | `"density"` | field (or list) to find ridges in |
 | `smooth` | `0.8` | Gaussian smoothing (cells) first |
 | `sigma`, `lambda_pct`, `min_cluster_size` | `1.2`, `10`, `250` | the Hessian ridge finder: its smoothing, the eigenvalue percentile that counts as a ridge (higher: more), the smallest ridge piece kept (cells) |
-| `max_distance`, `min_height` | `12`, `0.001` | `f_ridge` is 0 further than this (cells) from a ridge, or near ridges lower than this |
+| `max_distance`, `min_height` | `12`, `0.001` | `f_ridge` is 0 further than this (cells) from a ridge, or near ridges lower than this fraction of the field's maximum |
 | `surface` | `false` | also make `f_ridge_surface`; then `normal_k` (20), `grid_sigma` (1.5), `isovalue_pct` (50: lower grows the surface) tune the Poisson reconstruction |
 
 **`bands`**: glass-shell fields of a grid (Strömgren). Each band lights one thin shell of one field.
@@ -204,6 +204,18 @@ Built-in steps:
 
 Field names `bands` puts on the grid: one shell field per band, `f` for a contour band and `f_ridge` for a
 ridge band (e.g. `NII_fraction_ridge`). The volume object writes them; list them in its `fields` to make them visible.
+
+**`isosurface`**: a triangle mesh where a grid field equals `threshold` (marching cubes), for a
+`surface` export object. Normals point outward (from high values to low). On AMR grids every level is
+meshed and the faces a finer level covers are dropped.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `grid` | the loaded grids | a grid made by `deposit` |
+| `field` | `"density"` | field of the surface |
+| `threshold` | (needed) | surface value, in the field's own units. A ridge surface is `"field": "f_ridge_surface", "threshold": 0` after a `ridges` step with `surface: true` |
+| `attributes` | `{}` | uniform grid: per-vertex values from grid fields, `{name: field}` or `{name: {"field": f, "inward": cells}}` |
+| `as` | `"surface"` | name of the mesh, for a `surface` export object |
 
 `field_lines`: magnetic field lines (volume loader; the snapshots need the magnetic field, and the
 velocity for `track`). Lines are traced in *sets*, each a sphere of radius `radius` about the origin or
@@ -238,8 +250,8 @@ ion fractions; Strömgren) ([Plugins](Documentation/Pipeline/Plugins.md)).
 Each object writes **its own file per frame**, named after the object: `<output>/<name>/<name>_NNNN.vdb`
 or `.h5`. `"type"` picks the object, `"name"` its name (default: the snapshot name, or
 `<name>_<type><i>` when there are several). Blender's `blender.json` points at an object by this name.
-Objects only write what the calculation made: with particle data, a volume or surface takes a `grid`
-from a `deposit` step.
+Objects only write what the calculation made (a grid, a mesh from `isosurface`, particles, lines); they
+never compute new arrays. With particle data, a volume takes a `grid` from a `deposit` step.
 
 | Object | Option | Default | Meaning |
 |---|---|---|---|
@@ -248,21 +260,16 @@ from a `deposit` step.
 | | `log` | `false` | write log10 of the values |
 | | `background` | min - 1 | value outside the data: a number or `{field: number}` |
 | | `half_float` | `false` | 16-bit floats, about 1/3 of the size |
+| | `npz` | `false` | also write each `.vdb`'s arrays as `.npz` next to it, so the web viewer can be built where `openvdb` is not installed |
 | | `split` | `"levels"` when `loading.layout` is `"levels"`, else `"single"` | AMR: `"single"` (all blocks in one file) or `"levels"` (one file per level, which Blender blends) |
 | | `core_field` | first field | `split: "levels"`: field whose peak is stored as the core (for the tracking camera) |
 | | `emission_bands` | automatic | optional. Every volume sidecar stores `extra.distribution` of the written field (min, max, percentiles, a 64-bin histogram), and Blender and the web viewer pick shader band levels from it: 10 levels evenly over 10–90% of [lowest 1st percentile, highest max] of the whole sequence, width 0.12 × the level spacing, turbo colours over levels ± 0.3, amplitude `0.003 × 10^(0.55 × (level − lowest level))`. Give any of `levels`, `count`, `width`, `cmap`, `cmap_range`, `amplitude {base, slope}` here to fix it for both; `blender.json` and `view.json` can still override each key. The result, with the finished band list (`bands`: level, width, amplitude, colour, which Blender only draws), is written to `sequence.json` under `emission_bands.<object>` |
-| `surface` → mesh `.h5` | `grid` | the loaded grids | a grid made by `deposit` |
-| | `field` | `"density"` | field of the surface |
-| | `threshold` | (needed) | isosurface value; normals always point outward (from high values to low). A ridge surface is `"field": "f_ridge_surface", "threshold": 0` after a `ridges` step with `surface: true` |
-| | `attributes` | `{}` | per-vertex values from grid fields: `{name: field}` or `{name: {"field": f, "inward": cells}}` |
+| `surface` → mesh `.h5` | `surface` | the only `isosurface` result | which `isosurface` step's mesh (its `as`). Meshes are not interpolated over missing snapshots |
 | `particles` → points `.h5` | `fields` | all loaded | values stored on each point |
 | | `where` | all | only particles where this boolean field is true |
 | | `origin` | none | subtract this point from positions (`[x, y, z]` or `"context:key"`) |
 | | `box`, `kernel_scale` | all, `1.0` | only particles whose kernel reaches this region |
 | `lines` → lines `.h5` | `lines` | the only `field_lines` result | which `field_lines` step's lines (its `as`). One group per set: points (units of the set's R about its centre), offsets, \|B\|, line ids; `sequence.json` facts give per set the line count and, for tracked lines, the accuracy of each gap (lines carried over, left, merged, drift) |
-
-A `pipeline.json` in the old layout (top-level `load`, `ops`, `setup`, `compute`, `layers`) stops with a
-message saying where each key moved ([Old layout](Documentation/Pipeline/pipeline_json.md#old-layout)).
 
 ```bash
 astrocanvas check pipeline.json     # lists mistakes before anything runs
@@ -301,9 +308,10 @@ rebuild rather than edit).
 
 | Key | Default | Choices |
 |---|---|---|
-| `bands` | automatic, from the backend sidecars | any of `levels`, `count`, `width`, `cmap`, `cmap_range`, `amplitude {base, slope}` overrides the bands that `make_viewer.py sf --bands Output` copied into `data.json` (automatic from the data, or set by `emission_bands` in pipeline.json). Blender's `amr_level_bands` material takes the same keys. Sliders on the page still nudge width, slope and shift |
+| `bands` | automatic, from the backend sidecars | any of `levels`, `count`, `width`, `cmap`, `cmap_range`, `amplitude {base, slope}` overrides the bands that `make_viewer.py` copied into `data.json` (automatic from the data, or set by `emission_bands` in pipeline.json). Blender's `amr_level_bands` material takes the same keys. Sliders on the page still nudge width, slope and shift |
 | `camera.follow_views` | `["inner"]` when cores are stored | views that follow the collapsing core |
-| `camera.auto.form_value`, `camera.auto.zoom_snapshots` | `3.3`, `40` | when the auto camera starts flying in, and how long it takes (rebuild with `make_viewer.py camera`) |
+| `camera.far`, `camera.near` | `full`, `inner` | the views the auto camera flies between |
+| `camera.auto` | automatic, from `Output/sequence.json` `camera_track` | `form_value` (peak log ρ at which the fly-in starts), `zoom_snapshots` (its length), `smooth_snapshots` (path smoothing): any of them overrides the pipeline's automatic track (rebuild with `make_viewer.py`) |
 | `lines` | from the data | per field-line set: `name`, `bmin`, `bmax` (colour range), `radius` |
 | `lines_visible` | `true` | show the magnetic field lines at start (`?bfield=0` or `1` in the URL overrides it) |
 
@@ -319,8 +327,10 @@ rebuild rather than edit).
 
 | Key | Default | Choices |
 |---|---|---|
-| `impact.t_range` | data range | temperature range of the colours |
+| `impact.t_range` | `[3.25, 4.1]` | log10 T range of the colours |
 | `impact.point_radius` | `0.04` | debris point size |
+| `impact.vapour_density`, `impact.vapour_emission` | `[[2.9, 3], [5.8, 1.5]]`, `[[2.9, 12], [5.8, 3]]` | vapour opacity and glow over time, `[[hours, value], ...]`, linear in between |
+| `impact.spray_density` | `4` | how much denser spray looks than vapour |
 | `camera.elevation`, `camera.azimuth`, `camera.distance`, `camera.target` | `55`, `-90`, first view, `[0, 0, 0]` | starting camera |
 | `camera.zoom_limits` | from the box size | closest and farthest zoom |
 
@@ -371,7 +381,7 @@ Keys starting with `_` are comments; paths are relative to `blender.json`.
 |---|---|
 | `look_at` | `location`, `look_at`, `lens` |
 | `orbit` | `target`, `dist`, `elev` (degrees above the xy plane), `az` (degrees from +x), `lens` |
-| `views` | `views` (`name: [distance, [fade r0, r1]]`), `view` (one of them, or `track`), `direction`; for `track` (core-tracking camera): `far`, `near`, `form_value`, `zoom_snapshots`, `smooth_snapshots`, `snapshot_step` |
+| `views` | `views` (`name: [distance, [fade r0, r1]]`), `view` (one of them, or `track`), `direction`; for `track` (core-tracking camera, along `Output/sequence.json` `camera_track`): `far`, `near`, and to override the automatic track `form_value`, `zoom_snapshots`, `smooth_snapshots` |
 
 **`objects`** (one entry per object, `"type"` picks it; every object takes `"enabled": false`)
 
@@ -466,23 +476,28 @@ cd Example/Star_Formation/Viewer && python -m http.server 8000   # 1. any static
 3. Double-click `index.html`: browsers do not let a page opened from disk read the files next to it, so the page
    asks you to drop or pick the folder, and reads it locally (nothing is uploaded).
 
-To build a viewer folder from data (only `numpy h5py scipy pillow`; Stromgren also needs the backend):
+A viewer is built from the pipeline's output, so run `astrocanvas run pipeline.json` first. The builder calculates
+nothing itself: levels, bands, shells, field lines and the camera track all come from `Output/` (`sequence.json`
+and the `.vdb` / `.vdb.json` / `.h5` files); it only resamples and packs them for the browser. The look comes from
+the example's `view.json`, which is copied next to the page:
 
 ```bash
-python Viewer/make_viewer.py sf Example/Star_Formation/Data/*.athdf --out Example/Star_Formation/Viewer
-python Viewer/build_stromgren.py Example/Stromgren_Ionization_Front/Data/output_7bin_HHeZdust_real_0060.hdf5 strom 256
-python Viewer/make_viewer.py strom strom.npz --out Example/Stromgren_Ionization_Front/Viewer
+python Viewer/make_viewer.py Example/Star_Formation/Output --out Example/Star_Formation/Viewer
+python Viewer/make_viewer.py Example/Stromgren_Ionization_Front/Output --out Example/Stromgren_Ionization_Front/Viewer
+python Viewer/make_viewer.py Example/Planet_Impact/Output --out Example/Planet_Impact/Viewer
 python Viewer/make_viewer.py update Example/*/Viewer*   # put the newest viewer.html into built folders (data untouched)
 ```
+
+It reads the `.vdb` files with `openvdb`; where that is not installed, set `"npz": true` on the volume object in
+`pipeline.json` and it reads the `.npz` copies instead (then only `numpy scipy h5py pillow` are needed).
 
 The example viewers are not in git. After rebuilding one that should be published (the docs site downloads them
 from Drive when it builds), run `python Tools/get_example_data.py --pack-viewer star_formation` (or `stromgren`,
 `planet_impact`): it zips the folder into parts under 7 MB in `viewer_upload/` and prints what to upload to Drive
 and which ids, size and checksum to put in `Tools/example_data.json`.
 
-`--inline` writes a single self-contained `index.html` instead (settings and data embedded). See the docstrings
-of `make_viewer.py` (field lines: `bfield DIR OUTPUT_DIR` adds the lines the pipeline wrote to a built
-Star Formation viewer) and `build_impact.py` for the other options.
+`--inline` writes a single self-contained `index.html` instead (settings and data embedded), `--res` sets the size
+of the viewer's cubes. See the docstring of `make_viewer.py` for what each kind of output becomes.
 
 The field lines are calculated by the pipeline (`field_lines` step and `lines` object in
 `Example/Star_Formation/pipeline.json`), *tracked*: each line's seed is carried with the gas velocity from
@@ -493,8 +508,11 @@ from the retraced ones. The same files go into Blender as glowing tubes (`object
 `view.json` and `blender.json`.
 
 The Star Formation animation opens with an **Auto camera** (button or `C`): the camera frames the cloud, flies in
-as the core collapses and follows it, the same path as the Blender example's `camera.view` `track` (`backend/calculate/camera_path.py`).
-Retune it without the snapshots: `python Viewer/make_viewer.py camera Example/Star_Formation/Viewer --form-value 3.3 --zoom-snapshots 40`.
+as the core collapses and follows it, the same path as the Blender example's `camera.view` `track`. The pipeline
+computes that track once per run and writes it into `Output/sequence.json` (`camera_track`), with settings chosen
+from the data: the fly-in starts when the peak density has made a quarter of its rise from the first frame to its
+highest value, and lasts a third of the snapshots left after that. `camera.auto` in `view.json` (and `form_value`,
+`zoom_snapshots`, `smooth_snapshots` in `blender.json` `camera`) override them.
 
 ## Tests
 

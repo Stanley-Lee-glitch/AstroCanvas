@@ -76,26 +76,25 @@ frames = setup_volume_animation("Output", material=amr_level_band_material(bands
 ## Core-tracking camera
 
 For AMR level exports (a `volume` layer on data loaded with `layout: "levels"`), each level sidecar stores the
-position of the densest gas (`extra["core"]`, from `field_ops.find_core`). These two functions turn that into
-a camera that starts on the whole cloud and flies in to follow the core once it forms. The path itself comes from
-`backend/calculate/camera_path.py` (`core_track`, `auto_camera_path`; plain Python, no Blender), which the WebGL viewer's
-auto camera uses as well, so both move the same way.
+position of the densest gas (`extra["core"]`, from `field_ops.find_core`). After the snapshot loop the pipeline turns
+those positions into one camera track for the whole run and writes it into `sequence.json` (`camera_track`, from
+`backend/calculate/camera_path.py`; plain Python, no Blender): the camera starts on the whole cloud and flies in to
+follow the core once it forms. Its settings are chosen from the data; the WebGL viewer's auto camera reads the same
+track, so both move the same way.
 
-### ```compute_core_track(data_path, form_value=5.0, zoom_frames=20, smooth=2.0, home=(0,0,0), start_frame=None, end_frame=None) -> dict```
+### ```read_camera_track(folder, override=None) -> dict``` (`astrocanvas.backend.calculate.camera_path`)
 
 | Param | Default | Meaning |
 |---|---|---|
-| `data_path` | — | Export folder of the level VDBs (reads `sequence.json`, or `frame_XXXX/` folders of older exports). |
-| `form_value` | `5.0` | The core counts as formed on the first frame whose peak (log10 density for a log export) reaches this value. |
-| `zoom_frames` | `20` | Frames over which the camera eases from `home` onto the core. |
-| `smooth` | `2.0` | Gaussian smoothing of the core path, in frames (0 = none). |
-| `home` | `(0,0,0)` | Where the camera looks before anything has formed. |
+| `folder` | — | Pipeline output folder (with `sequence.json`). |
+| `override` | `None` | Any of `form_value` (peak at which the core counts as formed; log10 density for a log export), `zoom_snapshots` (length of the fly-in), `smooth_snapshots` (path smoothing), in snapshots. Given, the track is computed again from the stored cores. |
 
-Returns `{frame: {"center", "progress", "core", "max"}}`, where `progress` goes from 0 (looking at `home`) to 1 (locked on the core).
+Returns `{"form_value", "zoom_snapshots", "smooth_snapshots", "auto", "formed_frame", "frames": {frame: {"target", "progress"}}}`,
+where `progress` goes from 0 (looking at the box centre) to 1 (locked on the core), and `auto` lists the settings chosen from the data.
 
 ### ```setup_core_tracking_camera(track, far=(165.0, (22.0, 48.0)), near=(2.6, (0.9, 1.6)), direction=(1.0, 0.75, 0.6), zoom=True, camera=None) -> dict```
 
-Keyframes the scene camera (or `camera`) along the track. `far` and `near` are `(camera distance, (fade r0, fade r1))`
+Keyframes the scene camera (or `camera`) along a track `{frame: {"center", "progress"}}`. `far` and `near` are `(camera distance, (fade r0, fade r1))`
 before formation and once locked on; with `zoom=True` both are interpolated in log space while the camera locks on,
 with `zoom=False` the camera keeps the `far` distance and only re-aims. The camera looks along `-direction`. The clip
 start follows the distance, and Eevee's volumetric range follows it through a frame-change handler.
@@ -104,13 +103,14 @@ Returns `{frame: (center, (r0, r1))}`, to pass as `frame_fade` to `amr_level_ban
 
 ```python
 from astrocanvas.blender.scene import set_camera
-from astrocanvas.blender.camera import compute_core_track, setup_core_tracking_camera
+from astrocanvas.backend.calculate.camera_path import read_camera_track
+from astrocanvas.blender.camera import setup_core_tracking_camera
 from astrocanvas.blender.volume import setup_volume_animation
 from astrocanvas.blender.material import amr_level_band_material
 from astrocanvas.backend.export.vdb import read_emission_bands
 
 set_camera((165, 0, 0), (0, 0, 0))
-track = compute_core_track("Output", form_value=5.0, zoom_frames=4, smooth=0.4)   # every 5th snapshot
+track = {f: {"center": t["target"], "progress": t["progress"]} for f, t in read_camera_track("Output")["frames"].items()}
 frame_fade = setup_core_tracking_camera(track, far=(165, (22, 48)), near=(2.6, (0.9, 1.6)))
 
 bands = read_emission_bands("Output")["bands"]

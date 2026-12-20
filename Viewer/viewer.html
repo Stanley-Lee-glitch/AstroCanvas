@@ -149,7 +149,14 @@ function compose(D, V){
     const lk = V.impact || {};
     M.fov = cam.fov ?? 25;
     M.views = cam.views ?? {Default: 1.64*h, Close: 0.82*h, Wide: 3.1*h};
-    M.look = {t_range: lk.t_range ?? [D.tlo, D.thi], point_radius: lk.point_radius ?? 0.04,
+    // vapour density / emission over time: [[hours, value], ...], linear in between, held outside
+    const ramp = (r, h) => { if (!Array.isArray(r)) return r; let k = 0; while (k < r.length - 1 && r[k + 1][0] <= h) k++;
+      if (k >= r.length - 1 || h <= r[0][0]) return r[h <= r[0][0] ? 0 : r.length - 1][1];
+      const [h0, a] = r[k], [h1, b] = r[k + 1]; return a + (b - a) * (h - h0) / (h1 - h0); };
+    const vd = lk.vapour_density ?? [[2.9, 3], [5.8, 1.5]], ve = lk.vapour_emission ?? [[2.9, 12], [5.8, 3]];
+    M.frames.forEach(f => { f.vap_d = ramp(vd, f.hours ?? 0); f.vap_e = ramp(ve, f.hours ?? 0); });
+    M.sprayD = lk.spray_density ?? 4;
+    M.look = {t_range: lk.t_range ?? [3.25, 4.1], point_radius: lk.point_radius ?? 0.04,
               zoom: cam.zoom_limits ?? [0.036*h, 11*h],
               camera: {elev: cam.elevation ?? 55, az: cam.azimuth ?? -90, dist: cam.distance ?? Object.values(M.views)[0], target: cam.target ?? [0, 0, 0]}};
     return M;
@@ -160,6 +167,10 @@ function compose(D, V){
   M.views = cam.views ?? (D.mode === 'glass' ? {default: 4*h, close: 2*h, inside: 0.6*h}
                           : Object.assign({full: 2.58*h, mid: 0.34*h}, cores ? {inner: 0.04*h} : {}));
   M.coreViews = cam.follow_views ?? (cores && D.mode !== 'glass' ? ['inner'].filter(v => v in M.views) : []);
+  // auto camera (data.json autocam.path: per frame [x, y, z, progress] from the pipeline's camera_track):
+  // the distance flies from view.json camera.far to camera.near (names of views) as progress goes 0 -> 1
+  if (D.autocam){ const vk = Object.keys(M.views), far = M.views[cam.far] ?? M.views[vk[0]], near = M.views[cam.near] ?? M.views.inner ?? M.views[vk[vk.length - 1]];
+    M.autocam = Object.assign({}, D.autocam, {path: D.autocam.path.map(p => [p[0], p[1], p[2], far ** (1 - p[3]) * near ** p[3]])}); }
   if (D.mode === 'glass'){
     const S = V.shells || [], tn = V.tone || {};
     M.layers = D.layers.map((l, i) => { const s = S.find(x => x.field && x.field === l.field) || S[i] || {};
@@ -173,8 +184,7 @@ function compose(D, V){
     const ownLevels = VB.levels ?? VB.centers;           // levels from view.json: their own colour range
     const B = {centers: ownLevels ?? E.levels, count: E.count, cmap_range: ownLevels && !VB.cmap_range ? undefined : E.cmap_range, cmap: E.cmap, width: E.width,
                base: E.amplitude.base ?? E.base, slope: E.amplitude.slope ?? E.slope};
-    const lo = D.lo, hi = D.hi, n = B.count ?? 10;
-    const centers = B.centers ?? Array.from({length: n}, (_, i) => +(lo + (hi - lo)*(0.1 + 0.8*i/(n - 1))).toFixed(2));
+    const centers = B.centers ?? [];               // the backend always writes bands into data.json
     const cr = B.cmap_range ?? [Math.min(...centers) - 0.3, Math.max(...centers) + 0.3];
     M.bands = {centers, vmin: cr[0], vmax: cr[1], base: B.base ?? 0.003, width: B.width ?? 0.09, slope: B.slope ?? 0.55, cmap: B.cmap ?? 'turbo'};
     if (D.lines){ const LV = V.lines || [];
@@ -1013,7 +1023,7 @@ const VOL_FS = `#version 300 es
 precision highp float; precision highp sampler3D;
 in vec2 uv; out vec4 o;
 uniform sampler3D vol; uniform sampler2D scene;
-uniform vec3 eye, fw, rt, up; uniform float aspect, tanf, H, qual, dmax, vtlo, vthi, vapD, vapE, expo, showV;
+uniform vec3 eye, fw, rt, up; uniform float aspect, tanf, H, qual, dmaxV, dmaxS, sprayD, vtlo, vthi, vapD, vapE, expo, showV;
 const float N = ${META.N}.0;
 ${PAL}
 // AgX (minimal fit, Wrensch 2023) + punchy look
@@ -1034,9 +1044,9 @@ void main(){
     float ds = 2.0*H/N/qual, t = a;
     for (int i = 0; i < 2000; i++){
       if (t >= z || T < 0.003) break;
-      vec2 s = texture(vol, (eye + t*dir)/(2.0*H) + 0.5).rg;
-      if (s.r > 0.0){
-        float d = s.r*s.r*dmax;                       // sqrt-encoded vapour + spray mix
+      vec3 s = texture(vol, (eye + t*dir)/(2.0*H) + 0.5).rgb;
+      if (s.r + s.b > 0.0){
+        float d = s.r*s.r*dmaxV + s.b*s.b*dmaxS*sprayD/vapD;   // sqrt-encoded vapour + spray (sprayD x denser)
         float tt = tn(vtlo + (vthi - vtlo)*s.g);
         vec3 e = pal(tt) * d * vapE * tt*tt;
         float sig = d * vapD;
@@ -1089,7 +1099,7 @@ async function loadFrame(i){
     (await Promise.all(f.parts.map(decodePart))).forEach((im, j) => { const d = im.data, W = im.width;
       for (let s = 0; s < f.per && j*f.per + s < f.planes; s++){ const ox = (s % C)*N, oy = (s / C | 0)*N, base = (j*f.per + s)*NN;
         for (let y = 0; y < N; y++){ let q = ((oy + y)*W + ox)*4, o = base + y*N; for (let xx = 0; xx < N; xx++, q += 4) planar[o + xx] = d[q]; } } });
-    const rg = new Uint8Array(N*NN*2); for (let c = 0; c < 2; c++){ const src = planar.subarray(c*N*NN); for (let k = 0; k < N*NN; k++) rg[k*2 + c] = src[k]; }
+    const rg = new Uint8Array(N*NN*3); for (let c = 0; c < 3; c++){ const src = planar.subarray(c*N*NN); for (let k = 0; k < N*NN; k++) rg[k*3 + c] = src[k]; }
     const m = f.mesh.startsWith('{') ? JSON.parse(f.mesh) : await IO.json(f.mesh);
     return {rg, m: {v: b64(m.v, Float32Array), n: b64(m.n, Int8Array), t: b64(m.t, Float32Array), mt: b64(m.m, Float32Array),
       f: b64(m.f, m.big ? Uint32Array : Uint16Array), big: m.big, nf: m.nf, pts: b64(m.pts, Float32Array), pt: b64(m.pt, Float32Array), np: m.np}};
@@ -1108,7 +1118,7 @@ async function show(i){
   prefetch(i);
   const d = await loadFrame(i); if (want !== i || cur === i) return; cur = i;
   gl.bindTexture(gl.TEXTURE_3D, volTex); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-  gl.texImage3D(gl.TEXTURE_3D, 0, gl.RG8, N, N, N, 0, gl.RG, gl.UNSIGNED_BYTE, d.rg);
+  gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGB8, N, N, N, 0, gl.RGB, gl.UNSIGNED_BYTE, d.rg);
   bufs.forEach(b => gl.deleteBuffer(b)); bufs = [];
   const m = d.m; meshVAO = gl.createVertexArray(); gl.bindVertexArray(meshVAO);
   bufs.push(buf(0, m.v, 3, gl.FLOAT, false), buf(1, m.n, 3, gl.BYTE, true), buf(2, m.t, 1, gl.FLOAT, false), buf(3, m.mt, 1, gl.FLOAT, false));
@@ -1182,7 +1192,8 @@ function draw(){
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, fbo.tex); gl.uniform1i(u('scene'), 1);
   gl.uniform3fv(u('eye'), b.eye); gl.uniform3fv(u('fw'), b.fw); gl.uniform3fv(u('rt'), b.rt); gl.uniform3fv(u('up'), b.up);
   gl.uniform1f(u('aspect'), w/h); gl.uniform1f(u('tanf'), tanf); gl.uniform1f(u('H'), META.half); gl.uniform1f(u('qual'), val('qual'));
-  gl.uniform1f(u('dmax'), META.dmax); gl.uniform1f(u('vtlo'), META.tlo); gl.uniform1f(u('vthi'), META.thi);
+  gl.uniform1f(u('dmaxV'), META.dmax.vapour); gl.uniform1f(u('dmaxS'), META.dmax.spray); gl.uniform1f(u('sprayD'), META.sprayD);
+  gl.uniform1f(u('vtlo'), f.tlo); gl.uniform1f(u('vthi'), f.thi);
   gl.uniform1f(u('vapD'), f.vap_d * val('vd')); gl.uniform1f(u('vapE'), f.vap_e * val('ve')); gl.uniform1f(u('expo'), val('expo'));
   gl.uniform1f(u('showV'), $('sv').checked ? 1 : 0);
   gl.bindVertexArray(quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);

@@ -14,11 +14,9 @@
     "follow_views": [
       "inner"
     ],
-    "auto": {
-      "form_value": 3.3,
-      "zoom_snapshots": 40.0,
-      "_help": "The path itself is precomputed in data.json; change these with `make_viewer.py camera DIR`."
-    }
+    "far": "full",
+    "near": "inner",
+    "_auto": "The auto camera follows the track the pipeline wrote (Output/sequence.json camera_track, automatic from the data); far/near: the views it flies between. To change the track itself add \"auto\": {\"form_value\", \"zoom_snapshots\", \"smooth_snapshots\"} and rebuild with make_viewer.py."
   },
   "bands": {
     "levels": [-1.0, -0.3, 0.4, 1.2, 2.0, 3.0, 4.2, 5.4, 6.2, 7.0],

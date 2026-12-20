@@ -62,14 +62,13 @@ def test_levels_as_stream_sequences(tmp_path):
     assert all(os.path.exists(p[:-len(".json")]) for p in paths)
 
 
-def test_blocks_and_single_file_splits(tmp_path):
+def test_single_file_split(tmp_path):
     fh = FieldHierarchy(unit={}, object_name="Cloud", layout="blocks")
     fh.add_block(0, GridBlock(0, np.zeros(3), np.full(3, 4.0), np.array([4] * 3), {"density": np.ones((4, 4, 4))}), np.ones(3))
     fh.add_block(0, GridBlock(1, np.array([4.0, 0, 0]), np.array([8.0, 4, 4]), np.array([4] * 3),
                               {"density": 2 * np.ones((4, 4, 4))}), np.ones(3))
-    blocks = write_volume(fh, str(tmp_path / "B" / "Cloud"), frame=0)
-    assert sorted(os.path.basename(p) for p in blocks) == ["Cloud_l0_b0_0000.vdb.json", "Cloud_l0_b1_0000.vdb.json"]
-    single = write_volume(fh, str(tmp_path / "S" / "Cloud"), frame=0, split="single")
+    single = write_volume(fh, str(tmp_path / "S" / "Cloud"), frame=0)     # "single" is the default for blocks
+    assert [os.path.basename(p) for p in single] == ["Cloud_0000.vdb.json"]
     meta = json.load(open(single[0]))
     assert [g["name"] for g in meta["grids"]] == ["Cloud_l0_b0", "Cloud_l0_b1"]
     # center: the middle of the whole hierarchy (x 0..8) goes to the origin

@@ -16,7 +16,7 @@ def _shell(n=40, r0=12.0, width=1.5, seed=0):
 
 
 def _ridge_mask_loop(volume, sigma=1.2, lambda_pct=10):
-    """The original per-voxel loop of grid_to_ridge_surface (steps 1, before vectorising)."""
+    """The original per-voxel loop of hessian_ridge_mask (steps 1, before vectorising)."""
     volume = np.asarray(volume)
     if volume.max() > 50:
         volume = np.log1p(volume - volume.min())

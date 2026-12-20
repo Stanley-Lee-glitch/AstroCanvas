@@ -2,23 +2,20 @@
 
 *Covers `backend/export/h5.py`*
 
-This is an unified HDF5 scene file format which saves/loads any mix of `FieldHierarchy`, `SPHParticleData`, and `SurfaceData` objects with multi-frame animation, all in one `.hdf5` file.  
-This is the format for Blender import to reads for mesh particle/surface animation. (*Note: For volume animation, use the vdb sequence directly.*)  
-It is also useful for temporary saving large dataset.
+The HDF5 format of the `surface` and `particles` export objects: it saves/loads `SPHParticleData` and `SurfaceData` objects, with any number of frames. Blender reads it for mesh and particle animation. Volumes are written as VDB (`export/vdb.py`), not here.
 
 ## File format
 
 ```
-/{object_name}/                  attrs: type ("Volume"|"Particles"|"Surface"), frames (int)
+/{object_name}/                  attrs: type ("Particles"|"Surface"), frames (int)
     /frame_0/
         ... type-specific datasets/groups (see below) ...
     /frame_1/
         ...
 ```
 
-- **Volume** (`FieldHierarchy`): `frame_N/levels/level_{L}/blocks/block_{B}/` with `left_edge`, `right_edge`, `dims` attrs and a `fields/` subgroup of datasets; frame-level attrs store `unit` and `field_units` as JSON strings.
 - **Particles** (`SPHParticleData`): datasets `coordinates`, `masses`, `densities`, `smoothing_lengths`, `fields/*`; attrs `time`, `units` (JSON), `left_edge`, `right_edge`.
-- **Surface** (`SurfaceData`): datasets `vertices`, `faces`, optional `normals`.
+- **Surface** (`SurfaceData`): datasets `vertices`, `faces`, optional `normals`, `fields/*` (per-vertex attributes).
 
 ## Main Function: Save and Load
 
@@ -37,12 +34,6 @@ save("scene.hdf5", {
 ### `load(file_path, object_names=None) -> dict`
 
 `object_names` restricts loading to a subset (default: everything in the file). Returns `{object_name: [instances...]}`.
-
-## Other helpers function
-### `get_summary(file_path) -> dict`
-
-Lightweight `{object_name: {"Type": ..., "Frames": ...}}`.  
-It is useful to call before a full `load` without reading all the data.
 
 ## Notes
 

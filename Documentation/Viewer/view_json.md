@@ -30,9 +30,10 @@ rebuild rather than edit).
 
 | Key | Default | Choices |
 |---|---|---|
-| `bands` | automatic, from the backend sidecars | any of `levels`, `count`, `width`, `cmap`, `cmap_range`, `amplitude {base, slope}` overrides the bands that `make_viewer.py sf --bands Output` copied into `data.json` (automatic from the data, or set by `emission_bands` in pipeline.json). Blender's `amr_level_bands` material takes the same keys. Sliders on the page still nudge width, slope and shift |
+| `bands` | automatic, from the backend sidecars | any of `levels`, `count`, `width`, `cmap`, `cmap_range`, `amplitude {base, slope}` overrides the bands that `make_viewer.py` copied into `data.json` (automatic from the data, or set by `emission_bands` in pipeline.json). Blender's `amr_level_bands` material takes the same keys. Sliders on the page still nudge width, slope and shift |
 | `camera.follow_views` | `["inner"]` when cores are stored | views that follow the collapsing core |
-| `camera.auto.form_value`, `camera.auto.zoom_snapshots` | `3.3`, `40` | when the auto camera starts flying in, and how long it takes (rebuild with `make_viewer.py camera`) |
+| `camera.far`, `camera.near` | `full`, `inner` | the views the auto camera flies between |
+| `camera.auto` | automatic, from `Output/sequence.json` `camera_track` | `form_value` (peak log ρ at which the fly-in starts), `zoom_snapshots` (its length), `smooth_snapshots` (path smoothing): any of them overrides the pipeline's automatic track (rebuild with `make_viewer.py`) |
 | `lines` | from the data | per field-line set: `name`, `bmin`, `bmax` (colour range), `radius` |
 | `lines_visible` | `true` | show the magnetic field lines at start (`?bfield=0` or `1` in the URL overrides it) |
 
@@ -48,8 +49,10 @@ rebuild rather than edit).
 
 | Key | Default | Choices |
 |---|---|---|
-| `impact.t_range` | data range | temperature range of the colours |
+| `impact.t_range` | `[3.25, 4.1]` | log10 T range of the colours |
 | `impact.point_radius` | `0.04` | debris point size |
+| `impact.vapour_density`, `impact.vapour_emission` | `[[2.9, 3], [5.8, 1.5]]`, `[[2.9, 12], [5.8, 3]]` | vapour opacity and glow over time, `[[hours, value], ...]`, linear in between |
+| `impact.spray_density` | `4` | how much denser spray looks than vapour |
 | `camera.elevation`, `camera.azimuth`, `camera.distance`, `camera.target` | `55`, `-90`, first view, `[0, 0, 0]` | starting camera |
 | `camera.zoom_limits` | from the box size | closest and farthest zoom |
 
