@@ -15,7 +15,7 @@
 # Settings (environment variables):
 #   BLENDER        path to the Blender 4.2+ executable
 #   PYTHON         Python with yt + openvdb for the backend
-#   RES, BOX, THRESHOLD  override the grids (compute) and surface threshold in pipeline.json
+#   RES, BOX, THRESHOLD  override the grids and the surface/debris threshold in pipeline.json
 #   FRAME_START, FRAME_END  frame range for the backend (pipeline.json) and for Blender
 #   CAM_TARGET, CAM_DIST, CAM_ELEV, CAM_AZ, SAMPLES   change camera / render.samples of blender.json
 #   BLENDER_SET    more blender.json changes for this run, e.g. BLENDER_SET="render.resolution_percentage=100"
@@ -49,7 +49,7 @@ else
     ARGS=()
     [ -n "${RES:-}" ] && ARGS+=(--set "calculation.3.res=$RES" --set "calculation.5.res=$RES")
     [ -n "${BOX:-}" ] && ARGS+=(--set "calculation.3.box.size=$BOX" --set "calculation.5.box.size=$BOX")
-    [ -n "${THRESHOLD:-}" ] && ARGS+=(--set "export.objects.1.threshold=$THRESHOLD" --set "calculation.9.threshold=$THRESHOLD")
+    [ -n "${THRESHOLD:-}" ] && ARGS+=(--set "calculation.9.threshold=$THRESHOLD" --set "calculation.10.threshold=$THRESHOLD")
     [ -n "${FRAME_START:-}" ] && ARGS+=(--start "$FRAME_START")
     [ -n "${FRAME_END:-}" ] && ARGS+=(--end "$FRAME_END")
     ( "$PYTHON" -u ../../cli.py run pipeline.json "${ARGS[@]}" > Output/backend.log 2>&1; echo $? > Output/.export_done ) &

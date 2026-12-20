@@ -53,13 +53,14 @@ Planet Impact in full:
      "res": 384, "box": {"center": "context:impact_center", "size": 110.0}, "scale": "context:density_unit_cgs", "blur": 1.5},
     {"op": "deposit", "grid": "gas", "field": "m_vap", "as": "vapour", "intensive": false, "res": 384,
      "box": {"center": "context:impact_center", "size": 110.0}, "kernel_scale": 2.5, "blur": 2.0},
-    {"op": "debris", "threshold": 1.0}
+    {"op": "debris", "threshold": 1.0},
+    {"op": "isosurface", "grid": "planet", "field": "condensed", "threshold": 1.0}
   ],
   "export": {
     "output": {"dir": "Output"},
     "objects": [
       {"type": "volume", "name": "Impact_gas", "grid": "gas", "fields": ["vapour"]},
-      {"type": "surface", "name": "Impact_surface", "grid": "planet", "field": "condensed", "threshold": 1.0},
+      {"type": "surface", "name": "Impact_surface"},
       {"type": "particles", "name": "Impact_debris", "where": "debris", "fields": ["T_K", "vel"]}
     ]
   }
@@ -118,7 +119,7 @@ Built-in steps:
 | `blur` | `0` | Gaussian blur, in cells |
 | `scale` | `1` | multiply the values (number or `"context:key"`, e.g. a unit factor) |
 
-**`ridges`**: ridge detection on grid fields, shared by bands and surfaces. For each field `f` it adds
+**`ridges`**: ridge detection on grid fields, shared by `bands` and `isosurface`. For each field `f` it adds
 `f_ridge` (f / the height of the nearest ridge, so 0.9 = 90 % of the local peak) and, with
 `surface`, `f_ridge_surface`, whose isosurface at 0 is the ridge surface.
 
@@ -128,7 +129,7 @@ Built-in steps:
 | `field` | `"density"` | field (or list) to find ridges in |
 | `smooth` | `0.8` | Gaussian smoothing (cells) first |
 | `sigma`, `lambda_pct`, `min_cluster_size` | `1.2`, `10`, `250` | the Hessian ridge finder: its smoothing, the eigenvalue percentile that counts as a ridge (higher: more), the smallest ridge piece kept (cells) |
-| `max_distance`, `min_height` | `12`, `0.001` | `f_ridge` is 0 further than this (cells) from a ridge, or near ridges lower than this |
+| `max_distance`, `min_height` | `12`, `0.001` | `f_ridge` is 0 further than this (cells) from a ridge, or near ridges lower than this fraction of the field's maximum |
 | `surface` | `false` | also make `f_ridge_surface`; then `normal_k` (20), `grid_sigma` (1.5), `isovalue_pct` (50: lower grows the surface) tune the Poisson reconstruction |
 
 **`bands`**: glass-shell fields of a grid (Strömgren). Each band lights one thin shell of one field.
@@ -144,6 +145,18 @@ Built-in steps:
 Field names `bands` puts on the grid: one shell field per band, `f` for a contour band and `f_ridge` for a
 ridge band, and with `gradients` one `<shell>_grad` each (e.g. `NII_fraction_ridge`,
 `NII_fraction_ridge_grad`). The volume object writes them; list them in its `fields` to make them visible.
+
+**`isosurface`**: a triangle mesh where a grid field equals `threshold` (marching cubes), for a
+`surface` export object. Normals point outward (from high values to low). On AMR grids every level is
+meshed and the faces a finer level covers are dropped.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `grid` | the loaded grids | a grid made by `deposit` |
+| `field` | `"density"` | field of the surface |
+| `threshold` | (needed) | surface value, in the field's own units. A ridge surface is `"field": "f_ridge_surface", "threshold": 0` after a `ridges` step with `surface: true` |
+| `attributes` | `{}` | uniform grid: per-vertex values from grid fields, `{name: field}` or `{name: {"field": f, "inward": cells}}` |
+| `as` | `"surface"` | name of the mesh, for a `surface` export object |
 
 `field_lines`: magnetic field lines (volume loader; the snapshots need the magnetic field, and the
 velocity for `track`). Lines are traced in *sets*, each a sphere of radius `radius` about the origin or
@@ -178,8 +191,8 @@ ion fractions; Strömgren). Your own steps return `{name: array}` ([Plugins](Plu
 Each object writes **its own file per frame**, named after the object: `<output>/<name>/<name>_NNNN.vdb`
 or `.h5`. `"type"` picks the object, `"name"` its name (default: the snapshot name, or
 `<name>_<type><i>` when there are several). Blender's `blender.json` points at an object by this name.
-Objects only write what the calculation made: with particle data, a volume or surface takes a `grid`
-from a `deposit` step.
+Objects only write what the calculation made (a grid, a mesh from `isosurface`, particles, lines); they
+never compute new arrays. With particle data, a volume takes a `grid` from a `deposit` step.
 
 | Object | Option | Default | Meaning |
 |---|---|---|---|
@@ -192,25 +205,12 @@ from a `deposit` step.
 | | `split` | `"levels"` when `loading.layout` is `"levels"`, else `"single"` | AMR: `"single"` (all blocks in one file) or `"levels"` (one file per level, which Blender blends) |
 | | `core_field` | first field | `split: "levels"`: field whose peak is stored as the core (for the tracking camera) |
 | | `emission_bands` | automatic | optional. Every volume sidecar stores `extra.distribution` of the written field (min, max, percentiles, a 64-bin histogram), and Blender and the web viewer pick shader band levels from it: 10 levels evenly over 10–90% of [lowest 1st percentile, highest max] of the whole sequence, width 0.12 × the level spacing, turbo colours over levels ± 0.3, amplitude `0.003 × 10^(0.55 × (level − lowest level))`. Give any of `levels`, `count`, `width`, `cmap`, `cmap_range`, `amplitude {base, slope}` here to fix it for both; `blender.json` and `view.json` can still override each key |
-| `surface` → mesh `.h5` | `grid` | the loaded grids | a grid made by `deposit` |
-| | `field` | `"density"` | field of the surface |
-| | `threshold` | (needed) | isosurface value; normals always point outward (from high values to low). A ridge surface is `"field": "f_ridge_surface", "threshold": 0` after a `ridges` step with `surface: true` |
-| | `attributes` | `{}` | per-vertex values from grid fields: `{name: field}` or `{name: {"field": f, "inward": cells}}` |
+| `surface` → mesh `.h5` | `surface` | the only `isosurface` result | which `isosurface` step's mesh (its `as`). Meshes are not interpolated over missing snapshots |
 | `particles` → points `.h5` | `fields` | all loaded | values stored on each point |
 | | `where` | all | only particles where this boolean field is true |
 | | `origin` | none | subtract this point from positions (`[x, y, z]` or `"context:key"`) |
 | | `box`, `kernel_scale` | all, `1.0` | only particles whose kernel reaches this region |
 | `lines` → lines `.h5` | `lines` | the only `field_lines` result | which `field_lines` step's lines (its `as`). One group per set: points (units of the set's R about its centre), offsets, \|B\|, line ids; `sequence.json` facts give per set the line count and, for tracked lines, the accuracy of each gap (lines carried over, left, merged, drift) |
-
-### Old layout
-
-A `pipeline.json` with the old top-level keys (`load`, `ops`, `setup`, `compute`, `layers`, `space`,
-`output`) stops with a message saying where each key moved: `load` → `loading`; `ops`, `setup`,
-`compute` → `calculation` (setup steps with `"once": true`); `layers` → `export.objects`; `name`,
-`input`, `frames` → `snapshot`; `space`, `output` → `export`. The `"file"` option is gone (one file per
-object), and so are the gridding options on objects (`res`, `intensive`, `kernel_scale`, `box`: use a
-`deposit` step), `bands`/`band_options` (use `ridges` and `bands` steps), `ridge`/`ridge_options` (use a `ridges`
-step with `surface: true`) and `flip_faces` (normals now always point outward).
 
 ### Notes
 
