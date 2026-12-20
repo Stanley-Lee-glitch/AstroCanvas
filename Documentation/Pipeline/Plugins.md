@@ -29,9 +29,11 @@ file per frame.
 | op | `deposit` | particle `field` (or a list) onto the named `grid`, as `as`: `intensive`, `res`, `box`, `kernel_scale`, `where` (a boolean particle field), `blur` (cells), `scale` (number or `"context:key"`). The first deposit into a grid sets its `res` and `box`; later ones add fields on the same cells. The only way particles reach a grid |
 | op | `ridges` | ridge detection on `grid` fields: adds `f_ridge` (fraction of the nearest ridge's height) and, with `surface`, `f_ridge_surface` (isosurface at 0 = ridge surface) |
 | op | `bands` | glass-shell band fields (and gradients) of a `grid`: `bands` [{`field`, `mode`, `level`, `width`}], `smooth`, `gradients`, `as`; `"ridge"` bands use `f_ridge` |
+| op | `field_lines` | magnetic field lines in `sets` (spheres about the origin or the densest cell), `track`ed from snapshot to snapshot with the gas velocity; result `as` for a `lines` object |
 | object | `volume` | a named `grid` (or the loaded grids) written as `<name>/<name>_NNNN.vdb` with `fields`, `log`, `background`, `half_float`. AMR: `split` = `"single"` (one file) or `"levels"` (one file per level) |
 | object | `surface` | isosurface of `field` at `threshold` of a `grid` (or the loaded grids), normals outward; `attributes` samples grid fields onto the vertices (`{"logT": {"field": "logT", "inward": 1.5}}`). Written as `<name>/<name>_NNNN.h5` |
 | object | `particles` | particle positions (world units) and `fields`, only those `where` a boolean field is true, shifted by `origin`, written as `<name>/<name>_NNNN.h5` |
+| object | `lines` | the lines of a `field_lines` step, written as `<name>/<name>_NNNN.h5` (`backend/export/lines.py`) |
 
 The full option tables are in [pipeline.json](pipeline_json.md#exportobjects-the-full-object-settings).
 

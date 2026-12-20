@@ -142,6 +142,8 @@ def _setup_stream_sequences(vdb_folder, manifest, material, start_frame, end_fra
     print(f"\n{'='*50}")
     print(f"Setting up volume sequences from: {vdb_folder} ({'complete' if manifest.get('complete') else 'export still running'})")
     for stream, info in sorted(manifest.get("streams", {}).items()):
+        if info.get("format", "vdb") != "vdb":       # meshes, particles, field lines: other objects read them
+            continue
         frames = sorted(f for f in info["frames"]
                         if (start_frame is None or f >= start_frame) and (end_frame is None or f <= end_frame))
         if not frames:

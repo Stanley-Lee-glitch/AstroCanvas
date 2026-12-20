@@ -386,11 +386,12 @@ def object_mesh_sequence(ctx, o, name):
 
 
 def object_field_lines(ctx, o, name):
-    """Magnetic field lines from a built viewer folder (import_field_lines). Options: dir, sets,
-    frames_per_snapshot, scale, strength, radius_scale, resolution."""
+    """Magnetic field lines the pipeline wrote (a "lines" object; import_field_lines). Options: object (its name
+    in pipeline.json, default B_lines), sets (list, or {set: {radius, bmin, bmax}}), frames_per_snapshot, scale,
+    strength, radius_scale, resolution."""
     from .field_lines import import_field_lines
     kw = {k: o[k] for k in ("sets", "frames_per_snapshot", "scale", "strength", "radius_scale", "resolution") if k in o}
-    lines = import_field_lines(ctx.path(o.get("dir", "Viewer")), frame_start=o.get("frame_start", 0), **kw)
+    lines = import_field_lines(ctx.output, o.get("object", "B_lines"), frame_start=o.get("frame_start", 0), **kw)
     for ob in lines.values():
         print("field lines:", ob.name, ob["astrocanvas_lines"].to_dict())
     return lines
