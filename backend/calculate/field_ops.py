@@ -1,13 +1,12 @@
 """
 Field calculations on uniform grids (numpy / scipy only: arrays in, arrays out).
 
-No file I/O here: export/vdb.py (volume bands) and the surface functions below
-use the same ridge and band code, so the mesh path and the volume path share one
-implementation. Also here: surfaces (grid -> triangle mesh), the AMR helpers, and
-cropping particles to a box / merging meshes for the pipeline steps.
+No file I/O and no plots here. The calculation steps (calculate/steps.py) call these:
+ridges, bands, surfaces (grid -> triangle mesh), the AMR helpers, and cropping
+particles to a box / merging meshes.
 
-Ridge detection (used by ``grid_to_ridge_surface`` and the "ridge" band mode)
-------------------------------------------------------------------------------
+Ridge detection (the "ridges" step: the "ridge" band mode and the ridge surface)
+--------------------------------------------------------------------------------
   hessian_ridge_mask       step 1: Hessian eigenvalues + non-maximum suppression
   filter_ridge_components  step 2: drop small connected components
   detect_ridges            steps 1 + 2 with the usual printed diagnostics
@@ -20,6 +19,12 @@ Band (glass shell) fields
   band_gradient_name       VDB grid name of a layer's gradient
   band_gradient_fields     gradient of each band field near its shell (for live shading)
   band_crossings           typical number of shell crossings along a line of sight
+
+Surfaces
+--------
+  grid_to_surface          isosurface of one field (marching cubes), outward faces
+  poisson_chi              smooth field whose isosurface runs through a ridge mask
+  merge_surfaces, drop_faces_inside   join AMR level meshes
 
 AMR levels
 ----------
@@ -390,11 +395,9 @@ def find_core(
 # Surfaces: grid -> triangle mesh
 # ===========================================================================
 
-from typing import Union, List, Dict  # noqa: E402
-from scipy import ndimage  # noqa: E402
 from scipy.spatial import cKDTree  # noqa: E402
-from ..load.volume_data import GridBlock  # noqa: E402
 from ..export.h5 import SurfaceData  # noqa: E402
+
 
 def _marching_cubes(volume, level, spacing=(1.0, 1.0, 1.0)):
     """scikit-image's marching cubes (Lewiner et al. 2003), imported only when needed."""
@@ -405,117 +408,25 @@ def _marching_cubes(volume, level, spacing=(1.0, 1.0, 1.0)):
     return marching_cubes(volume, level=level, spacing=spacing)
 
 
-def _place_vertices(verts_index, grid_data, scale=1.0, center=True):
+def grid_to_surface(block, threshold: float, field: str = "density") -> Optional[SurfaceData]:
     """
-    Voxel-index vertex positions -> world positions. Voxel i is centred at
-    left_edge + (i + 0.5) * cell, the same placement as the VDB export. center=True
-    puts the box centre (not the mesh centroid) at the origin, so a sequence of
-    surfaces does not jump from frame to frame.
+    Isosurface of one field of a uniform grid (marching cubes), in data coordinates: voxel i
+    is centred at left_edge + (i + 0.5) * cell, the same placement as the VDB export. Faces
+    are wound outward (from high values to low), matching the normals. None if the field
+    never reaches ``threshold``.
     """
-    le = np.asarray(grid_data.left_edge, dtype=np.float64)
-    re = np.asarray(grid_data.right_edge, dtype=np.float64)
-    cell = (re - le) / np.asarray(grid_data.dims, dtype=np.float64)
-    pos = le + (np.asarray(verts_index, dtype=np.float64) + 0.5) * cell
-    if center:
-        pos -= (le + re) / 2.0
-    return pos * scale
-
-
-# Method 1: Isosurface Extraction
-
-def grid_to_surface(
-    grid_data   : GridBlock,
-    threshold   : float,
-    field       : str = None,
-    # --- Parameters of surface ---
-    center      : bool = True,
-    scale       : float = 1.0,
-    # --- Plotting Check ---
-    plot_surface: bool = True,
-    axis        : int  = 0,
-    slice_idx   : int  = None,
-    path        : str  = None,
-) -> SurfaceData:
-    """
-    Extract an isosurface from a single 3D grid field using marching cubes.
-    """
-    if field is None:
-        field = list(grid_data.fields.keys())[0] if len(grid_data.fields) == 1 else "density"
-
-    logger.debug(f"Running Isosurface Extraction for field {field} at threshold {threshold}...")
-    logger.debug(f"{'-'*50}")
-
     try:
-        verts, faces, normals, _ = _marching_cubes(grid_data.fields[field], level=threshold)
+        verts, faces, normals, _ = _marching_cubes(block.fields[field], level=threshold)
     except ValueError as e:
         logger.warning(f"  marching_cubes failed for {field}: {e}")
         return None
-
-    logger.debug(f"  Vertices  : {len(verts)}")
-    logger.debug(f"  Faces     : {len(faces)}")
-
-    verts = _place_vertices(verts, grid_data, scale=scale, center=center)
-    logger.debug(f"  Placed in the box {grid_data.left_edge} .. {grid_data.right_edge}"
-          f"{' (centred on the box centre)' if center else ''}, scale {scale}")
-
-
-    if plot_surface:
-        import matplotlib.pyplot as plt
-        field_volume = grid_data.fields[field]
-        s_idx = slice_idx if slice_idx is not None else field_volume.shape[axis] // 2
-        slice_2d = np.take(field_volume, s_idx, axis=axis)
-
-        fig, ax = plt.subplots(figsize=(6, 6))
-        im = ax.imshow(slice_2d, cmap='viridis', origin='lower')
-        ax.contour(slice_2d, levels=[threshold], colors='red', linewidths=1.5)
-        plt.colorbar(im, ax=ax)
-        ax.set_title(f"Isosurface Extraction  |  field='{field}'  index={s_idx}\nthreshold={threshold}")
-        plt.tight_layout()
-        output_path = path if path is not None else f"{field}_isosurface.png"
-        plt.savefig(output_path, dpi=150)
-        plt.show()
-        logger.debug(f"  Saved        : {output_path}")
-
-    logger.debug(f"{'='*50}\n")
+    le = np.asarray(block.left_edge, dtype=np.float64)
+    re = np.asarray(block.right_edge, dtype=np.float64)
+    cell = (re - le) / np.asarray(np.shape(block.fields[field])[:3], dtype=np.float64)
+    verts = le + (np.asarray(verts, dtype=np.float64) + 0.5) * cell
+    # marching cubes winds faces inward for "high inside": turn them outward
+    faces = np.ascontiguousarray(np.asarray(faces)[:, ::-1])
     return SurfaceData(vertices=verts, faces=faces, normals=normals)
-
-
-def grid_to_surfaces(
-    grid_data : GridBlock,
-    threshold : float,
-    fields    : Union[str, List[str]] = None,
-    **kwargs,
-) -> Dict[str, SurfaceData]:
-    """
-    Run grid_to_surface across multiple fields. Extra keyword arguments are
-    passed through to grid_to_surface for every field (e.g. center,
-    scale, plot_surface, axis, slice_idx).
-
-    Parameters
-    ----------
-    fields : str | list[str] | None   Field name(s) (default: all fields in grid_data)
-
-    Returns
-    -------
-    dict[str, SurfaceData]   One entry per successfully extracted field.
-                              Fields that fail marching_cubes are skipped with a warning
-                              and simply omitted from the result.
-    """
-    if fields is None:
-        fields = list(grid_data.fields.keys())
-    elif isinstance(fields, str):
-        fields = [fields]
-
-    surfaces = {}
-    for field in fields:
-        result = grid_to_surface(grid_data, threshold, field=field, **kwargs)
-        if result is not None:
-            surfaces[field] = result
-        else:
-            logger.warning(f"  Skipping '{field}' due to extraction failure.")
-            logger.debug(f"{'='*50}\n")
-
-    return surfaces
 
 
 def poisson_chi(mask: np.ndarray, normal_k: int = 20, grid_sigma: float = 1.5, isovalue_pct: float = 50):
@@ -579,137 +490,6 @@ def poisson_chi(mask: np.ndarray, normal_k: int = 20, grid_sigma: float = 1.5, i
     logger.debug(f"  Isovalue     : {isovalue:.6f}  (percentile {isovalue_pct})")
     return chi, isovalue
 
-
-
-# Method 2: Ridge Surface Extraction
-
-def grid_to_ridge_surface(
-    grid_data   : GridBlock,
-    field       : str  = None,
-    # --- Step 1: Ridge Detection ---
-    sigma            = 1.2,    # Gaussian smoothing. Higher = smoother, loses fine detail
-    lambda_pct       = 10,     # Percentile of l3 threshold. Higher = more surface (looser)
-    # --- Step 2: Component Filtering ---
-    min_cluster_size = 250,    # Remove components smaller than this
-    # --- Step 3: Poisson Reconstruction ---
-    normal_k         = 20,     # Neighbors for normal estimation
-    grid_sigma       = 1.5,    # Normal field smoothing
-    isovalue_pct     = 50,     # 50=median. Lower=expand surface, Higher=shrink
-    # --- Quick Checks ---
-    plot_check       = True,   # If True, plot all three diagnostic figures: raw ridge, cleaned ridge, chi+contour
-    path             = None,   # If not None, save the diagnostic figure to this path
-    print_components = True,   # Print component size table after filtering
-    axis             = 0,      # Axis to slice diagnostic plots along: 'x', 'y', or 'z'
-    slice_idx        = None,   # Index along `axis` for diagnostic plots (default: middle)
-    # --- Parameter of Surface ---
-    center           = True,   # If True, center the surface at the origin
-    scale            = 1.0,    # The scale factor for the surface (from the width of GridBlock)
-):
-    """
-    Extract a surface from a 3D volume by detecting intensity ridges.
-
-    Steps
-    -----
-    1) Ridge detection via Hessian eigenvalues + non-maximum suppression (NMS)
-    2) Connected component filtering to remove small isolated pieces
-    3) Poisson surface reconstruction via FFT to produce a smooth mesh
-
-    Parameters
-    ----------
-    grid_data        : GridBlock    The grid data containing the 3D volume
-    field            : str          The field to extract the surface from
-    sigma            : float        Gaussian smoothing before Hessian (default 1.2)
-    lambda_pct       : int          Percentile of l3 for surface threshold (default 10)
-    min_cluster_size : int          Min voxels to keep a connected component (default 250)
-    normal_k         : int          KNN neighbors for normal estimation (default 20)
-    grid_sigma       : float        Smoothing of normal vector field (default 1.5)
-    isovalue_pct     : int          Percentile of chi at ridge for isovalue (default 50)
-    scale            : float        Scale factor for the surface (default 1.0)
-    plot_check       : bool         Plot ridge detection and surface result (default True)
-    print_components : bool         Print connected component table (default True)
-    axis             : int          0 for z-axis, 1 for y-axis, 2 for x-axis (default: z)
-    slice_idx:       : int          Index along `axis` for plot  (default: middle)
-    center           : bool         If True, center the surface at the origin (default True)
-
-    """
-    if field is None:
-        field = list(grid_data.fields.keys())[0] if len(grid_data.fields) == 1 else "density"
-        
-    volume = grid_data.fields[field]
-    shape = volume.shape
-
-    logger.debug(f"Running Ridge Surface Extraction for field {field}...")
-    logger.debug(f"{'-'*50}")
-    # STEP 1 + 2: Ridge detection (Hessian + NMS) and component filtering, shared with
-    # the "ridge" band mode of write_volume(bands=...) (see detect_ridges above)
-    ridges = detect_ridges(
-        volume,
-        sigma=sigma,
-        lambda_pct=lambda_pct,
-        min_cluster_size=min_cluster_size,
-        print_components=print_components,
-        verbose=True,
-    )
-    cleaned_mask = ridges["mask"]
-    thin_ridge_mask = ridges["raw_mask"]
-    smoothed = ridges["smoothed"]
-
-    # STEP 3: Poisson Surface Reconstruction
-    chi, isovalue = poisson_chi(cleaned_mask, normal_k=normal_k, grid_sigma=grid_sigma, isovalue_pct=isovalue_pct)
-    zi, yi, xi = np.where(cleaned_mask)
-
-    verts, faces, _, _ = _marching_cubes(chi, level=isovalue)
-    verts = _place_vertices(verts, grid_data, scale=scale, center=center)
-    logger.debug(f"  Placed in the box {grid_data.left_edge} .. {grid_data.right_edge}, scale {scale}")
-    
-
-    logger.debug(f"\n  {'-'*44}")
-    logger.debug(f"  Final Surface:")
-    logger.debug(f"  Vertices : {len(verts)}")
-    logger.debug(f"  Faces    : {len(faces)}")
-    logger.debug(f"  {'-'*44}\n")
-    
-
-    if plot_check:
-        import matplotlib.pyplot as plt
-        shape = volume.shape
-        s_idx = slice_idx if slice_idx is not None else shape[axis] // 2
-        
-        smoothed_slice = np.take(smoothed, s_idx, axis=axis)
-        raw_ridge_slice = np.take(thin_ridge_mask, s_idx, axis=axis)
-        cleaned_slice = np.take(cleaned_mask, s_idx, axis=axis)
-        chi_slice = np.take(chi, s_idx, axis=axis)
-
-        fig, axes = plt.subplots(1, 3, figsize=(15, 5))
-        fig.suptitle(f"Ridge Surface Extraction  |  field='{field}'  axis={axis}, index={s_idx}")
-
-        # Panel 1: raw detected ridge
-        axes[0].imshow(smoothed_slice, cmap='gray', origin='lower')
-        r0, c0 = np.where(raw_ridge_slice)
-        axes[0].scatter(c0, r0, color='red', s=1)
-        axes[0].set_title(f"Step 1: Raw Ridge  (n={thin_ridge_mask.sum()})")
-
-        # Panel 2: cleaned ridge
-        axes[1].imshow(smoothed_slice, cmap='gray', origin='lower')
-        r1, c1 = np.where(cleaned_slice)
-        axes[1].scatter(c1, r1, color='lime', s=1)
-        axes[1].set_title(f"Step 2: Cleaned Ridge  (n={cleaned_mask.sum()}, min={min_cluster_size})")
-
-        # Panel 3: chi field + isocontour
-        im3 = axes[2].imshow(chi_slice, cmap='RdBu', origin='lower')
-        axes[2].contour(chi_slice, levels=[isovalue], colors='yellow', linewidths=1.5)
-        plt.colorbar(im3, ax=axes[2])
-        axes[2].set_title(f"Step 3: Chi Field + Isocontour\nisovalue={isovalue:.4f} (pct={isovalue_pct})")
-
-        plt.tight_layout()
-        
-        output_path = path if path is not None else f"{field}_ridge_surface.png"
-        plt.savefig(output_path, dpi=150)
-        plt.show()
-        logger.debug(f"  Saved        : {output_path}")
-        logger.debug(f"  {'='*50}\n")
-
-    return SurfaceData(vertices=verts, faces=faces)
 
 
 # ===========================================================================

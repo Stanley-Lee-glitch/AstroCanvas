@@ -66,15 +66,13 @@ def _sphere_block(le, n=32, r=0.25):
     return GridBlock(block_id=0, left_edge=le, right_edge=le + 1, dims=np.array([n, n, n]), fields={"density": f})
 
 
-def test_surface_vertices_are_in_world_units():
+def test_surface_vertices_are_in_data_units():
     pytest.importorskip("skimage")
     from astrocanvas.backend.calculate.field_ops import grid_to_surface
     block = _sphere_block((3.0, 4.0, 5.0))
-    s = grid_to_surface(block, threshold=0.25, field="density", center=False, plot_surface=False)
+    s = grid_to_surface(block, threshold=0.25, field="density")
     np.testing.assert_allclose(s.vertices.mean(axis=0), [3.6, 4.5, 5.4], atol=0.01)
-    s = grid_to_surface(block, threshold=0.25, field="density", center=True, plot_surface=False)
-    np.testing.assert_allclose(s.vertices.mean(axis=0), [0.1, 0.0, -0.1], atol=0.01)
-    r = np.linalg.norm(s.vertices - [0.1, 0.0, -0.1], axis=1)
+    r = np.linalg.norm(s.vertices - [3.6, 4.5, 5.4], axis=1)
     assert r.mean() == pytest.approx(0.25, abs=0.01)
 
 

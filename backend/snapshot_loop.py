@@ -46,79 +46,23 @@ def _snapshot_sort_key(name: str):
     return (1, name.lower())
 
 
-def collect_snapshot_files(
-    input_dir: str,
-    patterns: Optional[Union[str, List[str]]] = None,
-    suffixes: Optional[Union[str, List[str]]] = None,
-) -> List[str]:
+def collect_snapshot_files(input_dir: str, patterns: Optional[Union[str, List[str]]] = None) -> List[str]:
     """
-    Collect and sort snapshot files from a directory.
-
-    Users may provide either glob patterns (e.g. "*.hdf5") or suffixes
-    (e.g. [".hdf5", ".h5"]). If neither is given, the default supported set is
-    used: .athdf, .hdf5, .h5.
-
-    Returns a list of discovered snapshot file paths, sorted by their
-    trailing integer (if present) or by filename otherwise.
+    Snapshot files in a directory that match the glob ``patterns`` (default: *.athdf, *.hdf5,
+    *.h5), sorted by their trailing integer (if present) or by file name otherwise.
     """
+    import fnmatch
     if not os.path.isdir(input_dir):
         raise FileNotFoundError(f"Snapshot directory does not exist: {input_dir}")
-
-    if patterns is None and suffixes is None:
-        patterns = ["*.athdf", "*.hdf5", "*.h5"]
-
-    if isinstance(patterns, str):
-        patterns = [patterns]
-    if isinstance(suffixes, str):
-        suffixes = [suffixes]
-
-    discovered = []
-    seen = set()
-
-    def add_match(path: str):
-        if os.path.isfile(path) and path not in seen:
-            discovered.append(path)
-            seen.add(path)
-
-    if patterns:
-        import fnmatch
-        for pattern in patterns:
-            if pattern == "*":
-                for name in sorted(os.listdir(input_dir)):
-                    full_path = os.path.join(input_dir, name)
-                    if os.path.isfile(full_path):
-                        add_match(full_path)
-            else:
-                for name in sorted(os.listdir(input_dir)):
-                    if fnmatch.fnmatch(name, pattern):
-                        add_match(os.path.join(input_dir, name))
-
-    if suffixes:
-        normalized = []
-        for suffix in suffixes:
-            if suffix is None:
-                continue
-            suffix = str(suffix)
-            if not suffix.startswith("."):
-                suffix = "." + suffix
-            normalized.append(suffix)
-
-        for name in os.listdir(input_dir):
-            full_path = os.path.join(input_dir, name)
-            if not os.path.isfile(full_path):
-                continue
-            if any(name.endswith(suffix) for suffix in normalized):
-                add_match(full_path)
-
-    if not discovered:
-        return []
-
-    discovered = sorted(discovered, key=lambda path: _snapshot_sort_key(os.path.basename(path)))
-
-    logger.info(f"Discovered {len(discovered)} snapshot files in '{input_dir}':")
-    logger.info(f"  from {discovered[0]} to {discovered[-1]}")
-
-    return discovered
+    patterns = ["*.athdf", "*.hdf5", "*.h5"] if patterns is None else patterns
+    patterns = [patterns] if isinstance(patterns, str) else patterns
+    names = sorted(n for n in os.listdir(input_dir) if os.path.isfile(os.path.join(input_dir, n)))
+    found = [os.path.join(input_dir, n) for n in names if any(fnmatch.fnmatch(n, p) for p in patterns)]
+    found.sort(key=lambda path: _snapshot_sort_key(os.path.basename(path)))
+    if found:
+        logger.info(f"Discovered {len(found)} snapshot files in '{input_dir}':")
+        logger.info(f"  from {found[0]} to {found[-1]}")
+    return found
 
 
 # ==================================================================
@@ -176,7 +120,6 @@ def resolve_slot(
     start_frame: Optional[int] = None,
     end_frame: Optional[int] = None,
     patterns: Optional[Union[str, List[str]]] = None,
-    suffixes: Optional[Union[str, List[str]]] = None,
 ) -> Dict[str, object]:
     """
     Discover snapshot files (via collect_snapshot_files) and check for gaps.
@@ -191,7 +134,7 @@ def resolve_slot(
       - 'numbered': False if filenames couldn't be parsed numerically at all
                  (falls back to plain positional slots, no gap detection).
     """
-    snapshot_files = collect_snapshot_files(input_dir, patterns=patterns, suffixes=suffixes)
+    snapshot_files = collect_snapshot_files(input_dir, patterns=patterns)
     if not snapshot_files:
         raise ValueError(f"No supported snapshot files found in: {input_dir}")
 
@@ -246,13 +189,11 @@ def _interpolate_grid_block(b0, b1, field: Optional[str], t: float):
             return None
         new_fields[name] = (1 - t) * b0.fields[name] + t * b1.fields[name]
     try:
-        return dataclass_replace(b0, fields=new_fields, field_ranges={})
+        return dataclass_replace(b0, fields=new_fields)
     except TypeError:
         # not a dataclass / doesn't support replace -- fall back to shallow copy + mutate
         new_obj = copy.copy(b0)
         new_obj.fields = new_fields
-        if hasattr(new_obj, "field_ranges"):
-            new_obj.field_ranges = {}
         return new_obj
 
 
@@ -293,7 +234,7 @@ def _interpolate_field_hierarchy(h_before, h_after, field: Optional[str], t: flo
 
     if not new_levels:
         return None
-    return dataclass_replace(h_before, levels=new_levels, field_ranges={})
+    return dataclass_replace(h_before, levels=new_levels)
 
 
 def _interpolate_snapshot_data(obj_before, obj_after, field: Optional[str], t: float):
@@ -563,7 +504,7 @@ def export_sequence(
 # 5. sequence.json
 # ==================================================================
 
-def _astrovis_commit() -> Optional[str]:
+def _git_commit() -> Optional[str]:
     """git commit of this AstroCanvas checkout, if it is one."""
     try:
         out = subprocess.run(["git", "-C", os.path.dirname(os.path.abspath(__file__)), "rev-parse", "--short", "HEAD"],
@@ -583,7 +524,7 @@ def software_versions() -> dict:
         import platform
         from importlib import metadata
         from .. import __version__       # the code that runs, installed or a clone
-        v = {"astrocanvas": __version__, "astrocanvas_commit": _astrovis_commit(),
+        v = {"astrocanvas": __version__, "astrocanvas_commit": _git_commit(),
              "python": platform.python_version()}
         for pkg in ("numpy", "scipy", "yt", "h5py", "scikit-image", "numba"):
             try:
@@ -617,8 +558,7 @@ def _json_safe(value):
 
 def export_info(function: str, arguments: dict) -> dict:
     """The ``export`` entry of a manifest: which call made it, with which arguments."""
-    return {"function": function, "arguments": _json_safe(arguments),
-            "astrovis_commit": _astrovis_commit()}
+    return {"function": function, "arguments": _json_safe(arguments)}
 
 
 def build_manifest(output_dir: str, result: dict, static: Optional[dict] = None, complete: bool = True) -> dict:

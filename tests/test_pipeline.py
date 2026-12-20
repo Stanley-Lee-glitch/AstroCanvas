@@ -54,6 +54,9 @@ def snapshots(tmp_path, monkeypatch):
     return make
 
 
+ISO = {"op": "isosurface", "grid": "grid", "field": "density", "threshold": 0.5}
+
+
 def _cfg(tmp_path, loading=None, calculation=None, objects=(), space=None, output=None, frames=None,
          plugins=None, **extra):
     """A pipeline in the four-section layout, reading tmp_path/Data and writing tmp_path/Output."""
@@ -75,6 +78,7 @@ def test_check_lists_every_problem(tmp_path):
     (tmp_path / "Data").mkdir()
     problems = pipeline.check(_cfg(tmp_path, colour={}, frames={"start": -1},
                                    loading={"type": "particles", "ptypee": "io"},
+                                   calculation=[{"op": "isosurface", "grid": "grid"}],
                                    objects=[{"type": "surface"}, {"type": "nope"}],
                                    space={"scale": 2, "fit": 1}))
     text = "\n".join(problems)
@@ -85,23 +89,25 @@ def test_check_lists_every_problem(tmp_path):
     assert "No object plugin named 'nope'" in text
     assert "fit or scale" in text
     ok = _cfg(tmp_path, loading={"type": "particles", "ptype": "io"},
-              calculation=[{"op": "deposit"}],
-              objects=[{"type": "surface", "grid": "grid", "threshold": 1.0, "_comment": "ignored"}])
+              calculation=[{"op": "deposit"}, {"op": "isosurface", "grid": "grid", "threshold": 1.0}],
+              objects=[{"type": "surface", "_comment": "ignored"}])
     assert pipeline.check(ok) == []
 
 
 def test_surface_from_particles_with_gap_and_manifest_v2(tmp_path, snapshots):
+    """A mesh can't be interpolated, so the missing snapshot stays missing."""
     snapshots("par")
     r = pipeline.run(_cfg(tmp_path, loading={"type": "particles", "ptype": "io"},
-                          calculation=[{"op": "deposit", "res": 20}],
-                          objects=[{"type": "surface", "grid": "grid", "field": "density", "threshold": 0.5}],
+                          calculation=[{"op": "deposit", "res": 20}, ISO],
+                          objects=[{"type": "surface"}],
                           space={"center": True, "scale": 10}))
-    assert r["interpolated_frames"] == [2] and [e["frame"] for e in r["exports"]] == [0, 1, 2, 3, 4]
+    assert r["interpolated_frames"] == [] and r["unfilled_frames"] == [2]
+    assert [e["frame"] for e in r["exports"]] == [0, 1, 3, 4]
     m = json.load(open(tmp_path / "Output" / "sequence.json"))
     assert m["astrovis_sequence"] == 2 and m["complete"] and m["objects"] == [{"name": "Obj", "type": "surface", "kind": "surface"}]
-    assert m["streams"]["Obj"] == {"dir": "Obj", "format": "h5", "frames": [0, 1, 2, 3, 4]}
-    assert m["frames"][2]["interpolated"] and m["frames"][0]["facts"]["Obj"]["vertices"] > 0
-    assert m["export"]["function"] == "astrocanvas.run" and m["export"]["arguments"]["export"]["objects"][0]["threshold"] == 0.5
+    assert m["streams"]["Obj"] == {"dir": "Obj", "format": "h5", "frames": [0, 1, 3, 4]}
+    assert m["frames"][0]["facts"]["Obj"]["vertices"] > 0
+    assert m["export"]["function"] == "astrocanvas.run" and m["export"]["arguments"]["calculation"][1]["threshold"] == 0.5
     v = np.asarray(load_h5(str(tmp_path / "Output" / "Obj" / "Obj_0000.h5"))["Obj"][0].vertices)
     assert np.abs(v).max() <= 10.0 + 1e-6      # world units: centred box of side 2, times 10
 
@@ -153,8 +159,8 @@ class Stats:
 def test_resume_skips_finished_frames(tmp_path, snapshots):
     snapshots("par", numbers=(0, 1, 2))
     cfg = _cfg(tmp_path, loading={"type": "particles", "ptype": "io"},
-               calculation=[{"op": "deposit", "res": 16}],
-               objects=[{"type": "surface", "grid": "grid", "threshold": 0.5}])
+               calculation=[{"op": "deposit", "res": 16}, ISO],
+               objects=[{"type": "surface"}])
     pipeline.run(cfg)
     os.remove(tmp_path / "Output" / "Obj" / "Obj_0001.h5")
     r = pipeline.run(cfg, export={"output": {"resume": True}})
@@ -166,12 +172,12 @@ def test_resume_skips_finished_frames(tmp_path, snapshots):
                     reason="the patched yt.load only reaches worker processes with fork")
 def test_workers_give_the_same_files(tmp_path, snapshots):
     snapshots("par")
-    kw = dict(calculation=[{"op": "deposit", "res": 16}], objects=[{"type": "surface", "grid": "grid", "threshold": 0.5}])
+    kw = dict(calculation=[{"op": "deposit", "res": 16}, ISO], objects=[{"type": "surface"}])
     a = pipeline.run(_cfg(tmp_path, **kw))
     b = pipeline.run(_cfg(tmp_path, **kw,
                           output={"dir": str(tmp_path / "Par"), "workers": 2}))
-    assert [e["frame"] for e in b["exports"]] == [0, 1, 2, 3, 4] and b["interpolated_frames"] == [2]
-    for f in range(5):
+    assert [e["frame"] for e in b["exports"]] == [0, 1, 3, 4] and b["unfilled_frames"] == [2]
+    for f in (0, 1, 3, 4):
         x = load_h5(str(tmp_path / "Output" / "Obj" / f"Obj_{f:04d}.h5"))["Obj"][0]
         y = load_h5(str(tmp_path / "Par" / "Obj" / f"Obj_{f:04d}.h5"))["Obj"][0]
         np.testing.assert_array_equal(x.vertices, y.vertices)
@@ -238,9 +244,10 @@ double_grid.options = {}
                             {"op": "deposit", "grid": "g", "field": "density", "res": 20,
                              "box": {"center": "context:middle", "size": 1.6}, "blur": 0.5},
                             {"op": "deposit", "grid": "g", "field": "frac"},
-                            {"op": "double_grid"}],
-               objects=[{"type": "surface", "name": "Surf", "grid": "g", "field": "density", "threshold": 0.5,
-                         "attributes": {"twice": "twice", "frac_in": {"field": "frac", "inward": 1.0}}},
+                            {"op": "double_grid"},
+                            {"op": "isosurface", "grid": "g", "field": "density", "threshold": 0.5,
+                             "attributes": {"twice": "twice", "frac_in": {"field": "frac", "inward": 1.0}}}],
+               objects=[{"type": "surface", "name": "Surf"},
                         {"type": "particles", "name": "Hot", "where": "hot", "origin": "context:middle",
                          "fields": ["frac", "inner"]}],
                plugins=[str(plugin)])
@@ -256,20 +263,16 @@ double_grid.options = {}
     assert m["context"]["middle"] == [0.0, 0.0, 0.0]
 
 
-def test_old_layout_gives_a_hint(tmp_path):
+def test_unknown_sections_are_reported(tmp_path):
     (tmp_path / "Data").mkdir()
-    old = {"input": {"dir": "Data"}, "load": {"type": "particles"}, "layers": [{"type": "particles", "file": "x"}]}
-    problems = pipeline.check(old)
-    assert len(problems) == 1 and "old layout" in problems[0]
-    assert "load -> loading" in problems[0] and "layers -> export.objects" in problems[0]
-    with pytest.raises(ValueError, match="old layout"):
-        pipeline.load_config(old)
+    problems = pipeline.check({"input": {"dir": "Data"}, "load": {"type": "particles"}})
+    assert any("unknown option(s) ['input', 'load']" in p for p in problems)
 
 
 def test_particles_reach_a_grid_only_through_deposit(tmp_path, snapshots):
     snapshots("par", numbers=(0,))
     with pytest.raises(ValueError, match="deposit"):
-        pipeline.run(_cfg(tmp_path, objects=[{"type": "surface", "threshold": 0.5}]))
+        pipeline.run(_cfg(tmp_path, calculation=[{"op": "isosurface", "threshold": 0.5}], objects=[{"type": "surface"}]))
     assert pipeline.check(_cfg(tmp_path, objects=[{"type": "particles"}])) == []   # particles objects need no grid
     problems = pipeline.check(_cfg(tmp_path, objects=[{"type": "volume", "res": 64, "split": "blocks"}]))
     assert any("['res']" in p for p in problems) and any("split" in p for p in problems)
@@ -278,8 +281,8 @@ def test_particles_reach_a_grid_only_through_deposit(tmp_path, snapshots):
 def test_surface_normals_point_outward(tmp_path, snapshots):
     """Face winding agrees with the vertex normals, which point from high density to low."""
     snapshots("par", numbers=(0,))
-    pipeline.run(_cfg(tmp_path, calculation=[{"op": "deposit", "res": 24}],
-                      objects=[{"type": "surface", "grid": "grid", "threshold": 0.5}]))
+    pipeline.run(_cfg(tmp_path, calculation=[{"op": "deposit", "res": 24}, ISO],
+                      objects=[{"type": "surface"}]))
     s = load_h5(str(tmp_path / "Output" / "Obj" / "Obj_0000.h5"))["Obj"][0]
     v, f = np.asarray(s.vertices), np.asarray(s.faces)
     n = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
@@ -322,8 +325,9 @@ def test_ridges_step_feeds_bands_and_a_ridge_surface(tmp_path, snapshots):
     pipeline.run(_cfg(tmp_path, calculation=[
         {"op": "deposit", "res": 24},
         {"op": "ridges", "field": "density", "surface": True, "min_cluster_size": 5, "normal_k": 8},
-        {"op": "bands", "as": "shells", "bands": [{"field": "density", "mode": "ridge", "level": 0.9, "width": 0.05}]}],
-        objects=[{"type": "surface", "name": "Ridge", "grid": "grid", "field": "density_ridge_surface", "threshold": 0.0}]))
+        {"op": "bands", "as": "shells", "bands": [{"field": "density", "mode": "ridge", "level": 0.9, "width": 0.05}]},
+        {"op": "isosurface", "grid": "grid", "field": "density_ridge_surface", "threshold": 0.0}],
+        objects=[{"type": "surface", "name": "Ridge"}]))
     s = load_h5(str(tmp_path / "Output" / "Ridge" / "Ridge_0000.h5"))["Ridge"][0]
     assert len(s.vertices) > 0
     problems = pipeline.check(_cfg(tmp_path, calculation=[{"op": "bands", "ridge": {}}],
@@ -356,3 +360,16 @@ def test_emission_bands_are_checked(tmp_path):
     assert any("emission_bands: " in p and "colour" in p for p in pipeline.check(bad))
     ok = _cfg(tmp_path, loading={"type": "volume"}, objects=[{"type": "volume", "emission_bands": {"count": 6}}])
     assert pipeline.check(ok) == []
+
+
+def test_isosurface_step_on_amr_levels_and_export_only_writes(tmp_path, snapshots):
+    """The isosurface is a calculation step (AMR levels merged); the surface object only writes it."""
+    snapshots("amr", numbers=(0,))
+    pipeline.run(_cfg(tmp_path, loading={"type": "volume", "layout": "levels"},
+                      calculation=[{"op": "isosurface", "field": "density", "threshold": 0.5, "as": "shell"}],
+                      objects=[{"type": "surface", "surface": "shell"}], space={"scale": 10}))
+    s = load_h5(str(tmp_path / "Output" / "Obj" / "Obj_0000.h5"))["Obj"][0]
+    r = np.linalg.norm(np.asarray(s.vertices), axis=1)
+    assert len(r) > 0 and r.max() <= 10 * np.sqrt(3) + 1e-6
+    problems = pipeline.check(_cfg(tmp_path, objects=[{"type": "surface", "threshold": 0.5}]))
+    assert any("unknown option(s) ['threshold']" in p for p in problems)
