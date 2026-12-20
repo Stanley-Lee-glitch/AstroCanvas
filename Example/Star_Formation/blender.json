@@ -1,5 +1,5 @@
 {
-  "_help": "Blender look of Star Formation, read by ../../blender_scene.py (also inside Star_Formation.blend). Layered Gaussian density bands on the per-level export of pipeline.json. camera.view: track (follows the collapsing core) or full/mid/inner/core (fixed views; [distance, [fade r0, r1]], box is -50..50). snapshot_step: snapshots per frame (5 for the Data/ in the repo, 1 for the full run). Set objects.field_lines.enabled to true for the magnetic field lines (needs Viewer/ built with make_viewer.py bfield).",
+  "_help": "Blender look of Star Formation, read by ../../blender_scene.py (also inside Star_Formation.blend). Layered Gaussian density bands on the per-level export of pipeline.json. camera.view: track (follows the collapsing core) or full/mid/inner/core (fixed views; [distance, [fade r0, r1]], box is -50..50). snapshot_step: snapshots per frame (5 for the Data/ in the repo, 1 for the full run). Set objects.field_lines.enabled to true for the magnetic field lines that pipeline.json traces (Output/B_lines/); field_lines.sets only sets their look (tube radius in units of the set's R, |B| colour range; same as view.json).",
   "output": "Output",
   "camera": {
     "type": "views",
@@ -29,8 +29,12 @@
     "field_lines": {
       "type": "field_lines",
       "enabled": false,
-      "dir": "Viewer",
-      "sets": ["cloud", "core", "disk"],
+      "object": "B_lines",
+      "sets": {
+        "cloud": {"radius": 0.004, "bmin": 0.1132, "bmax": 1.8394},
+        "core": {"radius": 0.0028, "bmin": 0.1996, "bmax": 20.3394},
+        "disk": {"radius": 0.0028, "bmin": 0.1688, "bmax": 51.2092}
+      },
       "frames_per_snapshot": 1,
       "scale": 100.0,
       "strength": 6.0

@@ -205,6 +205,19 @@ Built-in steps:
 Field names `bands` puts on the grid: one shell field per band, `f` for a contour band and `f_ridge` for a
 ridge band (e.g. `NII_fraction_ridge`). The volume object writes them; list them in its `fields` to make them visible.
 
+`field_lines`: magnetic field lines (volume loader; the snapshots need the magnetic field, and the
+velocity for `track`). Lines are traced in *sets*, each a sphere of radius `radius` about the origin or
+the densest cell. Tracked lines keep their ids: each seed moves with the gas velocity to the next snapshot
+and the line is traced again from there (field lines are frozen into the gas in ideal MHD).
+
+| Option | Default | Meaning |
+|---|---|---|
+| `sets` | (needed) | `[{"name", "radius" (code units), "centre": "origin" or "core", "seeds" (35, on a sphere by magnetic flux), "dense_seeds" (0.3: extra seeds in dense gas, fraction of `seeds`), "min_separation" (0.1 × radius)}]` |
+| `track` | `true` | follow the same lines over time (needs `export.output.workers` 1 and no `resume`); `false`: new lines in every snapshot |
+| `points_per_line` | `96` | tracked lines: every line resampled to this many points, seed in the middle |
+| `steps_per_radius`, `track_separation`, `seed` | `150`, `0.3`, `1` | integration step = radius / this; an older line wins over a newer one closer than this × `min_separation`; random seed |
+| `as` | `"field_lines"` | name of the result, for a `lines` export object |
+
 Steps tied to one code or material are example plugins in `backend/plugin/`, named under
 `"plugins"` by file name: `"aneos_phase"` (step `phase_fields`: ANEOS temperature, phase, melt and
 vapour fractions; Planet Impact) and `"swift_chimes_species"` (derived `species_fraction`: SWIFT/CHIMES
@@ -246,6 +259,7 @@ from a `deposit` step.
 | | `where` | all | only particles where this boolean field is true |
 | | `origin` | none | subtract this point from positions (`[x, y, z]` or `"context:key"`) |
 | | `box`, `kernel_scale` | all, `1.0` | only particles whose kernel reaches this region |
+| `lines` → lines `.h5` | `lines` | the only `field_lines` result | which `field_lines` step's lines (its `as`). One group per set: points (units of the set's R about its centre), offsets, \|B\|, line ids; `sequence.json` facts give per set the line count and, for tracked lines, the accuracy of each gap (lines carried over, left, merged, drift) |
 
 A `pipeline.json` in the old layout (top-level `load`, `ops`, `setup`, `compute`, `layers`) stops with a
 message saying where each key moved ([Old layout](Documentation/Pipeline/pipeline_json.md#old-layout)).
@@ -366,7 +380,7 @@ Keys starting with `_` are comments; paths are relative to `blender.json`.
 | `volume` | the VDB sequence in `Output/` (one object per AMR level for level exports) | `material` |
 | `mesh_sequence` | per-frame meshes from `Output/<object>/<object>_NNNN.h5` | `object` (the export object's name in pipeline.json), `material`, `fragments` (debris fragments with their own `material`) |
 | `glass_bands` | the VDB as glass-like shells | `layers` (per field: `color`, `gain`, `fade_faces`), `tone`, `live`, `fade`, `absorption`, `samples`, `render` (`none` / `live` / `composite`), `reuse_layers`, `render_dir`, `prefix` |
-| `field_lines` | tracked magnetic field lines from a built viewer folder | `dir`, `sets`, `frames_per_snapshot`, `scale`, `strength`, `radius_scale`, `resolution` |
+| `field_lines` | the magnetic field lines of a pipeline `lines` object, as glowing tubes | `object` (default `B_lines`), `sets` (list, or `{set: {radius, bmin, bmax}}` for the look), `frames_per_snapshot`, `scale`, `strength`, `radius_scale`, `resolution` |
 
 **Materials** (`"type"` picks it; every material takes `name`)
 
@@ -467,14 +481,16 @@ from Drive when it builds), run `python Tools/get_example_data.py --pack-viewer 
 and which ids, size and checksum to put in `Tools/example_data.json`.
 
 `--inline` writes a single self-contained `index.html` instead (settings and data embedded). See the docstrings
-of `make_viewer.py` (field lines: `--lines`, or `bfield DIR <athdf files with Bcc1-3 and vel1-3>` to add animated lines to a built
+of `make_viewer.py` (field lines: `bfield DIR OUTPUT_DIR` adds the lines the pipeline wrote to a built
 Star Formation viewer) and `build_impact.py` for the other options.
 
-The `bfield` lines are *tracked*: each line's seed is carried with the gas velocity from snapshot to snapshot and the
-line is traced again, so the page moves the same lines smoothly between snapshots instead of cross-fading unrelated
-sets (`--crossfade` keeps the old way). `DIR/data/lines_accuracy.json` reports, per gap and set, how many lines carried
-over and how far the advected lines drift from the retraced ones. The same lines go into Blender as glowing tubes with
-`import_field_lines` (`objects.field_lines` in `Example/Star_Formation/blender.json`, off by default).
+The field lines are calculated by the pipeline (`field_lines` step and `lines` object in
+`Example/Star_Formation/pipeline.json`), *tracked*: each line's seed is carried with the gas velocity from
+snapshot to snapshot and the line is traced again, so the page moves the same lines smoothly between snapshots.
+`Output/sequence.json` reports, per frame and set, how many lines carried over and how far the advected lines drift
+from the retraced ones. The same files go into Blender as glowing tubes (`objects.field_lines` in
+`Example/Star_Formation/blender.json`, off by default). Their look (tube radius, |B| colour range) is set in
+`view.json` and `blender.json`.
 
 The Star Formation animation opens with an **Auto camera** (button or `C`): the camera frames the cloud, flies in
 as the core collapses and follows it, the same path as the Blender example's `camera.view` `track` (`backend/calculate/camera_path.py`).

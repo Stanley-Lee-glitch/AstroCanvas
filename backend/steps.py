@@ -261,6 +261,78 @@ bands.options = {
 register("op", "bands")(bands)
 
 
+def field_lines(data, options, context):
+    """Magnetic field lines of the snapshot, in line sets (each a sphere of radius R about the origin or
+    the densest cell). With "track" the same lines are followed from snapshot to snapshot: their seeds move
+    with the gas velocity, so the B field and velocity (yt fields magnetic_field_*, velocity_*) must be in
+    the snapshots. The lines go to data.lines[<as>], for a "lines" export object."""
+    from .calculate.field_lines import LineTracker, trace_line_sets
+    path = getattr(data, "source_path", None)
+    if path is None:
+        raise ValueError("field_lines needs the snapshot file (volume loader).")
+    sets = [(s["name"], float(s["radius"]), s.get("centre", "origin"), int(s.get("seeds", 35)),
+             float(s.get("dense_seeds", 0.3)), float(s.get("min_separation", 0.1))) for s in options["sets"]]
+    if options["track"]:
+        trackers = context.setdefault("_line_trackers", {})
+        if options["as"] not in trackers:
+            trackers[options["as"]] = LineTracker(sets, options["steps_per_radius"], options["seed"],
+                                                  options["points_per_line"], options["track_separation"],
+                                                  log=logger.info)
+        fr, gap = trackers[options["as"]].step(path)
+        lines = dict(time=fr["time"], core=fr["core"], sets={})
+        for name, d in fr["sets"].items():
+            L, n = d["points"].shape[:2]
+            g = (gap or {}).get("sets", {}).get(name)
+            lines["sets"][name] = dict(points=d["points"].reshape(-1, 3), offsets=np.arange(L + 1) * n,
+                                       bmag=d["bmag"].reshape(-1), ids=d["ids"], new=d["new"], centre=d["centre"],
+                                       R=d["R"], gap=_gap_summary(gap["t0"], gap["t1"], name, g) if g else None)
+    else:
+        lines = trace_line_sets(path, sets, options["steps_per_radius"], options["seed"])
+    if not hasattr(data, "lines") or data.lines is None:
+        data.lines = {}
+    data.lines[options["as"]] = lines
+    return data
+
+
+def _gap_summary(t0, t1, name, g):
+    from .calculate.field_lines import gap_report
+    row = gap_report([dict(t0=t0, t1=t1, sets={name: g})])[0]
+    return {k: (round(v, 5) if isinstance(v, float) else v) for k, v in row.items()}
+
+
+def _field_lines_validate(o, cfg):
+    problems = []
+    if not o["sets"]:
+        problems.append("give at least one line set in \"sets\"")
+    for s in o["sets"] or []:
+        if not isinstance(s, dict) or "name" not in s or "radius" not in s:
+            problems.append(f"each set needs \"name\" and \"radius\": {s!r}")
+        elif s.get("centre", "origin") not in ("origin", "core"):
+            problems.append(f"set {s['name']}: centre must be \"origin\" or \"core\"")
+    if o["track"]:
+        out = cfg["export"]["output"]
+        if out.get("workers", 1) > 1:
+            problems.append("tracked lines follow the snapshots in order: set export.output.workers to 1")
+        if out.get("resume"):
+            problems.append("tracked lines must start from the first snapshot: export.output.resume can't be used")
+    return problems
+
+
+field_lines.options = {
+    "sets": [],              # [{name, radius (code units), centre "origin" | "core" (densest cell),
+                             #   seeds (on a sphere, by magnetic flux), dense_seeds (extra seeds in dense gas,
+                             #   fraction of seeds), min_separation (x radius)}]
+    "track": True,           # follow the same lines over time (seeds move with the gas); false: new lines per snapshot
+    "points_per_line": 96,   # tracked lines: every line resampled to this many points
+    "steps_per_radius": 150, # integration step = radius / this
+    "track_separation": 0.3, # tracked lines: an older line wins over a newer one closer than this x min_separation
+    "seed": 1,               # random seed of the seeding
+    "as": "field_lines",     # name of the line data, for the "lines" export object
+}
+field_lines.validate = _field_lines_validate
+register("op", "field_lines")(field_lines)
+
+
 # ==================================================================
 # Export objects: they only write what the calculation made
 # ==================================================================
@@ -554,3 +626,37 @@ class ParticlesObject:
 
 
 register("object", "particles")(ParticlesObject)
+
+
+class LinesObject:
+    """Field lines made by a "field_lines" step -> <name>/<name>_NNNN.h5 per frame (backend/export/lines.py)."""
+    kind = "lines"
+    interpolable = False      # lines differ in number between snapshots
+    options = {
+        "lines": None,           # which field_lines result ("as" of the step; default: the only one)
+    }
+
+    def prepare(self, data, o, cfg, context):
+        lines = getattr(data, "lines", None) or {}
+        if not lines:
+            raise ValueError("The lines object needs a \"field_lines\" step under calculation.")
+        if o["lines"] is None and len(lines) > 1:
+            raise ValueError(f"Several field_lines results {sorted(lines)}: say which with \"lines\".")
+        return lines[o["lines"] or next(iter(lines))]
+
+    def write(self, lines, name, frame, o, cfg, context):
+        from .export.lines import write_lines
+        path = os.path.join(cfg["export"]["output"]["dir"], name, f"{name}_{frame:04d}.h5")
+        write_lines(path, lines)
+        facts = {}
+        for s, d in lines["sets"].items():
+            f = {"lines": int(len(d["offsets"]) - 1)}
+            if d.get("new") is not None:
+                f["new"] = int(np.sum(d["new"]))
+            if d.get("gap"):
+                f["gap"] = d["gap"]
+            facts[s] = f
+        return {"files": [path], "facts": {"sets": facts}}
+
+
+register("object", "lines")(LinesObject)

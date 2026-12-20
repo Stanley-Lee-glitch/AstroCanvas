@@ -143,6 +143,19 @@ Built-in steps:
 Field names `bands` puts on the grid: one shell field per band, `f` for a contour band and `f_ridge` for a
 ridge band (e.g. `NII_fraction_ridge`). The volume object writes them; list them in its `fields` to make them visible.
 
+`field_lines`: magnetic field lines (volume loader; the snapshots need the magnetic field, and the
+velocity for `track`). Lines are traced in *sets*, each a sphere of radius `radius` about the origin or
+the densest cell. Tracked lines keep their ids: each seed moves with the gas velocity to the next snapshot
+and the line is traced again from there (field lines are frozen into the gas in ideal MHD).
+
+| Option | Default | Meaning |
+|---|---|---|
+| `sets` | (needed) | `[{"name", "radius" (code units), "centre": "origin" or "core", "seeds" (35, on a sphere by magnetic flux), "dense_seeds" (0.3: extra seeds in dense gas, fraction of `seeds`), "min_separation" (0.1 × radius)}]` |
+| `track` | `true` | follow the same lines over time (needs `export.output.workers` 1 and no `resume`); `false`: new lines in every snapshot |
+| `points_per_line` | `96` | tracked lines: every line resampled to this many points, seed in the middle |
+| `steps_per_radius`, `track_separation`, `seed` | `150`, `0.3`, `1` | integration step = radius / this; an older line wins over a newer one closer than this × `min_separation`; random seed |
+| `as` | `"field_lines"` | name of the result, for a `lines` export object |
+
 Steps tied to one code or material are example plugins in `backend/plugin/`, named under
 `"plugins"` by file name: `"aneos_phase"` (step `phase_fields`: ANEOS temperature, phase, melt and
 vapour fractions; Planet Impact) and `"swift_chimes_species"` (derived `species_fraction`: SWIFT/CHIMES
@@ -184,6 +197,7 @@ from a `deposit` step.
 | | `where` | all | only particles where this boolean field is true |
 | | `origin` | none | subtract this point from positions (`[x, y, z]` or `"context:key"`) |
 | | `box`, `kernel_scale` | all, `1.0` | only particles whose kernel reaches this region |
+| `lines` → lines `.h5` | `lines` | the only `field_lines` result | which `field_lines` step's lines (its `as`). One group per set: points (units of the set's R about its centre), offsets, \|B\|, line ids; `sequence.json` facts give per set the line count and, for tracked lines, the accuracy of each gap (lines carried over, left, merged, drift) |
 
 ### Old layout
 

@@ -1,9 +1,10 @@
 """
 Magnetic field lines in Blender: tubes that glow with |B| and move with the gas over time.
 
-    import_field_lines("Example/Star_Formation/Viewer", frame_start=0, frames_per_snapshot=1)
+    import_field_lines("Example/Star_Formation/Output", "B_lines", frame_start=0, frames_per_snapshot=1)
 
-reads the line sets of a built viewer folder (Viewer/make_viewer.py bfield, tracked by default) and makes one
+reads the line sets the pipeline wrote (the "lines" object of pipeline.json, Output/B_lines/B_lines_NNNN.h5;
+the lines are calculated and tracked there, Blender only draws them) and makes one
 object per set (Cloud, Core, Disk). Each object is a mesh of polylines (one per line id, a fixed number
 of points) that stores, for every traced snapshot k, the point positions (attribute "P_k"), the
 normalised log |B| ("B_k") and whether the line exists then ("A_k"). A Geometry Nodes modifier blends
@@ -161,25 +162,32 @@ def _node_group(name, keys, frame_start, frames_per_snapshot, radius, resolution
     return ng
 
 
-def import_field_lines(viewer_dir, sets=None, frame_start=0, frames_per_snapshot=1.0, scale=100.0,
-                       radius_scale=1.0, resolution=6, strength=6.0, collection=None, name_prefix="BField"):
+def import_field_lines(output_dir, object_name="B_lines", sets=None, frame_start=0, frames_per_snapshot=1.0,
+                       scale=100.0, radius_scale=1.0, resolution=6, strength=6.0, collection=None, name_prefix="BField"):
     """
-    One animated tube object per line set of a built viewer folder.
+    One animated tube object per line set of a pipeline output.
 
-    viewer_dir          folder with data.json / view.json / data/lines_*.json (make_viewer.py bfield)
-    sets                set ids or names to import (default all), e.g. ["cloud", "core"]
-    frame_start         Blender frame of the first viewer frame (viewer frame i = snapshot list position i)
-    frames_per_snapshot Blender frames between viewer frames (2 = twice as slow, lines still move smoothly)
+    output_dir          the pipeline's output folder (with <object_name>/<object_name>_NNNN.h5)
+    object_name         name of the "lines" object in pipeline.json
+    sets                sets to import (default all): a list of set ids or names, e.g. ["cloud", "core"], or
+                        {id: look} where look may set radius (tube radius, units of the set's R; default 0.003)
+                        and bmin / bmax (|B| colour range; default the 5th / 99th percentile over all frames)
+    frame_start         Blender frame of pipeline frame 0
+    frames_per_snapshot Blender frames between pipeline frames (2 = twice as slow, lines still move smoothly)
     scale               Blender units per code unit (Star_Formation: 100)
-    radius_scale        tube radius x (the radius itself is view.json "radius" x the set's R)
+    radius_scale        tube radius x
     Returns {set id: object}.
     """
-    from ..backend.export.viewer_lines import read_tracked_lines
+    from ..backend.export.lines import read_lines, colour_range
+    look = sets if isinstance(sets, dict) else {}
     coll = collection or bpy.context.scene.collection
     out = {}
-    for s in read_tracked_lines(viewer_dir):
+    for s in read_lines(output_dir, object_name):
         if sets and s["id"] not in sets and s["name"] not in sets:
             continue
+        lk = look.get(s["id"], look.get(s["name"], {})) or {}
+        lo_d, hi_d = colour_range(s["bmag"][s["alive"]])
+        s.update(bmin=lk.get("bmin", lo_d), bmax=lk.get("bmax", hi_d), radius=lk.get("radius", 0.003))
         K, U, N, _ = s["points"].shape
         name = f"{name_prefix}_{s['name']}"
         old = bpy.data.objects.get(name)
@@ -206,6 +214,6 @@ def import_field_lines(viewer_dir, sets=None, frame_start=0, frames_per_snapshot
         ng = _node_group(f"{name} nodes", [float(k) for k in s["keys"]], frame_start, frames_per_snapshot,
                          s["radius"] * s["R"] * scale * radius_scale, resolution, 8, mat)
         mod = ob.modifiers.new("Field lines", "NODES"); mod.node_group = ng
-        ob["astrocanvas_lines"] = dict(viewer_dir=str(viewer_dir), set=s["id"], snapshots=K, lines=U, points_per_line=N)
+        ob["astrocanvas_lines"] = dict(output_dir=str(output_dir), object=object_name, set=s["id"], snapshots=K, lines=U, points_per_line=N)
         out[s["id"]] = ob
     return out

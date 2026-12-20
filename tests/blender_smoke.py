@@ -196,25 +196,22 @@ def glass_compositor_checks(tmp):
 
 def field_lines_checks(tmp):
     """import_field_lines: a tracked line moves smoothly between two snapshots, a new one grows in."""
-    import base64, json
+    from astrocanvas.backend.export.lines import write_lines
     n = 9
     z = np.linspace(-0.5, 0.5, n)
 
     def frame(ids, xs):
+        # R = 0.1 code units, points in units of R: line 0 goes from x = 0 to x = 0.04 code units
         P = np.concatenate([np.stack([np.full(n, x), np.zeros(n), z], 1) for x in xs]).astype("<f4")
-        return dict(centre=[0, 0, 0], points=base64.b64encode(P.tobytes()).decode(), points_dtype="f4",
-                    bmag=base64.b64encode(np.full(len(P), 2.0, "<f4").tobytes()).decode(), bmag_dtype="f4",
-                    offsets=[i * n for i in range(len(ids) + 1)], ids=ids)
+        return dict(time=0.0, core=[0, 0, 0], sets={"Test": dict(points=P, offsets=np.arange(len(ids) + 1) * n,
+                    bmag=np.full(len(P), 2.0), ids=np.array(ids), centre=[0, 0, 0], R=0.1)})
 
-    d = os.path.join(tmp, "lines_viewer"); os.makedirs(d, exist_ok=True)
-    # R = 12.8 viewer units = 0.1 code units: line 0 goes from x = 0 to x = 0.04 code units, line 1 is new in frame 1
-    data = dict(half=64.0, lines=[dict(id="test", R=12.8, frames={"0": frame([0], [0.0]), "1": frame([0, 1], [0.4, -0.4])})])
-    with open(os.path.join(d, "data.json"), "w") as fh:
-        json.dump(data, fh)
-    with open(os.path.join(d, "view.json"), "w") as fh:
-        json.dump(dict(lines=[dict(id="test", name="Test", bmin=1.0, bmax=4.0, radius=0.01)]), fh)
+    d = os.path.join(tmp, "lines_output")
+    write_lines(os.path.join(d, "L", "L_0000.h5"), frame([0], [0.0]))
+    write_lines(os.path.join(d, "L", "L_0001.h5"), frame([0, 1], [0.4, -0.4]))
     sc = bpy.context.scene
-    ob = field_lines.import_field_lines(d, frame_start=0, frames_per_snapshot=4, scale=100.0)["test"]
+    ob = field_lines.import_field_lines(d, "L", sets={"test": {"radius": 0.01, "bmin": 1.0, "bmax": 4.0}},
+                                         frame_start=0, frames_per_snapshot=4, scale=100.0)["test"]
 
     def xs_at(f):
         sc.frame_set(f)

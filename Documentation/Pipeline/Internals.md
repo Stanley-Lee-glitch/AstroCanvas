@@ -88,9 +88,11 @@ frames: for particles, the deposited grid is interpolated, not the particles.
 | op `deposit` | `deposit` | `crop_particles` + `sph_to_grid` onto `data.grids[grid]` |
 | op `ridges` | `ridges` | `field_ops.ridge_relative_field`; with `surface`, `detect_ridges` + `poisson_chi` |
 | op `bands` | `bands` | band fields; stores the band list on the grid |
+| op `field_lines` | `field_lines` | `calculate.field_lines`: `LineTracker` (kept in the run's context, one `step` per snapshot) or `trace_line_sets`; reads the snapshot again through yt (`BlockField`, path from `data.source_path`) |
 | object `volume` | `VolumeObject` | `export.vdb.write_volume`; a `bands` grid is written as glass bands |
 | object `surface` | `SurfaceObject` | `grid_to_surface` with faces turned outward, merges AMR blocks (`merge_surfaces`, `drop_faces_inside`), writes `.h5` |
 | object `particles` | `ParticlesObject` | positions in world units (`export.space`) and fields, writes `.h5` |
+| object `lines` | `LinesObject` | `export.lines.write_lines`; facts = line counts and tracking accuracy per set |
 
 ## `backend/plugin/` (example plugins, named in `"plugins"`)
 

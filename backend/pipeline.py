@@ -301,7 +301,10 @@ def check(config: Union[str, dict], raise_on_error: bool = False) -> List[str]:
             problems.append(str(e.args[0]))
         for i, step in enumerate(cfg["calculation"]):
             try:
-                _options(get_plugin("op", step.get("op")), step, f"calculation[{i}] {step.get('op')}", problems)
+                op = get_plugin("op", step.get("op"))
+                opts = _options(op, step, f"calculation[{i}] {step.get('op')}", problems)
+                if getattr(op, "validate", None):
+                    problems += [f"calculation[{i}] {step.get('op')}: {p}" for p in op.validate(opts, cfg)]
             except KeyError as e:
                 problems.append(str(e.args[0]))
             if not isinstance(step.get("once", False), bool):
@@ -396,7 +399,12 @@ def _derived_getters(cfg: dict, ds) -> dict:
 
 def _load(cfg: dict, context: dict, path: str):
     loader = get_plugin("loader", cfg["loading"]["type"])
-    return loader(path, _options(loader, cfg["loading"], "loading", []), cfg, context)
+    data = loader(path, _options(loader, cfg["loading"], "loading", []), cfg, context)
+    try:
+        data.source_path = path          # for steps that read more of the snapshot (field_lines)
+    except AttributeError:
+        pass
+    return data
 
 
 def load_frame(cfg: dict, context: dict, path: str) -> Frame:
