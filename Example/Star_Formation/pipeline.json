@@ -8,14 +8,23 @@
 
   "loading": {
     "type": "volume",
-    "fields": ["density"],
     "layout": "levels",
+    "fields": [
+      "density",
+      "magnetic_field_x", "magnetic_field_y", "magnetic_field_z",
+      "velocity_x", "velocity_y", "velocity_z"
+    ],
+    "_fields": "Everything read from the snapshot. Calculation steps and export objects can only use these fields (or fields made by an earlier step).",
     "_layout": "levels: each AMR level becomes one complete grid (cells under a finer level hold its average)"
   },
 
   "calculation": [
     {
       "op": "field_lines",
+      "magnetic_field": ["magnetic_field_x", "magnetic_field_y", "magnetic_field_z"],
+      "velocity": ["velocity_x", "velocity_y", "velocity_z"],
+      "density": "density",
+      "_fields": "magnetic_field: the field the lines follow (and the |B| colour). velocity: moves the seeds between snapshots (track only). density: finds the core and places the dense seeds.",
       "sets": [
         {"name": "Cloud", "radius": 0.25,  "centre": "origin", "seeds": 35, "dense_seeds": 0.3, "min_separation": 0.10},
         {"name": "Core",  "radius": 0.03,  "centre": "core",   "seeds": 35, "dense_seeds": 0.3, "min_separation": 0.10},
@@ -33,6 +42,7 @@
       {
         "type": "volume",
         "name": "Star_Formation",
+        "fields": ["density"],
         "log": true,
         "_bands": "each sidecar stores the distribution of log rho (percentiles, histogram); Blender and the web viewer pick their band levels from it automatically, and blender.json / view.json can override them",
         "_comment": "Output/Star_Formation_level_<L>/Star_Formation_level_<L>_NNNN.vdb; each sidecar stores the level box, the next finer box and the core, which Blender uses to blend levels and follow the core"

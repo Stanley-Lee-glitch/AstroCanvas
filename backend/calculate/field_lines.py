@@ -6,9 +6,9 @@ meant for the Blender side too (lines -> hair curves).
 
 Samplers (anything with .vec(p), .scalar(name, p), .inside(p), .lo, .hi works)
   UniformField     a vector field on one uniform grid
-  BlockField       a snapshot's AMR blocks read through yt (any code yt reads). Each point uses the
-                   finest block containing it, trilinear inside the block (with ghost cells where
-                   the output has them, as Athena++ does), so there are no level seams.
+  LevelField       a FieldHierarchy in the 'levels' layout (one complete uniform grid per AMR level).
+                   Each point is sampled on the finest level that contains it with a full cell of
+                   margin (trilinear, cell-centred); otherwise on the next coarser level.
   SphereView       a sampler re-centred on a point and limited to a sphere (one "line set")
 
 Tracing and seeding
@@ -83,119 +83,139 @@ class UniformField:
         return np.all((p >= self.lo) & (p <= self.hi), axis=1)
 
 
-class BlockField:
+class LevelField:
     """
-    A field on AMR blocks (a FieldHierarchy from load_volume(layout="blocks"), so any AMR code yt
-    reads). Each point uses the finest block containing it, trilinear inside the block. Where the
-    blocks carry ghost cells (Athena++ output: yt keeps them as the outer `ng` layers) there are no
-    level seams; without ghost cells, points within half a cell of a block face use its edge cells.
+    Field on the 'levels' layout (a FieldHierarchy from load_volume(layout="levels"): one complete
+    uniform grid per refinement level). A point is sampled on the finest level that contains it
+    with a full cell of margin (trilinear, cell-centred); otherwise on the next coarser level;
+    the coarsest level clamps at its edge.
     """
 
-    def __init__(self, hierarchy, lo, hi, time=0.0, names=None):
-        blocks = [(L, b, np.asarray(hierarchy.levels[L].cell_size, np.float64))
-                  for L in sorted(hierarchy.levels) for b in hierarchy.levels[L].blocks]
-        names = list(names or blocks[0][1].fields)
-        self.lo, self.hi = np.asarray(lo, np.float64), np.asarray(hi, np.float64)
-        self.time = float(time)
-        self.data = {n: np.stack([np.asarray(b.fields[n], np.float32) for _, b, _ in blocks]) for n in names}
-        self.level = np.array([L for L, _, _ in blocks])
-        self.left = np.array([b.left_edge for _, b, _ in blocks], np.float64)
-        self.dx = np.array([d[0] for _, _, d in blocks])
-        self.nc = int(blocks[0][1].dims[0])                                     # cells per block side
-        # ghost layers: how far the blocks reach outside the domain
-        self.ng = max(0, int(round(np.max((self.lo - self.left) / self.dx[:, None]))))
-        self.ni = self.nc - 2 * self.ng
-        self.xv = [self.left[:, a, None] + (np.arange(self.nc) + 0.5) * self.dx[:, None] for a in range(3)]
-        self.levels = sorted(np.unique(self.level))[::-1]                       # finest first
-        self._keys = {}
+    def __init__(self, hierarchy, magnetic_field, velocity=None, density="density", time=None, domain=None):
+        self.B = tuple(magnetic_field) if magnetic_field is not None else ()
+        self.V = tuple(velocity) if velocity is not None else ()
+        self.rho = density
+        self.time = float(getattr(hierarchy, "time", 0.0) if time is None else time)
+        names = []
+        for n in (*self.B, *self.V, *((self.rho,) if self.rho else ())):
+            if n not in names:
+                names.append(n)
+        self.levels = sorted(hierarchy.levels, reverse=True)                    # finest first
+        if not self.levels:
+            raise ValueError("LevelField: hierarchy has no levels.")
+        self.grids = []
         for L in self.levels:
-            ids = np.where(self.level == L)[0]
-            width = self.dx[ids[0]] * self.ni
-            ll = np.round((self.left[ids] + self.ng * self.dx[ids, None] - self.lo) / width).astype(np.int64)
-            k = self._key(ll); o = np.argsort(k)
-            self._keys[L] = (k[o], ids[o], width)
+            blocks = hierarchy.levels[L].blocks
+            if len(blocks) != 1:
+                raise ValueError(f"LevelField needs layout='levels' (one GridBlock per level); "
+                                 f"level {L} has {len(blocks)} blocks.")
+            b = blocks[0]
+            dx = np.asarray(hierarchy.levels[L].cell_size, dtype=np.float64)
+            if dx.ndim == 0:
+                dx = np.full(3, float(dx), dtype=np.float64)
+            le = np.asarray(b.left_edge, dtype=np.float64)
+            dims = np.asarray(b.dims, dtype=np.int64)
+            re = le + dx * dims
+            # Keep direct references to the loaded arrays for the current frame (no extra copy).
+            self.grids.append(dict(level=L, left=le, right=re, dx=dx, dims=dims,
+                                   data={n: b.fields[n] for n in names}))
+        dom = domain if domain is not None else getattr(hierarchy, "domain", None)
+        if dom is not None:
+            self.lo = np.asarray(dom[0], dtype=np.float64)
+            self.hi = np.asarray(dom[1], dtype=np.float64)
+        else:
+            coarsest = self.grids[-1]
+            self.lo, self.hi = coarsest["left"].copy(), coarsest["right"].copy()
 
-    @classmethod
-    def load(cls, path, names=("rho", "Bcc1", "Bcc2", "Bcc3"), velocity=False, vtype=None, yt_options=None):
-        """A snapshot read through yt (load_volume, one block per simulation block)."""
-        import logging, yt
-        from ..load.volume_data import load_volume
-        names = tuple(names) + (("vel1", "vel2", "vel3") if velocity else ())
-        yt.set_log_level(40)
-        ds = yt.load(path, **(yt_options or {}))
-        vtype = vtype or ds.dataset_type if (vtype or ds.dataset_type, names[0]) in ds.field_list else (vtype or "gas")
-        missing = [n for n in names if (vtype, n) not in ds.field_list]
-        if missing:
-            raise KeyError(f"{path} has no {missing} (fields: {sorted(f for t, f in ds.field_list if t == vtype)})")
-        log = logging.getLogger("astrocanvas"); old = log.level; log.setLevel(logging.ERROR)   # ghost cells overlap
-        try:
-            h = load_volume(ds, vtype=vtype, fields=list(names), layout="blocks")
-        finally:
-            log.setLevel(old)
-        return cls(h, ds.domain_left_edge.to("code_length").value, ds.domain_right_edge.to("code_length").value,
-                   time=ds.current_time.to("code_time").value, names=names)
+    def _velocity_snapshot(self):
+        """Lightweight float32 copy holding only velocity, for LineTracker's previous frame."""
+        snap = LevelField.__new__(LevelField)
+        snap.B, snap.V, snap.rho, snap.time = (), self.V, None, self.time
+        snap.levels = list(self.levels)
+        snap.lo, snap.hi = self.lo.copy(), self.hi.copy()
+        snap.grids = [dict(level=g["level"], left=g["left"], right=g["right"], dx=g["dx"], dims=g["dims"],
+                           data={n: np.asarray(g["data"][n], dtype=np.float32) for n in self.V})
+                      for g in self.grids]
+        return snap
 
-    @staticmethod
-    def _key(ll):
-        return (ll[:, 0] << 42) | (ll[:, 1] << 21) | ll[:, 2]
-
-    def locate(self, p):
-        """Index of the (finest) block containing each point, -1 outside the domain."""
-        blk = np.full(len(p), -1)
-        for L in self.levels:
-            m = np.where(blk < 0)[0]
-            if not len(m):
+    def _assign_level(self, p):
+        """Index into self.grids (0 = finest) for each point in p (N, 3)."""
+        idx = np.full(len(p), len(self.grids) - 1, dtype=np.int64)
+        unassigned = np.ones(len(p), dtype=bool)
+        for gi, g in enumerate(self.grids[:-1]):
+            if not unassigned.any():
                 break
-            keys, ids, width = self._keys[L]
-            ll = np.clip(np.floor((p[m] - self.lo) / width).astype(np.int64), 0, (1 << 21) - 1)
-            k = self._key(ll)
-            j = np.clip(np.searchsorted(keys, k), 0, len(keys) - 1)
-            hit = keys[j] == k
-            blk[m[hit]] = ids[j[hit]]
-        return blk
+            q = p[unassigned]
+            hit = np.all((q >= g["left"] + g["dx"]) & (q <= g["right"] - g["dx"]), axis=1)
+            if hit.any():
+                where = np.flatnonzero(unassigned)[hit]
+                idx[where] = gi
+                unassigned[where] = False
+        return idx
 
     def sample(self, names: Sequence[str], p):
-        p = np.clip(np.asarray(p, np.float64), self.lo + 1e-12, self.hi - 1e-12)
-        b = self.locate(p)
-        out = np.zeros((len(names), len(p)), np.float32)
-        ok = b >= 0; b = b[ok]; q = p[ok]
-        f = np.stack([(q[:, a] - self.xv[a][b, 0]) / self.dx[b] for a in range(3)], 1)
-        i0 = np.clip(np.floor(f).astype(int), 0, self.nc - 2); t = np.clip(f - i0, 0.0, 1.0)
-        for k, n in enumerate(names):
-            A, acc = self.data[n], 0.0
-            for dx in (0, 1):
-                for dy in (0, 1):
-                    for dz in (0, 1):
-                        w = ((t[:, 0] if dx else 1 - t[:, 0]) * (t[:, 1] if dy else 1 - t[:, 1])
-                             * (t[:, 2] if dz else 1 - t[:, 2]))
-                        acc = acc + w * A[b, i0[:, 0] + dx, i0[:, 1] + dy, i0[:, 2] + dz]
-            out[k, ok] = acc
+        p = np.asarray(p, dtype=np.float64)
+        out = np.zeros((len(names), len(p)), dtype=np.float32)
+        if not len(p):
+            return out
+        gi = self._assign_level(p)
+        for level_idx, g in enumerate(self.grids):
+            m = np.flatnonzero(gi == level_idx)
+            if not len(m):
+                continue
+            q = p[m]
+            dims = g["dims"]
+            f = (q - g["left"]) / g["dx"] - 0.5
+            i0 = np.clip(np.floor(f).astype(np.int64), 0, np.maximum(dims - 2, 0))
+            i1 = np.minimum(i0 + 1, dims - 1)
+            t = np.clip(f - i0, 0.0, 1.0)
+            wx = (1.0 - t[:, 0], t[:, 0])
+            wy = (1.0 - t[:, 1], t[:, 1])
+            wz = (1.0 - t[:, 2], t[:, 2])
+            ix = (i0[:, 0], i1[:, 0])
+            iy = (i0[:, 1], i1[:, 1])
+            iz = (i0[:, 2], i1[:, 2])
+            for k, n in enumerate(names):
+                A = g["data"][n]
+                acc = np.zeros(len(m), dtype=np.float64)
+                for dx in (0, 1):
+                    for dy in (0, 1):
+                        wxy = wx[dx] * wy[dy]
+                        for dz in (0, 1):
+                            acc += (wxy * wz[dz]) * A[ix[dx], iy[dy], iz[dz]]
+                out[k, m] = acc
         return out
 
     def vec(self, p):
-        return self.sample(("Bcc1", "Bcc2", "Bcc3"), p).T
+        return self.sample(self.B, p).T
 
     def scalar(self, name, p):
         return self.sample((name,), p)[0]
 
     def vel(self, p):
-        """Gas velocity (needs velocity=True)."""
-        return self.sample(("vel1", "vel2", "vel3"), p).T
+        """Gas velocity (needs velocity field names)."""
+        if not self.V:
+            raise ValueError("LevelField has no velocity fields.")
+        return self.sample(self.V, p).T
 
     def cell_size(self, p):
-        """Width of the (finest) cell containing each point."""
-        p = np.clip(np.asarray(p, np.float64), self.lo + 1e-12, self.hi - 1e-12)
-        return self.dx[np.maximum(self.locate(p), 0)]
+        """Width of the level cell that samples each point."""
+        p = np.asarray(p, dtype=np.float64)
+        if not len(p):
+            return np.zeros(0, dtype=np.float64)
+        dxs = np.array([float(np.min(g["dx"])) for g in self.grids], dtype=np.float64)
+        return dxs[self._assign_level(p)]
 
     def inside(self, p):
         return np.all((p >= self.lo) & (p <= self.hi), axis=1)
 
-    def densest(self, name="rho"):
-        """Centre of the densest interior cell (code units)."""
-        g = self.ng
-        r = self.data[name][:, g:self.nc - g, g:self.nc - g, g:self.nc - g]
-        b, i, j, k = np.unravel_index(int(np.argmax(r)), r.shape)
-        return np.array([self.xv[0][b, i + g], self.xv[1][b, j + g], self.xv[2][b, k + g]])
+    def densest(self, name=None):
+        """Centre of the densest cell on the finest level (code units)."""
+        name = self.rho if name is None else name
+        g = self.grids[0]
+        a = g["data"][name]
+        ijk = np.array(np.unravel_index(int(np.argmax(a)), a.shape), dtype=np.float64)
+        return g["left"] + (ijk + 0.5) * g["dx"]
 
 
 class SphereView:
@@ -300,19 +320,19 @@ def dedupe(lines: LineData, min_sep) -> LineData:
     return subset(lines, sorted(keep))
 
 
-def trace_line_sets(path, sets, steps_per_radius=150, seed=1):
-    """Trace each set of `sets` in one snapshot (read through yt). A set is (name, radius R (code units),
+def trace_line_sets(F, sets, steps_per_radius=150, seed=1):
+    """Trace each set of `sets` on sampler `F` (e.g. a LevelField). A set is (name, radius R (code units),
     centre "origin" or "core" (densest cell), flux seeds, extra seeds in dense gas (fraction of the flux seeds),
     minimum line separation (x R)). Returns dict(time, core, sets={name: dict(points (units of R,
     about centre), offsets, bmag, centre, R)})."""
-    F = BlockField.load(path)
+    density_name = getattr(F, "rho", "rho")
     core = F.densest()
     out = dict(time=F.time, core=core, sets={})
     for name, R, where, ns, dfrac, sep in sets:
         c = np.zeros(3) if where == "origin" else core
         V = SphereView(F, c, R); rng = np.random.default_rng(seed)
         s = np.vstack([seeds_flux_sphere(V, ns, 0.55 * R, rng),
-                       seeds_density(V, int(ns * dfrac), rng, 0.4 * R)])
+                       seeds_density(V, int(ns * dfrac), rng, 0.4 * R, name=density_name)])
         L = dedupe(trace(V, s, ds=R / steps_per_radius, max_len=4 * R), sep * R)
         out["sets"][name] = dict(points=(L.points / R).astype(np.float32), offsets=L.offsets,
                                  bmag=L.fields["Bmag"], centre=c, R=R)
@@ -388,9 +408,10 @@ def _dedupe_ordered(lines: LineData, order, min_sep, keep_acc=None):
 
 
 class LineTracker:
-    """Follows line sets from snapshot to snapshot: call step(path) once per snapshot, in time order.
+    """Follows line sets from snapshot to snapshot: call step(F) once per snapshot sampler, in time order.
     step returns (frame, gap): frame as in track_line_sets, gap = accuracy of the step from the previous
-    snapshot (None for the first). The state kept between calls is the seeds and ids of the lines."""
+    snapshot (None for the first). The state kept between calls is the seeds and ids of the lines and a
+    lightweight float32 velocity copy of the previous frame."""
 
     def __init__(self, sets, steps_per_radius=150, seed=1, npts=96, old_sep=0.3, log=print):
         self.sets = [tuple(x) for x in sets]
@@ -400,10 +421,10 @@ class LineTracker:
         self.next_id = {name: 0 for name, *_ in self.sets}
         self.prev, self.k = None, 0
 
-    def step(self, path):
+    def step(self, F, label=None):
         from scipy.spatial import cKDTree
         k = self.k
-        F = BlockField.load(path, velocity=True)
+        density_name = getattr(F, "rho", "rho")
         core = F.densest()
         fr = dict(time=F.time, core=core, sets={}); gap = {}
         if self.prev is not None:
@@ -448,7 +469,8 @@ class LineTracker:
             target = ns + int(ns * dfrac)
             if len(kept_ids) < target:
                 rng = np.random.default_rng(self.seed + 7919 * k + 31 * si)
-                s = np.vstack([seeds_flux_sphere(V, ns, 0.55 * R, rng), seeds_density(V, int(ns * dfrac), rng, 0.4 * R)])
+                s = np.vstack([seeds_flux_sphere(V, ns, 0.55 * R, rng),
+                               seeds_density(V, int(ns * dfrac), rng, 0.4 * R, name=density_name)])
                 Lnew = trace(V, s, ds=ds, max_len=max_len)
                 if Lnew.n_lines:
                     order = np.argsort(-np.diff(Lnew.offsets))
@@ -476,28 +498,29 @@ class LineTracker:
             fr["sets"][name] = dict(ids=ids, points=(P / R).astype(np.float32), bmag=bmag.astype(np.float32),
                                     centre=c, R=R, new=np.arange(len(ids)) >= survived)
         gap = dict(t0=self.prev.time, t1=F.time, sets=gap) if self.prev is not None else None
-        self.log(f"tracked {path}: " + ", ".join(f"{n} {len(d['ids'])} ({int(d['new'].sum())} new)" for n, d in fr["sets"].items()))
-        self.prev = F
+        tag = label if label is not None else f"t={F.time:.5g}"
+        self.log(f"tracked {tag}: " + ", ".join(f"{n} {len(d['ids'])} ({int(d['new'].sum())} new)" for n, d in fr["sets"].items()))
+        self.prev = F._velocity_snapshot() if hasattr(F, "_velocity_snapshot") else F
         self.k += 1
         return fr, gap
 
 
-def track_line_sets(paths, sets, steps_per_radius=150, seed=1, npts=96, old_sep=0.3,
+def track_line_sets(samplers, sets, steps_per_radius=150, seed=1, npts=96, old_sep=0.3,
                     log=print):
-    """Follow the line sets `sets` (as in trace_line_sets) through the snapshots `paths` (in time order).
+    """Follow the line sets `sets` (as in trace_line_sets) through the snapshot `samplers` (in time order).
 
     Returns (frames, gaps):
       frames[k] = dict(time, core, sets={name: dict(ids (L,), points (L, npts, 3) in units of R about centre,
                        bmag (L, npts), centre, R, new (L,) bool = line first appears here)})
-      gaps[k]   = per set accuracy of the step paths[k] -> paths[k+1] (see gap_report)
+      gaps[k]   = per set accuracy of the step samplers[k] -> samplers[k+1] (see gap_report)
 
     A line keeps its id while its advected seed stays inside 0.9 R of its set's centre, its retraced line is
     long enough and it does not run along an older line (old lines win; separation old_sep x the set's
     minimum separation). Lines that end are replaced by new seeds (same seeding as trace_line_sets)."""
     tracker = LineTracker(sets, steps_per_radius, seed, npts, old_sep, log)
     frames, gaps = [], []
-    for path in paths:
-        fr, gap = tracker.step(path)
+    for F in samplers:
+        fr, gap = tracker.step(F)
         frames.append(fr)
         if gap is not None:
             gaps.append(gap)

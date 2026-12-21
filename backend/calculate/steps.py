@@ -106,6 +106,34 @@ def deposit(data, options, context):
     return data
 
 
+_BUILTIN_OPS = {"deposit", "ridges", "bands", "isosurface", "field_lines"}
+_PARTICLE_BUILTIN_FIELDS = {"density", "masses", "densities", "smoothing_lengths"}
+
+
+def _deposit_validate(o, cfg):
+    if cfg["loading"].get("type") != "particles":
+        return []
+    if cfg["loading"].get("derived"):
+        return []
+    # If an earlier plugin op ran before this deposit, it may have created particle fields.
+    steps = cfg.get("calculation") or []
+    for step in steps:
+        op_name = step.get("op")
+        if op_name == "deposit" and step.get("grid", "grid") == o["grid"] and step.get("field", "density") == o["field"]:
+            break
+        if op_name not in _BUILTIN_OPS:
+            return []
+    loaded = _as_list(cfg["loading"].get("fields") or []) if cfg["loading"].get("fields") else []
+    available = _PARTICLE_BUILTIN_FIELDS | set(loaded)
+    problems = []
+    for f in _as_list(o["field"]):
+        if f not in available:
+            problems.append(f"field {f!r} is not in loading.fields; loaded: {loaded}. Add it to loading.fields.")
+    if o["where"] and o["where"] not in available:
+        problems.append(f"where names {o['where']!r} which is not in loading.fields; loaded: {loaded}. Add it to loading.fields.")
+    return problems
+
+
 deposit.options = {
     "grid": "grid",          # name of the grid; later steps and export objects use it with "grid"
     "field": "density",      # particle field (or list) to deposit
@@ -118,6 +146,7 @@ deposit.options = {
     "blur": 0.0,             # Gaussian blur, in cells
     "scale": 1.0,            # multiply the values (number or "context:key"), e.g. a unit factor
 }
+deposit.validate = _deposit_validate
 register("op", "deposit")(deposit)
 
 
@@ -152,6 +181,30 @@ def ridges(data, options, context):
     return data
 
 
+def _ridges_validate(o, cfg):
+    grid = o["grid"]
+    deposited = set()
+    has_custom = False
+    for step in cfg.get("calculation") or []:
+        op_name = step.get("op")
+        if op_name == "ridges" and step.get("grid", "grid") == grid and step.get("field", "density") == o["field"]:
+            break
+        if op_name == "deposit" and step.get("grid", "grid") == grid:
+            names = step.get("as") or step.get("field", "density")
+            deposited.update(_as_list(names))
+        elif op_name not in _BUILTIN_OPS:
+            has_custom = True
+    if has_custom:
+        return []
+    if not deposited:
+        return [f"grid {grid!r} has no earlier \"deposit\" step."]
+    problems = []
+    for f in _as_list(o["field"]):
+        if f not in deposited:
+            problems.append(f"field {f!r} is not on grid {grid!r}; deposited: {sorted(deposited)}.")
+    return problems
+
+
 ridges.options = {
     "grid": "grid",          # grid made by "deposit"
     "field": "density",      # field (or list) to find ridges in
@@ -164,6 +217,7 @@ ridges.options = {
     "surface": False,        # also make f_ridge_surface (isosurface at 0 = the ridge surface)
     "normal_k": 20, "grid_sigma": 1.5, "isovalue_pct": 50,   # surface: Poisson reconstruction
 }
+ridges.validate = _ridges_validate
 register("op", "ridges")(ridges)
 
 
@@ -292,15 +346,80 @@ register("op", "isosurface")(isosurface)
 # field_lines
 # ==================================================================
 
+def _find_vector_triple(loaded, kind):
+    """Find a 3-component vector field in `loaded` (for kind 'magnetic_field' or 'velocity')."""
+    s = set(loaded)
+    known = (
+        [("magnetic_field_x", "magnetic_field_y", "magnetic_field_z"), ("Bcc1", "Bcc2", "Bcc3"),
+         ("B_x", "B_y", "B_z"), ("Bx", "By", "Bz"), ("B1", "B2", "B3")]
+        if kind == "magnetic_field" else
+        [("velocity_x", "velocity_y", "velocity_z"), ("vel1", "vel2", "vel3"),
+         ("v_x", "v_y", "v_z"), ("vx", "vy", "vz"), ("v1", "v2", "v3")]
+    )
+    for triple in known:
+        if all(f in s for f in triple):
+            return list(triple)
+    hints = ("mag", "b") if kind == "magnetic_field" else ("vel", "v")
+    for f in loaded:
+        for a, b, c in (("_x", "_y", "_z"), ("1", "2", "3")):
+            if f.endswith(a):
+                stem = f[:-len(a)]
+                if stem and any(h in stem.lower() for h in hints) and (stem + b) in s and (stem + c) in s:
+                    return [f, stem + b, stem + c]
+    return None
+
+
+def _resolve_field_lines_fields(o, loaded):
+    """Return (B, V, rho, problems) against the list of `loaded` field names."""
+    problems = []
+    loaded_list = list(loaded)
+    loaded_set = set(loaded_list)
+
+    def _check_triple(opt_name, required):
+        val = o.get(opt_name)
+        if val is None:
+            if not required:
+                return None
+            found = _find_vector_triple(loaded_list, opt_name)
+            if found is None:
+                problems.append(f"{opt_name} is not set and no {opt_name} triple (*_x/_y/_z or *1/*2/*3) "
+                                f"was found in loading.fields; loaded: {loaded_list}. Add it to loading.fields.")
+            return found
+        if not isinstance(val, (list, tuple)) or len(val) != 3 or not all(isinstance(x, str) for x in val):
+            problems.append(f"{opt_name} must be a list of 3 field names, not {val!r}")
+            return None
+        for f in val:
+            if f not in loaded_set:
+                problems.append(f"{opt_name} names \"{f}\" which is not in loading.fields; "
+                                f"loaded: {loaded_list}. Add it to loading.fields.")
+        return list(val)
+
+    B = _check_triple("magnetic_field", required=True)
+    V = _check_triple("velocity", required=bool(o["track"]))
+    rho = o["density"]
+    if not isinstance(rho, str) or not rho:
+        problems.append(f"density must be a loaded field name, not {rho!r}")
+    elif rho not in loaded_set:
+        problems.append(f"density names \"{rho}\" which is not in loading.fields; "
+                        f"loaded: {loaded_list}. Add it to loading.fields.")
+    return B, V, rho, problems
+
+
 def field_lines(data, options, context):
     """Magnetic field lines of the snapshot, in line sets (each a sphere of radius R about the origin or
-    the densest cell). With "track" the same lines are followed from snapshot to snapshot: their seeds move
-    with the gas velocity, so the B field and velocity (yt fields magnetic_field_*, velocity_*) must be in
-    the snapshots. The lines go to data.lines[<as>], for a "lines" export object."""
-    from .field_lines import LineTracker, trace_line_sets
-    path = getattr(data, "source_path", None)
-    if path is None:
-        raise ValueError("field_lines needs the snapshot file (volume loader).")
+    the densest cell). Reads the loaded AMR 'levels' grids (magnetic_field, density, and velocity when
+    "track" is true) — those fields must be listed in loading.fields and named in this step. With "track"
+    the same lines are followed from snapshot to snapshot: their seeds move with the gas velocity.
+    The lines go to data.lines[<as>], for a "lines" export object."""
+    from .field_lines import LevelField, LineTracker, trace_line_sets
+    if not hasattr(data, "levels") or getattr(data, "layout", None) != "levels":
+        raise ValueError("field_lines needs the volume loader with layout=\"levels\".")
+    first_block = next(iter(data.levels.values())).blocks[0]
+    loaded = list(first_block.fields.keys())
+    B, V, rho, problems = _resolve_field_lines_fields(options, loaded)
+    if problems:
+        raise ValueError("field_lines: " + "; ".join(problems))
+    F = LevelField(data, B, V if options["track"] else None, rho, time=getattr(data, "time", 0.0))
     sets = [(s["name"], float(s["radius"]), s.get("centre", "origin"), int(s.get("seeds", 35)),
              float(s.get("dense_seeds", 0.3)), float(s.get("min_separation", 0.1))) for s in options["sets"]]
     if options["track"]:
@@ -309,7 +428,7 @@ def field_lines(data, options, context):
             trackers[options["as"]] = LineTracker(sets, options["steps_per_radius"], options["seed"],
                                                   options["points_per_line"], options["track_separation"],
                                                   log=logger.info)
-        fr, gap = trackers[options["as"]].step(path)
+        fr, gap = trackers[options["as"]].step(F)
         lines = dict(time=fr["time"], core=fr["core"], sets={})
         for name, d in fr["sets"].items():
             L, n = d["points"].shape[:2]
@@ -318,7 +437,7 @@ def field_lines(data, options, context):
                                        bmag=d["bmag"].reshape(-1), ids=d["ids"], new=d["new"], centre=d["centre"],
                                        R=d["R"], gap=_gap_summary(gap["t0"], gap["t1"], name, g) if g else None)
     else:
-        lines = trace_line_sets(path, sets, options["steps_per_radius"], options["seed"])
+        lines = trace_line_sets(F, sets, options["steps_per_radius"], options["seed"])
     if getattr(data, "lines", None) is None:
         data.lines = {}
     data.lines[options["as"]] = lines
@@ -333,6 +452,16 @@ def _gap_summary(t0, t1, name, g):
 
 def _field_lines_validate(o, cfg):
     problems = []
+    loading = cfg["loading"]
+    if loading.get("type") != "volume":
+        problems.append("field_lines needs the \"volume\" loader with layout \"levels\"")
+    elif loading.get("layout") == "blocks":
+        problems.append("field_lines needs loading.layout \"levels\" (not \"blocks\")")
+    else:
+        raw_fields = loading.get("fields", ["density"])
+        loaded = _as_list(raw_fields) if raw_fields is not None else ["density"]
+        _, _, _, field_problems = _resolve_field_lines_fields(o, loaded)
+        problems.extend(field_problems)
     if not o["sets"]:
         problems.append("give at least one line set in \"sets\"")
     for s in o["sets"] or []:
@@ -350,6 +479,9 @@ def _field_lines_validate(o, cfg):
 
 
 field_lines.options = {
+    "magnetic_field": None,  # 3 loaded fields, e.g. ["magnetic_field_x", "magnetic_field_y", "magnetic_field_z"]
+    "velocity": None,        # 3 loaded fields; needed when track is true
+    "density": "density",    # loaded field used for the core and the dense seeds
     "sets": [],              # [{name, radius (code units), centre "origin" | "core" (densest cell),
                              #   seeds (on a sphere, by magnetic flux), dense_seeds (extra seeds in dense gas,
                              #   fraction of seeds), min_separation (x radius)}]

@@ -26,14 +26,20 @@ def _particles(i, n=3000):
                              sim_time=float(i))
 
 
-def _amr(i):
-    x = np.linspace(-1, 1, 16)
-    X, Y, Z = np.meshgrid(x, x, x, indexing="ij")
-    rho = lambda X, Y, Z: np.exp(-(X ** 2 + Y ** 2 + Z ** 2) / 0.2) * (1 + i) + 0.01
-    x1 = np.linspace(-0.5, 0.5, 16)
-    X1, Y1, Z1 = np.meshgrid(x1, x1, x1, indexing="ij")
-    grids = [dict(left_edge=[-1] * 3, right_edge=[1] * 3, level=0, dimensions=[16] * 3, density=rho(X, Y, Z)),
-             dict(left_edge=[-0.5] * 3, right_edge=[0.5] * 3, level=1, dimensions=[16] * 3, density=rho(X1, Y1, Z1))]
+def _amr(i, mhd=False):
+    def _grid(half, n):
+        dx = 2 * half / n
+        c = -half + (np.arange(n) + 0.5) * dx
+        X, Y, Z = np.meshgrid(c, c, c, indexing="ij")
+        d = {"density": np.exp(-(X ** 2 + Y ** 2 + Z ** 2) / 0.2) * (1 + i) + 0.01}
+        if mhd:
+            z = np.zeros_like(X)
+            d.update(magnetic_field_x=z, magnetic_field_y=z, magnetic_field_z=z + 2.0,
+                     velocity_x=-0.5 * Y, velocity_y=0.5 * X, velocity_z=z)
+        return d
+
+    grids = [dict(left_edge=[-1] * 3, right_edge=[1] * 3, level=0, dimensions=[16] * 3, **_grid(1.0, 16)),
+             dict(left_edge=[-0.5] * 3, right_edge=[0.5] * 3, level=1, dimensions=[16] * 3, **_grid(0.5, 16))]
     return yt.load_amr_grids(grids, [16] * 3, bbox=np.array([[-1, 1]] * 3), sim_time=float(i))
 
 
@@ -49,7 +55,11 @@ def snapshots(tmp_path, monkeypatch):
 
     def fake_load(path, *a, **k):
         kind, n = open(path).read().split()
-        return _amr(int(n)) if kind == "amr" else _particles(int(n))
+        if kind == "amr":
+            return _amr(int(n))
+        if kind == "amr_mhd":
+            return _amr(int(n), mhd=True)
+        return _particles(int(n))
     monkeypatch.setattr(yt, "load", fake_load)
     return make
 
@@ -380,3 +390,59 @@ def test_isosurface_step_on_amr_levels_and_export_only_writes(tmp_path, snapshot
     assert len(r) > 0 and r.max() <= 10 * np.sqrt(3) + 1e-6
     problems = pipeline.check(_cfg(tmp_path, objects=[{"type": "surface", "threshold": 0.5}]))
     assert any("unknown option(s) ['threshold']" in p for p in problems)
+
+
+def test_field_lines_end_to_end_exports_density_only_vdb_and_tracked_lines(tmp_path, snapshots):
+    """Load density + B + velocity once in layout='levels', trace tracked lines from the level grids,
+    and write only density into the per-level VDBs plus B_lines_NNNN.h5."""
+    pytest.importorskip("openvdb")
+    snapshots("amr_mhd", numbers=(0, 1))
+    cfg = _cfg(
+        tmp_path,
+        loading={"type": "volume", "layout": "levels",
+                 "fields": ["density", "magnetic_field_x", "magnetic_field_y", "magnetic_field_z",
+                            "velocity_x", "velocity_y", "velocity_z"]},
+        calculation=[{"op": "field_lines",
+                      "magnetic_field": ["magnetic_field_x", "magnetic_field_y", "magnetic_field_z"],
+                      "velocity": ["velocity_x", "velocity_y", "velocity_z"],
+                      "density": "density",
+                      "sets": [{"name": "Cloud", "radius": 0.6, "centre": "origin", "seeds": 8, "dense_seeds": 0.25},
+                               {"name": "Core", "radius": 0.3, "centre": "core", "seeds": 8, "dense_seeds": 0.25}],
+                      "steps_per_radius": 30, "points_per_line": 24, "track": True}],
+        objects=[{"type": "volume", "name": "Star_Formation", "fields": ["density"], "log": True},
+                 {"type": "lines", "name": "B_lines"}],
+        space={"scale": 100},
+    )
+    assert pipeline.check(cfg) == []
+    pipeline.run(cfg)
+    for level in (0, 1):
+        side = json.load(open(tmp_path / "Output" / f"Star_Formation_level_{level}" / f"Star_Formation_level_{level}_0000.vdb.json"))
+        assert [g["name"] for g in side["grids"]] == ["density"]
+    assert os.path.exists(tmp_path / "Output" / "B_lines" / "B_lines_0000.h5")
+    assert os.path.exists(tmp_path / "Output" / "B_lines" / "B_lines_0001.h5")
+    seq = json.load(open(tmp_path / "Output" / "sequence.json"))
+    assert seq["frames"][1]["facts"]["B_lines"]["sets"]["Cloud"]["gap"]["survived"] > 0
+    assert list(seq["field_ranges"]["Star_Formation"]) == ["density"]
+
+
+def test_deposit_and_ridges_check_reject_missing_fields(tmp_path):
+    (tmp_path / "Data").mkdir()
+    bad_dep = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": []},
+                   calculation=[{"op": "deposit", "field": "Temperature"}],
+                   objects=[{"type": "volume", "grid": "grid"}])
+    assert any("Temperature" in p and "loading.fields" in p for p in pipeline.check(bad_dep))
+
+    bad_ridge = _cfg(tmp_path, loading={"type": "particles", "ptype": "io"},
+                     calculation=[{"op": "deposit", "grid": "g", "field": "density"},
+                                  {"op": "ridges", "grid": "g", "field": "temperature"}],
+                     objects=[{"type": "volume", "grid": "g"}])
+    assert any("temperature" in p and "deposited" in p for p in pipeline.check(bad_ridge))
+
+
+def test_missing_volume_field_fails_fast_with_config_error(tmp_path, snapshots):
+    from astrocanvas.backend.snapshot_loop import ConfigError
+    snapshots("amr", numbers=(0,))
+    cfg = _cfg(tmp_path, loading={"type": "volume", "layout": "levels", "fields": ["density", "no_such_field"]},
+               objects=[{"type": "volume", "fields": ["density"]}])
+    with pytest.raises(ConfigError, match="no_such_field"):
+        pipeline.run(cfg)
