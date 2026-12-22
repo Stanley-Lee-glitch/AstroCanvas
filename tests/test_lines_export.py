@@ -39,7 +39,7 @@ def test_tracked_lines_need_one_worker(tmp_path):
                             "magnetic_field": ["magnetic_field_x", "magnetic_field_y", "magnetic_field_z"],
                             "velocity": ["velocity_x", "velocity_y", "velocity_z"],
                             "density": "density",
-                            "sets": [{"name": "A", "radius": 0.1}]}],
+                            "n_lines": 10}],
            "export": {"output": {"dir": str(tmp_path / "Out"), "workers": 2}, "objects": [{"type": "lines"}]}}
     problems = check(cfg)
     assert any("workers" in p for p in problems), problems
@@ -55,7 +55,7 @@ def test_field_lines_check_rejects_unloaded_fields(tmp_path):
            "calculation": [{"op": "field_lines",
                             "magnetic_field": ["magnetic_field_x", "magnetic_field_y", "magnetic_field_z"],
                             "velocity": ["velocity_x", "velocity_y", "velocity_z"],
-                            "sets": [{"name": "A", "radius": 0.1}]}],
+                            "n_lines": 10}],
            "export": {"output": {"dir": str(tmp_path / "Out")}, "objects": [{"type": "lines"}]}}
     problems = check(cfg)
     assert any('magnetic_field names "magnetic_field_x" which is not in loading.fields' in p for p in problems), problems

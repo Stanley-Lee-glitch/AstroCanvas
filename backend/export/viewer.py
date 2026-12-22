@@ -164,10 +164,15 @@ def amr_frame(out_dir, files, N, lo, hi):
     return q, boxes, levels[0][4]
 
 
-def line_sets(out_dir, manifest, name, frame_index, scale):
+def sig(x, n=5):
+    """x with n significant digits (any size of box or field strength)."""
+    return float(f"{float(x):.{n}g}")
+
+
+def line_sets(out_dir, manifest, name, frame_index):
     """The field lines of a "lines" export object as data.json "lines" entries, one per set, each with
     "frames" = {viewer frame index: arrays} (points int16 = x/32767 in units of R about "centre", |B|
-    float16, centre in world units), and the set's |B| colour range over all frames (view.json overrides)."""
+    float16; float32 where those are too coarse), centre in world units), and the set's |B| colour range over all frames (view.json overrides)."""
     from .lines import read_frame, colour_range
     traced = {}
     for rec in manifest["frames"]:
@@ -182,18 +187,26 @@ def line_sets(out_dir, manifest, name, frame_index, scale):
         lo, hi = colour_range(np.concatenate([t["sets"][sname]["bmag"] for t in traced.values() if sname in t["sets"]]))
         frames = {}
         all_logB, all_rscale = [], []
+        scale, R = first["scale"], float(first["sets"][sname]["R"])
+        smallest = min((float(np.min(t["sets"][sname]["r_scale"])) for t in traced.values()
+                        if len(t["sets"].get(sname, {}).get("r_scale", ()))), default=R)
+        fine = smallest / R * 32767 < 50                # int16 steps too coarse for the smallest lines
+        tiny_or_huge = lo < 1e-3 or hi > 1e4            # outside what float16 holds well
         for i, t in traced.items():
             d = t["sets"].get(sname)
             if d is None:
                 continue
-            fr_entry = dict(centre=[round(float(x) * scale, 5) for x in d["centre"]],
-                            points=b64(np.clip(np.round(d["points"] * 32767), -32767, 32767).astype("<i2")), points_dtype="i2",
-                            bmag=b64(np.asarray(d["bmag"]).astype("<f2")), bmag_dtype="f2", offsets=[int(x) for x in d["offsets"]])
+            fr_entry = dict(centre=[sig(x, 9) for x in (np.asarray(d["centre"]) + t["shift"]) * scale],
+                            points=b64(np.asarray(d["points"]).astype("<f4") if fine else
+                                       np.clip(np.round(d["points"] * 32767), -32767, 32767).astype("<i2")),
+                            points_dtype="f4" if fine else "i2",
+                            bmag=b64(np.asarray(d["bmag"]).astype("<f4" if tiny_or_huge else "<f2")),
+                            bmag_dtype="f4" if tiny_or_huge else "f2", offsets=[int(x) for x in d["offsets"]])
             if "ids" in d:       # tracked: the same id is the same line in other frames
                 fr_entry["ids"] = [int(x) for x in d["ids"]]
             if "r_scale" in d:
                 rs = np.asarray(d["r_scale"], dtype=np.float64) * scale
-                fr_entry["r_scale"] = [round(float(x), 5) for x in rs]
+                fr_entry["r_scale"] = [sig(x) for x in rs]
                 all_rscale.append(rs)
             if "logB" in d:
                 lb = np.asarray(d["logB"], dtype=np.float64)
@@ -201,22 +214,21 @@ def line_sets(out_dir, manifest, name, frame_index, scale):
                 all_logB.append(lb)
             frames[str(i)] = fr_entry
         lid = sname.lower()
-        entry = dict(id=lid, R=float(first["sets"][sname]["R"]) * scale,
-                     bmin=round(lo, 4), bmax=round(hi, 4), radius=0.003,
+        entry = dict(id=lid, R=R * scale,
+                     bmin=sig(lo), bmax=sig(hi), radius=0.003,
                      files={k: f"data/lines_{lid}_f{int(k):03d}.json" for k in frames}, _frame_arrays=frames)
         if all_logB and all_rscale:
-            lb_cat = np.concatenate(all_logB)
             rs_cat = np.concatenate(all_rscale)
-            lr_cat = np.log10(np.maximum(rs_cat, 1e-6))
+            lr_cat = np.log10(np.maximum(rs_cat, 1e-30))
             lr_lo, lr_hi = float(np.min(lr_cat)), float(np.max(lr_cat))
             if lr_hi <= lr_lo:
                 lr_hi = lr_lo + 1.0
             hist_counts, _ = np.histogram(lr_cat, bins=64, range=(lr_lo, lr_hi))
             entry["unified"] = True
             entry["logR_range"] = [round(lr_lo, 3), round(lr_hi, 3)]
-            entry["r_scale_range"] = [round(float(np.min(rs_cat)), 5), round(float(np.max(rs_cat)), 5)]
+            entry["r_scale_range"] = [sig(np.min(rs_cat)), sig(np.max(rs_cat))]
         data.append(entry)
-        view.append(dict(id=lid, name=sname, bmin=round(lo, 4), bmax=round(hi, 4), radius=0.003))
+        view.append(dict(id=lid, name=sname, bmin=sig(lo), bmax=sig(hi), radius=0.003))
     return data, view
 
 
@@ -255,8 +267,7 @@ def build_volume(out_dir, manifest, vol, lines, view, out, res, inline):
         data["autocam"]["path"] = [track["frames"][r["frame"]]["target"] + [track["frames"][r["frame"]]["progress"]]
                                    for r in recs]
     if lines:
-        scale = read_vdb_metadata(os.path.join(out_dir, object_files(recs[0], vol)[0])).get("scale", 1.0)
-        data["lines"], defaults = line_sets(out_dir, manifest, lines, index, scale)
+        data["lines"], defaults = line_sets(out_dir, manifest, lines, index)
         given = {v.get("id"): v for v in view.get("lines", [])}
         view["lines"] = [dict(d, **given.get(d["id"], {})) for d in defaults]
         view.setdefault("lines_visible", True)

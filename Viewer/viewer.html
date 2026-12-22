@@ -354,7 +354,7 @@ function bScaleWindow(dist){
   if (!$('lfov')?.checked) return [bManualLo, bManualHi];
   const fovDeg = $('fov') ? val('fov') : META.fov;
   const Rview = Math.max(1e-12, dist * Math.tan(fovDeg * Math.PI / 360));
-  const target = Math.max(rMin, Math.min(rMax, Math.log10(Math.max(Rview * 0.15, 1e-6))));
+  const target = Math.max(rMin, Math.min(rMax, Math.log10(Math.max(Rview * 0.15, 1e-30))));
   return [Math.max(rMin, target - bWidthLo), Math.min(rMax, target + bWidthHi)];
 }
 $('lpanel').innerHTML = (META.lines ? `
@@ -395,7 +395,7 @@ if (HAS_UNIFIED_LINES){
     if ($('lfov')?.checked){
       const fovDeg = $('fov') ? val('fov') : META.fov;
       const Rview = Math.max(1e-12, cam.dist * Math.tan(fovDeg * Math.PI / 360));
-      const target = Math.max(rMin, Math.min(rMax, Math.log10(Math.max(Rview * 0.15, 1e-6))));
+      const target = Math.max(rMin, Math.min(rMax, Math.log10(Math.max(Rview * 0.15, 1e-30))));
       if (which === 'lo') bWidthLo = Math.max(0.05, target - lo);
       else bWidthHi = Math.max(0.05, hi - target);
     } else {
@@ -480,7 +480,6 @@ ids.forEach(id => $(id).addEventListener('input', () => { outputs(); if (id === 
 for (const id of ['auto','blend','lcmap']) $(id)?.addEventListener('change', () => req());
 function setLines(v){ const c = $('lshow'); if (!c) return; c.checked = v; $('lopts').hidden = !v; req(); }
 $('lshow')?.addEventListener('change', e => setLines(e.target.checked));
-const lon = (META.lines || []).map(() => true);
 // Continuous log(R_view) cross-fade weights across all line sets sorted by R (descending)
 const lineByR = (() => {
   if (!META.lines || !META.lines.length) return [];
@@ -493,7 +492,7 @@ function autoLineWeights(dist){
   if (lineByR.length === 1){ W[lineByR[0].i] = 1; return W; }
   const fovDeg = $('fov') ? val('fov') : META.fov;
   // A sphere of radius R fills the view around Rview ~= 2 * R, so compare Rview against 2 * R.
-  // Outer sets fade out over the upper 65% of each log-interval so Cloud disappears before Mid.
+  // Outer sets fade out over the upper 65% of each log-interval so a larger set is gone before the next one is full.
   const Rview = Math.max(1e-12, dist * Math.tan(fovDeg * Math.PI / 360));
   const lv = Math.log(Rview);
   const lr = lineByR.map(x => Math.log(2.0 * x.R));
@@ -513,19 +512,6 @@ function autoLineWeights(dist){
   }
   return W;
 }
-function syncAutoLineUI(dist){
-  if (!META.lines || !$('lsets')) return;
-  const auto = $('lauto')?.checked;
-  const W = auto ? autoLineWeights(dist) : null;
-  $('lsets').querySelectorAll('[data-l]').forEach(b => {
-    const i = +b.dataset.l;
-    b.classList.toggle('on', auto ? W[i] > 0.15 : lon[i]);
-  });
-}
-$('lauto')?.addEventListener('change', () => { syncAutoLineUI(cam.dist); req(); });
-$('lsets')?.addEventListener('click', e => { const b = e.target.closest('[data-l]'); if (!b) return; const i = +b.dataset.l;
-  if ($('lauto')?.checked){ $('lauto').checked = false; }
-  lon[i] = !lon[i]; syncAutoLineUI(cam.dist); req(); });
 // slice & probe panel (AMR / uniform volumes)
 let slAxis = 2;
 if (!GLASS){
@@ -698,7 +684,7 @@ void main(){                                               // tracked lines: 4-f
   vb = clamp((log(bv) - log(bmin))/(log(bmax) - log(bmin)), 0.0, 1.0);
   float fMask = 1.0;
   if (meta.x > 0.0){
-    float logR = log(max(meta.x, 1e-6)) / 2.302585093;
+    float logR = log(max(meta.x, 1e-30)) / 2.302585093;
     float fIn = smoothstep(rBandLo - 0.15, rBandLo + 0.10, logR);
     float fOut = 1.0 - smoothstep(rBandHi - 0.10, rBandHi + 0.15, logR);
     fMask = fIn * fOut * (meta.z >= minSepWorld ? 1.0 : 0.0);
@@ -1023,7 +1009,7 @@ function autoPose(t){
   return {target: [0,1,2].map(j => a[j] + (b[j] - a[j]) * k), dist: Math.exp(Math.log(a[3]) + (Math.log(b[3]) - Math.log(a[3])) * k)};
 }
 if (AUTO || keyframes.length >= 2){ const p = autoPose(META.start ?? 0); cam.target = p.target; cam.dist = p.dist; if (p.yaw !== undefined){ cam.yaw = p.yaw; cam.pitch = p.pitch; } }
-syncAutoLineUI(cam.dist);
+
 // Collapsible Camera keyframes table UI
 if (META.frames.length > 1){
   const viewOpts = Object.keys(VIEWS);
@@ -1356,10 +1342,10 @@ function glide(pose, done){ const t0 = performance.now(), s = cam.target.slice()
     cam.target = s.map((x,i) => x + (p.target[i]-x)*e); cam.dist = Math.exp(Math.log(ds) + (Math.log(p.dist)-Math.log(ds))*e);
     req(true); if (k < 1) anim = requestAnimationFrame(step); else { anim = null; if (done) done(); } };
   anim = requestAnimationFrame(step); }
-function go(v){ setAuto(false); const p = {dist: VIEWS[v], target: (META.coreViews || []).includes(v) ? coreOf(Math.round(tcur)) : [0,0,0]}; syncAutoLineUI(p.dist); glide(() => p); }
+function go(v){ setAuto(false); const p = {dist: VIEWS[v], target: (META.coreViews || []).includes(v) ? coreOf(Math.round(tcur)) : [0,0,0]}; glide(() => p); }
 // auto camera: while on, every time change moves the camera; orbiting keeps it on, zoom/pan/fly/views hand over
 let autoGliding = false;
-function followAuto(){ if ((!AUTO && keyframes.length < 2) || !autoOn || autoGliding) return; const p = autoPose(tcur); cam.target = p.target; cam.dist = p.dist; if (p.yaw !== undefined){ cam.yaw = p.yaw; cam.pitch = p.pitch; } syncAutoLineUI(cam.dist); req(true); }
+function followAuto(){ if ((!AUTO && keyframes.length < 2) || !autoOn || autoGliding) return; const p = autoPose(tcur); cam.target = p.target; cam.dist = p.dist; if (p.yaw !== undefined){ cam.yaw = p.yaw; cam.pitch = p.pitch; } req(true); }
 function setAuto(on){ if (!HAS_AUTO_UI || on === autoOn) return; autoOn = on; $('autocam')?.classList.toggle('on', on);
   if (on && (AUTO || keyframes.length >= 2)){ autoGliding = true; glide(() => autoPose(tcur), () => { autoGliding = false; followAuto(); }); }
   else if (autoGliding){ autoGliding = false; cancelAnimationFrame(anim); anim = null; } }
@@ -1415,7 +1401,7 @@ cv.addEventListener('pointermove', e => {
   if (drag.pan){ setAuto(false); const {rt, up} = basis(), k = cam.dist * 0.0015; cam.target = cam.target.map((v,i) => v - rt[i]*dx*k + up[i]*dy*k); }
   else { cam.yaw -= dx*0.006; cam.pitch = Math.max(-1.55, Math.min(1.55, cam.pitch + dy*0.006)); }
   req(true); });
-cv.addEventListener('wheel', e => { e.preventDefault(); setAuto(false); cam.dist = Math.min(META.half*8, Math.max(META.half*3e-4, cam.dist * Math.exp(e.deltaY * 0.0015))); syncAutoLineUI(cam.dist); req(true); }, {passive:false});
+cv.addEventListener('wheel', e => { e.preventDefault(); setAuto(false); cam.dist = Math.min(META.half*8, Math.max(META.half*3e-4, cam.dist * Math.exp(e.deltaY * 0.0015))); req(true); }, {passive:false});
 const keys = new Set();
 addEventListener('keydown', e => { if (/INPUT|SELECT/.test(e.target.tagName) && e.target.type !== 'range') return; const k = e.key.toLowerCase();
   if (k === ' ' && nF > 1){ e.preventDefault(); togglePlay(); return; }
@@ -1511,12 +1497,14 @@ function buildBlenderJson(){
     const sets = {}, lwid = val('lwid');
     META.lines.forEach((s, i) => {
       const key = s.id || s.name || `set_${i}`;
-      sets[key] = {radius: round((s.radius ?? 0.003) * lwid, 5), bmin: s.bmin, bmax: s.bmax};
+      // unified lines: Blender's radius is a fraction of the camera distance, matching the width drawn here
+      const rad = s.unified ? 0.004 * Math.tan(val('fov') * Math.PI / 360) : (s.radius ?? 0.003);
+      sets[key] = {radius: round(rad * lwid, 6), bmin: s.bmin, bmax: s.bmax};
     });
     const flOut = {type: 'field_lines', enabled: !!$('lshow')?.checked, sets};
     if (HAS_UNIFIED_LINES){
       const [rbLo, rbHi] = bScaleWindow(cam.dist);
-      flOut.r_bands = [[round(10 ** rbLo, 4), round(10 ** rbHi, 4)]];
+      flOut.r_bands = [[+(10 ** rbLo).toPrecision(5), +(10 ** rbHi).toPrecision(5)]];
     }
     out.objects.field_lines = flOut;
   }
