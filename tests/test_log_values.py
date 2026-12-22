@@ -59,10 +59,10 @@ def _page(tmp_path, arrays):
         ranges += r["facts"]["ranges"].values()
         frames.append({"frame": i, "snapshot_number": i, "facts": {"Cloud": r["facts"]},
                        "files": [f"Cloud/Cloud_{i:04d}.vdb"]})
-    write_sequence_manifest(str(tmp_path / "Output"), {
+    write_sequence_manifest(str(tmp_path / "Viewer_work"), {
         "astrovis_sequence": 2, "object_name": "Cloud", "objects": [{"name": "Cloud", "type": "volume", "kind": "volume"}],
         "field_ranges": {"Cloud": {"density": [min(r[0] for r in ranges), max(r[1] for r in ranges)]}}, "frames": frames})
-    build(str(tmp_path / "Output"), str(tmp_path / "Viewer"), res=16)
+    build(str(tmp_path / "Viewer_work"), str(tmp_path / "Viewer"), res=16)
     return json.loads((tmp_path / "Viewer" / "data.json").read_text())
 
 
