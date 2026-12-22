@@ -121,7 +121,7 @@ setup_volume_animation("Output", material=amr_level_band_material(bands, fade=(2
 
 ## Magnetic field lines
 
-### ```import_field_lines(output_dir, object_name="B_lines", sets=None, frame_start=0, frames_per_snapshot=1.0, scale=None, radius_scale=1.0, resolution=6, strength=6.0, collection=None, name_prefix="BField") -> dict```
+### ```import_field_lines(output_dir, object_name="B_lines", sets=None, frame_start=0, frames_per_snapshot=1.0, scale=None, radius_scale=1.0, resolution=6, strength=6.0, collection=None, name_prefix="BField", r_bands=None, min_separation=0.0, density=1.0, colors=None, opacity=1.0, fade=None, fade_center=(0, 0, 0), frame_fade=None) -> dict```
 
 One glowing tube object per line set that the pipeline wrote (the `field_lines` step writes one, `unified`) (a `lines` object of `pipeline.json`: `Output/B_lines/B_lines_NNNN.h5`). Blender only draws them. Returns `{set id: object}`.
 

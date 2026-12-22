@@ -287,8 +287,13 @@ function exportObject(out, type, name, test = () => true){
   const k = Object.keys(out.objects).find(k => out.objects[k]?.type === type && out.objects[k].enabled !== false && test(out.objects[k]))
          ?? Object.keys(out.objects).find(k => out.objects[k]?.type === type && test(out.objects[k])) ?? name;
   return out.objects[k] = Object.assign({type}, out.objects[k]); }
+// field-line colour maps (0-1 over log |B|), as in the line shader (LINE_FS)
+const LINE_COLORS = [[[0, [0.72, 0.28, 0.88]], [0.45, [0.95, 0.42, 0.82]], [0.8, [1, 0.76, 0.94]], [1, [1, 1, 1]]],
+  [[0, [0.45, 0.52, 0.65]], [0.55, [0.75, 0.82, 0.92]], [1, [1, 1, 1]]],
+  [[0, [0.05, 0.15, 0.6]], [0.45, [0.2, 0.75, 0.9]], [0.8, [1, 0.85, 0.4]], [1, [1, 1, 1]]],
+  [[0, [1, 1, 1]], [1, [1, 1, 1]]]];
 // + S: {levels (all, with shift and spacing), on, width, slope, gain (log10), cmap, fade (x camera distance), keyframes (edited table or null),
-//       lines: {visible, radius {set: r}, r_bands} or null}
+//       lines: {visible, radius [per set], look: {blender.json field_lines keys}} or null}
 function exportVolume(V, M, S){
   const out = exportBase(V, M, S), B = M.bands, F = M.frames, W = out.html;
   W.camera = Object.assign(W.camera, {direction: M.camdir, follow_views: M.coreViews});
@@ -322,7 +327,10 @@ function exportVolume(V, M, S){
     const fl = exportObject(out, 'field_lines', 'field_lines');
     fl.enabled = S.lines.visible; W.lines_visible = S.lines.visible;
     fl.sets = Object.fromEntries(M.lines.map((s, i) => [s.id || s.name || `set_${i}`, {radius: S.lines.radius[i], bmin: s.bmin, bmax: s.bmax}]));
-    if (S.lines.r_bands) fl.r_bands = S.lines.r_bands;
+    // the page's opacity and brightness, averaged over a ribbon's soft profile (0.87 and 0.9)
+    Object.assign(fl, {strength: 0.9, colors: LINE_COLORS[S.lines.cmap], opacity: rnd(0.87 * S.lines.opacity)}, S.lines.look,
+      S.animation ? {fade: 'camera'} : {fade: o.material.fade, fade_center: o.material.fade_center});
+    if (S.animation) delete fl.fade_center;
     const old = M.lines.filter(s => !s.unified);
     if (old.length) W.lines = old.map(s => ({id: s.id, name: s.name, bmin: s.bmin, bmax: s.bmax, radius: s.radius}));
   }
@@ -1587,10 +1595,14 @@ function buildBlenderJson(animation = false){
     sliders: Object.fromEntries(PAGE_SLIDERS.filter(id => $(id)).map(id => [id, val(id)])), gain: val('gain')};
   if (GLASS) return exportGlass(V, META, Object.assign(S, {thickness: val('wmul'), soft: val('soft'), face: val('face')}));
   Object.assign(S, {levels: effectiveLevels(), width: val('width'), slope: val('slope'), cmap: $('cmap').value, fade: val('fade'), keyframes: useKf() ? keyframes : null});
-  if (META.lines) S.lines = {visible: $('lshow').checked,
+  if (META.lines){
+    // what the scale window and the spacing are at a camera distance; an animation needs them per snapshot
+    const window_ = d => [bScaleWindow(d).map(r => +(10 ** r).toPrecision(5))], gap = d => +(val('lsep') * d * Math.tan(val('fov') * Math.PI / 360)).toPrecision(5);
+    const each = f => animation ? Object.fromEntries(F.map((_, i) => [frameNumber(F, i), f(autoPose(i).dist)])) : f(cam.dist);
+    S.lines = {visible: $('lshow').checked, cmap: +$('lcmap').value, opacity: val('lalpha'),
     // unified lines: Blender's radius is a fraction of the camera distance, matching the width drawn here
     radius: META.lines.map(s => rnd((s.unified ? 0.004 * Math.tan(val('fov') * Math.PI / 360) : (s.radius ?? 0.003)) * val('lwid'), 6)),
-    r_bands: HAS_UNIFIED_LINES ? [bScaleWindow(cam.dist).map(r => +(10 ** r).toPrecision(5))] : null};
+    look: Object.assign({density: val('ldens')}, HAS_UNIFIED_LINES ? {r_bands: each(window_), min_separation: each(gap)} : {})}; }
   return exportVolume(V, META, S);
 }
 // what the page draws and Blender can't

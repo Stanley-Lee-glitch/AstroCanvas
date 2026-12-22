@@ -463,9 +463,13 @@ def object_mesh_sequence(ctx, o, name):
 def object_field_lines(ctx, o, name):
     """Magnetic field lines the pipeline wrote (a "lines" object; import_field_lines). Options: object (its name
     in pipeline.json, default B_lines), sets (list, or {set: {radius, bmin, bmax}}), frames_per_snapshot, scale,
-    strength, radius_scale, resolution."""
+    strength, radius_scale, resolution, and the web page's look: r_bands, min_separation, density, colors, opacity,
+    fade ([r0, r1] or "camera") and fade_center."""
     from .field_lines import import_field_lines
-    kw = {k: o[k] for k in ("sets", "frames_per_snapshot", "scale", "strength", "radius_scale", "resolution", "r_bands") if k in o}
+    kw = {k: o[k] for k in ("sets", "frames_per_snapshot", "scale", "strength", "radius_scale", "resolution", "r_bands",
+                            "min_separation", "density", "colors", "opacity", "fade", "fade_center") if k in o}
+    if kw.get("fade") == "camera":
+        kw.update(fade=ctx.fade, frame_fade=ctx.frame_fade)
     lines = import_field_lines(ctx.output, o.get("object", "B_lines"), frame_start=o.get("frame_start", 0), **kw)
     for ob in lines.values():
         print("field lines:", ob.name, ob["astrocanvas_lines"].to_dict())

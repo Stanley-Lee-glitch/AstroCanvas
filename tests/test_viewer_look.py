@@ -115,6 +115,16 @@ def test_export_animation():
     assert [(k["frame"], k["view"], k["follow"]) for k in cam["keyframes"]] == [(0, "full", "origin"), (2, "full", "origin"), (4, "inner", "core")]
 
 
+def test_export_field_lines_look():
+    lines = {"visible": True, "radius": [0.0006], "cmap": 0, "opacity": 0.55, "look": {"density": 1, "r_bands": [[1, 2]], "min_separation": 0.1}}
+    fl = export("Volume", VOLUME, look("Star_Formation"), dict(VOLUME_STATE, lines=lines))["objects"]["field_lines"]
+    assert fl["enabled"] and fl["object"] == "B_lines" and fl["sets"]["unified"]["radius"] == 0.0006
+    assert fl["colors"][0] == [0, [0.72, 0.28, 0.88]] and fl["opacity"] == pytest.approx(0.4785)     # the page's magenta, see-through
+    assert fl["fade"] == [1.38, 3] and fl["fade_center"] == [1, 2, 3] and fl["r_bands"] == [[1, 2]]
+    fl = export("Volume", VOLUME, look("Star_Formation"), dict(VOLUME_STATE, lines=lines, animation=True))["objects"]["field_lines"]
+    assert fl["fade"] == "camera" and "fade_center" not in fl
+
+
 def test_export_glass_keeps_hidden_shells_hidden():
     S = {"i": 0, "cam": CAM, "fov": 30, "sliders": {}, "animation": False, "on": [True, True, False, True],
          "thickness": 1.5, "gain": 0, "soft": 0.45, "face": 0.57}
