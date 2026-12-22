@@ -33,11 +33,8 @@
 
   "export": {
     "space": {"scale": 100},
-    "output": {
-      "dir": "Output",
-      "formats": ["blender", "html"],
-      "viewer": {"res": 128, "every": 1}
-    },
+    "blender": {"dir": "Output"},
+    "viewer": {"dir": "Viewer", "res": 128, "every": 1},
     "objects": [
       {
         "type": "volume",
