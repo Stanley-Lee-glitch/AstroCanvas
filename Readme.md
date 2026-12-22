@@ -56,7 +56,18 @@ Install it with conda into the same environment:
 conda install -c conda-forge openvdb
 ```
 
-Without it, HTML-only runs (`"formats": ["html"]`), surface, and particle (HDF5) exports still work.
+Without it, HTML-only runs (`"formats": ["html"]`), `astrocanvas.view(ds)`, surface, and particle (HDF5) exports still work.
+
+### Quick 3D preview in Jupyter (one line, no `openvdb` or `pipeline.json`)
+
+```python
+import yt, astrocanvas
+
+ds = yt.load("DiskForm.hydro.00040.athdf")
+astrocanvas.view(ds, field="density", layout="levels", height=600)
+```
+
+Pass `center=[x, y, z], size=L` to zoom into a sub-region (in simulation code units), or `out="preview.html"` to write a self-contained HTML file instead of an inline notebook iframe.
 
 ### Step 3: Set up Blender's Python
 
