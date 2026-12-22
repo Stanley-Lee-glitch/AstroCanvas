@@ -59,6 +59,7 @@ from .vdb import (
     prepare_values,
     read_emission_bands,
     read_sequence_manifest,
+    log_floor,
     read_vdb_metadata,
     read_volume_arrays,
     write_sequence_manifest,
@@ -242,8 +243,14 @@ def build_volume(out_dir, manifest, vol, lines, view, out, res, inline):
     """Nested AMR levels (or one grid) with emission bands, auto camera and field lines."""
     N = res or 128
     recs = [r for r in manifest["frames"] if object_files(r, vol)]
-    rng = list((manifest.get("field_ranges") or {}).get(vol, {}).values())
+    rng = list((manifest.get("field_ranges") or {}).get(vol, {}).values()) or [[0.0, 1.0]]
     lo, hi = math.floor(min(r[0] for r in rng)), math.ceil(max(r[1] for r in rng))
+    bands = read_emission_bands(out_dir, vol)
+    # A few near-zero cells (kernel tails) can stretch the range until one 8-bit step is wider than a band:
+    # leave out the bottom then, but never the lowest band or the 1 dex the page's slider can shift it down.
+    lo = max(lo, math.floor(min(hi - 255 * bands["width"], min(bands["levels"]) - 1)))
+    if hi <= lo:                       # every value the same whole number: the 8-bit scale still needs a width
+        hi = lo + 1
     frames, index = [], {}
     for i, rec in enumerate(recs):
         files = sorted(object_files(rec, vol), key=lambda f: int((re.findall(r"_level_(\d+)", f) or ["0"])[0]))
@@ -259,7 +266,7 @@ def build_volume(out_dir, manifest, vol, lines, view, out, res, inline):
     g0 = first_meta["grids"][0]
     data = dict(astrovis_viewer=2, renderer="volume", mode="amr", N=N, maxLevels=max(len(f["boxes"]) for f in frames),
                 half=frames[0]["boxes"][0][3], lo=lo, hi=hi, log=bool(g0.get("log", False)), frames=frames,
-                start=len(frames) - 1 if len(frames) > 1 else 0, bands=read_emission_bands(out_dir, vol))
+                start=len(frames) - 1 if len(frames) > 1 else 0, bands=bands)
     if g0.get("units"):
         data["units"] = g0["units"]
     if g0.get("field"):
@@ -453,14 +460,13 @@ def update_folder(out):
 def _volume_distribution(vol_data, fname, log):
     """Summary distribution (min, max, 1st percentile) of `fname` after optional log10."""
     if hasattr(vol_data, "levels"):
-        arrays = [
-            prepare_values(b.fields[fname], log=log).ravel()
-            for lvl in vol_data.levels.values()
-            for b in lvl.blocks
-            if fname in b.fields
-        ]
+        raw = [b.fields[fname] for lvl in vol_data.levels.values() for b in lvl.blocks if fname in b.fields]
     else:
-        arrays = [prepare_values(vol_data.fields[fname], log=log).ravel()]
+        raw = [vol_data.fields[fname]]
+    floor = log_floor(raw) if log else None
+    if log and floor is None:
+        raise ValueError(f"{fname!r} has no positive values, so it has no logarithm to show; use log=False.")
+    arrays = [prepare_values(a, log=log, floor=floor).ravel() for a in raw]
     vals = np.concatenate(arrays) if len(arrays) > 1 else arrays[0]
     lo, hi = float(vals.min()), float(vals.max())
     return {

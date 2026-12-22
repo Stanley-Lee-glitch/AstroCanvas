@@ -195,7 +195,7 @@ calls it). It writes through `write_vdb`, so each `.vdb` gets a `.vdb.json` side
 | `data` | | a `GridBlock` (one grid, e.g. an SPH deposit) or a `FieldHierarchy` |
 | `stream` | | output path stem, e.g. `"Output/Gas"`. With `frame=N` the file is `Output/Gas/Gas_NNNN.vdb` (the numbered sequence Blender plays on one object); with `frame=None` it is `Output/Gas.vdb` |
 | `fields` | all | field name or list; each becomes a grid with that name |
-| `log` | `False` | write `log10` of the field (floored away from zero), for fields spanning many decades; recorded per grid in the sidecar |
+| `log` | `False` | write `log10` of the field for fields spanning many decades, in any units; zero, negative and NaN cells get the smallest positive value of the frame; recorded per grid in the sidecar |
 | `space` | `None` | code units -> world units: `{"scale": s}`, `{"center": true}`, `{"fit": L}` or a mix (`{"center": true, "fit": 1}` = box in [-0.5, 0.5]). The same rule as a pipeline's `space` |
 | `split` | `None` | `FieldHierarchy` only, see below |
 | `half_float` | `False` | 16-bit floats, about 1/3 of the file size |
