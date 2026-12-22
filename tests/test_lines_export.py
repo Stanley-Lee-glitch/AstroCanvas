@@ -32,10 +32,43 @@ def test_lines_roundtrip(tmp_path):
 def test_tracked_lines_need_one_worker(tmp_path):
     (tmp_path / "Data").mkdir()
     cfg = {"snapshot": {"name": "x", "input": {"dir": str(tmp_path / "Data")}},
-           "loading": {"type": "volume"},
-           "calculation": [{"op": "field_lines", "sets": [{"name": "A", "radius": 0.1}]}],
+           "loading": {"type": "volume", "layout": "levels",
+                       "fields": ["density", "magnetic_field_x", "magnetic_field_y", "magnetic_field_z",
+                                  "velocity_x", "velocity_y", "velocity_z"]},
+           "calculation": [{"op": "field_lines",
+                            "magnetic_field": ["magnetic_field_x", "magnetic_field_y", "magnetic_field_z"],
+                            "velocity": ["velocity_x", "velocity_y", "velocity_z"],
+                            "density": "density",
+                            "sets": [{"name": "A", "radius": 0.1}]}],
            "export": {"output": {"dir": str(tmp_path / "Out"), "workers": 2}, "objects": [{"type": "lines"}]}}
     problems = check(cfg)
     assert any("workers" in p for p in problems), problems
     cfg["export"]["output"]["workers"] = 1
     assert not [p for p in check(cfg) if "field_lines" in p]
+
+
+def test_field_lines_check_rejects_unloaded_fields(tmp_path):
+    (tmp_path / "Data").mkdir()
+    # Explicit magnetic_field / velocity missing from loading.fields
+    cfg = {"snapshot": {"name": "x", "input": {"dir": str(tmp_path / "Data")}},
+           "loading": {"type": "volume", "layout": "levels", "fields": ["density"]},
+           "calculation": [{"op": "field_lines",
+                            "magnetic_field": ["magnetic_field_x", "magnetic_field_y", "magnetic_field_z"],
+                            "velocity": ["velocity_x", "velocity_y", "velocity_z"],
+                            "sets": [{"name": "A", "radius": 0.1}]}],
+           "export": {"output": {"dir": str(tmp_path / "Out")}, "objects": [{"type": "lines"}]}}
+    problems = check(cfg)
+    assert any('magnetic_field names "magnetic_field_x" which is not in loading.fields' in p for p in problems), problems
+    assert any('velocity names "velocity_x" which is not in loading.fields' in p for p in problems), problems
+
+    # Omitted magnetic_field / velocity also rejected when loading.fields only has density
+    cfg["calculation"][0].pop("magnetic_field")
+    cfg["calculation"][0].pop("velocity")
+    problems2 = check(cfg)
+    assert any("no magnetic_field triple" in p for p in problems2), problems2
+    assert any("no velocity triple" in p for p in problems2), problems2
+
+    # Auto-detect succeeds when B and velocity triples are in loading.fields
+    cfg["loading"]["fields"] = ["density", "magnetic_field_x", "magnetic_field_y", "magnetic_field_z",
+                                "velocity_x", "velocity_y", "velocity_z"]
+    assert check(cfg) == []

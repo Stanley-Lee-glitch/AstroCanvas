@@ -19,7 +19,9 @@ in the viewer's `view.json`, so changing the look never re-runs the backend.
 ## Sections
 
 A pipeline has four sections, in the order the work happens, plus the plugin files it uses.
-The rule: **calculation makes arrays, export only writes them.**
+Two rules keep data flow explicit: **calculation makes arrays, export only writes them**, and
+**`loading` reads every field the run needs** — each calculation step names the loaded (or
+previously computed) fields it uses, and `astrocanvas check` rejects steps naming unloaded fields.
 
 ```text
 snapshot -> loading -> calculation -> export -> files in output/  (+ output/sequence.json)
@@ -86,7 +88,7 @@ Planet Impact in full:
 
 | Loader | Option | Default | Meaning |
 |---|---|---|---|
-| `volume` (grid/AMR: Athena++, Enzo, ...) | `fields` | `["density"]` | yt fields to read |
+| `volume` (grid/AMR: Athena++, Enzo, ...) | `fields` | `["density"]` | yt fields to read (list every field that calculation steps or export objects need) |
 | | `vtype` | `"gas"` | yt field type |
 | | `layout` | `"auto"` | `"levels"`: one seamless grid per AMR level; `"blocks"`: the code's own blocks; `"auto"`: levels when blocks overlap |
 | | `levels` | all | only these refinement levels |
@@ -156,13 +158,17 @@ meshed and the faces a finer level covers are dropped.
 | `attributes` | `{}` | uniform grid: per-vertex values from grid fields, `{name: field}` or `{name: {"field": f, "inward": cells}}` |
 | `as` | `"surface"` | name of the mesh, for a `surface` export object |
 
-`field_lines`: magnetic field lines (volume loader; the snapshots need the magnetic field, and the
-velocity for `track`). Lines are traced in *sets*, each a sphere of radius `radius` about the origin or
-the densest cell. Tracked lines keep their ids: each seed moves with the gas velocity to the next snapshot
-and the line is traced again from there (field lines are frozen into the gas in ideal MHD).
+**`field_lines`**: magnetic field lines traced on the loaded `levels` grids (`loading.layout: "levels"`).
+Lines are traced in *sets*, each a sphere of radius `radius` about the origin or the densest cell.
+Tracked lines keep their ids: each seed moves with the gas velocity to the next snapshot and the line is
+traced again from there (field lines are frozen into the gas in ideal MHD). Every field named below must
+be listed in `loading.fields`.
 
 | Option | Default | Meaning |
 |---|---|---|
+| `magnetic_field` | auto-detected from loaded fields | 3 loaded fields for **B** (and \|B\| colour), e.g. `["magnetic_field_x", "magnetic_field_y", "magnetic_field_z"]` |
+| `velocity` | auto-detected from loaded fields | 3 loaded fields for gas velocity, needed when `track` is `true`, e.g. `["velocity_x", "velocity_y", "velocity_z"]` |
+| `density` | `"density"` | loaded field used to locate the core and place dense seeds |
 | `sets` | (needed) | `[{"name", "radius" (code units), "centre": "origin" or "core", "seeds" (35, on a sphere by magnetic flux), "dense_seeds" (0.3: extra seeds in dense gas, fraction of `seeds`), "min_separation" (0.1 × radius)}]` |
 | `track` | `true` | follow the same lines over time (needs `export.output.workers` 1 and no `resume`); `false`: new lines in every snapshot |
 | `points_per_line` | `96` | tracked lines: every line resampled to this many points, seed in the middle |
@@ -196,7 +202,7 @@ never compute new arrays. With particle data, a volume takes a `grid` from a `de
 | Object | Option | Default | Meaning |
 |---|---|---|---|
 | `volume` → `.vdb` | `grid` | the loaded grids | a grid made by `deposit` or `bands` |
-| | `fields` | all fields of the grid | fields to write, one VDB grid each |
+| | `fields` | all fields of the grid | fields to write, one VDB grid each (set e.g. `["density"]` when extra fields are loaded for calculation steps so only density goes into the VDB) |
 | | `log` | `false` | write log10 of the values |
 | | `background` | min - 1 | value outside the data: a number or `{field: number}` |
 | | `half_float` | `false` | 16-bit floats, about 1/3 of the size |
@@ -239,9 +245,9 @@ every file still there), so a killed job can carry on.
 astrocanvas check pipeline.json
 ```
 
-lists every problem at once (unknown keys with the known ones beside them, missing options, an empty
-input folder, a plugin name that does not exist) before anything heavy starts. `run` does the same check
-first and stops on a problem.
+lists every problem at once (unknown keys with the known ones beside them, missing options, steps naming
+fields that are not loaded, an empty input folder, a plugin name that does not exist) before anything heavy
+starts. `run` does the same check first and stops on a problem.
 
 ## Command line
 

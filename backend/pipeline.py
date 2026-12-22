@@ -406,12 +406,7 @@ def _derived_getters(cfg: dict, ds) -> dict:
 
 def _load(cfg: dict, context: dict, path: str):
     loader = get_plugin("loader", cfg["loading"]["type"])
-    data = loader(path, _options(loader, cfg["loading"], "loading", []), cfg, context)
-    try:
-        data.source_path = path          # for steps that read more of the snapshot (field_lines)
-    except AttributeError:
-        pass
-    return data
+    return loader(path, _options(loader, cfg["loading"], "loading", []), cfg, context)
 
 
 def load_frame(cfg: dict, context: dict, path: str) -> Frame:
