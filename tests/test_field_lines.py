@@ -215,7 +215,7 @@ def test_field_lines_step():
 
     cfg = {
         "loading": {"type": "volume", "layout": "levels", "fields": ["Bx", "By", "Bz", "vx", "vy", "vz", "density"]},
-        "export": {"output": {"workers": 1, "resume": True}},
+        "export": {"workers": 1, "resume": True},
     }
     opts = dict(field_lines.options, n_lines=24, points_per_line=16)
     assert field_lines.validate(opts, cfg) == []
@@ -266,7 +266,7 @@ def test_field_lines_work_in_any_box(tmp_path, monkeypatch, lo, size, n, strengt
     assert np.all(P >= lo - 1e-5 * size) and np.all(P <= hi + 1e-5 * size) and np.all(span > 0.5 * np.min(size))
 
     # export.space moves and scales the lines like the volumes: here into [-5, 5] along the longest side
-    cfg = {"export": {"output": {"dir": str(tmp_path)}, "space": {"center": True, "fit": 10}}}
+    cfg = {"export": {"blender": {"dir": str(tmp_path)}, "space": {"center": True, "fit": 10}}}
     res = LinesObject().write(h.lines["field_lines"], "L", 0, {}, cfg, {})
     (s,) = read_lines(str(tmp_path), "L")
     world = (s["points"] + s["shift"][:, None, None]) * s["scale"]

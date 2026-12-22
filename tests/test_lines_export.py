@@ -40,10 +40,10 @@ def test_tracked_lines_need_one_worker(tmp_path):
                             "velocity": ["velocity_x", "velocity_y", "velocity_z"],
                             "density": "density",
                             "n_lines": 10}],
-           "export": {"output": {"dir": str(tmp_path / "Out"), "workers": 2}, "objects": [{"type": "lines"}]}}
+           "export": {"workers": 2, "blender": {"dir": str(tmp_path / "Out")}, "objects": [{"type": "lines"}]}}
     problems = check(cfg)
     assert any("workers" in p for p in problems), problems
-    cfg["export"]["output"]["workers"] = 1
+    cfg["export"]["workers"] = 1
     assert not [p for p in check(cfg) if "field_lines" in p]
 
 
@@ -56,7 +56,7 @@ def test_field_lines_check_rejects_unloaded_fields(tmp_path):
                             "magnetic_field": ["magnetic_field_x", "magnetic_field_y", "magnetic_field_z"],
                             "velocity": ["velocity_x", "velocity_y", "velocity_z"],
                             "n_lines": 10}],
-           "export": {"output": {"dir": str(tmp_path / "Out")}, "objects": [{"type": "lines"}]}}
+           "export": {"blender": {"dir": str(tmp_path / "Out")}, "objects": [{"type": "lines"}]}}
     problems = check(cfg)
     assert any('magnetic_field names "magnetic_field_x" which is not in loading.fields' in p for p in problems), problems
     assert any('velocity names "velocity_x" which is not in loading.fields' in p for p in problems), problems

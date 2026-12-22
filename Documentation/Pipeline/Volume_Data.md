@@ -18,7 +18,7 @@ See also the [Readme Quickstart](https://github.com/Stanley-Lee-glitch/AstroCanv
 {
   "snapshot": {"name": "Gas", "input": {"dir": "snapshots"}},
   "loading":  {"type": "volume", "vtype": "gas", "fields": ["density"], "layout": "auto"},
-  "export":   {"output": {"dir": "exports"}, "objects": [{"type": "volume", "log": true}]}
+  "export":   {"blender": {"dir": "exports"}, "objects": [{"type": "volume", "log": true}]}
 }
 ```
 ```python

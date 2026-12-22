@@ -609,9 +609,8 @@ def _field_lines_validate(o, cfg):
         _, _, _, field_problems = _resolve_field_lines_fields(o, loaded)
         problems.extend(field_problems)
     if o["track"]:
-        out = cfg["export"]["output"]
-        if out.get("workers", 1) > 1:
-            problems.append("tracked lines follow the snapshots in order: set export.output.workers to 1")
+        if cfg["export"].get("workers", 1) > 1:
+            problems.append("tracked lines follow the snapshots in order: set export.workers to 1")
     return problems
 
 

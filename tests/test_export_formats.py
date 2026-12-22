@@ -1,4 +1,4 @@
-"""Tests for export.output.formats (blender, html, or both) and fast-fail checks."""
+"""Tests for separated export.blender and export.viewer configuration and fast-fail checks."""
 import json
 import sys
 
@@ -37,70 +37,85 @@ def amr_snapshots(tmp_path, monkeypatch):
     return make
 
 
-def _cfg(tmp_path, formats=None, extra_output=None):
-    out = {"dir": str(tmp_path / "Output")}
-    if formats is not None:
-        out["formats"] = formats
-    if extra_output:
-        out.update(extra_output)
+def _cfg(tmp_path, blender=None, viewer=None, extra_export=None):
+    exp = {"objects": [{"type": "volume", "log": True}]}
+    if blender is not None:
+        exp["blender"] = blender
+    if viewer is not None:
+        exp["viewer"] = viewer
+    if extra_export:
+        exp.update(extra_export)
     return {
         "snapshot": {"name": "Cloud", "input": {"dir": str(tmp_path / "Data"), "pattern": "*.hdf5"}},
         "loading": {"type": "volume", "layout": "levels"},
-        "export": {"output": out, "objects": [{"type": "volume", "log": True}]},
+        "export": exp,
     }
 
 
-def test_check_rejects_invalid_formats(tmp_path):
+def test_check_requires_at_least_one_target_and_validates_fields(tmp_path):
     (tmp_path / "Data").mkdir()
-    for bad in ([], ["pdf"], "html", ["html", "html"]):
-        problems = pipeline.check(_cfg(tmp_path, formats=bad))
-        assert any("export.output.formats" in p for p in problems), f"Expected error for {bad!r}, got {problems}"
-    for good in (["blender"], ["html"], ["blender", "html"]):
-        assert pipeline.check(_cfg(tmp_path, formats=good)) == []
+    # Neither blender nor viewer enabled
+    assert any("at least one" in p for p in pipeline.check(_cfg(tmp_path)))
+    assert any("at least one" in p for p in pipeline.check(
+        _cfg(tmp_path, blender={"dir": "Output", "enabled": False}, viewer={"dir": "Viewer", "enabled": False})))
+    # Valid combinations
+    assert pipeline.check(_cfg(tmp_path, blender={"dir": str(tmp_path / "Output")})) == []
+    assert pipeline.check(_cfg(tmp_path, viewer={"dir": str(tmp_path / "Viewer")})) == []
+    assert pipeline.check(_cfg(tmp_path, blender={"dir": str(tmp_path / "Output")},
+                               viewer={"dir": str(tmp_path / "Viewer"), "res": 64, "every": 2})) == []
+    # Invalid viewer.res / viewer.every / workers
+    for bad in (0, 7, 1.5, True):
+        assert any("export.viewer.res" in p for p in pipeline.check(
+            _cfg(tmp_path, viewer={"dir": str(tmp_path / "Viewer"), "res": bad})))
+    for bad in (0, 1.5, True, None):
+        assert any("export.viewer.every" in p for p in pipeline.check(
+            _cfg(tmp_path, viewer={"dir": str(tmp_path / "Viewer"), "every": bad})))
 
 
 def test_blender_only_writes_vdb_and_no_viewer(tmp_path, amr_snapshots):
     pytest.importorskip("openvdb")
     amr_snapshots((0,))
-    pipeline.run(_cfg(tmp_path, formats=["blender"]))
+    pipeline.run(_cfg(tmp_path, blender={"dir": str(tmp_path / "Output")}))
     out = tmp_path / "Output"
     assert (out / "Cloud_level_0" / "Cloud_level_0_0000.vdb").exists()
     assert (out / "Cloud_level_0" / "Cloud_level_0_0000.vdb.json").exists()
-    assert not (out / "Viewer").exists()
+    assert not (tmp_path / "Viewer").exists()
 
 
-def test_html_only_works_without_openvdb(tmp_path, amr_snapshots, monkeypatch):
+def test_viewer_only_works_without_openvdb(tmp_path, amr_snapshots, monkeypatch):
     amr_snapshots((0, 1))
     monkeypatch.setitem(sys.modules, "openvdb", None)
     (tmp_path / "blender.json").write_text(json.dumps({"title": "HTML Only Cloud"}))
     p = tmp_path / "pipeline.json"
-    p.write_text(json.dumps(_cfg(tmp_path, formats=["html"])))
+    p.write_text(json.dumps(_cfg(tmp_path, viewer={"dir": str(tmp_path / "Viewer")})))
 
     res = pipeline.run(str(p))
-    out = tmp_path / "Output"
-    assert not (out / "Cloud_level_0" / "Cloud_level_0_0000.vdb").exists()
-    assert (out / "Cloud_level_0" / "Cloud_level_0_0000.npz").exists()
-    assert (out / "Cloud_level_0" / "Cloud_level_0_0000.vdb.json").exists()
-    assert (out / "Viewer" / "index.html").exists()
-    assert (out / "Viewer" / "data.json").exists()
-    view = json.loads((out / "Viewer" / "blender.json").read_text())
+    vdir = tmp_path / "Viewer"
+    assert not (vdir / "Cloud_level_0" / "Cloud_level_0_0000.vdb").exists()
+    assert (vdir / "Cloud_level_0" / "Cloud_level_0_0000.npz").exists()
+    assert (vdir / "Cloud_level_0" / "Cloud_level_0_0000.vdb.json").exists()
+    assert (vdir / "index.html").exists()
+    assert (vdir / "data.json").exists()
+    view = json.loads((vdir / "blender.json").read_text())
     assert view["title"] == "HTML Only Cloud"
-    assert res["viewer_path"] == str(out / "Viewer" / "index.html")
+    assert res["viewer_path"] == str(vdir / "index.html")
 
-    # resume works in HTML-only mode (checks .npz + .vdb.json when .vdb is absent)
-    res2 = pipeline.run(str(p), export={"output": {"resume": True}})
+    # resume works in viewer-only mode (checks .npz + .vdb.json when .vdb is absent)
+    res2 = pipeline.run(str(p), export={"resume": True})
     assert res2["resumed_frames"] == [0, 1]
 
 
-def test_blender_and_html_writes_both(tmp_path, amr_snapshots):
+def test_blender_and_viewer_writes_both(tmp_path, amr_snapshots):
     pytest.importorskip("openvdb")
     amr_snapshots((0,))
-    pipeline.run(_cfg(tmp_path, formats=["blender", "html"]))
+    pipeline.run(_cfg(tmp_path, blender={"dir": str(tmp_path / "Output")},
+                      viewer={"dir": str(tmp_path / "Viewer")}))
     out = tmp_path / "Output"
+    vdir = tmp_path / "Viewer"
     assert (out / "Cloud_level_0" / "Cloud_level_0_0000.vdb").exists()
     assert (out / "Cloud_level_0" / "Cloud_level_0_0000.vdb.json").exists()
-    assert (out / "Viewer" / "index.html").exists()
-    assert (out / "Viewer" / "data.json").exists()
+    assert (vdir / "index.html").exists()
+    assert (vdir / "data.json").exists()
 
 
 def test_missing_openvdb_with_blender_fails_before_calculation(tmp_path, amr_snapshots, monkeypatch):
@@ -109,7 +124,7 @@ def test_missing_openvdb_with_blender_fails_before_calculation(tmp_path, amr_sna
     called = []
     monkeypatch.setattr(yt, "load", lambda *a, **k: called.append(1))
     with pytest.raises(ImportError, match="openvdb"):
-        pipeline.run(_cfg(tmp_path, formats=["blender"]))
+        pipeline.run(_cfg(tmp_path, blender={"dir": str(tmp_path / "Output")}))
     assert called == []
 
 
@@ -123,57 +138,58 @@ def test_zero_frames_written_raises_error(tmp_path, monkeypatch):
 
     monkeypatch.setattr(yt, "load", broken_load)
     with pytest.raises(RuntimeError, match="No frames were written"):
-        pipeline.run(_cfg(tmp_path, formats=["html"]))
+        pipeline.run(_cfg(tmp_path, viewer={"dir": str(tmp_path / "Viewer")}))
 
 
 def _viewer_data(folder):
     return {f.name: f.read_bytes() for f in sorted((folder / "data").iterdir())}
 
 
-def test_resume_after_html_only_writes_the_vdb_files(tmp_path, amr_snapshots):
+def test_resume_after_viewer_only_writes_the_vdb_files(tmp_path, amr_snapshots):
     pytest.importorskip("openvdb")
     amr_snapshots((0, 1))
-    pipeline.run(_cfg(tmp_path, formats=["html"]))
-    res = pipeline.run(_cfg(tmp_path, formats=["blender", "html"], extra_output={"resume": True}))
+    # Viewer-only writes .npz into Output; then enabling blender with resume writes .vdb
+    pipeline.run(_cfg(tmp_path, viewer={"dir": str(tmp_path / "Output")}))
+    res = pipeline.run(_cfg(tmp_path, blender={"dir": str(tmp_path / "Output")},
+                            viewer={"dir": str(tmp_path / "Viewer")}, extra_export={"resume": True}))
     assert res["resumed_frames"] == []
     for n in (0, 1):
         assert (tmp_path / "Output" / "Cloud_level_0" / f"Cloud_level_0_{n:04d}.vdb").exists()
     # now they are there, so a second resume has nothing to do
-    res = pipeline.run(_cfg(tmp_path, formats=["blender"], extra_output={"resume": True}))
+    res = pipeline.run(_cfg(tmp_path, blender={"dir": str(tmp_path / "Output")}, extra_export={"resume": True}))
     assert res["resumed_frames"] == [0, 1]
 
 
-def test_html_only_rerun_ignores_old_vdb_files(tmp_path, amr_snapshots):
+def test_viewer_only_rerun_ignores_old_vdb_files(tmp_path, amr_snapshots):
     pytest.importorskip("openvdb")
     amr_snapshots((0,))
-    pipeline.run(_cfg(tmp_path, formats=["blender", "html"]))
-    old = _viewer_data(tmp_path / "Output" / "Viewer")
-    changed = _cfg(tmp_path, formats=["html"])
+    pipeline.run(_cfg(tmp_path, blender={"dir": str(tmp_path / "Output")},
+                      viewer={"dir": str(tmp_path / "Output")}))
+    old = _viewer_data(tmp_path / "Output")
+    changed = _cfg(tmp_path, viewer={"dir": str(tmp_path / "Output")})
     changed["export"]["objects"][0]["log"] = False
     pipeline.run(changed)
-    rerun = _viewer_data(tmp_path / "Output" / "Viewer")
-    changed["export"]["output"]["dir"] = str(tmp_path / "Clean")
+    rerun = _viewer_data(tmp_path / "Output")
+    changed["export"]["viewer"]["dir"] = str(tmp_path / "Clean")
     pipeline.run(changed)
-    assert rerun == _viewer_data(tmp_path / "Clean" / "Viewer") != old
+    assert rerun == _viewer_data(tmp_path / "Clean") != old
 
 
-def test_check_html_needs_a_volume_object(tmp_path):
+def test_check_viewer_needs_a_volume_object(tmp_path):
     (tmp_path / "Data").mkdir()
-    cfg = _cfg(tmp_path, formats=["html"])
+    cfg = _cfg(tmp_path, viewer={"dir": str(tmp_path / "Viewer")})
     cfg["calculation"] = [{"op": "isosurface", "field": "density", "threshold": 1.0}]
     cfg["export"]["objects"] = [{"type": "surface"}]
     assert any("needs a \"volume\" object" in p for p in pipeline.check(cfg))
-    cfg["export"]["output"]["formats"] = ["blender"]
+    cfg["export"].pop("viewer")
+    cfg["export"]["blender"] = {"dir": str(tmp_path / "Output")}
     assert pipeline.check(cfg) == []
 
 
-def test_html_every_keeps_every_nth_snapshot_in_the_page(tmp_path, amr_snapshots):
+def test_viewer_every_keeps_every_nth_snapshot_in_the_page(tmp_path, amr_snapshots):
     amr_snapshots(range(5))
-    cfg = _cfg(tmp_path, formats=["html"], extra_output={"html_every": 2})
+    cfg = _cfg(tmp_path, viewer={"dir": str(tmp_path / "Viewer"), "every": 2})
     res = pipeline.run(cfg)
     assert len(res["exports"]) == 5                    # the output itself keeps every snapshot
-    data = json.loads((tmp_path / "Output" / "Viewer" / "data.json").read_text())
+    data = json.loads((tmp_path / "Viewer" / "data.json").read_text())
     assert [f["snap"] for f in data["frames"]] == [0, 2, 4]
-    for bad in (0, 1.5, True, None):
-        cfg["export"]["output"]["html_every"] = bad
-        assert any("html_every" in p for p in pipeline.check(cfg))
