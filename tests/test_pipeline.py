@@ -425,6 +425,26 @@ def test_field_lines_end_to_end_exports_density_only_vdb_and_tracked_lines(tmp_p
     assert list(seq["field_ranges"]["Star_Formation"]) == ["density"]
 
 
+def test_auto_threshold_does_not_track_the_first_snapshot_twice(tmp_path, snapshots):
+    snapshots("amr_mhd", numbers=(0, 1))
+    B, V = [[f"{f}_{a}" for a in "xyz"] for f in ("magnetic_field", "velocity")]
+    lines = {"op": "field_lines", "magnetic_field": B, "velocity": V, "steps_per_radius": 30, "points_per_line": 24,
+             "sets": [{"name": "Cloud", "radius": 0.6, "seeds": 8, "dense_seeds": 0.25}]}
+
+    def run(folder, *more, objects=()):
+        cfg = _cfg(tmp_path, loading={"type": "volume", "layout": "levels", "fields": ["density", *B, *V]},
+                   calculation=[lines, *more], objects=[{"type": "lines", "name": "L"}, *objects],
+                   output={"dir": str(tmp_path / folder)})
+        pipeline.run(cfg)
+        seq = json.load(open(tmp_path / folder / "sequence.json"))
+        assert "_line_trackers" not in seq["context"]
+        return [f["facts"]["L"] for f in seq["frames"]]
+
+    alone = run("Alone")
+    both = run("Both", {"op": "isosurface", "field": "density", "as": "s"}, objects=[{"type": "surface", "surface": "s"}])
+    assert both == alone
+
+
 def test_deposit_and_ridges_check_reject_missing_fields(tmp_path):
     (tmp_path / "Data").mkdir()
     bad_dep = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": []},

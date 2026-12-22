@@ -457,6 +457,8 @@ def run_once_steps(cfg: dict, context: dict) -> None:
     data = _load(cfg, context, _first_snapshot(cfg))
     for step in steps[:last + 1]:
         data = run_step(data, step, context)
+    # this pass must not count as a tracked snapshot: the export starts its line trackers afresh
+    context.pop("_line_trackers", None)
 
 
 def run(config: Union[str, dict], **overrides) -> dict:
