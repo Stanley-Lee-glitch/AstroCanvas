@@ -30,3 +30,11 @@ The path is the one the Blender example renders with `VIEW=track`: the pipeline 
 it into `Output/sequence.json` (`camera_track`), with settings chosen from the data (the fly-in starts when the peak
 density has made a quarter of its rise, and lasts a third of the snapshots left). `camera.auto` in `view.json`
 overrides them (rebuild with `make_viewer.py`).
+
+## Interactive Slice & 3D Probe
+
+Volume viewers include a **Slice & Probe** section in the side panel. Enable **Slice plane** to cut an orthogonal
+`X`, `Y`, or `Z` plane through the finest available AMR level (or uniform grid) using the active colour map, with
+controls for slice position, opacity, and **Slice only** (to hide the 3D volume). Moving the cursor or clicking over
+the active slice displays a live readout of the 3D world coordinates `(x, y, z)`, AMR level, and physical field value
+(showing both `log10` and `10^v` when the field is stored in log space, plus its physical units from the sidecar).

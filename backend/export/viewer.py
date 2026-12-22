@@ -216,9 +216,15 @@ def build_volume(out_dir, manifest, vol, lines, view, out, res, inline):
         store(out, f, f"f{i:03d}", pack(q, N), inline)
         frames.append(f); index[rec["frame"]] = i
         print(f"frame {rec['frame']}: {len(boxes)} levels", flush=True)
+    first_meta = read_vdb_metadata(os.path.join(out_dir, object_files(recs[0], vol)[0]))
+    g0 = first_meta["grids"][0]
     data = dict(astrovis_viewer=2, renderer="volume", mode="amr", N=N, maxLevels=max(len(f["boxes"]) for f in frames),
-                half=frames[0]["boxes"][0][3], lo=lo, hi=hi, frames=frames, start=len(frames) - 1 if len(frames) > 1 else 0,
-                bands=read_emission_bands(out_dir, vol))
+                half=frames[0]["boxes"][0][3], lo=lo, hi=hi, log=bool(g0.get("log", False)), frames=frames,
+                start=len(frames) - 1 if len(frames) > 1 else 0, bands=read_emission_bands(out_dir, vol))
+    if g0.get("units"):
+        data["units"] = g0["units"]
+    if g0.get("field"):
+        data["field"] = g0["field"]
     auto = (view.get("camera") or {}).get("auto") or {}
     track = read_camera_track(out_dir, auto)
     if track and len(frames) > 1:
@@ -250,8 +256,11 @@ def build_glass(out_dir, manifest, vol, view, out, res, inline):
                 top = grids[l["grid"]]["range"][1]
                 rng = round(min(top, max(1.0, 1.5 * l["level"])) if l.get("mode") == "ridge" else min(1.0, top) or 1.0, 4)
                 ion = l["field"].split("_")[0]
-                layers.append(dict(field=l["field"], label=re.sub(r"^([A-Z][a-z]?)([IVX]+)$", r"\1 \2", ion),
-                                   level=l["level"], width=l["width"], range=rng))
+                ly = dict(field=l["field"], label=re.sub(r"^([A-Z][a-z]?)([IVX]+)$", r"\1 \2", ion),
+                          level=l["level"], width=l["width"], range=rng, log=bool(grids[l["grid"]].get("log", False)))
+                if grids[l["grid"]].get("units"):
+                    ly["units"] = grids[l["grid"]]["units"]
+                layers.append(ly)
         q = np.stack([zyx(quantise(downsample(arr[l["grid"]], f), 0, ly["range"])) for l, ly in zip(L, layers)])
         N = q.shape[1]
         fr = dict(label=frame_label(rec)); store(out, fr, f"f{i:03d}", pack(q, N), inline); frames.append(fr)

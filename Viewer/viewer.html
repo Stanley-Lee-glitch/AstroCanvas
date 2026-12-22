@@ -231,6 +231,7 @@ $('aside').innerHTML = `  <h2>Views</h2>
   <div class="views" id="views"></div>
   <div id="lpanel"></div>
   <div id="panel"></div>
+  <div id="spanel"></div>
   <h2>Render</h2>
   <label>Quality (steps per cell) <output id="o_qual"></output><input id="qual" type="range" min="0.5" max="4" step="0.1" value="1"></label>
   <label>Field of view <output id="o_fov"></output><input id="fov" type="range" min="15" max="90" step="1" value="${META.fov}"></label>
@@ -325,6 +326,30 @@ $('lshow')?.addEventListener('change', e => setLines(e.target.checked));
 const lon = (META.lines || []).map(() => true);
 $('lsets')?.addEventListener('click', e => { const b = e.target.closest('[data-l]'); if (!b) return; const i = +b.dataset.l;
   lon[i] = !lon[i]; b.classList.toggle('on', lon[i]); $('lauto').checked = false; req(); });
+// slice & probe panel (AMR / uniform volumes)
+let slAxis = 2;
+if (!GLASS){
+  $('spanel').innerHTML = `<h2>Slice &amp; Probe</h2>
+    <label class="chk"><input id="sl_on" type="checkbox"> Slice plane</label>
+    <div id="sl_opts" hidden>
+      <div class="views" id="sl_axes" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:8px"><button data-ax="0">X</button><button data-ax="1">Y</button><button data-ax="2" class="on">Z</button></div>
+      <label>Position <output id="o_sl_pos"></output><input id="sl_pos" type="range" min="-1" max="1" step="0.005" value="0"></label>
+      <label>Slice opacity <output id="o_sl_op"></output><input id="sl_op" type="range" min="0" max="1" step="0.02" value="0.9"></label>
+      <label class="chk"><input id="sl_only" type="checkbox"> Slice only</label>
+      <div id="probe" style="margin-top:10px;padding:8px 10px;background:#070b17;border:1px solid var(--line);border-radius:6px;font-size:12px;font-variant-numeric:tabular-nums;color:var(--dim)">Move cursor over slice to probe</div>
+    </div>`;
+  const slOut = () => { const ax = ['x','y','z'][slAxis], w = val('sl_pos') * META.half;
+    $('o_sl_pos').textContent = `${ax} = ${Math.abs(w) >= 100 || (w !== 0 && Math.abs(w) < 0.01) ? w.toExponential(2) : w.toFixed(3)}`;
+    $('o_sl_op').textContent = val('sl_op').toFixed(2); };
+  $('sl_on').addEventListener('change', e => { $('sl_opts').hidden = !e.target.checked; req(); });
+  $('sl_axes').addEventListener('click', e => { const b = e.target.closest('[data-ax]'); if (!b) return;
+    slAxis = +b.dataset.ax; $('sl_axes').querySelectorAll('button').forEach(x => x.classList.toggle('on', +x.dataset.ax === slAxis));
+    slOut(); req(); });
+  $('sl_pos').addEventListener('input', () => { slOut(); req(true); });
+  $('sl_op').addEventListener('input', () => { slOut(); req(true); });
+  $('sl_only').addEventListener('change', () => req());
+  slOut();
+}
 outputs();
 
 // ---------- shaders ----------
@@ -375,19 +400,55 @@ uniform sampler3D vA, vB; uniform float NLA, NLB, LO, HI, gain, width, r0, r1, m
 uniform vec4 bA[8], bB[8]; uniform vec3 fc;
 uniform sampler2D lineC, lineD; uniform float hasL;
 uniform float edge;
+uniform float slOn, slPos, slOp, slOnly, cmMin, cmMax; uniform int slAxis;
 uniform highp sampler2D lut;   // emission of all bands vs normalised log density (LO..HI), built in JS by bandLUT()
+uniform sampler2D cmapLut;     // 256x1 active colormap for the slice plane
 float m(float q){ return 1.0 - smoothstep(0.80, 0.95, q); }
 vec3 emit(float r){             // one table read instead of a Gaussian per band per sample (interpolated by hand: float textures need not filter)
   float x = clamp(r, 0.0, 1.0) * ${LUTN - 1}.0; int i = min(int(x), ${LUTN - 2});
   return mix(texelFetch(lut, ivec2(i, 0), 0).rgb, texelFetch(lut, ivec2(i + 1, 0), 0).rgb, x - float(i)); }
 float qbox(vec3 p, vec4 b){ vec3 a = abs(p - b.xyz); return max(max(a.x,a.y),a.z) / b.w; }
+float sampleVal(vec4 bx[8], float NL, sampler3D vol, vec3 p){
+  for (int l = 7; l >= 0; l--){
+    if (float(l) < NL && qbox(p, bx[l]) <= 1.0){
+      vec3 t = (p - bx[l].xyz) / (2.0 * bx[l].w) + 0.5;
+      t.z = (float(l) + clamp(t.z, 0.5/N, 1.0 - 0.5/N)) / NL;
+      return textureLod(vol, t, 0.0).r;
+    }
+  }
+  return 0.0; }
 ${frameFn('A')}
 ${frameFn('B')}
 void main(){
   vec3 dir = rayDir(); float a, z;
-  vec3 acc = vec3(0), accB = vec3(0);
   vec4 LC = hasL > 0.5 ? textureLod(lineC, uv*0.5 + 0.5, 0.0) : vec4(0); float dL = hasL > 0.5 ? textureLod(lineD, uv*0.5 + 0.5, 0.0).r : 1e9;
-  if (box(a, z, dir)){
+  // orthogonal slice plane intersection
+  float tS = 1e9; vec4 SC = vec4(0);
+  if (slOn > 0.5){
+    float dirC = slAxis == 0 ? dir.x : (slAxis == 1 ? dir.y : dir.z);
+    float eyeC = slAxis == 0 ? eye.x : (slAxis == 1 ? eye.y : eye.z);
+    if (abs(dirC) > 1e-6){
+      float ts = (slPos - eyeC) / dirC;
+      if (ts > 0.0){
+        vec3 ps = eye + ts * dir;
+        if (all(lessThanEqual(abs(ps), vec3(H)))){
+          tS = ts;
+          float r = 0.0;
+          if (mixT < 0.999) r += (1.0 - mixT) * sampleVal(bA, NLA, vA, ps);
+          if (mixT > 0.001) r += mixT * sampleVal(bB, NLB, vB, ps);
+          float v = LO + r * (HI - LO);
+          float u = clamp((v - cmMin) / max(cmMax - cmMin, 1e-6), 0.0, 1.0);
+          vec3 sc = textureLod(cmapLut, vec2(u, 0.5), 0.0).rgb;
+          vec2 bp = slAxis == 0 ? ps.yz : (slAxis == 1 ? ps.xz : ps.xy);
+          if (H - max(abs(bp.x), abs(bp.y)) < H * 0.008) sc = mix(sc, vec3(0.85, 0.9, 1.0), 0.5);
+          SC = vec4(pow(sc, vec3(2.2)) * slOp, slOp);
+        }
+      }
+    }
+  }
+  vec3 acc0 = vec3(0), acc1 = vec3(0), acc2 = vec3(0);
+  float d1 = min(dL, tS), d2 = max(dL, tS);
+  if (!(slOn > 0.5 && slOnly > 0.5) && box(a, z, dir)){
     // nothing is drawn beyond the fade radius r1 around fc, so march only where the ray is inside that sphere
     vec3 oc = eye - fc; float bq = dot(oc, dir), dq = bq*bq - dot(oc, oc) + r1*r1;
     if (dq > 0.0){ float sq = sqrt(dq); a = max(a, -bq - sq); z = min(z, -bq + sq); } else z = a;
@@ -406,12 +467,17 @@ void main(){
         e *= mix(1.0, 1.0 - edge + edge * (0.2 + 3.0 * rim*rim*rim), s);
       }
       float ds = min(cell, 2.0*H/N) / qual;
-      if (t < dL) acc += e * f * ds; else accB += e * f * ds;
+      if (t < d1) acc0 += e * f * ds; else if (t < d2) acc1 += e * f * ds; else acc2 += e * f * ds;
       t += ds;
     }
   }
-  vec3 vf = 1.0 - exp(-acc * gain), vb = 1.0 - exp(-accB * gain);
-  vec3 c = vf + (1.0 - vf) * (LC.rgb + (1.0 - LC.a) * vb);
+  vec3 v0 = 1.0 - exp(-acc0 * gain), v1 = 1.0 - exp(-acc1 * gain), v2 = 1.0 - exp(-acc2 * gain);
+  vec4 S1 = dL < tS ? LC : SC, S2 = dL < tS ? SC : LC;
+  vec3 c = v2;
+  c = S2.rgb + (1.0 - S2.a) * c;
+  c = v1 + (1.0 - v1) * c;
+  c = S1.rgb + (1.0 - S1.a) * c;
+  c = v0 + (1.0 - v0) * c;
   o = vec4(pow(c, vec3(1.0/2.2)), 1.0); }`;
 const LINE_VS = `#version 300 es
 in vec3 pos0; in vec3 pos1; in vec3 tng0; in vec3 tng1; in float side; in vec2 bv2; in float taper; in vec2 al2;
@@ -590,8 +656,8 @@ function drawLines(w, h){
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   return L; }
 
-// ---------- band emission table (FS_AMR emit): rebuilt only when a band setting changes ----------
-const lutTex = GLASS ? null : gl.createTexture(); let lutKey = '';
+// ---------- band emission table (FS_AMR emit) + slice colormap LUT ----------
+const lutTex = GLASS ? null : gl.createTexture(), cmapTex = GLASS ? null : gl.createTexture(); let lutKey = '';
 function bandLUT(){
   const B = META.bands, wd = val('width'), sh = val('shift'), sl = val('slope'), c0 = Math.min(...B.centers);
   const key = [on.join(), $('cmap')?.value, wd, sh, sl].join('|'); if (key === lutKey) return; lutKey = key;
@@ -603,7 +669,14 @@ function bandLUT(){
     d[k*4+3] = 1; }
   gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, lutTex);
   for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.NEAREST);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, LUTN, 1, 0, gl.RGBA, gl.FLOAT, d); }
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, LUTN, 1, 0, gl.RGBA, gl.FLOAT, d);
+  const cm = new Uint8Array(256*4);
+  for (let k = 0; k < 256; k++){ const col = cmap(k / 255);
+    cm[k*4] = Math.round(col[0]*255); cm[k*4+1] = Math.round(col[1]*255); cm[k*4+2] = Math.round(col[2]*255); cm[k*4+3] = 255; }
+  gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, cmapTex);
+  for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.LINEAR);
+  for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, cm); }
 
 // ---------- camera ----------
 const v0 = VIEWS[Object.keys(VIEWS)[0]];
@@ -748,7 +821,7 @@ async function upload(s, i){
     const [ifmt, fmt] = GLASS ? [gl.RGBA8, gl.RGBA] : [gl.R8, gl.RED];
     if (slot[s].depth === depth) gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, N, N, depth, fmt, gl.UNSIGNED_BYTE, r.raw);
     else { gl.texImage3D(gl.TEXTURE_3D, 0, ifmt, N, N, depth, 0, fmt, gl.UNSIGNED_BYTE, r.raw); slot[s].depth = depth; }
-    slot[s].frame = i; slot[s].hist = r.hist;
+    slot[s].frame = i; slot[s].hist = r.hist; slot[s].raw = r.raw;
   }
   if (s === 0 && !GLASS && hist !== slot[0].hist){ hist = slot[0].hist; drawHist(); }
 }
@@ -872,6 +945,14 @@ function draw(){
   const fr = val('fade') * cam.dist; gl.uniform1f(u('r0'), fr*0.46); gl.uniform1f(u('r1'), fr);
   gl.uniform3fv(u('fc'), cam.target);
   bandLUT(); gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, lutTex); gl.uniform1i(u('lut'), 4);
+  gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, cmapTex); gl.uniform1i(u('cmapLut'), 5);
+  gl.uniform1f(u('slOn'), $('sl_on')?.checked ? 1 : 0);
+  gl.uniform1i(u('slAxis'), slAxis);
+  gl.uniform1f(u('slPos'), ($('sl_pos') ? val('sl_pos') : 0) * META.half);
+  gl.uniform1f(u('slOp'), $('sl_op') ? val('sl_op') : 0.9);
+  gl.uniform1f(u('slOnly'), $('sl_only')?.checked ? 1 : 0);
+  gl.uniform1f(u('cmMin'), META.bands?.vmin ?? META.lo);
+  gl.uniform1f(u('cmMax'), META.bands?.vmax ?? META.hi);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
 
@@ -901,10 +982,45 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]);
   drag = {x:e.clientX, y:e.clientY, pan: e.button === 2 || e.shiftKey}; });
 cv.addEventListener('pointerup', e => { ptrs.delete(e.pointerId); drag = null; });
+function probeAt(clientX, clientY){
+  if (GLASS || !$('sl_on')?.checked || slot[0].frame < 0 || !slot[0].raw) return;
+  const rect = cv.getBoundingClientRect();
+  const u = ((clientX - rect.left) / rect.width) * 2 - 1, v = 1 - ((clientY - rect.top) / rect.height) * 2;
+  const aspect = rect.width / Math.max(1, rect.height), tanf = Math.tan(val('fov') * Math.PI / 360);
+  const {eye, fw, rt, up} = basis();
+  const d = [0, 1, 2].map(k => fw[k] + u * aspect * tanf * rt[k] + v * tanf * up[k]);
+  const dn = Math.hypot(...d) || 1, dir = d.map(x => x / dn);
+  const slPos = val('sl_pos') * META.half;
+  if (Math.abs(dir[slAxis]) < 1e-6){ $('probe').textContent = 'Cursor outside slice plane'; return; }
+  const ts = (slPos - eye[slAxis]) / dir[slAxis];
+  if (ts <= 0){ $('probe').textContent = 'Cursor outside slice plane'; return; }
+  const p = [0, 1, 2].map(k => eye[k] + ts * dir[k]);
+  if (Math.max(Math.abs(p[0]), Math.abs(p[1]), Math.abs(p[2])) > META.half){ $('probe').textContent = 'Cursor outside slice plane'; return; }
+  const N = META.N, boxes = F[slot[0].frame].boxes, raw = slot[0].raw;
+  let q = 0, hitLvl = 0;
+  for (let l = boxes.length - 1; l >= 0; l--){
+    const [cx, cy, cz, hw] = boxes[l];
+    if (Math.abs(p[0] - cx) <= hw && Math.abs(p[1] - cy) <= hw && Math.abs(p[2] - cz) <= hw){
+      const ix = Math.min(N - 1, Math.max(0, Math.floor(((p[0] - cx) / (2 * hw) + 0.5) * N)));
+      const iy = Math.min(N - 1, Math.max(0, Math.floor(((p[1] - cy) / (2 * hw) + 0.5) * N)));
+      const iz = Math.min(N - 1, Math.max(0, Math.floor(((p[2] - cz) / (2 * hw) + 0.5) * N)));
+      q = raw[(l * N + iz) * N * N + iy * N + ix]; hitLvl = l; break;
+    }
+  }
+  const valPhys = META.lo + (q / 255) * (META.hi - META.lo);
+  const fmt = x => Math.abs(x) >= 100 || (x !== 0 && Math.abs(x) < 0.01) ? x.toExponential(3) : x.toFixed(3);
+  const uStr = META.units ? ' ' + META.units : '';
+  const valLine = META.log
+    ? `log₁₀ = ${valPhys.toFixed(3)} · 10^v = ${(10 ** valPhys).toExponential(3)}${uStr}`
+    : `value = ${fmt(valPhys)}${uStr}`;
+  $('probe').innerHTML = `<div>(${fmt(p[0])}, ${fmt(p[1])}, ${fmt(p[2])}) · L${hitLvl}</div><div style="color:var(--ink);margin-top:2px">${valLine}</div>`;
+}
+cv.addEventListener('click', e => probeAt(e.clientX, e.clientY));
 cv.addEventListener('pointermove', e => {
   if (ptrs.size === 2 && ptrs.has(e.pointerId)){ const [a,b] = [...ptrs.values()]; const da = Math.hypot(a[0]-b[0], a[1]-b[1]);
     ptrs.set(e.pointerId, [e.clientX, e.clientY]); const [c,d] = [...ptrs.values()]; setAuto(false); cam.dist *= da / Math.max(1, Math.hypot(c[0]-d[0], c[1]-d[1])); req(true); return; }
-  if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
+  if (!drag){ probeAt(e.clientX, e.clientY); return; }
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
   if (drag.pan){ setAuto(false); const {rt, up} = basis(), k = cam.dist * 0.0015; cam.target = cam.target.map((v,i) => v - rt[i]*dx*k + up[i]*dy*k); }
   else { cam.yaw -= dx*0.006; cam.pitch = Math.max(-1.55, Math.min(1.55, cam.pitch + dy*0.006)); }
   req(true); });
