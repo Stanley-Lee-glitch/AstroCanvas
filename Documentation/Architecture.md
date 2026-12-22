@@ -174,6 +174,7 @@ which frames are done.
 | `objects` | name, type and kind (`volume`, `surface`, `points`, ...) of each export object |
 | `field_ranges` | global min/max of every written field, per layer; `field` and `field_range` too when there is only one |
 | `camera_track` | when frames have an AMR `core`: the core-following camera track of the whole run, per frame `target` and fly-in `progress` (0..1), with its settings (`form_value`, `zoom_snapshots`, `smooth_snapshots`) chosen from the data (`auto`); Blender and the web viewer read it and can override the settings |
+| `auto_camera` | the automatic camera: per frame `target` and `view` (half the height to show), from the `focus` fact of each frame; used when `blender.json` sets no camera distances |
 | `object_name`, `kind`, `context` | the pipeline's name, `"pipeline"`, and what setup plugins found (e.g. a fixed box centre) |
 | `snapshot_step`, `missing_snapshot_numbers`, `failed_frames`, `unfilled_frames`, `irregular_gaps` | Gap bookkeeping |
 | `export` | The export call: `function` (`astrocanvas.run`), `arguments` (the whole pipeline, paths relative to the output folder), `written` (UTC) |

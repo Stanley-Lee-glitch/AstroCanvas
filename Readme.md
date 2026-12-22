@@ -354,7 +354,7 @@ Keys starting with `_` are comments; paths are relative to `blender.json`.
 |---|---|
 | `look_at` | `location`, `look_at`, `lens` or `fov` (vertical, degrees) |
 | `orbit` | `target`, `dist`, `elev` (degrees above the xy plane), `az` (degrees from +x), `lens` |
-| `views` | `views` (`name: [distance, [fade r0, r1]]`), `view` (one of them, or `track`), `direction`; for `track` (core-tracking camera, along `Output/sequence.json` `camera_track`): `far`, `near`, and to override the automatic track `form_value`, `zoom_snapshots`, `smooth_snapshots` |
+| `views` | `views` (`name: [distance, [fade r0, r1]]`), `view` (one of them, or `track`), `direction`; for `track` (core-tracking camera, along `Output/sequence.json` `camera_track`): `far`, `near`, and to override the automatic track `form_value`, `zoom_snapshots`, `smooth_snapshots`; with none of `views`, `far`, `near`, `keyframes`, `form_value`, `zoom_snapshots`, `smooth_snapshots` the automatic camera is used, with `zoom` (times its distance: `2` = twice as far), `fade_ratio` (width of the edge fade, `0.3`), `fov` (`35`); `track`: `"auto"` or `"core"` forces one |
 
 **`objects`** (one entry per object, `"type"` picks it; every object takes `"enabled": false`)
 
@@ -389,7 +389,7 @@ The page reads the same `blender.json`, so bands and shells are set once.
 |---|---|
 | density bands | the `material` of the first `volume` object: `levels`, `count`, `width`, `cmap`, `cmap_range`, `cmap_start`, `amplitude {base, slope}`; a missing key is automatic from the data |
 | glass shells | the `glass_bands` object: `layers` (`color`, `gain`, `fade_faces`, `width`, `enabled`), `tone`, `fade` |
-| moving camera | `camera`: `views`, `direction`, `fov`, `far`, `near`, `keyframes`, and `form_value`, `zoom_snapshots`, `smooth_snapshots` (these three need a rebuild) |
+| moving camera | `camera`: `views`, `direction`, `fov`, `far`, `near`, `keyframes`, and `form_value`, `zoom_snapshots`, `smooth_snapshots` (these three need a rebuild); `track` and `zoom` for the automatic camera |
 
 **The `html` block** (only for the page; Blender ignores it; where both say something, `html` wins)
 
@@ -519,7 +519,13 @@ snapshot to snapshot and the line is traced again, so the page moves the same li
 `Example/Star_Formation/blender.json`, off by default). Their look (tube radius, |B| colour range) is set in
 `blender.json`.
 
-The Star Formation animation opens with an **Auto camera** (button or `C`): the camera frames the cloud, flies in
+**Automatic camera.** The pipeline chooses where to look and how close for every snapshot, from the data, and stores
+it in `Output/sequence.json` (`auto_camera`). The page and Blender use it when `blender.json` sets no camera distances,
+so new data needs no camera settings. Any of `views`, `far`, `near`, `keyframes`, `form_value`, `zoom_snapshots` or
+`smooth_snapshots` in `blender.json` `camera` switches to your own camera. To keep the automatic one but stand further
+back or closer, set only `"camera": {"zoom": 1.5}` (1.5 times the distance).
+
+The Star Formation example sets its distances by hand. It opens with **Moving camera** (button or `C`): the camera frames the cloud, flies in
 as the core collapses and follows it, the same path as the Blender example's `camera.view` `track`. The pipeline
 computes that track once per run and writes it into `Output/sequence.json` (`camera_track`), with settings chosen
 from the data: the fly-in starts when the peak density has made a quarter of its rise from the first frame to its

@@ -73,6 +73,23 @@ frames = setup_volume_animation("Output", material=amr_level_band_material(bands
 
 - VDB objects keep the world coordinates written by the exporter (`export.space` in pipeline.json); there is no auto-scaling on import.
 
+## Automatic camera
+
+`backend/calculate/auto_camera.py` chooses where to look and how close, for any volume, with no settings:
+
+1. **Per snapshot** (`volume_ladder`, stored as the frame fact `focus`): spheres shrinking onto the mass, and spheres growing
+   from the densest point. Each sphere gets a value for the detail seen in it: how much the logarithm of the projected
+   brightness varies, at four scales, along x, y and z. Spheres too small for the grid are marked down.
+2. **Per run** (`sequence_auto_camera`): the path through those spheres with the most detail, where zooming and panning
+   have a price, then smoothed.
+
+The result is `auto_camera` in `sequence.json`: per frame the `target` and `view`, half the height the camera should see.
+The distance is `view / tan(fov / 2)`, times `camera.zoom`. `camera_mode(camera)` decides between this camera and the
+hand-set one (see [blender.json](blender_json.md#camera)).
+
+It frames the main structure. With several separate objects (two jets, say) it may choose one of them, and very coarse
+grids stay wide; set `zoom` or `views` there. Glass-shell volumes do not get an automatic camera.
+
 ## Core-tracking camera
 
 For AMR level exports (a `volume` layer on data loaded with `layout: "levels"`), each level sidecar stores the
@@ -92,10 +109,10 @@ track, so both move the same way.
 Returns `{"form_value", "zoom_snapshots", "smooth_snapshots", "auto", "formed_frame", "frames": {frame: {"target", "progress"}}}`,
 where `progress` goes from 0 (looking at the box centre) to 1 (locked on the core), and `auto` lists the settings chosen from the data.
 
-### ```setup_core_tracking_camera(track, far=(165.0, (22.0, 48.0)), near=(2.6, (0.9, 1.6)), direction=(1.0, 0.75, 0.6), zoom=True, camera=None) -> dict```
+### ```setup_core_tracking_camera(track, far=(165.0, (22.0, 48.0)), near=(2.6, (0.9, 1.6)), direction=(1.0, 0.75, 0.6), zoom=True, camera=None, fade_ratio=None) -> dict```
 
 Keyframes the scene camera (or `camera`) along a track `{frame: {"center", "progress"}}`. `far` and `near` are `(camera distance, (fade r0, fade r1))`
-before formation and once locked on; with `zoom=True` both are interpolated in log space while the camera locks on,
+before formation and once locked on (a track with its own `"distance"` per frame, like the automatic camera's, uses that instead); with `zoom=True` both are interpolated in log space while the camera locks on,
 with `zoom=False` the camera keeps the `far` distance and only re-aims. The camera looks along `-direction`. The clip
 start follows the distance, and Eevee's volumetric range follows it through a frame-change handler.
 

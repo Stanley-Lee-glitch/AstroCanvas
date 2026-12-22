@@ -54,6 +54,8 @@ import numpy as np
 from scipy import ndimage
 
 from .vdb import (
+    data_bounds,
+    space_transform,
     prepare_values,
     read_emission_bands,
     read_sequence_manifest,
@@ -62,6 +64,7 @@ from .vdb import (
     write_sequence_manifest,
     write_volume,
 )
+from ..calculate.auto_camera import sequence_auto_camera, volume_ladder
 from ..calculate.camera_path import TRACK_KEYS, read_camera_track
 
 VIEWER_HTML = pathlib.Path(__file__).resolve().parents[2] / "Viewer" / "viewer.html"
@@ -269,6 +272,11 @@ def build_volume(out_dir, manifest, vol, lines, view, out, res, inline):
         data["autocam"] = {k: track[k] for k in ("form_value", "zoom_snapshots", "smooth_snapshots", "auto")}
         data["autocam"]["path"] = [track["frames"][r["frame"]]["target"] + [track["frames"][r["frame"]]["progress"]]
                                    for r in recs]
+    auto = {int(f): c for f, c in ((manifest.get("auto_camera") or {}).get("frames") or {}).items()}
+    if all(r["frame"] in auto for r in recs):
+        data["autoview"] = [auto[r["frame"]]["target"] + [auto[r["frame"]]["view"]] for r in recs]
+        # half of the real data box: "half" above is the drawn cube, which is wider when the grid is coarser than res
+        data["autobox"] = max(r["facts"][vol]["focus"]["half"] for r in recs)
     if lines:
         data["lines"], defaults = line_sets(out_dir, manifest, lines, index)
         given = {v.get("id"): v for v in view.get("lines", [])}
@@ -586,6 +594,11 @@ def view(ds, field=None, vtype="gas", ptype="gas", layout="auto", res=128, log=T
                 "files": rel_files,
             }],
         }
+        s, shift = space_transform(*data_bounds(vol_data), {"center": True, "fit": 100.0})
+        focus = volume_ladder(vol_data, fname, s, shift)
+        if focus:
+            manifest["frames"][0]["facts"] = {obj_name: {"focus": focus}}
+            manifest["auto_camera"] = sequence_auto_camera(manifest)
         write_sequence_manifest(data_dir, manifest)
         index_path = build(data_dir, viewer_dir, res=res, inline=True)
         html_text = index_path.read_text(encoding="utf-8")

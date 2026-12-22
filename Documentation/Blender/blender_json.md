@@ -42,7 +42,20 @@ in the order they are listed, after the camera.
 |---|---|
 | `look_at` | `location`, `look_at`, `lens` or `fov` (vertical, degrees) |
 | `orbit` | `target`, `dist`, `elev` (degrees above the xy plane), `az` (degrees from +x), `lens` |
-| `views` | `views` (`name: [distance, [fade r0, r1]]`), `view` (one of them, or `track`), `direction`; for `track` (core-tracking camera along `Output/sequence.json` `camera_track`, which the pipeline computes with settings chosen from the data): `far`, `near`, and `form_value`, `zoom_snapshots`, `smooth_snapshots` to override the automatic settings |
+| `views` | `views` (`name: [distance, [fade r0, r1]]`), `view` (one of them, or `track`), `direction`; for `track` (core-tracking camera along `Output/sequence.json` `camera_track`, which the pipeline computes with settings chosen from the data): `far`, `near`, and `form_value`, `zoom_snapshots`, `smooth_snapshots` to override the automatic settings. Without any of these keys: the automatic camera, see below |
+
+**Automatic camera.** The pipeline stores a target and distance for every frame in `Output/sequence.json` (`auto_camera`).
+A `views` camera uses them when none of `views`, `far`, `near`, `keyframes`, `form_value`, `zoom_snapshots`,
+`smooth_snapshots` is set, and so does a `blender.json` without a `camera`. Optional keys:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `zoom` | `1` | times the automatic distance: `2` = twice as far, `0.5` = half as far |
+| `track` | from the keys above | `"auto"` or `"core"` (the core-following camera) forces one of the two |
+| `direction`, `fov` | `[1, 0.75, 0.6]`, `35` | where the camera looks from, vertical field of view in degrees |
+| `fade_ratio` | `0.3` | width of the soft edge for materials with `"fade": "camera"` |
+
+The web page reads the same keys except `fade_ratio`, which its export writes.
 
 All take `clip_start`, `clip_end`. A `views` camera also sets the fade sphere that an `amr_level_bands` material with `"fade": "camera"` uses.
 

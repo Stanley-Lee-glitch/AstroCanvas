@@ -24,7 +24,7 @@ something. (`data.json` there describes the data: rebuild it rather than edit it
 |---|---|
 | density bands | the `material` of the first `volume` object: `levels`, `count`, `width`, `cmap`, `cmap_range`, `cmap_start`, `amplitude {base, slope}`; a missing key is automatic from the data |
 | glass shells | the `glass_bands` object: `layers` (`color`, `gain`, `fade_faces`, `width`, `enabled`), `tone`, `fade` |
-| moving camera | `camera`: `views`, `direction`, `fov`, `far`, `near`, `keyframes`, and `form_value`, `zoom_snapshots`, `smooth_snapshots` (these three need a rebuild) |
+| moving camera | `camera`: `views`, `direction`, `fov`, `far`, `near`, `keyframes`, and `form_value`, `zoom_snapshots`, `smooth_snapshots` (these three need a rebuild). With none of `views`, `far`, `near`, `keyframes` or these three: the automatic camera, with `zoom` (times its distance) and `track` (`"auto"` / `"core"`) |
 
 **The `html` block** (only for the page; Blender ignores it; where both say something, `html` wins)
 
@@ -34,8 +34,8 @@ something. (`data.json` there describes the data: rebuild it rather than edit it
 | `theme` | `"night"` (`"ember"` for impacts) | page colours |
 | `camera.fov` | `35` (glass `30`, impact `25`) | vertical field of view in degrees |
 | `camera.direction` | `[1, 0.75, 0.6]` | the direction the camera looks from |
-| `camera.views` | e.g. `{"full", "mid", "inner"}` | named camera distances, one button each |
-| `camera.follow_views` | `["inner"]` when cores are stored | views that follow the collapsing core |
+| `camera.views` | automatic camera: `{"full", "mid", "close"}`, else `{"full", "mid", "inner"}` | named camera distances, one button each |
+| `camera.follow_views` | automatic camera: all but `full`, else `["inner"]` when cores are stored | views that follow the moving target |
 | `camera.start` | none | the view the page opens on: `frame` (Blender frame), `target`, `distance`, `direction`. Written by the export |
 | `camera.elevation`, `azimuth`, `distance`, `target`, `zoom_limits` | `55`, `-90`, first view, `[0, 0, 0]`, from the box size | Planet Impact: starting camera, closest and farthest zoom |
 | `lines_visible` | the `field_lines` object's `enabled` | show the magnetic field lines at start (`?bfield=0` or `1` in the URL overrides it) |
