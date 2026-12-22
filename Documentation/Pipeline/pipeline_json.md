@@ -34,7 +34,7 @@ which files  file -> data   steps, in order   one file per object per frame
 | `snapshot` | the name, which snapshot files, which frames | `{"name": "Impact", "input": {"dir": "Data", "pattern": "*.hdf5"}}` |
 | `loading` | the loader and its options | `{"type": "volume", "fields": ["density"], "layout": "levels"}` |
 | `calculation` | one ordered list of steps | `[{"op": "phase_fields"}, {"op": "impact_center", "once": true}, {"op": "deposit", ...}]` |
-| `export` | world units, where to write, and the objects | `{"space": {"scale": 100}, "output": {"dir": "Output", "formats": ["blender", "html"]}, "objects": [...]}` |
+| `export` | world units, where to write, and the objects | `{"space": {"scale": 100}, "blender": {"dir": "Output"}, "viewer": {"dir": "Viewer"}, "objects": [...]}` |
 
 Paths are relative to the folder of `pipeline.json`. Everything that is not given has a default. Keys that
 start with `_` (`"_comment"`, `"_res"`, ...) are notes and are ignored.
@@ -59,7 +59,8 @@ Planet Impact in full:
     {"op": "isosurface", "grid": "planet", "field": "condensed", "threshold": 1.0}
   ],
   "export": {
-    "output": {"dir": "Output", "formats": ["blender", "html"], "html_every": 10},
+    "blender": {"dir": "Output"},
+    "viewer": {"dir": "Viewer", "every": 10},
     "objects": [
       {"type": "volume", "name": "Impact_gas", "grid": "gas", "fields": ["vapour"]},
       {"type": "surface", "name": "Impact_surface"},
@@ -177,7 +178,7 @@ be listed in `loading.fields`.
 | `velocity` | auto-detected from loaded fields | 3 loaded fields for gas velocity, needed when `track` is `true`, e.g. `["velocity_x", "velocity_y", "velocity_z"]` |
 | `density` | `"density"` | loaded field used to find the densest cell, which the small-scale lines are placed around |
 | `n_lines` | `200` | number of lines, shared by all scales |
-| `track` | `true` | follow the same lines over time (needs `export.output.workers` 1); `false`: new lines in every snapshot |
+| `track` | `true` | follow the same lines over time (needs `export.workers` 1); `false`: new lines in every snapshot |
 | `points_per_line` | `96` | tracked lines: every line resampled to this many points, seed in the middle, closer together near the densest cell |
 | `max_jump` | `0.25` | tracked lines: a line that ends up further than this × its own size (a quarter of its length) from where the gas carried it is replaced by a new one |
 | `seed` | `1` | random seed |
@@ -193,11 +194,10 @@ ion fractions; Strömgren). Your own steps return `{name: array}` ([Plugins](Plu
 | Key | Default | Choices |
 |---|---|---|
 | `space` | none (code units) | `{"scale": s}`, `{"center": true}`, `{"fit": L}`, or a mix: `{"center": true, "fit": 1}` puts the box in [-0.5, 0.5] |
-| `output.dir` | `"Output"` | where files and `sequence.json` go |
-| `output.formats` | `["blender"]` | list from `["blender", "html"]`: `"blender"` writes `.vdb` (needs `openvdb`); `"html"` writes `.npz` (no `openvdb` needed) and builds `<output.dir>/Viewer/`; `["blender", "html"]` writes both in one run |
-| `output.html_every` | `1` | put only every N-th exported snapshot in the web page, starting from the first (`10`: every 10th), so a long run stays small. The Blender files always hold every snapshot |
-| `output.workers` | `1` | snapshots exported at once (one process each) |
-| `output.resume` | `false` | skip frames an earlier run already wrote |
+| `workers` | `1` | snapshots exported at once (one process each) |
+| `resume` | `false` | skip frames an earlier run already wrote |
+| `blender` | none | optional object `{"dir": "Output", "enabled": true}`: exports Blender assets (`.vdb`, `.h5`, `sequence.json`) to `blender.dir` (requires `openvdb` for volumes) |
+| `viewer` | none | optional object `{"dir": "Viewer", "res": null, "every": 1, "enabled": true}`: builds the standalone HTML viewer in `viewer.dir` (every N-th snapshot at resolution `res`); when `blender` is omitted or disabled, writes `.npz` instead of `.vdb` so `openvdb` is not needed. At least one of `blender` or `viewer` must be enabled |
 | `objects` | (needed) | one entry per object, below |
 
 ### `export.objects`: the full object settings

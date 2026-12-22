@@ -16,7 +16,9 @@ the work happens, plus the plugin files it uses:
                                    A step with "once": true runs only on the first snapshot,
                                    at its place in the list; what it returns goes into the
                                    context, which later steps read as "context:<key>".
-    export        data -> files    {"space": {...}, "output": {"dir", "workers", "resume"},
+    export        data -> files    {"space": {...}, "workers": 1, "resume": false,
+                                    "blender": {"dir": "Output"},
+                                    "viewer": {"dir": "Viewer", "res": 128, "every": 1},
                                     "objects": [one entry per object: "volume" (VDB),
                                                 "surface" (mesh .h5), "particles" (.h5),
                                                 "lines" (.h5)]}
@@ -27,7 +29,7 @@ A minimal pipeline:
 
     {"snapshot": {"input": {"dir": "Data", "pattern": "*.athdf"}},
      "loading":  {"type": "volume", "fields": ["density"], "layout": "levels"},
-     "export":   {"objects": [{"type": "volume", "log": true}]}}
+     "export":   {"blender": {"dir": "Output"}, "objects": [{"type": "volume", "log": true}]}}
 
 Everything not given has a default (``DEFAULTS`` below and each plugin's ``options``).
 ``check(config)`` lists every problem before anything runs.
@@ -127,7 +129,8 @@ def load_plugin_file(path: str) -> None:
 # Settings
 # ==================================================================
 
-EXPORT_FORMATS = ("blender", "html")
+BLENDER_DEFAULTS = {"dir": "Output", "enabled": True}
+VIEWER_DEFAULTS = {"dir": "Viewer", "res": None, "every": 1, "enabled": True}
 
 DEFAULTS = {
     "plugins": [],
@@ -140,12 +143,15 @@ DEFAULTS = {
     "calculation": [],
     "export": {
         "space": {},
-        "output": {"dir": "Output", "workers": 1, "resume": False, "formats": ["blender"], "html_every": 1,
-                   "viewer": {"res": None, "every": 1}},
+        "workers": 1,
+        "resume": False,
+        "blender": None,
+        "viewer": None,
         "objects": [],
     },
 }
-SECTION_KEYS = {"snapshot": ("name", "input", "frames"), "export": ("space", "output", "objects")}
+SECTION_KEYS = {"snapshot": ("name", "input", "frames"),
+                "export": ("space", "workers", "resume", "blender", "viewer", "objects")}
 
 
 def _merge(defaults: dict, given: dict) -> dict:
@@ -177,11 +183,16 @@ def load_config(config: Union[str, dict], overrides: Optional[dict] = None) -> d
     absolute = lambda p: p if p is None or os.path.isabs(p) else os.path.normpath(os.path.join(base, p))
     snap, exp = cfg["snapshot"], cfg["export"]
     snap["input"]["dir"] = absolute(snap["input"]["dir"])
-    exp["output"]["dir"] = absolute(exp["output"]["dir"])
+    if isinstance(exp.get("blender"), dict):
+        exp["blender"] = _merge(BLENDER_DEFAULTS, exp["blender"])
+        exp["blender"]["dir"] = absolute(exp["blender"]["dir"])
+    if isinstance(exp.get("viewer"), dict):
+        exp["viewer"] = _merge(VIEWER_DEFAULTS, exp["viewer"])
+        exp["viewer"]["dir"] = absolute(exp["viewer"]["dir"])
     cfg["plugins"] = [_plugin_path(p, absolute) for p in cfg["plugins"]]
     cfg["_base"] = base
     if snap["name"] is None:
-        snap["name"] = os.path.basename(os.path.dirname(exp["output"]["dir"].rstrip(os.sep))) or "Object"
+        snap["name"] = os.path.basename(os.path.dirname(output_dir(cfg).rstrip(os.sep))) or "Object"
     _ensure_plugins(cfg)
     return cfg
 
@@ -208,8 +219,22 @@ def _ensure_plugins(cfg: dict) -> None:
             _loaded_plugin_files.add(p)
 
 
+def blender_enabled(cfg: dict) -> bool:
+    b = cfg["export"].get("blender")
+    return isinstance(b, dict) and bool(b.get("enabled", True))
+
+
+def viewer_enabled(cfg: dict) -> bool:
+    v = cfg["export"].get("viewer")
+    return isinstance(v, dict) and bool(v.get("enabled", True))
+
+
 def output_dir(cfg: dict) -> str:
-    return cfg["export"]["output"]["dir"]
+    if blender_enabled(cfg):
+        return cfg["export"]["blender"]["dir"]
+    if viewer_enabled(cfg):
+        return cfg["export"]["viewer"]["dir"]
+    return os.path.join(cfg.get("_base", os.getcwd()), "Output")
 
 
 def object_name(cfg: dict, i: int, obj: dict) -> str:
@@ -278,33 +303,36 @@ def check(config: Union[str, dict], raise_on_error: bool = False) -> List[str]:
             v = snap["frames"].get(k)
             if v is not None and (not isinstance(v, int) or v < 0):
                 problems.append(f"snapshot.frames.{k} must be a frame number >= 0 or null, not {v!r}.")
-        _unknown_keys(exp["output"], DEFAULTS["export"]["output"], "export.output", problems)
-        if not isinstance(exp["output"].get("workers", 1), int) or exp["output"].get("workers", 1) < 1:
-            problems.append("export.output.workers must be a whole number >= 1.")
-        vcfg = exp["output"].get("viewer")
+        workers = exp.get("workers", 1)
+        if not isinstance(workers, int) or isinstance(workers, bool) or workers < 1:
+            problems.append("export.workers must be a whole number >= 1.")
+        if not isinstance(exp.get("resume", False), bool):
+            problems.append("export.resume must be true or false.")
+        bcfg = exp.get("blender")
+        if bcfg is not None:
+            if not isinstance(bcfg, dict):
+                problems.append("export.blender must be an object {\"dir\": ..., \"enabled\": ...}.")
+            else:
+                _unknown_keys(bcfg, BLENDER_DEFAULTS, "export.blender", problems)
+                if not isinstance(bcfg.get("enabled", True), bool):
+                    problems.append("export.blender.enabled must be true or false.")
+        vcfg = exp.get("viewer")
         if vcfg is not None:
             if not isinstance(vcfg, dict):
-                problems.append("export.output.viewer must be an object {\"res\": ..., \"every\": ...}.")
+                problems.append("export.viewer must be an object {\"dir\": ..., \"res\": ..., \"every\": ..., \"enabled\": ...}.")
             else:
-                _unknown_keys(vcfg, DEFAULTS["export"]["output"]["viewer"], "export.output.viewer", problems)
+                _unknown_keys(vcfg, VIEWER_DEFAULTS, "export.viewer", problems)
+                if not isinstance(vcfg.get("enabled", True), bool):
+                    problems.append("export.viewer.enabled must be true or false.")
                 vr = vcfg.get("res")
                 if vr is not None and (not isinstance(vr, int) or isinstance(vr, bool) or vr < 8):
-                    problems.append(f"export.output.viewer.res must be a whole number >= 8 or null, not {vr!r}.")
+                    problems.append(f"export.viewer.res must be a whole number >= 8 or null, not {vr!r}.")
                 ve = vcfg.get("every", 1)
                 if not isinstance(ve, int) or isinstance(ve, bool) or ve < 1:
-                    problems.append(f"export.output.viewer.every must be a whole number >= 1, not {ve!r}.")
-        formats = exp["output"].get("formats")
-        if not isinstance(formats, list) or not formats:
-            problems.append(f"export.output.formats must be a non-empty list from {list(EXPORT_FORMATS)}, not {formats!r}.")
-        else:
-            bad_fmt = [f for f in formats if not isinstance(f, str) or f not in EXPORT_FORMATS]
-            if bad_fmt:
-                problems.append(f"export.output.formats has unknown format(s) {bad_fmt}; use {list(EXPORT_FORMATS)}.")
-            elif len(set(formats)) != len(formats):
-                problems.append(f"export.output.formats has duplicate entries: {formats!r}.")
-        every = exp["output"].get("html_every")
-        if not isinstance(every, int) or isinstance(every, bool) or every < 1:
-            problems.append(f"export.output.html_every must be a whole number >= 1 (10: every 10th snapshot), not {every!r}.")
+                    problems.append(f"export.viewer.every must be a whole number >= 1, not {ve!r}.")
+        b_on, v_on = blender_enabled(cfg), viewer_enabled(cfg)
+        if not b_on and not v_on:
+            problems.append("export: enable at least one of \"blender\" or \"viewer\".")
         _unknown_keys(exp["space"], ("scale", "center", "fit"), "export.space", problems)
         if exp["space"].get("fit") is not None and "scale" in exp["space"]:
             problems.append("export.space: give fit or scale, not both.")
@@ -333,8 +361,8 @@ def check(config: Union[str, dict], raise_on_error: bool = False) -> List[str]:
                 problems.append(f"calculation[{i}] {step.get('op')}: \"once\" must be true or false.")
         if not exp["objects"]:
             problems.append("\"export.objects\" is empty: say what to write, e.g. [{\"type\": \"volume\"}].")
-        elif isinstance(formats, list) and "html" in formats and not any(o.get("type") == "volume" for o in exp["objects"]):
-            problems.append("export.output.formats has \"html\", but the web viewer needs a \"volume\" object in export.objects.")
+        elif v_on and not any(o.get("type") == "volume" for o in exp["objects"]):
+            problems.append("export.viewer is enabled, but the web viewer needs a \"volume\" object in export.objects.")
         names = set()
         for i, obj in enumerate(exp["objects"]):
             try:
@@ -504,9 +532,9 @@ def run(config: Union[str, dict], **overrides) -> dict:
     check(dict(cfg, _checked=True), raise_on_error=True)
     snap, out = cfg["snapshot"], output_dir(cfg)
     name = snap["name"]
-    formats = cfg["export"]["output"]["formats"]
+    b_on, v_on = blender_enabled(cfg), viewer_enabled(cfg)
 
-    if "blender" in formats and any(
+    if b_on and any(
         getattr(get_plugin("object", obj["type"]), "kind", obj["type"]) == "volume"
         for obj in cfg["export"]["objects"]
     ):
@@ -514,13 +542,13 @@ def run(config: Union[str, dict], **overrides) -> dict:
             import openvdb  # noqa: F401
         except ImportError:
             raise ImportError(
-                "export.output.formats includes 'blender' with a volume object, which requires openvdb "
-                "(conda install -c conda-forge openvdb). For the web viewer only, set "
-                "\"formats\": [\"html\"] under export.output in pipeline.json."
+                "export.blender is enabled with a volume object, which requires openvdb "
+                "(conda install -c conda-forge openvdb). For the web viewer only, configure "
+                "\"viewer\" without \"blender\" (or set \"blender\": {\"enabled\": false}) under export in pipeline.json."
             ) from None
 
     context = {"output_dir": out, "name": name, "base_dir": cfg["_base"], "space": cfg["export"]["space"]}
-    if cfg["export"]["output"]["resume"]:
+    if cfg["export"]["resume"]:
         prev = read_sequence_manifest(out) or {}
         if prev.get("context", {}).get("auto_thresholds"):
             context["auto_thresholds"] = dict(prev["context"]["auto_thresholds"])
@@ -565,7 +593,10 @@ def run(config: Union[str, dict], **overrides) -> dict:
     public = copy.deepcopy({k: v for k, v in cfg.items() if not k.startswith("_")})
     rel = lambda p: p if p is None else os.path.relpath(p, out).replace(os.sep, "/")
     public["snapshot"]["input"]["dir"] = rel(public["snapshot"]["input"]["dir"])
-    public["export"]["output"]["dir"] = "."
+    if isinstance(public["export"].get("blender"), dict):
+        public["export"]["blender"]["dir"] = rel(public["export"]["blender"]["dir"])
+    if isinstance(public["export"].get("viewer"), dict):
+        public["export"]["viewer"]["dir"] = rel(public["export"]["viewer"]["dir"])
     public["plugins"] = [rel(p) for p in public["plugins"]]
     static = {"kind": "pipeline", "object_name": name, "objects": objects,
               "context": {k: v for k, v in context.items() if k not in ("output_dir", "base_dir", "space")},
@@ -576,8 +607,8 @@ def run(config: Union[str, dict], **overrides) -> dict:
         start_frame=snap["frames"]["start"], end_frame=snap["frames"]["end"],
         interpolate_missing=interpolate, max_interp_gap=snap["frames"]["max_gap"],
         patterns=snap["input"]["pattern"], manifest=static,
-        workers=cfg["export"]["output"]["workers"], resume=cfg["export"]["output"]["resume"],
-        volume_format="vdb" if "blender" in formats else "npz")
+        workers=cfg["export"]["workers"], resume=cfg["export"]["resume"],
+        volume_format="vdb" if b_on else "npz")
 
     if not result["exports"]:
         raise RuntimeError(
@@ -631,16 +662,13 @@ def run(config: Union[str, dict], **overrides) -> dict:
     if bands:
         static["emission_bands"] = bands
     finish_manifest(out, result, static)
-    if "html" in formats:
+    if v_on:
         from .export.viewer import build as build_viewer
         blender_path = os.path.join(cfg["_base"], "blender.json")
-        vcfg = cfg["export"]["output"].get("viewer") or {}
-        v_every = vcfg.get("every", 1)
-        if v_every == 1 and cfg["export"]["output"].get("html_every", 1) > 1:
-            v_every = cfg["export"]["output"]["html_every"]
-        viewer_index = build_viewer(out, os.path.join(out, "Viewer"),
+        vcfg = cfg["export"]["viewer"]
+        viewer_index = build_viewer(out, vcfg["dir"],
                                     look_path=blender_path if os.path.exists(blender_path) else None,
-                                    res=vcfg.get("res"), every=v_every)
+                                    res=vcfg.get("res"), every=vcfg.get("every", 1))
         result["viewer_path"] = str(viewer_index)
     result.update({"object_name": name, "field_ranges": ranges})
     logger.info(f"Done: {len(result['exports'])} frame(s) in {out}"

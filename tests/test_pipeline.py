@@ -67,13 +67,16 @@ def snapshots(tmp_path, monkeypatch):
 ISO = {"op": "isosurface", "grid": "grid", "field": "density", "threshold": 0.5}
 
 
-def _cfg(tmp_path, loading=None, calculation=None, objects=(), space=None, output=None, frames=None,
+def _cfg(tmp_path, loading=None, calculation=None, objects=(), space=None, export_extra=None, frames=None,
          plugins=None, **extra):
     """A pipeline in the four-section layout, reading tmp_path/Data and writing tmp_path/Output."""
+    exp = {"blender": {"dir": str(tmp_path / "Output")}, "objects": list(objects)}
+    if export_extra:
+        exp.update(export_extra)
     cfg = {"snapshot": {"name": "Obj", "input": {"dir": str(tmp_path / "Data"), "pattern": "*.hdf5"}},
            "loading": loading or {"type": "particles", "ptype": "io"},
            "calculation": calculation or [],
-           "export": {"output": dict({"dir": str(tmp_path / "Output")}, **(output or {})), "objects": list(objects)}}
+           "export": exp}
     if frames:
         cfg["snapshot"]["frames"] = frames
     if space:
@@ -150,7 +153,7 @@ class Stats:
     def prepare(self, data, o, cfg, context):
         return data
     def write(self, data, name, frame, o, cfg, context):
-        path = os.path.join(cfg["export"]["output"]["dir"], name, f"{name}_{frame:04d}.json")
+        path = os.path.join(cfg["export"]["blender"]["dir"], name, f"{name}_{frame:04d}.json")
         os.makedirs(os.path.dirname(path), exist_ok=True)
         json.dump({"max": float(data.fields[o["field"]].max())}, open(path, "w"))
         return {"files": [path], "facts": {"max": float(data.fields[o["field"]].max())}}
@@ -173,7 +176,7 @@ def test_resume_skips_finished_frames(tmp_path, snapshots):
                objects=[{"type": "surface"}])
     pipeline.run(cfg)
     os.remove(tmp_path / "Output" / "Obj" / "Obj_0001.h5")
-    r = pipeline.run(cfg, export={"output": {"resume": True}})
+    r = pipeline.run(cfg, export={"resume": True})
     assert r["resumed_frames"] == [0, 2] and [e["frame"] for e in r["exports"]] == [0, 1, 2]
     assert os.path.exists(tmp_path / "Output" / "Obj" / "Obj_0001.h5")
 
@@ -185,7 +188,7 @@ def test_workers_give_the_same_files(tmp_path, snapshots):
     kw = dict(calculation=[{"op": "deposit", "res": 16}, ISO], objects=[{"type": "surface"}])
     a = pipeline.run(_cfg(tmp_path, **kw))
     b = pipeline.run(_cfg(tmp_path, **kw,
-                          output={"dir": str(tmp_path / "Par"), "workers": 2}))
+                          export_extra={"blender": {"dir": str(tmp_path / "Par")}, "workers": 2}))
     assert [e["frame"] for e in b["exports"]] == [0, 1, 3, 4] and b["unfilled_frames"] == [2]
     for f in (0, 1, 3, 4):
         x = load_h5(str(tmp_path / "Output" / "Obj" / f"Obj_{f:04d}.h5"))["Obj"][0]
@@ -211,7 +214,7 @@ def test_cli_check_and_set(tmp_path, capsys):
     (tmp_path / "Data").mkdir()
     good = tmp_path / "good.json"
     good.write_text(json.dumps({"snapshot": {"input": {"dir": "Data"}}, "loading": {"type": "particles"},
-                                "export": {"objects": [{"type": "particles"}]}}))
+                                "export": {"blender": {"dir": "Output"}, "objects": [{"type": "particles"}]}}))
     bad = tmp_path / "bad.json"
     bad.write_text(json.dumps({"snapshot": {"input": {"dir": "Data"}},
                                "export": {"objects": [{"type": "volume", "colour": 1}]}}))
@@ -321,12 +324,12 @@ def test_cli_sets_list_entries(tmp_path):
     from astrocanvas.cli import _apply_list_sets, _set
     p = tmp_path / "p.json"
     p.write_text(json.dumps({"calculation": [{"op": "a"}, {"op": "deposit", "box": {"center": [0, 0, 0], "size": 2}}],
-                             "export": {"objects": [{"type": "volume"}], "output": {"dir": "Output"}}}))
+                             "export": {"objects": [{"type": "volume"}], "blender": {"dir": "Output"}}}))
     o = {}
-    _set(o, "calculation.1.box.size=5"); _set(o, "export.objects.0.res=64"); _set(o, "export.output.dir=X")
+    _set(o, "calculation.1.box.size=5"); _set(o, "export.objects.0.res=64"); _set(o, "export.blender.dir=X")
     o = _apply_list_sets(str(p), o)
     assert o["calculation"][1]["box"] == {"center": [0, 0, 0], "size": 5}
-    assert o["export"]["objects"] == [{"type": "volume", "res": 64}] and o["export"]["output"] == {"dir": "X"}
+    assert o["export"]["objects"] == [{"type": "volume", "res": 64}] and o["export"]["blender"] == {"dir": "X"}
 
 
 def test_ridges_step_feeds_bands_and_a_ridge_surface(tmp_path, snapshots):
@@ -431,7 +434,7 @@ def test_auto_threshold_does_not_track_the_first_snapshot_twice(tmp_path, snapsh
     def run(folder, *more, objects=()):
         cfg = _cfg(tmp_path, loading={"type": "volume", "layout": "levels", "fields": ["density", *B, *V]},
                    calculation=[lines, *more], objects=[{"type": "lines", "name": "L"}, *objects],
-                   output={"dir": str(tmp_path / folder)})
+                   export_extra={"blender": {"dir": str(tmp_path / folder)}})
         pipeline.run(cfg)
         seq = json.load(open(tmp_path / folder / "sequence.json"))
         assert "_line_trackers" not in seq["context"]
@@ -459,7 +462,8 @@ def test_deposit_and_ridges_check_reject_missing_fields(tmp_path):
 def test_missing_volume_field_fails_fast_with_config_error(tmp_path, snapshots):
     from astrocanvas.backend.snapshot_loop import ConfigError
     snapshots("amr", numbers=(0,))
-    cfg = _cfg(tmp_path, output={"formats": ["html"]}, loading={"type": "volume", "layout": "levels", "fields": ["density", "no_such_field"]},
+    cfg = _cfg(tmp_path, export_extra={"blender": None, "viewer": {"dir": str(tmp_path / "Viewer")}},
+               loading={"type": "volume", "layout": "levels", "fields": ["density", "no_such_field"]},
                objects=[{"type": "volume", "fields": ["density"]}])
     with pytest.raises(ConfigError, match="no_such_field"):
         pipeline.run(cfg)
@@ -537,12 +541,12 @@ def test_isosurface_auto_threshold(tmp_path, snapshots):
 
     # Resuming after removing frame 1 must reuse the exact same threshold from sequence.json
     os.remove(tmp_path / "Output" / "Obj" / "Obj_0001.h5")
-    r_res = pipeline.run(cfg, export={"output": {"resume": True}})
+    r_res = pipeline.run(cfg, export={"resume": True})
     assert r_res["exports"][1]["facts"]["Obj"]["threshold"] == f0["threshold"]
 
     # Parallel workers must also share the first snapshot's threshold
     if multiprocessing.get_start_method(allow_none=False) == "fork":
-        r_par = pipeline.run(cfg, export={"output": {"dir": str(tmp_path / "OutPar"), "workers": 2}})
+        r_par = pipeline.run(cfg, export={"blender": {"dir": str(tmp_path / "OutPar")}, "workers": 2})
         assert r_par["exports"][0]["facts"]["Obj"]["threshold"] == f0["threshold"]
         assert r_par["exports"][1]["facts"]["Obj"]["threshold"] == f0["threshold"]
 

@@ -42,7 +42,7 @@ only `density` (as log10) to the per-level VDBs alongside the field lines:
                    "magnetic_field": ["magnetic_field_x", "magnetic_field_y", "magnetic_field_z"],
                    "velocity": ["velocity_x", "velocity_y", "velocity_z"],
                    "density": "density", "track": true}],
-  "export":   {"space": {"scale": 100}, "output": {"dir": "Output", "formats": ["blender", "html"]},
+  "export":   {"space": {"scale": 100}, "blender": {"dir": "Output"}, "viewer": {"dir": "Viewer"},
                "objects": [{"type": "volume", "name": "Star_Formation", "fields": ["density"], "log": true},
                            {"type": "lines", "name": "B_lines"}]}
 }

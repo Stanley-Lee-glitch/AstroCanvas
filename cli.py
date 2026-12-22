@@ -105,9 +105,9 @@ def main(argv=None):
     if frames:
         overrides.setdefault("snapshot", {}).setdefault("frames", {}).update(frames)
     if a.workers:
-        overrides.setdefault("export", {}).setdefault("output", {})["workers"] = a.workers
+        overrides.setdefault("export", {})["workers"] = a.workers
     if a.resume:
-        overrides.setdefault("export", {}).setdefault("output", {})["resume"] = True
+        overrides.setdefault("export", {})["resume"] = True
     ensure_handler("WARNING" if a.quiet else None)
     try:
         pipeline.run(a.pipeline, **overrides)

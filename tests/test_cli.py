@@ -27,7 +27,7 @@ def test_cli_set_parses_json_and_strings_and_rejects_invalid():
 
 def test_cli_run_forwards_flags_and_handles_value_error(tmp_path, monkeypatch, capsys):
     cfg = tmp_path / "pipeline.json"
-    cfg.write_text(json.dumps({"snapshot": {"name": "test"}, "export": {"output": {"dir": "Out"}}}))
+    cfg.write_text(json.dumps({"snapshot": {"name": "test"}, "export": {"blender": {"dir": "Out"}}}))
 
     seen = {}
 
@@ -45,14 +45,14 @@ def test_cli_run_forwards_flags_and_handles_value_error(tmp_path, monkeypatch, c
         "--workers", "3",
         "--resume",
         "--quiet",
-        "--set", "export.output.dir=Out2",
+        "--set", "export.blender.dir=Out2",
     ])
     assert rc == 0
     assert seen["path"] == str(cfg)
     assert seen["overrides"]["snapshot"]["frames"] == {"start": 2, "end": 5}
-    assert seen["overrides"]["export"]["output"]["workers"] == 3
-    assert seen["overrides"]["export"]["output"]["resume"] is True
-    assert seen["overrides"]["export"]["output"]["dir"] == "Out2"
+    assert seen["overrides"]["export"]["workers"] == 3
+    assert seen["overrides"]["export"]["resume"] is True
+    assert seen["overrides"]["export"]["blender"]["dir"] == "Out2"
 
     def fail_run(path, **overrides):
         raise ValueError("bad pipeline setting")
