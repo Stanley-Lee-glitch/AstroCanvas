@@ -104,9 +104,22 @@ def test_stromgren_page_look():
 
 
 def test_planet_impact_page_look():
-    html = look("Planet_Impact")["html"]
-    M = compose(IMPACT, look("Planet_Impact"))
-    assert M["title"] == html["title"] and M["theme"] == "ember" and M["look"]["t_range"] == [3.25, 4.1]
+    """The page draws the Blender look: palette, glow, gas and lights of the same blender.json."""
+    V = look("Planet_Impact")
+    M = compose(IMPACT, V)
+    L = M["look"]
+    surf, gas = V["objects"]["surface"]["material"], V["objects"]["gas"]["material"]
+    assert M["title"] == V["html"]["title"] and M["theme"] == "ember"
+    assert L["t_range"] == V["palettes"]["amber"]["range"] and L["stops"] == V["palettes"]["amber"]["stops"]
+    assert (L["solid_glow"], L["melt_glow"]) == (surf["solid_glow"], surf["melt_glow"])
+    assert M["frames"][0]["vap_d"] == gas["densities"]["vapour"] and M["sprayD"] == gas["densities"]["spray"]
+    assert M["frames"][0]["vap_e"] == pytest.approx(gas["densities"]["vapour"] * gas["glow"])
+    assert len(L["suns"]) == len(V["lights"])
+    assert L["suns"][0]["dir"] == pytest.approx([-0.413, -0.492, 0.766], abs=1e-3)      # the key light's direction in Blender
+    # html.impact still overrides the look for the page only
+    V["html"]["impact"] = {"t_range": [3, 4], "vapour_density": [[0, 2], [10, 1]]}
+    M = compose(IMPACT, V)
+    assert M["look"]["t_range"] == [3, 4] and M["frames"][0]["vap_d"] <= 2
 
 
 def test_html_wins_and_everything_is_optional():
@@ -181,7 +194,12 @@ def test_export_impact():
     assert out["frames"] == {"start": 10, "end": 10} and set(out["objects"]) == set(V["objects"])
     assert [o["enabled"] for o in out["objects"].values() if o.get("fragments")] == [False]
     gas = next(o for o in out["objects"].values() if o["type"] == "volume")["material"]
-    assert gas["densities"] == {"vapour": 1.5, "spray": 4} and gas["glow"] == 2
+    # an untouched page exports the look it was given
+    was = V["objects"]["gas"]["material"]
+    assert gas["densities"] == was["densities"] and gas["glow"] == pytest.approx(was["glow"])
+    surf, was = out["objects"]["surface"]["material"], V["objects"]["surface"]["material"]
+    assert (surf["solid_glow"], surf["melt_glow"]) == (was["solid_glow"], was["melt_glow"])
+    assert out["palettes"]["amber"]["range"] == V["palettes"]["amber"]["range"] and len(out["lights"]) == len(V["lights"])
 
 
 @pytest.mark.parametrize("cmap", ["turbo", "grey"])

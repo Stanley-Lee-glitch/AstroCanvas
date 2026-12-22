@@ -168,7 +168,8 @@
       "files": [
         {"path": "Example/Planet_Impact/Data/demo_impact_n50.xmf", "id": "1tf4phYp9CpgsD-7fpwwhOV0MU8NLBSOe", "size": 996337, "settings": true},
         {"path": "Example/Planet_Impact/Planet_Impact.blend", "id": "183cB8TcinBlUoy3amShYgcjU3brjqTPH", "size": 80926, "settings": true},
-        {"path": "Example/Planet_Impact/Planet_Impact.ipynb", "id": "1k44-xIg6pcUr3JGog2O5y8tUXv4_xr0X", "size": 15408, "settings": true},
+        {"path": "Example/Planet_Impact/Planet_Impact.ipynb", "id": "1XX_Q8eoHNFpKSwJG75tZzqg3GyTogEsd", "size": 15543, "settings": true},
+        {"path": "Example/Planet_Impact/blender.json", "id": "1v3US42fYfhOGO1lm8nu9nE8VOAx4BD3-", "size": 4171, "settings": true},
         {"path": "Example/Planet_Impact/pipeline.json", "id": "1cfSgh3r2b5VbCD-z6EmTVUeoM9DqG7aM", "size": 3027, "settings": true},
         {"path": "Example/Planet_Impact/planet_impact.py", "id": "1n6X6tRxcw7yl746C_k_iv02HN9gJerJU", "size": 5022, "settings": true},
         {"path": "Example/Planet_Impact/run.sh", "id": "1m7knieXEkAnc8sbCkIt6KP_qE95GLLjr", "size": 3963, "settings": true},

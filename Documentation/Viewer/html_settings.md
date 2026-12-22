@@ -39,10 +39,14 @@ something. (`data.json` there describes the data: rebuild it rather than edit it
 | `camera.start` | none | the view the page opens on: `frame` (Blender frame), `target`, `distance`, `direction`. Written by the export |
 | `camera.elevation`, `azimuth`, `distance`, `target`, `zoom_limits` | `55`, `-90`, first view, `[0, 0, 0]`, from the box size | Planet Impact: starting camera, closest and farthest zoom |
 | `lines_visible` | the `field_lines` object's `enabled` | show the magnetic field lines at start (`?bfield=0` or `1` in the URL overrides it) |
-| `impact.t_range`, `impact.point_radius` | `[3.25, 4.1]`, `0.04` | log10 T range of the colours, debris point size |
-| `impact.vapour_density`, `impact.vapour_emission` | `[[2.9, 3], [5.8, 1.5]]`, `[[2.9, 12], [5.8, 3]]` | vapour opacity and glow over time, `[[hours, value], ...]`, linear in between |
-| `impact.spray_density` | `4` | how much denser spray looks than vapour |
+| `impact.point_radius` | `0.04` | debris point size |
+| `impact.t_range` | the surface palette's `range` | log10 T range of the colours |
+| `impact.vapour_density`, `impact.vapour_emission` | the `glow_gas` material's vapour density, and that x its `glow` | vapour opacity and glow: a number, or `[[hours, value], ...]` over time, linear in between |
+| `impact.spray_density` | the `glow_gas` material's spray density | how much denser spray looks than vapour |
 | `sliders` | none | page-only sliders (quality, fade radius, edge highlight, line width, ...). Written by the export |
+
+For Planet Impact, the palette, surface glow and roughness, debris glow, gas densities and `SUN` lights come from the
+Blender part of the same `blender.json`, so a change there changes both. `html.impact` is only for making the page differ.
 
 ## Export to Blender
 
