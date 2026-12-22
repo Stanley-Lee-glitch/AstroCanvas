@@ -150,7 +150,7 @@ class VolumeObject:
         return _volume_source(data, o["grid"])
 
     def write(self, grid, name, frame, o, cfg, context):
-        from .vdb import write_volume, read_vdb_metadata
+        from .vdb import EMPTY_LOG, write_volume, read_vdb_metadata
         from ..calculate.distribution import value_distribution
         fields, log, background = o["fields"], o["log"], o["background"]
         extra = dict(getattr(grid, "extra", None) or {})
@@ -180,6 +180,8 @@ class VolumeObject:
             meta = read_vdb_metadata(sc[:-len(".json")])
             for g in meta["grids"]:
                 lo, hi = g["range"]
+                if g["log"] and hi <= EMPTY_LOG:       # a frame without one positive value says nothing about the range
+                    continue
                 r = ranges.setdefault(g["name"], [lo, hi])
                 r[0], r[1] = min(r[0], lo), max(r[1], hi)
             core = core or (meta.get("extra") or {}).get("core")
