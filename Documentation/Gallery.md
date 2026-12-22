@@ -52,14 +52,14 @@ SWIFT/CHIMES SPH snapshot 0060: shells of nitrogen ions around an ionising sourc
 
 ## Planet Impact
 
-SWIFT SPH giant impact with ANEOS material states, 0 to 5.8 hours: condensed material as a surface, vapour and
-spray as a volume, debris as points, all coloured by temperature.
+SWIFT SPH giant impact with ANEOS material states, 0 to 5.6 hours: condensed material as a surface, vapour and
+spray as a volume, debris as points. Cold rock is dark brown, hot melt orange, the hottest vapour nearly white.
 
 <video controls muted loop playsinline preload="metadata" width="100%" poster="../assets/gallery/planet_impact_poster.jpg">
   <source src="../assets/gallery/planet_impact.mp4" type="video/mp4">
   Your browser cannot play this video: <a href="../assets/gallery/planet_impact.mp4">download it (MP4)</a>.
 </video>
-*Viewer: all 31 snapshots of the impact with a slow orbit.*
+*Viewer: all 30 snapshots on the page with a slow orbit.*
 
 ![The impactor hits the planet and throws out a hot vapour plume](assets/gallery/planet_impact_early.jpg)
 *Viewer: first contact, the impactor smears across the planet and a vapour plume forms.*
@@ -67,8 +67,8 @@ spray as a volume, debris as points, all coloured by temperature.
 ![A tidal arm of molten material stretches away from the merged body](assets/gallery/planet_impact_mid.jpg)
 *Viewer: a molten arm stretches away from the merged body.*
 
-![The merged planet inside a glowing vapour envelope with a clump of debris](assets/gallery/planet_impact_late.jpg)
-*Viewer: about 5.8 hours in, a vapour envelope surrounds the merged planet and a clump of debris moves away.*
+![The merged planet inside a white-hot vapour envelope with a molten clump](assets/gallery/planet_impact_late.jpg)
+*Viewer: about 5.6 hours in, a white-hot vapour envelope surrounds the merged planet and a molten clump moves away.*
 
 ## Make your own
 
