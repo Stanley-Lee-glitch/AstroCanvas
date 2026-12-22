@@ -320,7 +320,10 @@ class LinesObject:
 
     def write(self, lines, name, frame, o, cfg, context):
         from .lines import write_lines
+        from .vdb import space_transform
         path = _file_path(cfg, name, frame)
+        scale, shift = space_transform(*lines["bounds"], cfg["export"]["space"])
+        lines = dict(lines, scale=scale, shift=shift)
         write_lines(path, lines)
         facts = {}
         for s, d in lines["sets"].items():

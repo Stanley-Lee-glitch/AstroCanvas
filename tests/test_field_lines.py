@@ -1,4 +1,7 @@
+import base64
+
 import numpy as np
+import pytest
 
 from backend.calculate.field_lines import (
     UniformField, LevelField, UnifiedLineTracker, trace_adaptive, advect,
@@ -223,3 +226,61 @@ def test_field_lines_step():
     assert set(h_amr.lines["field_lines"]["sets"].keys()) == {"unified"}
     u = h_amr.lines["field_lines"]["sets"]["unified"]
     assert "r_scale" in u and "logB" in u
+
+
+def _general_box(lo, size, n, strength=1.0, levels=1):
+    """Tilted field that strengthens towards the densest cell, which sits away from the box centre."""
+    lo, size = np.asarray(lo, float), np.asarray(size, float)
+    core = lo + 0.6 * size
+    specs = []
+    for L in range(levels):
+        half = 0.5 * size / 4 ** L
+        mid = lo + 0.5 * size if L == 0 else core
+        le, re = mid - half, mid + half
+        X, Y, Z = _cell_centres(le, re, n)
+        r2 = ((X - core[0]) ** 2 + (Y - core[1]) ** 2 + (Z - core[2]) ** 2) / np.min(size) ** 2
+        z = np.zeros(X.shape)
+        specs.append((L, le, re, n, {"Bx": z + 0.3 * strength, "By": z, "Bz": strength * (1 + 1 / (1 + 50 * r2)),
+                                     "vx": z, "vy": z, "vz": z, "density": 1 / (1e-3 + r2)}))
+    return _make_hierarchy(specs), lo, lo + size
+
+
+@pytest.mark.parametrize("lo, size, n, strength, levels", [
+    ([0, 0, 0], [1, 1, 1], [32] * 3, 1.0, 1),                      # corner at the origin, one grid
+    ([0, 0, 0], [1, 1, 1], [32] * 3, 1.0, 3),                      # the same with AMR levels
+    ([-2, 10, 5], [1, 1, 4], [16, 16, 64], 1e-6, 1),               # far from the origin, not cubic, weak field
+    ([3e21, 3e21, 3e21], [1e21, 1e21, 1e21], [32] * 3, 1e6, 1),    # cm and a strong field
+])
+def test_field_lines_work_in_any_box(tmp_path, monkeypatch, lo, size, n, strength, levels):
+    from backend.calculate.steps import field_lines
+    from backend.export.lines import read_lines
+    from backend.export.objects import LinesObject
+    from backend.export import viewer
+    size = np.asarray(size, float)
+    h, lo, hi = _general_box(lo, size, n, strength, levels)
+    field_lines(h, dict(field_lines.options, magnetic_field=["Bx", "By", "Bz"], velocity=["vx", "vy", "vz"],
+                        n_lines=60, points_per_line=32), {})
+    d = h.lines["field_lines"]["sets"]["unified"]
+    assert len(d["ids"]) > 30 and np.abs(d["points"]).max() <= 1.0001
+    P = d["points"] * d["R"] + d["centre"]
+    span = P.max(0) - P.min(0)
+    assert np.all(P >= lo - 1e-5 * size) and np.all(P <= hi + 1e-5 * size) and np.all(span > 0.5 * np.min(size))
+
+    # export.space moves and scales the lines like the volumes: here into [-5, 5] along the longest side
+    cfg = {"export": {"output": {"dir": str(tmp_path)}, "space": {"center": True, "fit": 10}}}
+    res = LinesObject().write(h.lines["field_lines"], "L", 0, {}, cfg, {})
+    (s,) = read_lines(str(tmp_path), "L")
+    world = (s["points"] + s["shift"][:, None, None]) * s["scale"]
+    want = 5 * size / np.max(size)
+    assert np.all(np.abs(world) <= want * 1.001) and np.all(np.ptp(world[0], axis=(0, 1)) > 0.5 * np.min(want))
+
+    # the web page gets the same positions, and |B| survives whatever its unit
+    monkeypatch.setattr(viewer, "object_files", lambda rec, name: res["files"])
+    (e,), _ = viewer.line_sets("", {"frames": [{"frame": 0}]}, "L", {0: 0})
+    fr = e["_frame_arrays"]["0"]
+    raw = np.frombuffer(base64.b64decode(fr["points"]), "<" + fr["points_dtype"]).reshape(-1, 3)
+    page = (raw / 32767 if fr["points_dtype"] == "i2" else raw) * e["R"] + fr["centre"]
+    assert np.allclose(page, world[0].reshape(-1, 3), atol=2e-3)
+    b = np.frombuffer(base64.b64decode(fr["bmag"]), "<" + fr["bmag_dtype"])
+    assert np.all(np.isfinite(b)) and np.allclose(b, s["bmag"][0].ravel(), rtol=2e-3)
+    assert 0 < e["bmin"] < e["bmax"]

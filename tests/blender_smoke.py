@@ -228,6 +228,11 @@ def field_lines_checks(tmp):
     check(any(n.bl_idname == "ShaderNodeAttribute" and n.attribute_name == "bnorm" for n in mat.node_tree.nodes),
           "field lines: emission coloured by the bnorm attribute")
 
+    # without "scale" the lines follow the export.space rule stored in the files: world = (code + shift) * scale
+    write_lines(os.path.join(d, "S", "S_0000.h5"), dict(frame([0], [0.0]), scale=5.0, shift=[-2.0, 0, 0]))
+    ob = field_lines.import_field_lines(d, "S", sets={"test": {"radius": 0.01}}, name_prefix="Space")["test"]
+    check(abs(xs_at(0)[:, 0].mean() + 10.0) < 0.1, "field lines: placed by the run's export.space")
+
     # lines of all scales in one set (r_scale): the tube radius is a fraction of the distance to the camera
     fr = frame([0], [0.0])
     fr["sets"]["Test"].update(r_scale=np.array([0.01]), logB=np.array([0.3]))

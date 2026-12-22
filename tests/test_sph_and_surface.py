@@ -158,6 +158,7 @@ def test_builtin_colormaps_match_matplotlib():
     cmaps = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(cmaps)    # no bpy needed
     mpl = pytest.importorskip("matplotlib")
-    for name in cmaps.available():
+    np.testing.assert_allclose([cmaps.get_cmap("grey")(t)[:3] for t in (0, 1)], [[0.25] * 3, [1] * 3])   # the web page's own grey
+    for name in set(cmaps.available()) - {"grey"}:
         for t in np.linspace(0, 1, 101):
             np.testing.assert_allclose(cmaps.get_cmap(name)(t)[:3], mpl.colormaps[name](t)[:3], atol=0.03)
