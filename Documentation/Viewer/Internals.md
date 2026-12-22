@@ -74,14 +74,18 @@ The builder calculates nothing from the data. Everything comes from the pipeline
 | lines | field lines over a volume | `<name>/<name>_NNNN.h5` | points as int16 in units of each set's radius |
 
 Volumes are read with `openvdb` (`read_volume_arrays` in `backend/export/vdb.py`); without it, from the `.npz`
-copies the pipeline writes when the volume object has `"npz": true`.
+copies the pipeline writes in a viewer-only run or when the volume object has `"npz": true`.
 
 **Field lines.** The pipeline calculates and tracks them (`field_lines` step, `lines` object; see
 [pipeline.json](../Pipeline/pipeline_json.md)). How many lines survived each gap is in `OUTPUT_DIR/sequence.json`
 (frame facts). `field_lines.sets` in `blender.json` sets the ribbon `radius` and |B| colour range `bmin`/`bmax`
 (default: 5th–99th percentile over all frames).
 
-**Auto camera.** The pipeline computes the track after the snapshot loop and writes it into `sequence.json`
+**Automatic camera.** `sequence.json` `auto_camera` becomes `autoview` in `data.json` (per snapshot `[x, y, z, view]`), and
+`autobox` is half the data box. The page uses them unless `blender.json` sets the camera by hand
+([rule](../Blender/blender_json.md#camera)).
+
+**Hand-set moving camera.** The pipeline computes the track after the snapshot loop and writes it into `sequence.json`
 (`camera_track`: per frame the target and the fly-in progress 0..1; `backend/calculate/camera_path.py`). Its
 settings are automatic from the stored core peaks: the fly-in starts when the peak has made a quarter of its rise
 (`form_value`), lasts a third of the snapshots left (`zoom_snapshots`), and the path is smoothed over 1.5% of the run

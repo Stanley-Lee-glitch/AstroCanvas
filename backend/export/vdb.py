@@ -56,12 +56,34 @@ def vdb_file_path(file_path: str) -> str:
     return file_path if file_path.lower().endswith(".vdb") else f"{file_path}.vdb"
 
 
-def prepare_values(values, log: bool = False, floor: float = 1e-10) -> np.ndarray:
-    """float32 array, optionally log10 with a floor (avoids -inf)."""
+EMPTY_LOG = -300.0   # log10 value written everywhere in a grid without a single positive value
+
+
+def log_floor(arrays) -> Optional[float]:
+    """The smallest positive value in ``arrays``, or None when nothing is positive. Log grids store
+    it where there is no logarithm (zero, negative, NaN), so it follows the data's own units."""
+    lows = []
+    for a in arrays:
+        a = np.asarray(a, dtype=np.float64)
+        a = a[(a > 0) & np.isfinite(a)]
+        if a.size:
+            lows.append(float(a.min()))
+    return min(lows) if lows else None
+
+
+def prepare_values(values, log: bool = False, floor: Optional[float] = None) -> np.ndarray:
+    """float32 array, optionally log10. Values without a logarithm become log10(floor); the default
+    floor is log_floor of the array, so give one floor to the blocks and levels that are drawn together."""
     a = np.asarray(values, dtype=np.float64)
     if log:
-        a = np.log10(np.clip(a, floor, None))
+        floor = floor or log_floor([a]) or 10 ** EMPTY_LOG
+        a = np.log10(np.where((a > 0) & np.isfinite(a), a, floor))
     return np.nan_to_num(a).astype(np.float32)
+
+
+def _log_floors(blocks, names) -> Dict[str, float]:
+    """{field: its log_floor over every block}, so all blocks and levels of a frame share one floor."""
+    return {n: log_floor(b.fields[n] for b in blocks if n in b.fields) or 10 ** EMPTY_LOG for n in names}
 
 
 def make_grid_entry(
@@ -93,7 +115,7 @@ def write_vdb(
     Write ``grids`` (entries from ``make_grid_entry``) into one VDB plus its JSON
     sidecar. Returns the sidecar path.
 
-    vdb_file : write the ``.vdb`` file (needs openvdb). When False (HTML-only export),
+    vdb_file : write the ``.vdb`` file (needs openvdb). When False (viewer-only run),
                openvdb is not imported and ``npz`` is forced to True so the arrays are
                saved as ``<name>.npz`` alongside the ``.vdb.json`` sidecar.
 
@@ -440,14 +462,14 @@ def stream_file_path(stream: str, frame: Optional[int] = None) -> str:
 # ------------------------------------------------------------------
 
 
-def _block_entries(block, names, s, shift, log10, background, grid_name=None, units=None):
+def _block_entries(block, names, s, shift, log10, background, grid_name=None, units=None, floors=None):
     le = np.asarray(block.left_edge, dtype=np.float64)
     re = np.asarray(block.right_edge, dtype=np.float64)
     entries = []
     for name in names:
         a = block.fields[name]
         vector = np.ndim(a) == 4 and np.shape(a)[-1] == 3
-        a = np.asarray(a, dtype=np.float32) if vector else prepare_values(a, log=log10)
+        a = np.asarray(a, dtype=np.float32) if vector else prepare_values(a, log=log10, floor=(floors or {}).get(name))
         cell = (re - le) / np.asarray(a.shape[:3]) * s
         entry = make_grid_entry(grid_name or name, a, (le + shift) * s, cell, field=name,
                                 log=False if vector else log10,
@@ -480,7 +502,8 @@ def write_volume(
     file layout and the ``space`` rule). Returns the sidecar paths.
 
     fields  : field name(s) to write, each becomes a grid of that name (default: all fields)
-    log     : store log10 of the values (recorded per grid in the sidecar)
+    log     : store log10 of the values (recorded per grid in the sidecar). Zero, negative and NaN
+              cells get the smallest positive value of the field in this frame, in any units
     split   : FieldHierarchy only. "levels" (one stream per level, the default for a hierarchy
               loaded with layout="levels") or "single" (every block a grid in one file)
     units   : {field: unit string}, stored per grid
@@ -497,7 +520,8 @@ def write_volume(
         names = [fields] if isinstance(fields, str) else list(fields or data.fields)
         info = {"block_id": int(getattr(data, "block_id", 0))}
         info.update(base_extra)
-        entries = _block_entries(data, names, s, shift, log, background, units=units)
+        entries = _block_entries(data, names, s, shift, log, background, units=units,
+                                 floors=_log_floors([data], names) if log else None)
         path = stream_file_path(stream, frame)
         logger.debug(f"  {path}: grids {names}, cell {entries[0]['cell_size'][0]:.4g}")
         return [write_vdb(path, entries, object_name=name, scale=s, extra=info, half_float=half_float, npz=npz, vdb_file=vdb_file)]
@@ -512,6 +536,8 @@ def write_volume(
     all_names = sorted({f for lvl in hierarchy.levels.values() for b in lvl.blocks for f in b.fields})
     names = [fields] if isinstance(fields, str) else list(fields or all_names)
 
+    floors = _log_floors([b for lvl in hierarchy.levels.values() for b in lvl.blocks], names) if log else None
+
     if split == "single":
         entries = []
         for level_id in level_ids:
@@ -521,7 +547,8 @@ def write_volume(
                         logger.warning(f"Block {block.block_id} has no field '{f}'; skipped.")
                         continue
                     gname = f"{name}_l{level_id}_b{block.block_id}" + ("" if len(names) == 1 else f"_{f}")
-                    entries += _block_entries(block, [f], s, shift, log, background, grid_name=gname, units=units)
+                    entries += _block_entries(block, [f], s, shift, log, background, grid_name=gname, units=units,
+                                              floors=floors)
         info = {"layout": "hierarchy_single_file"}
         info.update(base_extra)
         return [write_vdb(stream_file_path(stream, frame), entries, object_name=name, scale=s, extra=info,
@@ -552,7 +579,7 @@ def write_volume(
             info = {"layout": "amr_level", "level": int(level_id), "coarsest": k == 0,
                     "child_bounds": child, "core": core, "block_id": int(block.block_id)}
             info.update(base_extra)
-            entries = _block_entries(block, present, s, shift, log, background, units=units)
+            entries = _block_entries(block, present, s, shift, log, background, units=units, floors=floors)
             paths.append(write_vdb(stream_file_path(f"{stream}_level_{level_id}", frame), entries, object_name=name,
                                    scale=s, extra=info, half_float=half_float, npz=npz, vdb_file=vdb_file))
     logger.debug(f"  wrote {len(paths)} VDB files for {name} (split={split})")
@@ -564,7 +591,7 @@ def read_volume_arrays(vdb_path: str, names: Optional[List[str]] = None) -> Dict
     {grid name: dense float32 array, indexed [x, y, z]} of a ``.vdb`` written by ``write_vdb``
     (its sidecar gives each grid's dims and background). Reads the ``.vdb`` with openvdb; where
     openvdb is not installed or the last export wrote no ``.vdb``, reads ``<name>.npz`` next to it
-    (written by an HTML-only run, or with ``"npz": true`` on the volume object). Vector grids are skipped.
+    (written by a viewer-only run, or with ``"npz": true`` on the volume object). Vector grids are skipped.
     """
     meta = read_vdb_metadata(vdb_path)
     want = [g for g in meta["grids"] if g.get("type") != "vec3" and (names is None or g["name"] in names)]
@@ -579,7 +606,7 @@ def read_volume_arrays(vdb_path: str, names: Optional[List[str]] = None) -> Dict
     if vdb is None or "vdb" not in files:
         if "npz" not in files:
             raise ImportError(f"Reading {vdb_path} needs openvdb (conda install -c conda-forge openvdb), or an .npz "
-                              f"copy: run the pipeline again with \"formats\": [\"html\"] under export.output.")
+                              f"copy: run the pipeline again with \"npz\": true on the volume object.")
         with np.load(npz_path) as z:
             return {g["name"]: z[g["name"]].astype(np.float32) for g in want}
     out = {}

@@ -3,11 +3,10 @@
   python Viewer/make_viewer.py OUTPUT_DIR --out DIR [--look BLENDER.json] [--res N] [--inline]
   python Viewer/make_viewer.py update DIR ...
 
-Or set ``"formats": ["html"]`` (or ``["blender", "html"]``) under ``export.output`` in
-``pipeline.json`` so ``astrocanvas run pipeline.json`` builds ``<output.dir>/Viewer/``
-automatically at the end of the run.
+Or enable ``"viewer": {"enabled": true, "dir": "Viewer"}`` under ``export`` in ``pipeline.json``
+so ``astrocanvas run pipeline.json`` builds the viewer automatically at the end of the run.
 
-OUTPUT_DIR is the folder `astrocanvas run pipeline.json` wrote: sequence.json plus one folder per export
+OUTPUT_DIR is the folder `astrocanvas run pipeline.json` wrote (Output/, or Viewer_work/ after a viewer-only run): sequence.json plus one folder per export
 object. Everything calculated from the data comes from there; this module only encodes it for the browser
 (resamples to the viewer's cubes, quantises to 8 bits with the value ranges the pipeline recorded, packs
 PNG mosaics). What the viewer shows depends on the export objects:
@@ -23,7 +22,7 @@ PNG mosaics). What the viewer shows depends on the export objects:
   lines                             field lines on top of a volume (Star Formation's B_lines)
 
 Volumes are read with openvdb; without openvdb, from the .npz copies the pipeline writes when
-``formats`` is ``["html"]`` (or when the volume object has ``"npz": true``).
+only ``export.viewer`` is enabled (or when the volume object has ``"npz": true``).
 
 --look: the look (default: blender.json next to OUTPUT_DIR, i.e. Example/<name>/blender.json), the file Blender
         reads too; copied into DIR. What only the page has (title, view buttons, ...) is in its "html" block.
@@ -54,14 +53,18 @@ import numpy as np
 from scipy import ndimage
 
 from .vdb import (
+    data_bounds,
+    space_transform,
     prepare_values,
     read_emission_bands,
     read_sequence_manifest,
+    log_floor,
     read_vdb_metadata,
     read_volume_arrays,
     write_sequence_manifest,
     write_volume,
 )
+from ..calculate.auto_camera import sequence_auto_camera, volume_ladder
 from ..calculate.camera_path import TRACK_KEYS, read_camera_track
 
 VIEWER_HTML = pathlib.Path(__file__).resolve().parents[2] / "Viewer" / "viewer.html"
@@ -239,8 +242,14 @@ def build_volume(out_dir, manifest, vol, lines, view, out, res, inline):
     """Nested AMR levels (or one grid) with emission bands, auto camera and field lines."""
     N = res or 128
     recs = [r for r in manifest["frames"] if object_files(r, vol)]
-    rng = list((manifest.get("field_ranges") or {}).get(vol, {}).values())
+    rng = list((manifest.get("field_ranges") or {}).get(vol, {}).values()) or [[0.0, 1.0]]
     lo, hi = math.floor(min(r[0] for r in rng)), math.ceil(max(r[1] for r in rng))
+    bands = read_emission_bands(out_dir, vol)
+    # A few near-zero cells (kernel tails) can stretch the range until one 8-bit step is wider than a band:
+    # leave out the bottom then, but never the lowest band or the 1 dex the page's slider can shift it down.
+    lo = max(lo, math.floor(min(hi - 255 * bands["width"], min(bands["levels"]) - 1)))
+    if hi <= lo:                       # every value the same whole number: the 8-bit scale still needs a width
+        hi = lo + 1
     frames, index = [], {}
     for i, rec in enumerate(recs):
         files = sorted(object_files(rec, vol), key=lambda f: int((re.findall(r"_level_(\d+)", f) or ["0"])[0]))
@@ -256,7 +265,7 @@ def build_volume(out_dir, manifest, vol, lines, view, out, res, inline):
     g0 = first_meta["grids"][0]
     data = dict(astrovis_viewer=2, renderer="volume", mode="amr", N=N, maxLevels=max(len(f["boxes"]) for f in frames),
                 half=frames[0]["boxes"][0][3], lo=lo, hi=hi, log=bool(g0.get("log", False)), frames=frames,
-                start=len(frames) - 1 if len(frames) > 1 else 0, bands=read_emission_bands(out_dir, vol))
+                start=len(frames) - 1 if len(frames) > 1 else 0, bands=bands)
     if g0.get("units"):
         data["units"] = g0["units"]
     if g0.get("field"):
@@ -269,6 +278,11 @@ def build_volume(out_dir, manifest, vol, lines, view, out, res, inline):
         data["autocam"] = {k: track[k] for k in ("form_value", "zoom_snapshots", "smooth_snapshots", "auto")}
         data["autocam"]["path"] = [track["frames"][r["frame"]]["target"] + [track["frames"][r["frame"]]["progress"]]
                                    for r in recs]
+    auto = {int(f): c for f, c in ((manifest.get("auto_camera") or {}).get("frames") or {}).items()}
+    if all(r["frame"] in auto for r in recs):
+        data["autoview"] = [auto[r["frame"]]["target"] + [auto[r["frame"]]["view"]] for r in recs]
+        # half of the real data box: "half" above is the drawn cube, which is wider when the grid is coarser than res
+        data["autobox"] = max(r["facts"][vol]["focus"]["half"] for r in recs)
     if lines:
         data["lines"], defaults = line_sets(out_dir, manifest, lines, index)
         given = {v.get("id"): v for v in view.get("lines", [])}
@@ -445,14 +459,13 @@ def update_folder(out):
 def _volume_distribution(vol_data, fname, log):
     """Summary distribution (min, max, 1st percentile) of `fname` after optional log10."""
     if hasattr(vol_data, "levels"):
-        arrays = [
-            prepare_values(b.fields[fname], log=log).ravel()
-            for lvl in vol_data.levels.values()
-            for b in lvl.blocks
-            if fname in b.fields
-        ]
+        raw = [b.fields[fname] for lvl in vol_data.levels.values() for b in lvl.blocks if fname in b.fields]
     else:
-        arrays = [prepare_values(vol_data.fields[fname], log=log).ravel()]
+        raw = [vol_data.fields[fname]]
+    floor = log_floor(raw) if log else None
+    if log and floor is None:
+        raise ValueError(f"{fname!r} has no positive values, so it has no logarithm to show; use log=False.")
+    arrays = [prepare_values(a, log=log, floor=floor).ravel() for a in raw]
     vals = np.concatenate(arrays) if len(arrays) > 1 else arrays[0]
     lo, hi = float(vals.min()), float(vals.max())
     return {
@@ -586,6 +599,11 @@ def view(ds, field=None, vtype="gas", ptype="gas", layout="auto", res=128, log=T
                 "files": rel_files,
             }],
         }
+        s, shift = space_transform(*data_bounds(vol_data), {"center": True, "fit": 100.0})
+        focus = volume_ladder(vol_data, fname, s, shift)
+        if focus:
+            manifest["frames"][0]["facts"] = {obj_name: {"focus": focus}}
+            manifest["auto_camera"] = sequence_auto_camera(manifest)
         write_sequence_manifest(data_dir, manifest)
         index_path = build(data_dir, viewer_dir, res=res, inline=True)
         html_text = index_path.read_text(encoding="utf-8")

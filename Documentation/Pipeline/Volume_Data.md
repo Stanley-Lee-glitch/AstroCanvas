@@ -18,7 +18,7 @@ See also the [Readme Quickstart](https://github.com/Stanley-Lee-glitch/AstroCanv
 {
   "snapshot": {"name": "Gas", "input": {"dir": "snapshots"}},
   "loading":  {"type": "volume", "vtype": "gas", "fields": ["density"], "layout": "auto"},
-  "export":   {"output": {"dir": "exports"}, "objects": [{"type": "volume", "log": true}]}
+  "export":   {"blender": {"enabled": true, "dir": "exports"}, "objects": [{"type": "volume", "log": true}]}
 }
 ```
 ```python
@@ -37,7 +37,7 @@ reads this file instead of guessing from file names.
 makes the mesh and a `surface` object writes it (it can sit next to the `volume` object in the same pipeline):
 ```json
 "calculation": [{"op": "isosurface", "field": "density", "threshold": 1e-21}],
-"export": {"objects": [{"type": "surface"}]}
+"export": {"blender": {"enabled": true, "dir": "Output"}, "objects": [{"type": "surface"}]}
 ```
 > **Note:** on AMR data the surface is stitched together per block (or, with `layout="levels"`, per
 > level, dropping triangles inside the next finer level), and hasn't been validated across a wide range
@@ -48,7 +48,7 @@ What a run does:
 1. `export_sequence()` (in `backend/snapshot_loop.py`, see [Architecture](../Architecture.md#the-export-loop-export_sequence)) walks the snapshot list: it finds gaps in the
    numbering, loads each snapshot, and fills missing or failed snapshots (up to `frames.max_gap`
    in a row) by linear interpolation of their neighbours. Only those neighbours stay in memory.
-   With `output.workers` it exports several snapshots at once; with `output.resume` it skips
+   With `export.workers` it exports several snapshots at once; with `export.resume` it skips
    frames an earlier run finished.
 2. each snapshot is loaded by the `volume` loader (`yt.load()` + `load_volume()`)
 3. the `volume` layer calls `write_volume(..., frame=N)`: one file per level, `Output/<name>_level_<L>/<name>_level_<L>_NNNN.vdb`, each with its `.vdb.json` sidecar; `Output/sequence.json` lists every frame (see [Architecture](../Architecture.md#the-sequence-manifest-sequencejson))
@@ -195,7 +195,7 @@ calls it). It writes through `write_vdb`, so each `.vdb` gets a `.vdb.json` side
 | `data` | | a `GridBlock` (one grid, e.g. an SPH deposit) or a `FieldHierarchy` |
 | `stream` | | output path stem, e.g. `"Output/Gas"`. With `frame=N` the file is `Output/Gas/Gas_NNNN.vdb` (the numbered sequence Blender plays on one object); with `frame=None` it is `Output/Gas.vdb` |
 | `fields` | all | field name or list; each becomes a grid with that name |
-| `log` | `False` | write `log10` of the field (floored away from zero), for fields spanning many decades; recorded per grid in the sidecar |
+| `log` | `False` | write `log10` of the field for fields spanning many decades, in any units; zero, negative and NaN cells get the smallest positive value of the frame; recorded per grid in the sidecar |
 | `space` | `None` | code units -> world units: `{"scale": s}`, `{"center": true}`, `{"fit": L}` or a mix (`{"center": true, "fit": 1}` = box in [-0.5, 0.5]). The same rule as a pipeline's `space` |
 | `split` | `None` | `FieldHierarchy` only, see below |
 | `half_float` | `False` | 16-bit floats, about 1/3 of the file size |

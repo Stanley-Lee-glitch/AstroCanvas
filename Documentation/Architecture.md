@@ -68,7 +68,7 @@ Every run is a `pipeline.json` (see [pipeline.json](Pipeline/pipeline_json.md)) 
 
 ## The export loop: `export_sequence`
 
-### ```export_sequence(input_dir, output_dir, load_fn, write_fn, start_frame=None, end_frame=None, interpolate_missing=True, max_interp_gap=3, interp_field=None, patterns=None, manifest=None, workers=1, resume=False) -> dict```
+### ```export_sequence(input_dir, output_dir, load_fn, write_fn, start_frame=None, end_frame=None, interpolate_missing=True, max_interp_gap=3, interp_field=None, patterns=None, manifest=None, workers=1, resume=False, volume_format="vdb", every=1) -> dict```
 
 `astrocanvas.run` calls this with the pipeline's loader, steps and objects; call it yourself for a one-off script.
 
@@ -83,6 +83,7 @@ Every run is a `pipeline.json` (see [pipeline.json](Pipeline/pipeline_json.md)) 
 | `manifest` | Static entries for `sequence.json` (object name, objects, ...). |
 | `workers` | Export this many frames at once, one process each (`load_fn` and `write_fn` must be picklable: top-level functions or `functools.partial` of them). |
 | `resume` | Skip frames that an earlier run listed in `sequence.json` and whose files are all still there. |
+| `every` | Process only every N-th snapshot, starting from the first; frames keep their numbers. Ignored when missing snapshots have to be interpolated. |
 
 What it does:
 
@@ -174,6 +175,7 @@ which frames are done.
 | `objects` | name, type and kind (`volume`, `surface`, `points`, ...) of each export object |
 | `field_ranges` | global min/max of every written field, per layer; `field` and `field_range` too when there is only one |
 | `camera_track` | when frames have an AMR `core`: the core-following camera track of the whole run, per frame `target` and fly-in `progress` (0..1), with its settings (`form_value`, `zoom_snapshots`, `smooth_snapshots`) chosen from the data (`auto`); Blender and the web viewer read it and can override the settings |
+| `auto_camera` | the automatic camera: per frame `target` and `view` (half the height to show), from the `focus` fact of each frame; used when `blender.json` sets no camera distances |
 | `object_name`, `kind`, `context` | the pipeline's name, `"pipeline"`, and what setup plugins found (e.g. a fixed box centre) |
 | `snapshot_step`, `missing_snapshot_numbers`, `failed_frames`, `unfilled_frames`, `irregular_gaps` | Gap bookkeeping |
 | `export` | The export call: `function` (`astrocanvas.run`), `arguments` (the whole pipeline, paths relative to the output folder), `written` (UTC) |

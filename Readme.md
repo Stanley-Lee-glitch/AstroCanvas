@@ -49,14 +49,14 @@ This installs `astrocanvas` and its dependencies (`numpy`, `scipy`, `h5py`, `mat
 
 `requirements.txt` lists the exact tested versions: `pip install -r requirements.txt -e .`.
 
-**VDB export (`openvdb`)** is needed for Blender volume exports (`"formats": ["blender"]`, the default).
+**VDB export (`openvdb`)** is needed for Blender volume exports (`export.blender` in `pipeline.json`).
 Install it with conda into the same environment:
 
 ```bash
 conda install -c conda-forge openvdb
 ```
 
-Without it, HTML-only runs (`"formats": ["html"]`), `astrocanvas.view(ds)`, surface, and particle (HDF5) exports still work.
+Without it, viewer-only runs (`export.viewer` without `export.blender`), `astrocanvas.view(ds)`, surface, and particle (HDF5) exports still work.
 
 ### Quick 3D preview in Jupyter (one line, no `openvdb` or `pipeline.json`)
 
@@ -135,12 +135,14 @@ steps naming unloaded fields.
 {
   "snapshot": {"name": "Star_Formation", "input": {"dir": "Data", "pattern": "*.athdf"}},
   "loading":  {"type": "volume", "fields": ["density"], "layout": "levels"},
-  "export":   {"space": {"scale": 100}, "output": {"dir": "Output", "formats": ["blender", "html"]},
+  "export":   {"space": {"scale": 100},
+               "blender": {"enabled": true, "dir": "Output"},
+               "viewer": {"enabled": true, "dir": "Viewer", "res": 128, "every": 1},
                "objects": [{"type": "volume", "log": true}]}
 }
 ```
 
-Only `export.objects` is needed. Keys starting with `_` (`"_comment"`) are notes and are ignored. Paths
+Only `export.objects` and one of `export.blender` / `export.viewer` are needed. Keys starting with `_` (`"_comment"`) are notes and are ignored. Paths
 are relative to the folder of `pipeline.json`. `"plugins"` lists Python files that add steps (a bare
 name is a file in `backend/plugin/`).
 
@@ -235,8 +237,9 @@ One pool of `n_lines` lines covers every scale, from the whole box down to the f
 densest cell, so there are no regions or radii to choose. It works for any box (any size, shape or
 position) and for a single grid as well as for AMR. With `track`, up to a
 tenth of the lines per snapshot is renewed when one scale holds too many, so a run that zooms in keeps lines
-at every scale. Each line stores its scale (closest approach to the
-densest cell), which the web page uses to show the lines that fit the current zoom.
+at every scale. The smallest scale is 8 cells of the finest level. Each line stores its scale (closest
+approach to the densest cell), which the web page uses to show the lines that fit the current zoom: when
+fewer than a fifth of the lines fit, it adds the next larger ones that still enter the view.
 Tracked lines keep their ids: each seed moves with the gas velocity to the next snapshot and the line is
 traced again from there (field lines are frozen into the gas in ideal MHD). Every field named below must
 be listed in `loading.fields`.
@@ -247,10 +250,9 @@ be listed in `loading.fields`.
 | `velocity` | auto-detected from loaded fields | 3 loaded fields for gas velocity, needed when `track` is `true`, e.g. `["velocity_x", "velocity_y", "velocity_z"]` |
 | `density` | `"density"` | loaded field used to find the densest cell, which the small-scale lines are placed around |
 | `n_lines` | `200` | number of lines, shared by all scales |
-| `track` | `true` | follow the same lines over time (needs `export.output.workers` 1); `false`: new lines in every snapshot |
-| `points_per_line` | `96` | tracked lines: every line resampled to this many points, seed in the middle |
+| `track` | `true` | follow the same lines over time (needs `export.workers` 1); `false`: new lines in every snapshot |
+| `points_per_line` | `96` | tracked lines: every line resampled to this many points, seed in the middle, closer together near the densest cell |
 | `max_jump` | `0.25` | tracked lines: a line that ends up further than this × its own size (a quarter of its length) from where the gas carried it is replaced by a new one |
-| `core_smooth` | `0.35` | tracked lines: how fast the centre follows the densest cell (1: at once) |
 | `seed` | `1` | random seed |
 | `as` | `"field_lines"` | name of the result, for a `lines` export object |
 
@@ -264,12 +266,36 @@ ion fractions; Strömgren) ([Plugins](Documentation/Pipeline/Plugins.md)).
 | Key | Default | Choices |
 |---|---|---|
 | `space` | none (code units) | `{"scale": s}`, `{"center": true}`, `{"fit": L}`, or a mix: `{"center": true, "fit": 1}` puts the box in [-0.5, 0.5] |
-| `output.dir` | `"Output"` | where files and `sequence.json` go |
-| `output.formats` | `["blender"]` | list from `["blender", "html"]`: `"blender"` writes `.vdb` (needs `openvdb`); `"html"` writes `.npz` (no `openvdb` needed) and builds `<output.dir>/Viewer/`; `["blender", "html"]` writes both in one run |
-| `output.html_every` | `1` | put only every N-th exported snapshot in the web page, starting from the first (`10`: every 10th), so a long run stays small. The Blender files always hold every snapshot |
-| `output.workers` | `1` | snapshots exported at once (one process each) |
-| `output.resume` | `false` | skip frames an earlier run already wrote |
+| `workers` | `1` | snapshots exported at once (one process each) |
+| `resume` | `false` | skip frames an earlier run already wrote |
+| `blender.enabled` | `true` | write the files Blender reads (`.vdb`, which needs `openvdb`, and `.h5`) |
+| `blender.dir` | `"Output"` | where they and `sequence.json` go |
+| `viewer.enabled` | `true` | build the web page |
+| `viewer.dir` | `"Viewer"` | the folder of the page |
+| `viewer.res` | automatic | cells per side of the volumes on the page. Automatic: 128 for AMR levels, the grid's own size up to 256 for glass shells, half the grid for Planet Impact |
+| `viewer.every` | `1` | show only every N-th snapshot, starting from the first (`10`: every 10th). Blender always gets every snapshot |
 | `objects` | (needed) | one entry per object, below |
+
+Write out a `blender` block, a `viewer` block or both; a block that is left out is off, and at least one must be on:
+
+```json
+"export": {
+  "blender": {"enabled": true, "dir": "Output"},
+  "viewer": {"enabled": true, "dir": "Viewer", "res": 128, "every": 1},
+  "objects": [{"type": "volume", "log": true}]
+}
+```
+
+With `blender` off, the run needs no `openvdb` and keeps its working files (`.npz`, `.h5`, `sequence.json`) in
+`<viewer.dir>_work`, so `Viewer/` holds only the page. The work folder is there for `resume` and `make_viewer.py`, and
+can be deleted. Such a run also computes only the snapshots the page shows, except when tracked field lines or
+the interpolation of missing snapshots need the others. Its colour range and automatic camera then come from those
+snapshots alone. So a quick review looks like this (use the position of your own `deposit` step; a volume without
+one has no `res` to lower):
+
+```bash
+astrocanvas run pipeline.json --set export.blender.enabled=false --set export.viewer.every=10 --set calculation.0.res=64
+```
 
 **`export.objects`: the full object settings**
 
@@ -283,7 +309,7 @@ never compute new arrays. With particle data, a volume takes a `grid` from a `de
 |---|---|---|---|
 | `volume` → `.vdb` | `grid` | the loaded grids | a grid made by `deposit` or `bands` |
 | | `fields` | all fields of the grid | fields to write, one VDB grid each (set e.g. `["density"]` when extra fields are loaded for calculation steps so only density goes into the VDB) |
-| | `log` | `false` | write log10 of the values |
+| | `log` | `false` | write log10 of the values (zero, negative and NaN cells get the smallest positive value of the frame) |
 | | `background` | min - 1 | value outside the data: a number or `{field: number}` |
 | | `half_float` | `false` | 16-bit floats, about 1/3 of the size |
 | | `npz` | `false` | also write each `.vdb`'s arrays as `.npz` next to it, so the web viewer can be built where `openvdb` is not installed |
@@ -354,7 +380,7 @@ Keys starting with `_` are comments; paths are relative to `blender.json`.
 |---|---|
 | `look_at` | `location`, `look_at`, `lens` or `fov` (vertical, degrees) |
 | `orbit` | `target`, `dist`, `elev` (degrees above the xy plane), `az` (degrees from +x), `lens` |
-| `views` | `views` (`name: [distance, [fade r0, r1]]`), `view` (one of them, or `track`), `direction`; for `track` (core-tracking camera, along `Output/sequence.json` `camera_track`): `far`, `near`, and to override the automatic track `form_value`, `zoom_snapshots`, `smooth_snapshots` |
+| `views` | `views` (`name: [distance, [fade r0, r1]]`), `view` (one of them, or `track`), `direction`; for `track` (core-tracking camera, along `Output/sequence.json` `camera_track`): `far`, `near`, and to override the automatic track `form_value`, `zoom_snapshots`, `smooth_snapshots`; with none of `views`, `far`, `near`, `keyframes`, `form_value`, `zoom_snapshots`, `smooth_snapshots` the automatic camera is used, with `zoom` (times its distance: `2` = twice as far), `fade_ratio` (width of the edge fade, `0.3`), `fov` (`35`); `track`: `"auto"` or `"core"` forces one |
 
 **`objects`** (one entry per object, `"type"` picks it; every object takes `"enabled": false`)
 
@@ -389,7 +415,7 @@ The page reads the same `blender.json`, so bands and shells are set once.
 |---|---|
 | density bands | the `material` of the first `volume` object: `levels`, `count`, `width`, `cmap`, `cmap_range`, `cmap_start`, `amplitude {base, slope}`; a missing key is automatic from the data |
 | glass shells | the `glass_bands` object: `layers` (`color`, `gain`, `fade_faces`, `width`, `enabled`), `tone`, `fade` |
-| moving camera | `camera`: `views`, `direction`, `fov`, `far`, `near`, `keyframes`, and `form_value`, `zoom_snapshots`, `smooth_snapshots` (these three need a rebuild) |
+| moving camera | `camera`: `views`, `direction`, `fov`, `far`, `near`, `keyframes`, and `form_value`, `zoom_snapshots`, `smooth_snapshots` (these three need a rebuild); `track` and `zoom` for the automatic camera |
 
 **The `html` block** (only for the page; Blender ignores it; where both say something, `html` wins)
 
@@ -489,15 +515,15 @@ cd Example/Star_Formation/Viewer && python -m http.server 8000   # 1. any static
 3. Double-click `index.html`: browsers do not let a page opened from disk read the files next to it, so the page
    asks you to drop or pick the folder, and reads it locally (nothing is uploaded).
 
-A viewer can be built automatically in one backend run by setting `"formats": ["html"]` (no `openvdb` needed) or
-`"formats": ["blender", "html"]` under `export.output` in `pipeline.json`, which writes `<output.dir>/Viewer/`.
+`astrocanvas run` builds the viewer when `export.viewer` is on in `pipeline.json`, with or without the Blender files
+(see [`export`](#1-pipelinejson-the-backend)).
 You can also build or rebuild a viewer separately from an existing `Output/` folder:
 
 ```bash
 python Viewer/make_viewer.py Example/Star_Formation/Output --out Example/Star_Formation/Viewer
 python Viewer/make_viewer.py Example/Stromgren_Ionization_Front/Output --out Example/Stromgren_Ionization_Front/Viewer
 python Viewer/make_viewer.py Example/Planet_Impact/Output --out Example/Planet_Impact/Viewer --every 10
-python Viewer/make_viewer.py update Example/*/Viewer*   # put the newest viewer.html into built folders (data untouched)
+python Viewer/make_viewer.py update Example/*/Viewer   # put the newest viewer.html into built folders (data untouched)
 ```
 
 The builder calculates nothing itself: levels, bands, shells, field lines and the camera track all come from `Output/`
@@ -519,7 +545,13 @@ snapshot to snapshot and the line is traced again, so the page moves the same li
 `Example/Star_Formation/blender.json`, off by default). Their look (tube radius, |B| colour range) is set in
 `blender.json`.
 
-The Star Formation animation opens with an **Auto camera** (button or `C`): the camera frames the cloud, flies in
+**Automatic camera.** The pipeline chooses where to look and how close for every snapshot, from the data, and stores
+it in `Output/sequence.json` (`auto_camera`). The page and Blender use it when `blender.json` sets no camera distances,
+so new data needs no camera settings. Any of `views`, `far`, `near`, `keyframes`, `form_value`, `zoom_snapshots` or
+`smooth_snapshots` in `blender.json` `camera` switches to your own camera. To keep the automatic one but stand further
+back or closer, set only `"camera": {"zoom": 1.5}` (1.5 times the distance).
+
+The Star Formation example sets its distances by hand. It opens with **Moving camera** (button or `C`): the camera frames the cloud, flies in
 as the core collapses and follows it, the same path as the Blender example's `camera.view` `track`. The pipeline
 computes that track once per run and writes it into `Output/sequence.json` (`camera_track`), with settings chosen
 from the data: the fly-in starts when the peak density has made a quarter of its rise from the first frame to its

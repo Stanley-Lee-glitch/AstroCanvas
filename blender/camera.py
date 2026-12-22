@@ -37,10 +37,14 @@ def setup_core_tracking_camera(
     near: tuple = (2.6, (0.9, 1.6)),
     direction: tuple = (1.0, 0.75, 0.6),
     zoom: bool = True,
+    fade_ratio: float = 0.3,
     camera: bpy.types.Object = None,
 ) -> dict:
     """
     Keyframe the camera along a track {frame: {"center", "progress"}} (from read_camera_track).
+
+    A track entry with its own "distance" (the automatic camera) uses that instead of far, near and
+    progress, with a fade sphere of fade_ratio x distance.
 
     far / near: (camera distance, (fade r0, fade r1)) before formation and once
     locked on the core. With zoom=True the camera flies in from `far` to `near`
@@ -79,6 +83,9 @@ def setup_core_tracking_camera(
         p = t["progress"] if zoom else 0.0
         dist = zoom_distance(p, far[0], near[0])
         fade = (zoom_distance(p, far[1][0], near[1][0]), zoom_distance(p, far[1][1], near[1][1]))
+        if t.get("distance"):
+            dist = t["distance"]
+            fade = (dist * fade_ratio * 0.46, dist * fade_ratio)
         center = Vector(t["center"])
 
         target.location = center

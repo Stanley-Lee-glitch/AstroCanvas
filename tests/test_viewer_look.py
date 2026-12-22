@@ -1,6 +1,7 @@
 """The look of the web page and the blender.json it exports: compose() and the export functions of
 Viewer/viewer.html, run in node on the examples' blender.json."""
 import json
+import math
 import pathlib
 import shutil
 import subprocess
@@ -55,6 +56,43 @@ def test_star_formation_page_look():
     assert (M["bands"]["vmin"], M["bands"]["vmax"], M["bands"]["width"]) == (-1.3, 7.3, 0.09)
     assert M["fov"] == 35 and M["camdir"] == [1.0, 0.75, 0.6]
     assert M["autocam"]["path"][0][3] == pytest.approx(165) and M["autocam"]["path"][2][3] == pytest.approx(2.6)
+
+
+AUTO_VOLUME = dict(VOLUME, autoview=[[0, 0, 0, 50], [5, 0, 0, 10], [6, 0, 0, 1]])
+TAN = 0.31529878887898                                               # tan(35 deg / 2)
+
+
+def test_automatic_camera_without_hand_settings():
+    M = compose(AUTO_VOLUME, {})
+    assert M["auto"] is True and M["autocam"]["path"][2] == pytest.approx([6, 0, 0, 1 / TAN])
+    assert list(M["views"]) == ["full", "mid", "close"] and M["coreViews"] == ["mid", "close"]
+    assert M["frames"][1]["core"] == [5, 0, 0]
+    padded = compose(dict(AUTO_VOLUME, half=800, autobox=50, autoview=[[0, 0, 0, 52.5]] * 3), {})
+    assert padded["views"] == {"full": 129}                          # the whole box is all there is to show
+    one = compose(dict(AUTO_VOLUME, frames=FRAMES[:1], autoview=[[1, 2, 3, 10]]), {})
+    assert one["pose"]["target"] == [1, 2, 3] and one["pose"]["distance"] == pytest.approx(10 / TAN)
+
+
+def test_hand_settings_win_over_the_automatic_camera():
+    M = compose(AUTO_VOLUME, look("Star_Formation"))
+    assert M["auto"] is False and M["views"] == {"full": 165, "mid": 22, "inner": 2.6}
+    assert M["autocam"]["path"][0][3] == pytest.approx(165) and M["frames"][1]["core"] == [1, 0, 0]
+    V = look("Star_Formation"); V["camera"]["track"] = "auto"
+    M = compose(AUTO_VOLUME, V)                                       # asked for: own buttons, automatic path
+    assert M["auto"] is True and M["views"]["inner"] == 2.6 and M["autocam"]["path"][2][3] == pytest.approx(1 / TAN)
+
+
+def test_automatic_camera_survives_the_export():
+    path = compose(AUTO_VOLUME, {})["autocam"]["path"]
+    out = export("Volume", AUTO_VOLUME, {}, dict(VOLUME_STATE, animation=True))      # at fov 40
+    c = out["camera"]
+    assert c["type"] == "views" and c["track"] == "auto" and "views" not in c and "far" not in c
+    again = compose(AUTO_VOLUME, out)
+    assert again["auto"] is True and again["fov"] == 40
+    assert [p[3] for p in again["autocam"]["path"]] == pytest.approx([p[3] for p in path], rel=1e-4)   # same distances
+    kf = [{"frame": 0, "view": "full"}, {"frame": 2, "view": "close"}]
+    c = export("Volume", AUTO_VOLUME, {}, dict(VOLUME_STATE, animation=True, keyframes=kf))["camera"]
+    assert c["track"] == "auto" and c["keyframes"][-1]["follow"] == "core" and "close" in c["views"]
 
 
 def test_stromgren_page_look():
@@ -158,3 +196,21 @@ def test_exported_band_colours_match_the_page(cmap):
     page = run("return X.map(TURBO);", X=x) if cmap == "turbo" else [[0.25 + 0.75 * v] * 3 for v in x]
     for b, p in zip(bands, page):
         assert b["color"] == pytest.approx(p, abs=0.13)       # the page draws turbo as a polynomial: 0.03 off on average, 0.13 at most
+
+
+def test_scale_window_rises_until_enough_lines_show():
+    """The automatic window of the field lines keeps its width where it holds a fifth of the lines, and otherwise
+    reaches further out, at most to the edge of the view. Lines too close to an earlier one do not count."""
+    html = (ROOT / "Viewer" / "viewer.html").read_text(encoding="utf-8")
+    js = html[html.index("const B_FILL"):html.index("function bScaleWindow(")]
+    logs = [-1] * 4 + [-0.5] * 2 + [0.1] * 2 + [0.4] * 2 + [2] * 10          # 20 lines: a fifth is 4
+    head = 'const val = () => 0.06, bLineRef = {frames: {0: "all free", 1: "four crowded", 2: "ten crowded"}};'
+    body = f"""{head}
+    {js}
+    const logR = {json.dumps(logs)}, far = logR.map(() => 9);
+    lineStats = d => ({{logR, sep: d === "all free" ? far : d === "four crowded" ? far.map((s, i) => i < 4 ? 0 : s) : far.map((s, i) => i < 10 ? 0 : s)}});
+    console.log(JSON.stringify([0, 1, 2, 0.5].map(t => fillWindow(-1.2, -0.7, 5, t))));"""
+    res = subprocess.run([NODE, "-"], input=body, capture_output=True, text=True, encoding="utf-8")
+    assert res.returncode == 0, res.stderr
+    # enough already; four crowded, so up to the fourth free one; nothing free inside the view: its edge; halfway in time
+    assert json.loads(res.stdout) == pytest.approx([-0.7, 0.1, math.log10(5), -0.3])

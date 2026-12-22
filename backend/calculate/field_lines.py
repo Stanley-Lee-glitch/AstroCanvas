@@ -276,26 +276,30 @@ def advect(F0, F1, p, dt, nsub=None, courant=0.5, max_sub=400):
     return p
 
 
-def _resample(pts, n):
-    """n points evenly spaced in arc length along the polyline pts (m, 3)."""
+def _resample(pts, n, core=None, r0=0.0):
+    """n points along the polyline pts (m, 3), evenly spaced in arc length; with `core`, spaced in proportion to the
+    distance to it (plus r0), so a long line still bends smoothly where it passes close by."""
     if len(pts) == 1:
         return np.repeat(pts, n, 0)
-    s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))])
+    ds = np.linalg.norm(np.diff(pts, axis=0), axis=1)
+    if core is not None:
+        ds = ds / (np.linalg.norm(0.5 * (pts[1:] + pts[:-1]) - core, axis=1) + r0)
+    s = np.concatenate([[0], np.cumsum(ds)])
     if s[-1] <= 0:
         return np.repeat(pts[:1], n, 0)
     t = np.linspace(0, s[-1], n)
     return np.stack([np.interp(t, s, pts[:, k]) for k in range(3)], 1)
 
 
-def resample_lines(lines: LineData, n=96):
+def resample_lines(lines: LineData, n=96, core=None, r0=0.0):
     """(L, n, 3): each line resampled to n points, the seed at index n // 2 (back half and front half
-    each spread evenly along their own length), so the same index is the same part of a line over time."""
+    each spread along their own length, see _resample), so the same index is the same part of a line over time."""
     out = np.zeros((lines.n_lines, n, 3))
     h = n // 2
     for i in range(lines.n_lines):
         L = lines.line(i); si = int(lines.seed_index[i])
-        out[i, :h + 1] = _resample(L[:si + 1], h + 1)
-        out[i, h:] = _resample(L[si:], n - h)
+        out[i, :h + 1] = _resample(L[:si + 1], h + 1, core, r0)
+        out[i, h:] = _resample(L[si:], n - h, core, r0)
     return out
 
 
@@ -305,12 +309,13 @@ def resample_lines(lines: LineData, n=96):
 
 def _domain_scales(F):
     """(R_max, R_min) in code units: half the box's shortest side, and the smallest scale to seed lines at:
-    a quarter of the finest level's side, but no more than 32 of its cells."""
+    8 cells of the finest level (what a close view of the core resolves), but no more than a quarter of that
+    level's side."""
     R_max = 0.5 * float(np.min(F.hi - F.lo))
     if not hasattr(F, "grids"):
-        return R_max, min(32.0 * F.dx, 0.25 * R_max)
+        return R_max, min(8.0 * F.dx, 0.25 * R_max)
     g = F.grids[0]
-    return R_max, min(32.0 * float(np.min(g["dx"])), 0.25 * float(np.min(g["right"] - g["left"])), 0.25 * R_max)
+    return R_max, min(8.0 * float(np.min(g["dx"])), 0.25 * float(np.min(g["right"] - g["left"])), 0.25 * R_max)
 
 
 def _box(F):
@@ -412,7 +417,7 @@ def _seed_max_len(seeds, core, R_min, R_max):
     if not len(seeds):
         return np.zeros(0, dtype=np.float64)
     d = np.linalg.norm(seeds - core[None, :], axis=1)
-    return np.clip(10.0 * d, 12.0 * R_min, 4.0 * R_max)
+    return np.clip(10.0 * d, 48.0 * R_min, 4.0 * R_max)
 
 
 def _dedupe_scale_aware(lines: LineData, core, R_min, sep_frac=0.08, keep_acc=None):
@@ -480,7 +485,7 @@ def trace_unified(F, n_lines=200, seed=1, npts=96, sep_frac=0.08):
         if len(keep) > n_lines:
             keep = _pick_scarce(L, keep, n_lines, core, R_min, R_max)
         L = subset(L, keep)
-    P = resample_lines(L, npts) if L.n_lines else np.zeros((0, npts, 3))
+    P = resample_lines(L, npts, core, R_min) if L.n_lines else np.zeros((0, npts, 3))
     bmag = np.linalg.norm(F.vec(P.reshape(-1, 3)), axis=1).reshape(len(P), npts) if len(P) else np.zeros((0, npts))
     r_scale, logB = _line_metadata(P, bmag, core, R_min, R_max)
     return dict(
@@ -502,18 +507,17 @@ class UnifiedLineTracker:
     Each line carries per-line r_scale (closest approach to core) and logB (median log10|B|)
     so the viewer and Blender can filter by FOV and B-field bands interactively."""
 
-    def __init__(self, n_lines=140, seed=1, npts=96, max_jump=0.25, core_smooth=0.35, log=print):
+    def __init__(self, n_lines=140, seed=1, npts=96, max_jump=0.25, log=print):
         self.n_lines, self.seed, self.npts = int(n_lines), seed, npts
-        self.max_jump, self.core_smooth, self.log = max_jump, core_smooth, log
+        self.max_jump, self.log = max_jump, log
         self.seeds = np.zeros((0, 3), dtype=np.float64)
         self.ids = np.zeros(0, dtype=int)
         self.resampled = np.zeros((0, npts, 3), dtype=np.float64)
         self.next_id = 0
-        self.prev, self.k, self._core = None, 0, None
+        self.prev, self.k = None, 0
 
     def restore_from_frame(self, frame_dict, prev_field, k=1):
         """Restore unified tracker state from a previously exported HDF5 frame + its velocity sampler (for --resume)."""
-        self._core = np.asarray(frame_dict["core"], dtype=np.float64).copy()
         self.prev = prev_field._velocity_snapshot() if hasattr(prev_field, "_velocity_snapshot") else prev_field
         self.k = int(k)
         d = (frame_dict.get("sets") or {}).get("unified")
@@ -536,13 +540,7 @@ class UnifiedLineTracker:
         k = self.k
         R_max, R_min = _domain_scales(F)
         box_c, box_R = _box(F)
-        raw_core = F.densest()
-        if self._core is None:
-            self._core = raw_core.copy()
-        else:
-            a = float(self.core_smooth)
-            self._core = (1.0 - a) * self._core + a * raw_core
-        core = self._core.copy()
+        core = F.densest()          # not smoothed in time: a lag would be larger than the smallest lines
         old_ids, old_seeds = self.ids, self.seeds
         probe1 = None
         if self.prev is not None and len(old_ids):
@@ -562,7 +560,7 @@ class UnifiedLineTracker:
         jumped = 0
         if Lold is not None and Lold.n_lines:
             lid = ids_in[Lold.seed_ids]
-            cand_pts = resample_lines(Lold, self.npts)
+            cand_pts = resample_lines(Lold, self.npts, core, R_min)
             cand_ids = list(lid)
             if probe1 is not None and self.max_jump is not None:
                 idx_old = {int(i): j for j, i in enumerate(old_ids)}
@@ -602,7 +600,7 @@ class UnifiedLineTracker:
                     sub = subset(Lnew, keep)
                     kept_ids += list(range(self.next_id, self.next_id + sub.n_lines))
                     self.next_id += sub.n_lines
-                    kept_pts.append(resample_lines(sub, self.npts))
+                    kept_pts.append(resample_lines(sub, self.npts, core, R_min))
         P = np.concatenate(kept_pts) if kept_pts else np.zeros((0, self.npts, 3))
         ids = np.array(kept_ids, int)
         bmag = np.linalg.norm(F.vec(P.reshape(-1, 3)), axis=1).reshape(len(ids), self.npts) if len(ids) else np.zeros((0, self.npts))
