@@ -18,9 +18,9 @@ def _grid(path, grids, extra, bounds):
     path = pathlib.Path(path); path.parent.mkdir(parents=True, exist_ok=True)
     side = dict(astrovis_vdb=1, vdb=path.name, object_name=path.parent.name, scale=1.0, extra=extra,
                 bounds=dict(left_edge=bounds[0], right_edge=bounds[1]),
-                grids=[dict(name=n, field=n, log=False, range=[float(a.min()), float(a.max())], background=0.0,
-                            left_edge=le, right_edge=[l + d * s for l, s in zip(le, a.shape)], cell_size=[d] * 3,
-                            dims=list(a.shape), **kw) for n, (a, le, d, kw) in grids.items()])
+                grids=[{**dict(name=n, field=n, log=False, range=[float(a.min()), float(a.max())], background=0.0,
+                               left_edge=le, right_edge=[l + d * s for l, s in zip(le, a.shape)], cell_size=[d] * 3,
+                               dims=list(a.shape)), **kw} for n, (a, le, d, kw) in grids.items()])
     pathlib.Path(str(path) + ".json").write_text(json.dumps(side))
     np.savez(str(path)[:-4] + ".npz", **{n: g[0] for n, g in grids.items()})
 
@@ -90,3 +90,33 @@ def test_inline_folder_embeds_everything(tmp_path):
     page = (tmp_path / "index.html").read_text()
     assert "window.ASTROVIS_INLINE" in page and '"Glass"' in page
     assert not (tmp_path / "data.json").exists()
+
+
+def test_volume_data_json_carries_units_and_log(tmp_path):
+    out = tmp_path / "Output"
+    a = np.linspace(-1.0, 5.0, 8 ** 3, dtype=np.float32).reshape(8, 8, 8)
+    dist = dict(field="density", log=True, min=-1.0, max=5.0, percentiles={"1": -1.0})
+    _grid(out / "Cloud_level_0/Cloud_level_0_0000.vdb",
+          {"density": (a, [-10.0] * 3, 2.5, {"log": True, "units": "code_mass/code_length**3"})},
+          dict(level=0, distribution=dist), ([-10.0] * 3, [10.0] * 3))
+    seq = dict(astrovis_sequence=2, objects=[dict(name="Cloud", type="volume", kind="volume")],
+               object_name="Cloud", field_ranges={"Cloud": {"density": [-1.0, 5.0]}},
+               frames=[dict(frame=0, snapshot_number=0, time=0.0, files=["Cloud_level_0/Cloud_level_0_0000.vdb"])])
+    (out / "sequence.json").write_text(json.dumps(seq))
+    mv.build(out, tmp_path / "viewer", res=8)
+    data = json.loads((tmp_path / "viewer/data.json").read_text())
+    assert data["units"] == "code_mass/code_length**3"
+    assert data["log"] is True
+    assert data["field"] == "density"
+    # 8-bit quantisation round-trip accuracy used by the browser probe
+    from astrocanvas.backend.export.viewer import quantise
+    q = quantise(a, data["lo"], data["hi"])
+    inv = data["lo"] + (q / 255.0) * (data["hi"] - data["lo"])
+    assert np.max(np.abs(inv - a)) <= (data["hi"] - data["lo"]) / 255.0 + 1e-6
+
+
+def test_viewer_html_has_slice_and_probe():
+    html = (pathlib.Path(__file__).resolve().parents[1] / "Viewer" / "viewer.html").read_text()
+    for token in ("Slice &amp; Probe", 'id="sl_on"', 'id="sl_axes"', 'id="sl_pos"', 'id="sl_only"', 'id="probe"',
+                  "sampleVal(", "cmapLut", "slAxis", "function probeAt(", "META.units", "META.log"):
+        assert token in html, f"missing {token!r} in Viewer/viewer.html"
