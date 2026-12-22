@@ -22,6 +22,8 @@ def particle_fragments(obj,
                        curl: float = 0.35,
                        voxel_size: float = 0.08,
                        wiggle: float = 0.3,
+                       rock_detail: float = 0.0,
+                       rock_scale: float = 8.0,
                        seed: int = 0,
                        transfer: tuple = ()):
     """
@@ -179,6 +181,32 @@ def particle_fragments(obj,
     v2m.inputs["Adaptivity"].default_value = 0.0
     L.new(p2v.outputs[0], v2m.inputs["Volume"])
     geo = v2m.outputs[0]
+
+    if rock_detail > 0:
+        # Faceted rocky displacement along surface normal using 3D Voronoi F1,
+        # scaled by (1 - melt) so solid chunks are jagged rocks while molten ejecta stay liquid-smooth.
+        vor = N.new("ShaderNodeTexVoronoi")
+        vor.voronoi_dimensions = '3D'
+        vor.feature = 'F1'
+        vor.inputs["Scale"].default_value = rock_scale
+        L.new(N.new("GeometryNodeInputPosition").outputs[0], vor.inputs["Vector"])
+        disp = m('MULTIPLY', m('SUBTRACT', vor.outputs["Distance"], 0.5), rock_detail)
+        if melt_attr:
+            near_m = N.new("GeometryNodeSampleNearest")
+            near_m.domain = 'POINT'
+            L.new(source, near_m.inputs["Geometry"])
+            val_m = N.new("GeometryNodeSampleIndex")
+            val_m.data_type = 'FLOAT'
+            val_m.domain = 'POINT'
+            L.new(source, val_m.inputs["Geometry"])
+            L.new(named(melt_attr, 'FLOAT'), val_m.inputs["Value"])
+            L.new(near_m.outputs["Index"], val_m.inputs["Index"])
+            disp = m('MULTIPLY', disp, m('SUBTRACT', 1.0, val_m.outputs[0]))
+        offset = vm('SCALE', N.new("GeometryNodeInputNormal").outputs[0], scale=disp)
+        rock_mv = N.new("GeometryNodeSetPosition")
+        L.new(geo, rock_mv.inputs["Geometry"])
+        L.new(offset, rock_mv.inputs["Offset"])
+        geo = rock_mv.outputs[0]
 
     for name in transfer:
         near = N.new("GeometryNodeSampleNearest")
