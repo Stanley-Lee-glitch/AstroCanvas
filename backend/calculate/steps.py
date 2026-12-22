@@ -560,7 +560,7 @@ def field_lines(data, options, context):
             tr = UnifiedLineTracker(
                 n_lines=options["n_lines"], seed=options["seed"],
                 npts=options["points_per_line"], max_jump=options["max_jump"],
-                core_smooth=options["core_smooth"], log=logger.info,
+                log=logger.info,
             )
             _maybe_restore_tracker(tr, options, B, V, rho, context)
             trackers[options["as"]] = tr
@@ -624,7 +624,6 @@ field_lines.options = {
     "points_per_line": 96,   # tracked lines: every line resampled to this many points
     "max_jump": 0.25,        # tracked lines: replace a line that moved further than this x its own size (1/4 of its
                              # length) from where the gas carried it
-    "core_smooth": 0.35,     # tracked lines: exponential moving average alpha for smoothed core centre
     "seed": 1,               # random seed of the seeding
     "as": "field_lines",     # name of the line data, for the "lines" export object
 }
