@@ -413,19 +413,47 @@ class LineTracker:
     snapshot (None for the first). The state kept between calls is the seeds and ids of the lines and a
     lightweight float32 velocity copy of the previous frame."""
 
-    def __init__(self, sets, steps_per_radius=150, seed=1, npts=96, old_sep=0.3, log=print):
+    def __init__(self, sets, steps_per_radius=150, seed=1, npts=96, old_sep=0.3, max_jump=0.25,
+                 core_smooth=0.35, log=print):
         self.sets = [tuple(x) for x in sets]
         self.steps_per_radius, self.seed, self.npts, self.old_sep, self.log = steps_per_radius, seed, npts, old_sep, log
+        self.max_jump = max_jump
+        self.core_smooth = core_smooth
         self.state = {name: dict(seeds=np.zeros((0, 3)), ids=np.zeros(0, int), resampled=np.zeros((0, npts, 3)))
                       for name, *_ in self.sets}
         self.next_id = {name: 0 for name, *_ in self.sets}
-        self.prev, self.k = None, 0
+        self.prev, self.k, self._core = None, 0, None
+
+    def restore_from_frame(self, frame_dict, prev_field, k=1):
+        """Restore tracker state from a previously exported HDF5 frame + its velocity sampler (for --resume)."""
+        self._core = np.asarray(frame_dict["core"], dtype=np.float64).copy()
+        self.prev = prev_field._velocity_snapshot() if hasattr(prev_field, "_velocity_snapshot") else prev_field
+        self.k = int(k)
+        for name, *_ in self.sets:
+            d = (frame_dict.get("sets") or {}).get(name)
+            if not d:
+                continue
+            ids = np.asarray(d.get("ids", []), dtype=int)
+            if not len(ids):
+                continue
+            pts = np.asarray(d["points"], dtype=np.float64).reshape(len(ids), self.npts, 3)
+            c = np.asarray(d["centre"], dtype=np.float64)
+            R = float(d["R"])
+            P_abs = pts * R + c
+            self.state[name] = dict(seeds=P_abs[:, self.npts // 2].copy(), ids=ids, resampled=P_abs, centre=c)
+            self.next_id[name] = int(ids.max()) + 1
 
     def step(self, F, label=None):
         from scipy.spatial import cKDTree
         k = self.k
         density_name = getattr(F, "rho", "rho")
-        core = F.densest()
+        raw_core = F.densest()
+        if self._core is None:
+            self._core = raw_core.copy()
+        else:
+            a = float(self.core_smooth)
+            self._core = (1.0 - a) * self._core + a * raw_core
+        core = self._core.copy()
         fr = dict(time=F.time, core=core, sets={}); gap = {}
         if self.prev is not None:
             dt = F.time - self.prev.time
@@ -458,12 +486,33 @@ class LineTracker:
             ids, s_rel = old_ids[inside], new_seeds[inside] - c
             Lold = trace(V, s_rel, ds=ds, max_len=max_len) if len(s_rel) else None
             kept_ids, kept_pts, acc = [], [], None
+            fe, jumped = [], 0
             if Lold is not None and Lold.n_lines:
                 lid = ids[Lold.seed_ids]
                 order = np.argsort(lid, kind="stable")                                  # oldest id first
                 keep, acc = _dedupe_ordered(Lold, order, self.old_sep * sep * R)
                 sub = subset(Lold, sorted(keep))
-                kept_ids += list(lid[sorted(keep)]); kept_pts.append(resample_lines(sub, self.npts))
+                cand_ids = list(lid[sorted(keep)])
+                cand_pts = resample_lines(sub, self.npts)
+                if g is not None:
+                    # flux-freezing check & topological-jump rejection: drop lines that jumped > max_jump * R
+                    idx_old = {int(i): j for j, i in enumerate(old_ids)}
+                    ok = []
+                    for j, i in enumerate(cand_ids):
+                        tree = cKDTree(cand_pts[j] + c)
+                        dist_R = float(np.median(tree.query(g["probe"][idx_old[int(i)]])[0]) / R)
+                        if self.max_jump is not None and dist_R > self.max_jump:
+                            jumped += 1
+                            continue
+                        ok.append(j)
+                        fe.append(dist_R)
+                    if jumped:
+                        cand_ids = [cand_ids[j] for j in ok]
+                        cand_pts = cand_pts[ok] if ok else np.zeros((0, self.npts, 3))
+                        acc = np.vstack([cand_pts[j, ::2] for j in range(len(cand_ids))]) if cand_ids else None
+                if cand_ids:
+                    kept_ids += cand_ids
+                    kept_pts.append(cand_pts)
             survived = len(kept_ids)
             # top up with fresh seeds where lines are missing
             target = ns + int(ns * dfrac)
@@ -485,12 +534,7 @@ class LineTracker:
             ids = np.array(kept_ids, int)
             bmag = np.linalg.norm(V.vec(P.reshape(-1, 3)), axis=1).reshape(len(ids), self.npts) if len(ids) else np.zeros((0, self.npts))
             if g is not None:
-                # flux-freezing check: advected old line points vs the line retraced from the advected seed
-                fe, idx_old = [], {int(i): j for j, i in enumerate(old_ids)}
-                for j, i in enumerate(ids[:survived]):
-                    tree = cKDTree(P[j] + c)
-                    fe.append(np.median(tree.query(g["probe"][idx_old[int(i)]])[0]) / R)
-                g.update(freeze_R=np.array(fe), survived=survived,
+                g.update(freeze_R=np.array(fe), survived=survived, jumped=jumped,
                          short=int(inside.sum()) - (Lold.n_lines if Lold is not None else 0))
                 g.pop("probe")
                 gap[name] = g
@@ -505,8 +549,312 @@ class LineTracker:
         return fr, gap
 
 
+def auto_line_sets(F, step_ratio=6.0, max_sets=5):
+    """Derive logarithmically spaced field-line sets automatically from a LevelField.
+    Outer radius R_max = 0.5 * domain_half_width (centred on 'origin'), stepping down by ~step_ratio
+    to R_min from the finest AMR level's half-width (centred on 'core')."""
+    domain_half = 0.5 * float(np.min(F.hi - F.lo))
+    R_max = 0.5 * domain_half
+    if not hasattr(F, "grids") or len(F.grids) <= 1:
+        radii = [R_max]
+    else:
+        g_fine = F.grids[0]
+        fine_half = 0.5 * float(np.min(g_fine["right"] - g_fine["left"]))
+        R_min = max(0.5 * fine_half, R_max / 1000.0)
+        if R_min >= R_max * 0.5:
+            radii = [R_max]
+        else:
+            n_scales = max(2, min(int(max_sets), int(round(np.log(R_max / R_min) / np.log(step_ratio))) + 1))
+            radii = [float(r) for r in np.geomspace(R_max, R_min, n_scales)]
+    return [
+        dict(name=f"scale_{i}", radius=float(R), centre=("origin" if i == 0 else "core"),
+             seeds=35, dense_seeds=0.3, min_separation=0.1)
+        for i, R in enumerate(radii)
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Unified global field lines: one pool across all scales, no sphere clipping
+# ---------------------------------------------------------------------------
+
+def _domain_scales(F):
+    """Return (R_max, R_min) in code units for a LevelField or UniformField."""
+    R_max = 0.5 * float(np.min(F.hi - F.lo))
+    if hasattr(F, "grids") and len(F.grids) > 1:
+        g_fine = F.grids[0]
+        fine_half = 0.5 * float(np.min(g_fine["right"] - g_fine["left"]))
+        R_min = max(0.5 * fine_half, R_max / 1000.0)
+    else:
+        R_min = R_max / 16.0
+    return float(R_max), float(min(R_min, R_max))
+
+
+def _integrate_adaptive(F, seeds, sign, max_len, R_min, R_max, bmin=0.0, max_steps=600):
+    """Adaptive-step RK4 streamline integration across the domain using local cell_size.
+    `max_len` may be a scalar or a per-seed 1D array."""
+    p = np.asarray(seeds, dtype=np.float64).copy()
+    n_seeds = len(p)
+    if not n_seeds:
+        return np.zeros((0, 1, 3), dtype=np.float64), np.zeros(0, dtype=np.int64)
+    max_len_arr = np.broadcast_to(np.asarray(max_len, dtype=np.float64), (n_seeds,))
+    P = [p.copy()]
+    alive = F.inside(p)
+    arc = np.zeros(n_seeds, dtype=np.float64)
+    ds_min = max(R_min / 60.0, R_max / 5000.0)
+    ds_max = R_max / 60.0
+
+    def f(q):
+        v = F.vec(q)
+        m = np.linalg.norm(v, axis=1, keepdims=True)
+        return v / np.maximum(m, 1e-30), m[:, 0]
+
+    for _ in range(max_steps):
+        if not alive.any():
+            break
+        idx = np.flatnonzero(alive)
+        pa = p[idx]
+        ds = np.clip(0.5 * F.cell_size(pa), ds_min, ds_max)[:, None] * sign
+        k1, m = f(pa)
+        k2, _ = f(pa + 0.5 * ds * k1)
+        k3, _ = f(pa + 0.5 * ds * k2)
+        k4, _ = f(pa + ds * k3)
+        qa = pa + (ds / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
+        step_len = np.linalg.norm(qa - pa, axis=1)
+        ok = F.inside(qa) & (m > bmin) & ((arc[idx] + step_len) <= max_len_arr[idx])
+        alive[idx] = ok
+        upd = idx[ok]
+        if len(upd):
+            p[upd] = qa[ok]
+            arc[upd] += step_len[ok]
+        P.append(p.copy())
+    P = np.stack(P, 1)
+    n = 1 + np.any(np.diff(P, axis=1) != 0, axis=2).sum(1)
+    return P, n
+
+
+def trace_adaptive(F, seeds, R_min, R_max, max_len=None, bmin=0.0, fields=("Bmag",), min_points=5) -> LineData:
+    """Trace from each seed forwards and backwards across the domain with adaptive RK4 steps.
+    `max_len` may be a scalar or a per-seed 1D array."""
+    max_len = float(4.0 * R_max) if max_len is None else np.asarray(max_len, dtype=np.float64)
+    Pf, nf = _integrate_adaptive(F, seeds, +1.0, 0.5 * max_len, R_min, R_max, bmin)
+    Pb, nb = _integrate_adaptive(F, seeds, -1.0, 0.5 * max_len, R_min, R_max, bmin)
+    pts, offs, ids, si = [], [0], [], []
+    for i in range(len(seeds)):
+        L = np.concatenate([Pb[i, :nb[i]][::-1], Pf[i, 1:nf[i]]])
+        if len(L) < min_points:
+            continue
+        pts.append(L); offs.append(offs[-1] + len(L)); ids.append(i); si.append(nb[i] - 1)
+    if not pts:
+        return LineData(np.zeros((0, 3), np.float32), np.zeros(1, np.int64),
+                        {n: np.zeros(0, np.float32) for n in fields},
+                        np.zeros(0, int), np.zeros(0, int))
+    pts = np.concatenate(pts).astype(np.float32)
+    out = {n: (np.linalg.norm(F.vec(pts), axis=1) if n == "Bmag" else F.scalar(n, pts)).astype(np.float32)
+           for n in fields}
+    return LineData(pts, np.array(offs, np.int64), out, np.array(ids), np.array(si))
+
+
+def seeds_hierarchical(F, n_total, rng, core, R_min, R_max):
+    """Place seeds evenly across logarithmically spaced radial shells from R_max down to R_min,
+    weighted by magnetic flux |B.n| on each shell so line density follows field strength at
+    every scale (large cloud, mid core, and small inner disk)."""
+    n_shells = 5 if R_min < 0.25 * R_max else 2
+    radii = np.geomspace(0.75 * R_max, max(R_min * 0.6, R_max / 1000.0), n_shells)
+    per_shell = max(8, int(np.ceil(n_total / n_shells)))
+    parts = []
+    for i, r in enumerate(radii):
+        c = np.zeros(3) if i == 0 else core
+        s_flux = seeds_flux_sphere(F, per_shell, float(r), rng, centre=c)
+        parts.append(s_flux)
+    seeds = np.vstack(parts)
+    inside = F.inside(seeds)
+    return seeds[inside]
+
+
+def _line_metadata(P_abs, bmag, core, R_min, R_max):
+    """Per-line characteristic scale r_scale (closest approach to core, code units) and median log10(|B|)."""
+    if not len(P_abs):
+        return np.zeros(0, np.float32), np.zeros(0, np.float32)
+    d_core = np.linalg.norm(P_abs - core[None, None, :], axis=2)
+    r_scale = np.clip(np.min(d_core, axis=1), R_min * 0.25, R_max).astype(np.float32)
+    logB = np.log10(np.maximum(np.median(bmag, axis=1), 1e-30)).astype(np.float32)
+    return r_scale, logB
+
+
+def _seed_max_len(seeds, core, R_min, R_max):
+    """Per-seed integration length proportional to distance from core so inner disk/core lines
+    concentrate their 96 vertices at small scales while outer lines span the full domain."""
+    if not len(seeds):
+        return np.zeros(0, dtype=np.float64)
+    d = np.linalg.norm(seeds - core[None, :], axis=1)
+    return np.clip(10.0 * d, 12.0 * R_min, 4.0 * R_max)
+
+
+def _dedupe_scale_aware(lines: LineData, core, R_min, sep_frac=0.08, keep_acc=None):
+    """Scale-aware Jobard-Lefer deduplication: drop a line when >50% of it lies within
+    `sep_frac * max(r_line, R_min)` of already-kept lines, preventing flux-peak pileups."""
+    from scipy.spatial import cKDTree
+    keep, acc = [], (np.empty((0, 3)) if keep_acc is None else keep_acc)
+    for i in range(lines.n_lines):
+        L = lines.line(i)
+        r_line = max(float(np.min(np.linalg.norm(L - core[None, :], axis=1))), R_min)
+        min_sep = sep_frac * r_line
+        if len(acc) and np.mean(cKDTree(acc).query(L[::3])[0] < min_sep) > 0.5:
+            continue
+        keep.append(i)
+        acc = np.vstack([acc, L[::2]])
+    return keep, acc
+
+
+def trace_unified(F, n_lines=200, seed=1, npts=96, sep_frac=0.08):
+    """Trace one unified global pool of field lines for a single snapshot (untracked)."""
+    R_max, R_min = _domain_scales(F)
+    core = F.densest()
+    rng = np.random.default_rng(seed)
+    seeds = seeds_hierarchical(F, int(n_lines * 1.8), rng, core, R_min, R_max)
+    L = trace_adaptive(F, seeds, R_min, R_max, max_len=_seed_max_len(seeds, core, R_min, R_max))
+    if L.n_lines:
+        keep, _ = _dedupe_scale_aware(L, core, R_min, sep_frac=sep_frac)
+        if len(keep) > n_lines:
+            keep = [keep[j] for j in np.linspace(0, len(keep) - 1, n_lines).astype(int)]
+        L = subset(L, keep)
+    P = resample_lines(L, npts) if L.n_lines else np.zeros((0, npts, 3))
+    bmag = np.linalg.norm(F.vec(P.reshape(-1, 3)), axis=1).reshape(len(P), npts) if len(P) else np.zeros((0, npts))
+    r_scale, logB = _line_metadata(P, bmag, core, R_min, R_max)
+    return dict(
+        time=F.time, core=core,
+        sets=dict(unified=dict(
+            points=(P / R_max).astype(np.float32).reshape(-1, 3),
+            offsets=np.arange(len(P) + 1, dtype=np.int64) * npts,
+            bmag=bmag.astype(np.float32).reshape(-1),
+            r_scale=r_scale, logB=logB,
+            centre=np.zeros(3, dtype=np.float64), R=R_max,
+        )),
+    )
+
+
+class UnifiedLineTracker:
+    """Follows one unified global pool of field lines across snapshots (no sphere clipping).
+    Each line carries per-line r_scale (closest approach to core) and logB (median log10|B|)
+    so the viewer and Blender can filter by FOV and B-field bands interactively."""
+
+    def __init__(self, n_lines=140, seed=1, npts=96, max_jump=0.25, core_smooth=0.35, log=print):
+        self.n_lines, self.seed, self.npts = int(n_lines), seed, npts
+        self.max_jump, self.core_smooth, self.log = max_jump, core_smooth, log
+        self.seeds = np.zeros((0, 3), dtype=np.float64)
+        self.ids = np.zeros(0, dtype=int)
+        self.resampled = np.zeros((0, npts, 3), dtype=np.float64)
+        self.next_id = 0
+        self.prev, self.k, self._core = None, 0, None
+
+    def restore_from_frame(self, frame_dict, prev_field, k=1):
+        """Restore unified tracker state from a previously exported HDF5 frame + its velocity sampler (for --resume)."""
+        self._core = np.asarray(frame_dict["core"], dtype=np.float64).copy()
+        self.prev = prev_field._velocity_snapshot() if hasattr(prev_field, "_velocity_snapshot") else prev_field
+        self.k = int(k)
+        d = (frame_dict.get("sets") or {}).get("unified")
+        if not d:
+            return
+        ids = np.asarray(d.get("ids", []), dtype=int)
+        if not len(ids):
+            return
+        pts = np.asarray(d["points"], dtype=np.float64).reshape(len(ids), self.npts, 3)
+        c = np.asarray(d["centre"], dtype=np.float64)
+        R = float(d["R"])
+        P_abs = pts * R + c
+        self.seeds = P_abs[:, self.npts // 2].copy()
+        self.ids = ids
+        self.resampled = P_abs
+        self.next_id = int(ids.max()) + 1
+
+    def step(self, F, label=None):
+        from scipy.spatial import cKDTree
+        k = self.k
+        R_max, R_min = _domain_scales(F)
+        raw_core = F.densest()
+        if self._core is None:
+            self._core = raw_core.copy()
+        else:
+            a = float(self.core_smooth)
+            self._core = (1.0 - a) * self._core + a * raw_core
+        core = self._core.copy()
+        old_ids, old_seeds = self.ids, self.seeds
+        probe1 = None
+        if self.prev is not None and len(old_ids):
+            dt = F.time - self.prev.time
+            probe = self.resampled[:, ::6]
+            moved = advect(self.prev, F, np.vstack([old_seeds, probe.reshape(-1, 3)]), dt)
+            new_seeds = moved[:len(old_ids)]
+            probe1 = moved[len(old_ids):].reshape(probe.shape)
+        else:
+            new_seeds = old_seeds
+        inside = F.inside(new_seeds) if len(new_seeds) else np.zeros(0, bool)
+        ids_in, seeds_in = old_ids[inside], new_seeds[inside]
+        Lold = trace_adaptive(F, seeds_in, R_min, R_max, max_len=_seed_max_len(seeds_in, core, R_min, R_max)) if len(seeds_in) else None
+        kept_ids, kept_pts = [], []
+        acc = None
+        jumped = 0
+        if Lold is not None and Lold.n_lines:
+            lid = ids_in[Lold.seed_ids]
+            cand_pts = resample_lines(Lold, self.npts)
+            cand_ids = list(lid)
+            if probe1 is not None and self.max_jump is not None:
+                idx_old = {int(i): j for j, i in enumerate(old_ids)}
+                ok = []
+                for j, i in enumerate(cand_ids):
+                    tree = cKDTree(cand_pts[j])
+                    dist_r = float(np.median(tree.query(probe1[idx_old[int(i)]])[0]) / R_max)
+                    if dist_r > self.max_jump:
+                        jumped += 1
+                        continue
+                    ok.append(j)
+                if jumped:
+                    cand_ids = [cand_ids[j] for j in ok]
+                    cand_pts = cand_pts[ok] if ok else np.zeros((0, self.npts, 3))
+            if cand_ids:
+                kept_ids += cand_ids
+                kept_pts.append(cand_pts)
+                acc = np.vstack([cand_pts[j, ::2] for j in range(len(cand_ids))])
+        survived = len(kept_ids)
+        if len(kept_ids) < self.n_lines:
+            rng = np.random.default_rng(self.seed + 7919 * k)
+            need = self.n_lines - len(kept_ids)
+            s = seeds_hierarchical(F, max(int(need * 1.8), 30), rng, core, R_min, R_max)
+            Lnew = trace_adaptive(F, s, R_min, R_max, max_len=_seed_max_len(s, core, R_min, R_max))
+            if Lnew.n_lines:
+                keep, _ = _dedupe_scale_aware(Lnew, core, R_min, sep_frac=0.08, keep_acc=acc)
+                if keep:
+                    if len(keep) > need:
+                        keep = [keep[j] for j in np.linspace(0, len(keep) - 1, need).astype(int)]
+                    sub = subset(Lnew, keep)
+                    kept_ids += list(range(self.next_id, self.next_id + sub.n_lines))
+                    self.next_id += sub.n_lines
+                    kept_pts.append(resample_lines(sub, self.npts))
+        P = np.concatenate(kept_pts) if kept_pts else np.zeros((0, self.npts, 3))
+        ids = np.array(kept_ids, int)
+        bmag = np.linalg.norm(F.vec(P.reshape(-1, 3)), axis=1).reshape(len(ids), self.npts) if len(ids) else np.zeros((0, self.npts))
+        r_scale, logB = _line_metadata(P, bmag, core, R_min, R_max)
+        self.seeds = P[:, self.npts // 2] if len(P) else np.zeros((0, 3))
+        self.ids = ids
+        self.resampled = P
+        fr = dict(
+            time=F.time, core=core,
+            sets=dict(unified=dict(
+                ids=ids, points=(P / R_max).astype(np.float32), bmag=bmag.astype(np.float32),
+                r_scale=r_scale, logB=logB,
+                centre=np.zeros(3, dtype=np.float64), R=R_max,
+                new=np.arange(len(ids)) >= survived,
+            )),
+        )
+        tag = label if label is not None else f"t={F.time:.5g}"
+        self.log(f"tracked {tag}: unified {len(ids)} ({int(fr['sets']['unified']['new'].sum())} new, {jumped} jumped)")
+        self.prev = F._velocity_snapshot() if hasattr(F, "_velocity_snapshot") else F
+        self.k += 1
+        return fr, None
+
+
 def track_line_sets(samplers, sets, steps_per_radius=150, seed=1, npts=96, old_sep=0.3,
-                    log=print):
+                    max_jump=0.25, core_smooth=0.35, log=print):
     """Follow the line sets `sets` (as in trace_line_sets) through the snapshot `samplers` (in time order).
 
     Returns (frames, gaps):
@@ -515,9 +863,10 @@ def track_line_sets(samplers, sets, steps_per_radius=150, seed=1, npts=96, old_s
       gaps[k]   = per set accuracy of the step samplers[k] -> samplers[k+1] (see gap_report)
 
     A line keeps its id while its advected seed stays inside 0.9 R of its set's centre, its retraced line is
-    long enough and it does not run along an older line (old lines win; separation old_sep x the set's
-    minimum separation). Lines that end are replaced by new seeds (same seeding as trace_line_sets)."""
-    tracker = LineTracker(sets, steps_per_radius, seed, npts, old_sep, log)
+    long enough, its flux-freezing jump does not exceed max_jump * R, and it does not run along an older line
+    (old lines win; separation old_sep x the set's minimum separation). Lines that end are replaced by new seeds."""
+    tracker = LineTracker(sets, steps_per_radius, seed, npts, old_sep, max_jump=max_jump,
+                          core_smooth=core_smooth, log=log)
     frames, gaps = [], []
     for F in samplers:
         fr, gap = tracker.step(F)

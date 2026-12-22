@@ -183,12 +183,29 @@ def _camera_orbit(ctx, c):
 def _camera_views(ctx, c):
     """Named views {name: [distance, [fade r0, r1]]} along `direction`; view "track" follows the
     collapsing core from view `far` to view `near`, along the track the pipeline wrote into sequence.json
-    ("camera_track", automatic from the data); form_value / zoom_snapshots / smooth_snapshots here override it."""
-    from .camera import setup_core_tracking_camera
+    ("camera_track", automatic from the data); form_value / zoom_snapshots / smooth_snapshots here override it.
+    If `keyframes` is given, keyframes the camera along those explicit viewer-style keyframes instead."""
+    from .camera import setup_core_tracking_camera, setup_keyframe_camera
     from ..backend.calculate.camera_path import read_camera_track, TRACK_KEYS
-    views = {k: (float(v[0]), tuple(v[1])) for k, v in c["views"].items()}
-    view = c.get("view", "track")
+    raw_views = c.get("views") or {}
+    views = {
+        k: (float(v[0]), tuple(v[1])) if isinstance(v, (list, tuple)) else (float(v), (float(v) * 0.3 * 0.46, float(v) * 0.3))
+        for k, v in raw_views.items()
+    }
     direction = tuple(c.get("direction", (1.0, 0.75, 0.6)))
+    if c.get("keyframes"):
+        set_camera((10.0, 0, 0), (0, 0, 0))
+        try:
+            tr = read_camera_track(ctx.output, {k: c[k] for k in TRACK_KEYS if k in c})
+        except FileNotFoundError:
+            tr = {}
+        cores = {f: t["target"] for f, t in (tr or {}).get("frames", {}).items()}
+        ctx.frame_fade = setup_keyframe_camera(c["keyframes"], views=views, cores=cores, direction=direction)
+        first_f = min(ctx.frame_fade)
+        ctx.fade = ctx.frame_fade[first_f][1]
+        _camera_clip(bpy.context.scene.camera, c)
+        return
+    view = c.get("view", "track")
     if view == "track":
         far, near = views[c.get("far", "full")], views[c.get("near", "inner")]
         set_camera((far[0], 0, 0), (0, 0, 0))
@@ -440,7 +457,7 @@ def object_field_lines(ctx, o, name):
     in pipeline.json, default B_lines), sets (list, or {set: {radius, bmin, bmax}}), frames_per_snapshot, scale,
     strength, radius_scale, resolution."""
     from .field_lines import import_field_lines
-    kw = {k: o[k] for k in ("sets", "frames_per_snapshot", "scale", "strength", "radius_scale", "resolution") if k in o}
+    kw = {k: o[k] for k in ("sets", "frames_per_snapshot", "scale", "strength", "radius_scale", "resolution", "r_bands") if k in o}
     lines = import_field_lines(ctx.output, o.get("object", "B_lines"), frame_start=o.get("frame_start", 0), **kw)
     for ob in lines.values():
         print("field lines:", ob.name, ob["astrocanvas_lines"].to_dict())

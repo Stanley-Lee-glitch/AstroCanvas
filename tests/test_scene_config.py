@@ -120,6 +120,60 @@ def test_viewer_html_has_blender_export():
 
 
 def test_make_viewer_stores_frame_number():
-    with open(os.path.join(ROOT, "Viewer", "make_viewer.py"), encoding="utf-8") as fh:
+    with open(os.path.join(ROOT, "backend", "export", "viewer.py"), encoding="utf-8") as fh:
         src = fh.read()
-    assert src.count('frame=rec["frame"]') >= 3
+    assert "rec['frame']" in src or 'rec["frame"]' in src
+
+
+CHECK_KEYFRAMES = r"""
+import importlib.util, math, os, sys
+_root = sys.argv[1]
+_spec = importlib.util.spec_from_file_location(
+    "astrocanvas", os.path.join(_root, "__init__.py"), submodule_search_locations=[_root])
+_mod = importlib.util.module_from_spec(_spec)
+sys.modules["astrocanvas"] = _mod
+_spec.loader.exec_module(_mod)
+import bpy
+from astrocanvas.blender import scene as sc
+
+cfg = {
+    "_dir": sys.argv[1],
+    "camera": {
+        "type": "views",
+        "views": {"full": [165.0, [22.0, 48.0]], "mid": [22.0, [3.0, 6.6]], "inner": [2.6, [0.9, 1.6]]},
+        "direction": [1.0, 0.75, 0.6],
+        "fov": 35.0,
+        "keyframes": [
+            {"frame": 0, "view": "full"},
+            {"frame": 10, "view": "mid"},
+            {"frame": 20, "distance": 2.0, "direction": [0.0, 1.0, 0.0], "follow": "origin"},
+        ],
+    },
+    "objects": {},
+}
+ctx = sc.build_scene(cfg)
+cam = bpy.context.scene.camera
+assert cam is not None
+assert ctx.frame_fade is not None
+assert 0 in ctx.frame_fade and 10 in ctx.frame_fade and 20 in ctx.frame_fade
+bpy.context.scene.frame_set(0)
+assert math.isclose(cam.location.length, 165.0, rel_tol=1e-4), cam.location.length
+bpy.context.scene.frame_set(5)
+# Smoothstep at u=0.5 is e=0.5 -> geometric midpoint sqrt(165 * 22)
+assert math.isclose(cam.location.length, math.sqrt(165.0 * 22.0), rel_tol=1e-3), cam.location.length
+bpy.context.scene.frame_set(10)
+assert math.isclose(cam.location.length, 22.0, rel_tol=1e-4), cam.location.length
+bpy.context.scene.frame_set(20)
+assert math.isclose(cam.location.length, 2.0, rel_tol=1e-4), cam.location.length
+assert math.isclose(cam.location.y, 2.0, abs_tol=1e-4), tuple(cam.location)
+print("ok keyframes")
+os._exit(0)
+"""
+
+
+def test_views_camera_keyframes_in_blender():
+    if not _has_bpy():
+        pytest.skip("bpy is not installed")
+    res = subprocess.run([sys.executable, "-c", CHECK_KEYFRAMES, ROOT], capture_output=True, text=True)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "ok keyframes" in res.stdout

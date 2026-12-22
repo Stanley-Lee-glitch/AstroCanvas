@@ -181,18 +181,41 @@ def line_sets(out_dir, manifest, name, frame_index, scale):
     for sname in first["sets"]:
         lo, hi = colour_range(np.concatenate([t["sets"][sname]["bmag"] for t in traced.values() if sname in t["sets"]]))
         frames = {}
+        all_logB, all_rscale = [], []
         for i, t in traced.items():
             d = t["sets"].get(sname)
             if d is None:
                 continue
-            frames[str(i)] = dict(centre=[round(float(x) * scale, 5) for x in d["centre"]],
-                                  points=b64(np.clip(np.round(d["points"] * 32767), -32767, 32767).astype("<i2")), points_dtype="i2",
-                                  bmag=b64(np.asarray(d["bmag"]).astype("<f2")), bmag_dtype="f2", offsets=[int(x) for x in d["offsets"]])
+            fr_entry = dict(centre=[round(float(x) * scale, 5) for x in d["centre"]],
+                            points=b64(np.clip(np.round(d["points"] * 32767), -32767, 32767).astype("<i2")), points_dtype="i2",
+                            bmag=b64(np.asarray(d["bmag"]).astype("<f2")), bmag_dtype="f2", offsets=[int(x) for x in d["offsets"]])
             if "ids" in d:       # tracked: the same id is the same line in other frames
-                frames[str(i)]["ids"] = [int(x) for x in d["ids"]]
+                fr_entry["ids"] = [int(x) for x in d["ids"]]
+            if "r_scale" in d:
+                rs = np.asarray(d["r_scale"], dtype=np.float64) * scale
+                fr_entry["r_scale"] = [round(float(x), 5) for x in rs]
+                all_rscale.append(rs)
+            if "logB" in d:
+                lb = np.asarray(d["logB"], dtype=np.float64)
+                fr_entry["logB"] = [round(float(x), 3) for x in lb]
+                all_logB.append(lb)
+            frames[str(i)] = fr_entry
         lid = sname.lower()
-        data.append(dict(id=lid, R=float(first["sets"][sname]["R"]) * scale,
-                         files={k: f"data/lines_{lid}_f{int(k):03d}.json" for k in frames}, _frame_arrays=frames))
+        entry = dict(id=lid, R=float(first["sets"][sname]["R"]) * scale,
+                     bmin=round(lo, 4), bmax=round(hi, 4), radius=0.003,
+                     files={k: f"data/lines_{lid}_f{int(k):03d}.json" for k in frames}, _frame_arrays=frames)
+        if all_logB and all_rscale:
+            lb_cat = np.concatenate(all_logB)
+            rs_cat = np.concatenate(all_rscale)
+            lr_cat = np.log10(np.maximum(rs_cat, 1e-6))
+            lr_lo, lr_hi = float(np.min(lr_cat)), float(np.max(lr_cat))
+            if lr_hi <= lr_lo:
+                lr_hi = lr_lo + 1.0
+            hist_counts, _ = np.histogram(lr_cat, bins=64, range=(lr_lo, lr_hi))
+            entry["unified"] = True
+            entry["logR_range"] = [round(lr_lo, 3), round(lr_hi, 3)]
+            entry["r_scale_range"] = [round(float(np.min(rs_cat)), 5), round(float(np.max(rs_cat)), 5)]
+        data.append(entry)
         view.append(dict(id=lid, name=sname, bmin=round(lo, 4), bmax=round(hi, 4), radius=0.003))
     return data, view
 
@@ -349,12 +372,15 @@ def write_folder(out, data, view, inline=False):
     if inline:
         blob = json.dumps(dict(data=data, view=view)).replace("</", "<\\/")
         html = html.replace("<script>\n'use strict';", f"<script>window.ASTROVIS_INLINE = {blob};</script>\n<script>\n'use strict';", 1)
-        for f in ("data.json", "view.json"):
+        for f in ("data.json", "view.json", "blender.json"):
             if (out / f).exists():
                 (out / f).unlink()
     else:
         (out / "data.json").write_text(json.dumps(data))
-        (out / "view.json").write_text(dump_view(view))
+        if (out / "view.json").exists():
+            (out / "view.json").unlink()
+        if view:
+            (out / "blender.json").write_text(dump_view(view))
     (out / "index.html").write_text(html)
     return out / "index.html"
 
@@ -364,10 +390,8 @@ def build(out_dir, out, view_path=None, res=None, inline=False, every=1):
     `every`-th exported snapshot, starting from the first."""
     out_dir, out = str(out_dir), pathlib.Path(out)
     manifest = read_sequence_manifest(out_dir, required=True)
-    view_path = view_path or os.path.join(os.path.dirname(os.path.abspath(out_dir)), "view.json")
-    view = json.loads(pathlib.Path(view_path).read_text()) if os.path.exists(view_path) else {}
-    view.setdefault("_help", VIEW_HELP)
-    view.setdefault("title", manifest.get("object_name", "AstroCanvas viewer").replace("_", " "))
+    view_path = view_path or os.path.join(os.path.dirname(os.path.abspath(out_dir)), "blender.json")
+    view = json.loads(pathlib.Path(view_path).read_text()) if view_path and os.path.exists(view_path) else {}
     if out.exists():                       # old data files of an earlier build
         for f in (out / "data").glob("*") if (out / "data").exists() else []:
             f.unlink()

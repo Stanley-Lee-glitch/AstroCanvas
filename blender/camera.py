@@ -100,6 +100,129 @@ def setup_core_tracking_camera(
     return frame_fade
 
 
+def setup_keyframe_camera(
+    keyframes: list,
+    views: dict = None,
+    cores: dict = None,
+    direction: tuple = (1.0, 0.75, 0.6),
+    fade_ratio: float = 0.3,
+    camera: bpy.types.Object = None,
+) -> dict:
+    """Keyframe the camera along an explicit list of viewer-style keyframes.
+
+    Each keyframe is either ``{"frame": int, "view": "<name>"}`` (resolved via ``views``)
+    or ``{"frame": int, "distance": float, "direction": [x, y, z], "follow": "origin"|"core"}``.
+    Interpolates distance in log space, viewing direction linearly (normalized), and target
+    with smoothstep ease-in-out between consecutive keyframes sorted by frame.
+    Returns ``{frame: (center, (r0, r1))}`` for ``amr_level_band_material(frame_fade=...)``.
+    """
+    if not keyframes:
+        raise ValueError("keyframes must be a non-empty list")
+    views = views or {}
+    cores = cores or {}
+    default_dir = Vector(direction).normalized()
+
+    resolved = []
+    for kf in keyframes:
+        frame = int(kf["frame"])
+        if "view" in kf and kf["view"] is not None:
+            vname = kf["view"]
+            if vname not in views:
+                raise ValueError(f"keyframe view {vname!r} not in views {sorted(views)}")
+            vspec = views[vname]
+            if isinstance(vspec, (list, tuple)):
+                dist = float(vspec[0])
+                fade = (float(vspec[1][0]), float(vspec[1][1]))
+            else:
+                dist = float(vspec)
+                fade = (dist * fade_ratio * 0.46, dist * fade_ratio)
+            d_vec = Vector(kf.get("direction", direction)).normalized()
+            follow = kf.get("follow", "core" if vname == "inner" else "origin")
+        else:
+            dist = float(kf["distance"])
+            fade = (dist * fade_ratio * 0.46, dist * fade_ratio)
+            d_vec = Vector(kf.get("direction", direction)).normalized() if kf.get("direction") is not None else default_dir.copy()
+            follow = kf.get("follow", "origin")
+        if dist <= 0:
+            raise ValueError(f"keyframe distance must be > 0, got {dist!r}")
+        resolved.append({"frame": frame, "dist": dist, "dir": d_vec, "follow": follow, "fade": fade})
+
+    resolved.sort(key=lambda item: item["frame"])
+
+    scene = bpy.context.scene
+    cam = camera or scene.camera
+    if cam is None:
+        cam_data = bpy.data.cameras.new("Camera")
+        cam = bpy.data.objects.new("Camera", cam_data)
+        scene.collection.objects.link(cam)
+        scene.camera = cam
+
+    target = bpy.data.objects.get("CoreTarget")
+    if target is None:
+        target = bpy.data.objects.new("CoreTarget", None)
+        scene.collection.objects.link(target)
+    for c in list(cam.constraints):
+        if c.type == 'TRACK_TO':
+            cam.constraints.remove(c)
+    con = cam.constraints.new('TRACK_TO')
+    con.target = target
+    con.track_axis = 'TRACK_NEGATIVE_Z'
+    con.up_axis = 'UP_Y'
+
+    core_frames = sorted(cores)
+
+    def _core_at(f):
+        if not core_frames:
+            return Vector((0.0, 0.0, 0.0))
+        if f in cores:
+            return Vector(cores[f])
+        nearest = min(core_frames, key=lambda k: abs(k - f))
+        return Vector(cores[nearest])
+
+    f_start, f_end = resolved[0]["frame"], resolved[-1]["frame"]
+    frame_fade, eevee_range = {}, {}
+    for f in range(f_start, f_end + 1):
+        a = resolved[0]
+        b = resolved[-1]
+        for idx in range(len(resolved) - 1):
+            if resolved[idx]["frame"] <= f <= resolved[idx + 1]["frame"]:
+                a, b = resolved[idx], resolved[idx + 1]
+                break
+        if b["frame"] > a["frame"]:
+            u = (f - a["frame"]) / float(b["frame"] - a["frame"])
+            e = u * u * (3.0 - 2.0 * u)
+        else:
+            e = 0.0
+        dist = math.exp(math.log(a["dist"]) + (math.log(b["dist"]) - math.log(a["dist"])) * e)
+        d_vec = a["dir"].lerp(b["dir"], e)
+        if d_vec.length > 1e-8:
+            d_vec.normalize()
+        else:
+            d_vec = a["dir"].copy()
+        core_pos = _core_at(f)
+        ta = core_pos if a["follow"] == "core" else Vector((0.0, 0.0, 0.0))
+        tb = core_pos if b["follow"] == "core" else Vector((0.0, 0.0, 0.0))
+        center = ta.lerp(tb, e)
+        r0 = math.exp(math.log(max(a["fade"][0], 1e-6)) + (math.log(max(b["fade"][0], 1e-6)) - math.log(max(a["fade"][0], 1e-6))) * e)
+        r1 = math.exp(math.log(max(a["fade"][1], 1e-6)) + (math.log(max(b["fade"][1], 1e-6)) - math.log(max(a["fade"][1], 1e-6))) * e)
+
+        target.location = center
+        target.keyframe_insert(data_path="location", frame=f)
+        cam.location = center + d_vec * dist
+        cam.keyframe_insert(data_path="location", frame=f)
+        cam.data.clip_start = dist * 1e-3
+        cam.data.keyframe_insert(data_path="clip_start", frame=f)
+        eevee_range[f] = (dist * 0.3, dist * 2.0)
+        frame_fade[f] = (tuple(center), (r0, r1))
+
+    _EEVEE_RANGE.clear(); _EEVEE_RANGE.update(eevee_range)
+    handlers = bpy.app.handlers.frame_change_pre
+    if _set_eevee_range not in handlers:
+        handlers.append(_set_eevee_range)
+    _set_eevee_range(scene)
+    return frame_fade
+
+
 _EEVEE_RANGE = {}
 
 

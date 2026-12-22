@@ -40,7 +40,7 @@ def write_lines(path, lines):
             g.create_dataset("points", data=np.asarray(d["points"], np.float32).reshape(-1, 3))
             g.create_dataset("offsets", data=np.asarray(d["offsets"], np.int64))
             g.create_dataset("bmag", data=np.asarray(d["bmag"], np.float32).reshape(-1))
-            for k in ("ids", "new"):
+            for k in ("ids", "new", "r_scale", "logB"):
                 if d.get(k) is not None:
                     g.create_dataset(k, data=np.asarray(d[k]))
             if d.get("gap") is not None:
@@ -97,7 +97,11 @@ def read_lines(output_dir, name):
         col = {i: c for c, i in enumerate(all_ids)}
         K, U = len(keys), len(all_ids)
         pts = np.zeros((K, U, n, 3), np.float32); bm = np.zeros((K, U, n), np.float32); alive = np.zeros((K, U), bool)
+        has_meta = all("r_scale" in frames[j]["sets"][sname] and "logB" in frames[j]["sets"][sname] for j in keys)
+        r_scale = np.zeros((K, U), np.float32) if has_meta else None
+        logB = np.zeros((K, U), np.float32) if has_meta else None
         for a, (P, B, off, ids, c, R) in enumerate(per):
+            d_raw = frames[keys[a]]["sets"][sname]
             for i, lid in enumerate(ids):
                 q = P[off[i]:off[i + 1]]; b = B[off[i]:off[i + 1]]
                 if len(q) != n:                                      # untracked lines: stretch to n points
@@ -105,13 +109,22 @@ def read_lines(output_dir, name):
                     q = np.stack([np.interp(t, np.arange(len(q)), q[:, m]) for m in range(3)], 1)
                     b = np.interp(t, np.arange(len(b)), b)
                 pts[a, col[lid]] = q * R + c; bm[a, col[lid]] = b; alive[a, col[lid]] = True
+                if has_meta:
+                    r_scale[a, col[lid]] = float(d_raw["r_scale"][i])
+                    logB[a, col[lid]] = float(d_raw["logB"][i])
         for u in range(U):                                           # hold the nearest alive shape
             on = np.where(alive[:, u])[0]
             for a in np.where(~alive[:, u])[0]:
                 src = on[np.argmin(np.abs(on - a) + 0.5 * (on > a))]   # ties: the earlier frame
                 pts[a, u] = pts[src, u]; bm[a, u] = bm[src, u]
-        out.append(dict(id=sname.lower(), name=sname, keys=np.array(keys), ids=all_ids, points=pts, bmag=bm,
-                        alive=alive, R=per[0][5], centre=np.array([p[4] for p in per])))
+                if has_meta:
+                    r_scale[a, u] = r_scale[src, u]; logB[a, u] = logB[src, u]
+        entry = dict(id=sname.lower(), name=sname, keys=np.array(keys), ids=all_ids, points=pts, bmag=bm,
+                     alive=alive, R=per[0][5], centre=np.array([p[4] for p in per]))
+        if has_meta:
+            entry["r_scale"] = r_scale
+            entry["logB"] = logB
+        out.append(entry)
     return out
 
 

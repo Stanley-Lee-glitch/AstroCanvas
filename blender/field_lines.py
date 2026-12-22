@@ -107,6 +107,26 @@ def _hat(nt, t, keys, j):
     return w if w is not None else _math(nt, "ADD", 1.0, 0.0)
 
 
+def _set_smooth_keyframes(anim_data):
+    """Set BEZIER interpolation with AUTO_CLAMPED handles on all fcurves of an animation_data block."""
+    if not anim_data or not anim_data.action:
+        return
+    action = anim_data.action
+    fcurves = []
+    if hasattr(action, "fcurves") and action.fcurves:
+        fcurves.extend(action.fcurves)
+    elif hasattr(action, "layers"):
+        for layer in action.layers:
+            for strip in getattr(layer, "strips", ()):
+                for cb in getattr(strip, "channelbags", ()):
+                    fcurves.extend(getattr(cb, "fcurves", ()))
+    for fc in fcurves:
+        for kp in fc.keyframe_points:
+            kp.interpolation = "BEZIER"
+            kp.handle_left_type = "AUTO_CLAMPED"
+            kp.handle_right_type = "AUTO_CLAMPED"
+
+
 def _node_group(name, keys, frame_start, frames_per_snapshot, radius, resolution, taper_points, material):
     ng = bpy.data.node_groups.get(name)
     if ng:
@@ -115,9 +135,19 @@ def _node_group(name, keys, frame_start, frames_per_snapshot, radius, resolution
     ng.interface.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
     ng.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
     gin = ng.nodes.new("NodeGroupInput"); gout = ng.nodes.new("NodeGroupOutput")
-    # t = snapshot-index time: (frame - frame_start) / frames_per_snapshot
-    st = ng.nodes.new("GeometryNodeInputSceneTime")
-    t = _math(ng, "DIVIDE", _math(ng, "SUBTRACT", st.outputs["Frame"], float(frame_start)), float(frames_per_snapshot))
+    # t = snapshot-index time: keyframed with AUTO_CLAMPED Bezier handles for smooth temporal interpolation
+    if len(keys) > 1:
+        t_node = ng.nodes.new("ShaderNodeValue")
+        t_node.label = "Snapshot Time"
+        for k in keys:
+            fr = float(frame_start) + float(k) * float(frames_per_snapshot)
+            t_node.outputs[0].default_value = float(k)
+            t_node.outputs[0].keyframe_insert(data_path="default_value", frame=fr)
+        _set_smooth_keyframes(ng.animation_data)
+        t = t_node.outputs[0]
+    else:
+        st = ng.nodes.new("GeometryNodeInputSceneTime")
+        t = _math(ng, "DIVIDE", _math(ng, "SUBTRACT", st.outputs["Frame"], float(frame_start)), float(frames_per_snapshot))
     pos = bn = al = None
     for j, k in enumerate(keys):
         w = _hat(ng, t, keys, j)
@@ -163,7 +193,8 @@ def _node_group(name, keys, frame_start, frames_per_snapshot, radius, resolution
 
 
 def import_field_lines(output_dir, object_name="B_lines", sets=None, frame_start=0, frames_per_snapshot=1.0,
-                       scale=100.0, radius_scale=1.0, resolution=6, strength=6.0, collection=None, name_prefix="BField"):
+                       scale=100.0, radius_scale=1.0, resolution=6, strength=6.0, collection=None, name_prefix="BField",
+                       r_bands=None):
     """
     One animated tube object per line set of a pipeline output.
 
@@ -176,6 +207,8 @@ def import_field_lines(output_dir, object_name="B_lines", sets=None, frame_start
     frames_per_snapshot Blender frames between pipeline frames (2 = twice as slow, lines still move smoothly)
     scale               Blender units per code unit (Star_Formation: 100)
     radius_scale        tube radius x
+    r_bands             optional list of [r_lo, r_hi] scale intervals in world units; only lines whose
+                        r_scale * scale falls inside at least one interval are shown
     Returns {set id: object}.
     """
     from ..backend.export.lines import read_lines, colour_range
@@ -186,6 +219,13 @@ def import_field_lines(output_dir, object_name="B_lines", sets=None, frame_start
         if sets and s["id"] not in sets and s["name"] not in sets:
             continue
         lk = look.get(s["id"], look.get(s["name"], {})) or {}
+        alive = s["alive"].copy()
+        if r_bands and "r_scale" in s:
+            rs = s["r_scale"] * scale
+            mask = np.zeros_like(alive, dtype=bool)
+            for lo_r, hi_r in r_bands:
+                mask |= (rs >= float(lo_r)) & (rs <= float(hi_r))
+            alive &= mask
         lo_d, hi_d = colour_range(s["bmag"][s["alive"]])
         s.update(bmin=lk.get("bmin", lo_d), bmax=lk.get("bmax", hi_d), radius=lk.get("radius", 0.003))
         K, U, N, _ = s["points"].shape
@@ -206,7 +246,7 @@ def import_field_lines(output_dir, object_name="B_lines", sets=None, frame_start
             a.data.foreach_set("vector", (s["points"][j].reshape(-1, 3) * scale).ravel())
             a = me.attributes.new(f"B_{j:03d}", "FLOAT", "POINT"); a.data.foreach_set("value", bnorm[j].ravel())
             a = me.attributes.new(f"A_{j:03d}", "FLOAT", "POINT")
-            a.data.foreach_set("value", np.repeat(s["alive"][j].astype(np.float32), N))
+            a.data.foreach_set("value", np.repeat(alive[j].astype(np.float32), N))
         me.update()
         ob = bpy.data.objects.new(name, me); coll.objects.link(ob)
         mat = line_material(f"{name} material", strength=strength)

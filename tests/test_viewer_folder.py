@@ -47,11 +47,11 @@ def _amr_output(out):
 
 def test_amr_levels_bands_and_camera_from_the_output(tmp_path):
     _amr_output(tmp_path / "Output")
-    (tmp_path / "view.json").write_text(json.dumps({"title": "Cloud", "camera": {"views": {"full": 165, "inner": 2.6}}}))
+    (tmp_path / "blender.json").write_text(json.dumps({"title": "Cloud", "camera": {"views": {"full": 165, "inner": 2.6}}}))
     mv.build(tmp_path / "Output", tmp_path / "viewer", res=8)
     data = json.loads((tmp_path / "viewer/data.json").read_text())
-    view = json.loads((tmp_path / "viewer/view.json").read_text())
-    assert view["title"] == "Cloud"                                   # view.json next to Output/ is used
+    view = json.loads((tmp_path / "viewer/blender.json").read_text())
+    assert view["title"] == "Cloud"                                   # blender.json next to Output/ is used
     assert data["mode"] == "amr" and data["N"] == 8 and data["lo"] == -1 and data["hi"] == 7
     f = data["frames"][2]
     assert f["boxes"] == [[0.0, 0.0, 0.0, 50.0], [0.0, 0.0, 0.0, 12.5]] and f["peak"] == 7.0 and f["snap"] == 10
@@ -59,8 +59,8 @@ def test_amr_levels_bands_and_camera_from_the_output(tmp_path):
     assert data["bands"]["levels"]                                    # automatic, from the sidecars
     path = data["autocam"]["path"]
     assert path[0][3] == 0 and path[-1][3] == 1 and data["autocam"]["auto"]
-    # view.json camera.auto overrides the stored track: computed again from the stored cores
-    (tmp_path / "view.json").write_text(json.dumps({"camera": {"auto": {"form_value": 100}}}))
+    # blender.json camera.auto overrides the stored track: computed again from the stored cores
+    (tmp_path / "blender.json").write_text(json.dumps({"camera": {"auto": {"form_value": 100}}}))
     mv.build(tmp_path / "Output", tmp_path / "viewer2", res=8)
     data2 = json.loads((tmp_path / "viewer2/data.json").read_text())
     assert data2["autocam"]["form_value"] == 100 and all(p[3] == 0 for p in data2["autocam"]["path"])
@@ -218,4 +218,27 @@ def test_viewer_html_has_slice_and_probe():
     html = (pathlib.Path(__file__).resolve().parents[1] / "Viewer" / "viewer.html").read_text()
     for token in ("Slice &amp; Probe", 'id="sl_on"', 'id="sl_axes"', 'id="sl_pos"', 'id="sl_only"', 'id="probe"',
                   "sampleVal(", "cmapLut", "slAxis", "function probeAt(", "META.units", "META.log"):
+        assert token in html, f"missing {token!r} in Viewer/viewer.html"
+
+
+def test_viewer_html_has_ux_amendments():
+    html = (pathlib.Path(__file__).resolve().parents[1] / "Viewer" / "viewer.html").read_text()
+    for token in (
+        "function effectiveLevels()",
+        "'spacing'",
+        'id="custom_levels"',
+        'id="apply_levels"',
+        'id="reset_levels"',
+        "def-tick",
+        "function bScaleWindow(",
+        "function syncBScaleUI(",
+        'id="bscale_lo"',
+        'id="bscale_hi"',
+        'id="lcmap"',
+        'id="kf_details"',
+        'id="kf_add_preset"',
+        'id="kf_add_cur"',
+        'id="kf_reset"',
+        "keyframes: sortedKf",
+    ):
         assert token in html, f"missing {token!r} in Viewer/viewer.html"

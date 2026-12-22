@@ -140,7 +140,8 @@ DEFAULTS = {
     "calculation": [],
     "export": {
         "space": {},
-        "output": {"dir": "Output", "workers": 1, "resume": False, "formats": ["blender"], "html_every": 1},
+        "output": {"dir": "Output", "workers": 1, "resume": False, "formats": ["blender"], "html_every": 1,
+                   "viewer": {"res": None, "every": 1}},
         "objects": [],
     },
 }
@@ -280,6 +281,18 @@ def check(config: Union[str, dict], raise_on_error: bool = False) -> List[str]:
         _unknown_keys(exp["output"], DEFAULTS["export"]["output"], "export.output", problems)
         if not isinstance(exp["output"].get("workers", 1), int) or exp["output"].get("workers", 1) < 1:
             problems.append("export.output.workers must be a whole number >= 1.")
+        vcfg = exp["output"].get("viewer")
+        if vcfg is not None:
+            if not isinstance(vcfg, dict):
+                problems.append("export.output.viewer must be an object {\"res\": ..., \"every\": ...}.")
+            else:
+                _unknown_keys(vcfg, DEFAULTS["export"]["output"]["viewer"], "export.output.viewer", problems)
+                vr = vcfg.get("res")
+                if vr is not None and (not isinstance(vr, int) or isinstance(vr, bool) or vr < 8):
+                    problems.append(f"export.output.viewer.res must be a whole number >= 8 or null, not {vr!r}.")
+                ve = vcfg.get("every", 1)
+                if not isinstance(ve, int) or isinstance(ve, bool) or ve < 1:
+                    problems.append(f"export.output.viewer.every must be a whole number >= 1, not {ve!r}.")
         formats = exp["output"].get("formats")
         if not isinstance(formats, list) or not formats:
             problems.append(f"export.output.formats must be a non-empty list from {list(EXPORT_FORMATS)}, not {formats!r}.")
@@ -511,6 +524,28 @@ def run(config: Union[str, dict], **overrides) -> dict:
         prev = read_sequence_manifest(out) or {}
         if prev.get("context", {}).get("auto_thresholds"):
             context["auto_thresholds"] = dict(prev["context"]["auto_thresholds"])
+        # Prepare resume state for tracked field_lines objects from their last written HDF5 frame
+        from .export.lines import frame_files, read_frame
+        from .snapshot_loop import collect_snapshot_files, _build_snapshot_slots
+        snap_files = collect_snapshot_files(snap["input"]["dir"], patterns=snap["input"]["pattern"])
+        slots = _build_snapshot_slots(snap_files) if snap_files else {"slots": []}
+        snap_map = {f_idx: path for f_idx, (_, path) in enumerate(slots["slots"]) if path}
+        resume_lines = {}
+        for i, obj in enumerate(cfg["export"]["objects"]):
+            if obj.get("type") == "lines":
+                oname = object_name(cfg, i, obj)
+                h5s = frame_files(out, oname)
+                if h5s:
+                    last_f = max(h5s)
+                    if last_f in snap_map:
+                        as_name = obj.get("lines", "field_lines")
+                        resume_lines[as_name] = dict(
+                            frame_num=last_f, k=len(h5s),
+                            frame_dict=read_frame(h5s[last_f]),
+                            load_prev=functools.partial(_load, cfg, context, snap_map[last_f]),
+                        )
+        if resume_lines:
+            context["_resume_lines"] = resume_lines
     run_once_steps(cfg, context)
 
     objects = []
@@ -590,10 +625,14 @@ def run(config: Union[str, dict], **overrides) -> dict:
     finish_manifest(out, result, static)
     if "html" in formats:
         from .export.viewer import build as build_viewer
-        view_path = os.path.join(cfg["_base"], "view.json")
+        blender_path = os.path.join(cfg["_base"], "blender.json")
+        vcfg = cfg["export"]["output"].get("viewer") or {}
+        v_every = vcfg.get("every", 1)
+        if v_every == 1 and cfg["export"]["output"].get("html_every", 1) > 1:
+            v_every = cfg["export"]["output"]["html_every"]
         viewer_index = build_viewer(out, os.path.join(out, "Viewer"),
-                                    view_path=view_path if os.path.exists(view_path) else None,
-                                    every=cfg["export"]["output"]["html_every"])
+                                    view_path=blender_path if os.path.exists(blender_path) else None,
+                                    res=vcfg.get("res"), every=v_every)
         result["viewer_path"] = str(viewer_index)
     result.update({"object_name": name, "field_ranges": ranges})
     logger.info(f"Done: {len(result['exports'])} frame(s) in {out}"

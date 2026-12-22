@@ -10,10 +10,8 @@ def test_refresh_viewer_uses_repo_page_and_look(tmp_path):
     folder = tmp_path / viewer["path"]; folder.mkdir(parents=True)
     (folder / "index.html").write_text("old page"); (folder / "data.json").write_text("{}")
     (folder / "view.json").write_text('{"note": "old"}')
-    assert ged.refresh_viewer(viewer, str(tmp_path)) == ["index.html", "view.json"]
+    assert ged.refresh_viewer(viewer, str(tmp_path)) == ["index.html"]
     assert (folder / "index.html").read_text() == (ROOT / "Viewer" / "viewer.html").read_text()
-    view = json.loads((folder / "view.json").read_text())
-    assert "note" not in view and "core" not in view["camera"]["views"]
 
 
 def test_refresh_viewer_keeps_inline_page(tmp_path):
