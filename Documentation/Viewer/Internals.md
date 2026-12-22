@@ -74,7 +74,7 @@ The builder calculates nothing from the data. Everything comes from the pipeline
 | lines | field lines over a volume | `<name>/<name>_NNNN.h5` | points as int16 in units of each set's radius |
 
 Volumes are read with `openvdb` (`read_volume_arrays` in `backend/export/vdb.py`); without it, from the `.npz`
-copies the pipeline writes when the volume object has `"npz": true`.
+copies the pipeline writes in a viewer-only run or when the volume object has `"npz": true`.
 
 **Field lines.** The pipeline calculates and tracks them (`field_lines` step, `lines` object; see
 [pipeline.json](../Pipeline/pipeline_json.md)). How many lines survived each gap is in `OUTPUT_DIR/sequence.json`

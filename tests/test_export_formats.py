@@ -90,12 +90,12 @@ def test_viewer_only_works_without_openvdb(tmp_path, amr_snapshots, monkeypatch)
     p.write_text(json.dumps(_cfg(tmp_path, viewer={"dir": str(tmp_path / "Viewer")})))
 
     res = pipeline.run(str(p))
-    vdir = tmp_path / "Viewer"
-    assert not (vdir / "Cloud_level_0" / "Cloud_level_0_0000.vdb").exists()
-    assert (vdir / "Cloud_level_0" / "Cloud_level_0_0000.npz").exists()
-    assert (vdir / "Cloud_level_0" / "Cloud_level_0_0000.vdb.json").exists()
-    assert (vdir / "index.html").exists()
-    assert (vdir / "data.json").exists()
+    vdir, work = tmp_path / "Viewer", tmp_path / "Viewer_work"
+    assert not (work / "Cloud_level_0" / "Cloud_level_0_0000.vdb").exists()
+    assert (work / "Cloud_level_0" / "Cloud_level_0_0000.npz").exists()
+    assert (work / "Cloud_level_0" / "Cloud_level_0_0000.vdb.json").exists()
+    # the viewer folder is what gets uploaded: nothing but the page
+    assert sorted(f.name for f in vdir.iterdir()) == ["blender.json", "data", "data.json", "index.html"]
     view = json.loads((vdir / "blender.json").read_text())
     assert view["title"] == "HTML Only Cloud"
     assert res["viewer_path"] == str(vdir / "index.html")
@@ -145,31 +145,43 @@ def _viewer_data(folder):
     return {f.name: f.read_bytes() for f in sorted((folder / "data").iterdir())}
 
 
+def test_viewer_only_run_leaves_the_blender_output_alone(tmp_path, amr_snapshots):
+    pytest.importorskip("openvdb")
+    amr_snapshots((0, 1))
+    both = _cfg(tmp_path, blender={"dir": str(tmp_path / "Output")}, viewer={"dir": str(tmp_path / "Viewer")})
+    pipeline.run(both)
+    before = (tmp_path / "Output" / "sequence.json").read_bytes()
+    page = _viewer_data(tmp_path / "Viewer")
+    pipeline.run(both, export={"blender": {"enabled": False}})
+    assert (tmp_path / "Output" / "sequence.json").read_bytes() == before
+    assert _viewer_data(tmp_path / "Viewer") == page       # the same page without the Blender files
+
+
 def test_resume_after_viewer_only_writes_the_vdb_files(tmp_path, amr_snapshots):
     pytest.importorskip("openvdb")
     amr_snapshots((0, 1))
-    # Viewer-only writes .npz into Output; then enabling blender with resume writes .vdb
-    pipeline.run(_cfg(tmp_path, viewer={"dir": str(tmp_path / "Output")}))
-    res = pipeline.run(_cfg(tmp_path, blender={"dir": str(tmp_path / "Output")},
+    # Viewer-only writes .npz into its work folder; enabling blender there with resume writes .vdb
+    pipeline.run(_cfg(tmp_path, viewer={"dir": str(tmp_path / "Viewer")}))
+    res = pipeline.run(_cfg(tmp_path, blender={"dir": str(tmp_path / "Viewer_work")},
                             viewer={"dir": str(tmp_path / "Viewer")}, extra_export={"resume": True}))
     assert res["resumed_frames"] == []
     for n in (0, 1):
-        assert (tmp_path / "Output" / "Cloud_level_0" / f"Cloud_level_0_{n:04d}.vdb").exists()
+        assert (tmp_path / "Viewer_work" / "Cloud_level_0" / f"Cloud_level_0_{n:04d}.vdb").exists()
     # now they are there, so a second resume has nothing to do
-    res = pipeline.run(_cfg(tmp_path, blender={"dir": str(tmp_path / "Output")}, extra_export={"resume": True}))
+    res = pipeline.run(_cfg(tmp_path, blender={"dir": str(tmp_path / "Viewer_work")}, extra_export={"resume": True}))
     assert res["resumed_frames"] == [0, 1]
 
 
 def test_viewer_only_rerun_ignores_old_vdb_files(tmp_path, amr_snapshots):
     pytest.importorskip("openvdb")
     amr_snapshots((0,))
-    pipeline.run(_cfg(tmp_path, blender={"dir": str(tmp_path / "Output")},
-                      viewer={"dir": str(tmp_path / "Output")}))
-    old = _viewer_data(tmp_path / "Output")
-    changed = _cfg(tmp_path, viewer={"dir": str(tmp_path / "Output")})
+    pipeline.run(_cfg(tmp_path, blender={"dir": str(tmp_path / "Viewer_work")},
+                      viewer={"dir": str(tmp_path / "Viewer")}))
+    old = _viewer_data(tmp_path / "Viewer")
+    changed = _cfg(tmp_path, viewer={"dir": str(tmp_path / "Viewer")})
     changed["export"]["objects"][0]["log"] = False
     pipeline.run(changed)
-    rerun = _viewer_data(tmp_path / "Output")
+    rerun = _viewer_data(tmp_path / "Viewer")
     changed["export"]["viewer"]["dir"] = str(tmp_path / "Clean")
     pipeline.run(changed)
     assert rerun == _viewer_data(tmp_path / "Clean") != old
@@ -186,10 +198,66 @@ def test_check_viewer_needs_a_volume_object(tmp_path):
     assert pipeline.check(cfg) == []
 
 
-def test_viewer_every_keeps_every_nth_snapshot_in_the_page(tmp_path, amr_snapshots):
+def _page_snapshots(tmp_path):
+    return [f["snap"] for f in json.loads((tmp_path / "Viewer" / "data.json").read_text())["frames"]]
+
+
+def test_viewer_every_with_blender_exports_every_snapshot(tmp_path, amr_snapshots):
+    pytest.importorskip("openvdb")
+    amr_snapshots(range(5))
+    res = pipeline.run(_cfg(tmp_path, blender={"dir": str(tmp_path / "Output")},
+                            viewer={"dir": str(tmp_path / "Viewer"), "every": 2}))
+    assert len(res["exports"]) == 5
+    assert _page_snapshots(tmp_path) == [0, 2, 4]
+
+
+def test_viewer_only_computes_just_the_snapshots_of_the_page(tmp_path, amr_snapshots):
     amr_snapshots(range(5))
     cfg = _cfg(tmp_path, viewer={"dir": str(tmp_path / "Viewer"), "every": 2})
     res = pipeline.run(cfg)
-    assert len(res["exports"]) == 5                    # the output itself keeps every snapshot
-    data = json.loads((tmp_path / "Viewer" / "data.json").read_text())
-    assert [f["snap"] for f in data["frames"]] == [0, 2, 4]
+    assert [r["frame"] for r in res["exports"]] == [0, 2, 4]           # they keep their frame numbers
+    assert _page_snapshots(tmp_path) == [0, 2, 4]
+    # camera settings are in snapshots, so the run records that a listed frame is 2 of them
+    from astrocanvas.backend.calculate.camera_path import snapshot_step
+    assert snapshot_step(json.loads((tmp_path / "Viewer_work" / "sequence.json").read_text())) == 2
+    # asking for all of them later only computes the rest
+    cfg["export"].update(resume=True)
+    cfg["export"]["viewer"]["every"] = 1
+    res = pipeline.run(cfg)
+    assert res["resumed_frames"] == [0, 2, 4] and _page_snapshots(tmp_path) == [0, 1, 2, 3, 4]
+
+
+def test_viewer_only_every_computes_all_when_others_are_needed(tmp_path, amr_snapshots, monkeypatch):
+    # snapshot 2 is missing and interpolated from 1 and 3, which the page itself doesn't show
+    amr_snapshots((0, 1, 3, 4))
+    cfg = _cfg(tmp_path, viewer={"dir": str(tmp_path / "Viewer"), "every": 2})
+    res = pipeline.run(cfg)
+    assert res["interpolated_frames"] == [2] and _page_snapshots(tmp_path) == [0, 2, 4]
+    # not interpolated: the page takes every second snapshot there is
+    res = pipeline.run(cfg, snapshot={"frames": {"interpolate": False}})
+    assert [r["frame"] for r in res["exports"]] == [0, 3] and _page_snapshots(tmp_path) == [0, 3]
+    # a step that follows the snapshots in order needs them all
+    seen = []
+
+    def follow(data, options, context):
+        seen.append(float(data.time))
+        return data
+    follow.options = {}
+    follow.needs_every_snapshot = lambda options: True
+    monkeypatch.setitem(pipeline._REGISTRY["op"], "follow", follow)
+    cfg["calculation"] = [{"op": "follow"}]
+    pipeline.run(cfg, snapshot={"frames": {"interpolate": False}})
+    assert seen == [0, 1, 3, 4] and _page_snapshots(tmp_path) == [0, 3]
+
+
+def test_tracked_field_lines_need_every_snapshot():
+    needs = pipeline.get_plugin("op", "field_lines").needs_every_snapshot
+    assert needs({"track": True}) and not needs({"track": False})
+
+
+@pytest.mark.parametrize("example", ["Planet_Impact", "Star_Formation", "Stromgren_Ionization_Front"])
+def test_examples_write_out_the_blender_and_viewer_settings(example):
+    import pathlib
+    exp = json.loads((pathlib.Path(__file__).parents[1] / "Example" / example / "pipeline.json").read_text())["export"]
+    assert set(exp["blender"]) == set(pipeline.BLENDER_DEFAULTS)
+    assert set(exp["viewer"]) == set(pipeline.VIEWER_DEFAULTS) and exp["viewer"]["res"] is not None

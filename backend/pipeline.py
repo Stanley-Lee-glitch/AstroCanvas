@@ -17,13 +17,14 @@ the work happens, plus the plugin files it uses:
                                    at its place in the list; what it returns goes into the
                                    context, which later steps read as "context:<key>".
     export        data -> files    {"space": {...}, "workers": 1, "resume": false,
-                                    "blender": {"dir": "Output"},
-                                    "viewer": {"dir": "Viewer", "res": 128, "every": 1},
+                                    "blender": {"enabled": true, "dir": "Output"},
+                                    "viewer": {"enabled": true, "dir": "Viewer", "res": 128, "every": 1},
                                     "objects": [one entry per object: "volume" (VDB),
                                                 "surface" (mesh .h5), "particles" (.h5),
                                                 "lines" (.h5)]}
                                    Each object writes its own file per frame:
                                    <output>/<object name>/<object name>_NNNN.vdb or .h5
+                                   (<output>: blender.dir, or <viewer.dir>_work without blender)
 
 A minimal pipeline:
 
@@ -129,8 +130,8 @@ def load_plugin_file(path: str) -> None:
 # Settings
 # ==================================================================
 
-BLENDER_DEFAULTS = {"dir": "Output", "enabled": True}
-VIEWER_DEFAULTS = {"dir": "Viewer", "res": None, "every": 1, "enabled": True}
+BLENDER_DEFAULTS = {"enabled": True, "dir": "Output"}
+VIEWER_DEFAULTS = {"enabled": True, "dir": "Viewer", "res": None, "every": 1}
 
 DEFAULTS = {
     "plugins": [],
@@ -230,10 +231,13 @@ def viewer_enabled(cfg: dict) -> bool:
 
 
 def output_dir(cfg: dict) -> str:
+    """Where the objects and sequence.json are written: ``blender.dir``, or for a viewer-only run
+    ``<viewer.dir>_work``, so the viewer folder holds nothing but the page and an earlier Blender
+    export is left alone."""
     if blender_enabled(cfg):
         return cfg["export"]["blender"]["dir"]
     if viewer_enabled(cfg):
-        return cfg["export"]["viewer"]["dir"]
+        return cfg["export"]["viewer"]["dir"].rstrip("/" + os.sep) + "_work"
     return os.path.join(cfg.get("_base", os.getcwd()), "Output")
 
 
@@ -311,7 +315,7 @@ def check(config: Union[str, dict], raise_on_error: bool = False) -> List[str]:
         bcfg = exp.get("blender")
         if bcfg is not None:
             if not isinstance(bcfg, dict):
-                problems.append("export.blender must be an object {\"dir\": ..., \"enabled\": ...}.")
+                problems.append("export.blender must be an object {\"enabled\": ..., \"dir\": ...}.")
             else:
                 _unknown_keys(bcfg, BLENDER_DEFAULTS, "export.blender", problems)
                 if not isinstance(bcfg.get("enabled", True), bool):
@@ -319,7 +323,7 @@ def check(config: Union[str, dict], raise_on_error: bool = False) -> List[str]:
         vcfg = exp.get("viewer")
         if vcfg is not None:
             if not isinstance(vcfg, dict):
-                problems.append("export.viewer must be an object {\"dir\": ..., \"res\": ..., \"every\": ..., \"enabled\": ...}.")
+                problems.append("export.viewer must be an object {\"enabled\": ..., \"dir\": ..., \"res\": ..., \"every\": ...}.")
             else:
                 _unknown_keys(vcfg, VIEWER_DEFAULTS, "export.viewer", problems)
                 if not isinstance(vcfg.get("enabled", True), bool):
@@ -332,7 +336,8 @@ def check(config: Union[str, dict], raise_on_error: bool = False) -> List[str]:
                     problems.append(f"export.viewer.every must be a whole number >= 1, not {ve!r}.")
         b_on, v_on = blender_enabled(cfg), viewer_enabled(cfg)
         if not b_on and not v_on:
-            problems.append("export: enable at least one of \"blender\" or \"viewer\".")
+            problems.append("export: enable at least one of \"blender\" or \"viewer\", e.g. "
+                            "\"blender\": {\"enabled\": true, \"dir\": \"Output\"}.")
         _unknown_keys(exp["space"], ("scale", "center", "fit"), "export.space", problems)
         if exp["space"].get("fit") is not None and "scale" in exp["space"]:
             problems.append("export.space: give fit or scale, not both.")
@@ -518,6 +523,24 @@ def run_once_steps(cfg: dict, context: dict) -> None:
     context.pop("_line_trackers", None)
 
 
+def _snapshots_every(cfg: dict) -> int:
+    """Compute only every N-th snapshot: ``viewer.every`` when nothing but the page needs them.
+    Blender gets every snapshot, and so does a step that follows the snapshots in order (its
+    ``needs_every_snapshot(options)`` is true, e.g. tracked field lines)."""
+    if blender_enabled(cfg) or not viewer_enabled(cfg):
+        return 1
+    every = cfg["export"]["viewer"]["every"]
+    if every > 1:
+        for step in cfg["calculation"]:
+            op = get_plugin("op", step["op"])
+            needs = getattr(op, "needs_every_snapshot", None)
+            if needs and needs(_options(op, step, "op", [])):
+                logger.info(f"Step {step['op']!r} follows the snapshots in order, so all of them are computed; "
+                            f"the page shows 1 in {every}.")
+                return 1
+    return every
+
+
 def run(config: Union[str, dict], **overrides) -> dict:
     """
     Run a pipeline (path to pipeline.json, or the same as a dict). Keyword overrides
@@ -608,7 +631,7 @@ def run(config: Union[str, dict], **overrides) -> dict:
         interpolate_missing=interpolate, max_interp_gap=snap["frames"]["max_gap"],
         patterns=snap["input"]["pattern"], manifest=static,
         workers=cfg["export"]["workers"], resume=cfg["export"]["resume"],
-        volume_format="vdb" if b_on else "npz")
+        volume_format="vdb" if b_on else "npz", every=_snapshots_every(cfg))
 
     if not result["exports"]:
         raise RuntimeError(
@@ -666,9 +689,10 @@ def run(config: Union[str, dict], **overrides) -> dict:
         from .export.viewer import build as build_viewer
         blender_path = os.path.join(cfg["_base"], "blender.json")
         vcfg = cfg["export"]["viewer"]
+        # when only every N-th snapshot was computed, the page takes all of those
         viewer_index = build_viewer(out, vcfg["dir"],
                                     look_path=blender_path if os.path.exists(blender_path) else None,
-                                    res=vcfg.get("res"), every=vcfg.get("every", 1))
+                                    res=vcfg["res"], every=1 if result["every"] > 1 else vcfg["every"])
         result["viewer_path"] = str(viewer_index)
     result.update({"object_name": name, "field_ranges": ranges})
     logger.info(f"Done: {len(result['exports'])} frame(s) in {out}"

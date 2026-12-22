@@ -334,7 +334,7 @@ def _load_and_write(load_fn, write_fn, path, frame_num):
 
 def _file_written(path: str, volume_format: str = "vdb") -> bool:
     """True when an earlier run wrote this file in the format this run needs (a volume listed as
-    ``.vdb`` is an ``.npz`` in an HTML-only run)."""
+    ``.vdb`` is an ``.npz`` in a viewer-only run)."""
     if not path.endswith(".vdb"):
         return os.path.exists(path)
     from .export.vdb import volume_files
@@ -373,6 +373,7 @@ def export_sequence(
     workers: int = 1,
     resume: bool = False,
     volume_format: str = "vdb",
+    every: int = 1,
 ) -> Dict[str, object]:
     """
     Snapshot directory -> one written frame per snapshot.
@@ -390,6 +391,9 @@ def export_sequence(
     resume   : skip frames an earlier run already wrote (listed in sequence.json and
                every file still there)
     volume_format : "vdb" or "npz", the volume file ``resume`` needs a finished frame to have
+    every    : process only every N-th snapshot, starting from the first (they keep their frame
+               numbers). All are processed when missing snapshots have to be interpolated,
+               because that needs their neighbours.
 
     Frame numbers are positions in the sorted snapshot list (plus `start_frame`),
     so a missing snapshot keeps its frame. Missing snapshots and snapshots that fail
@@ -398,7 +402,7 @@ def export_sequence(
 
     Returns a summary dict: exports, interpolated_frames, unfilled_frames,
     failed_frames, missing_snapshot_numbers ({frame: snapshot number}),
-    snapshot_count, irregular_gaps, output_dir, resumed_frames.
+    snapshot_count, irregular_gaps, output_dir, resumed_frames, every (1 when all were processed).
     """
     os.makedirs(output_dir, exist_ok=True)
     slot_info = resolve_slot(input_dir, start_frame=start_frame, end_frame=end_frame, patterns=patterns)
@@ -414,6 +418,15 @@ def export_sequence(
             if len(run) <= max_interp_gap:
                 need |= {run[0] - 1, run[-1] + 1}
         return need
+
+    if every > 1 and interpolate_missing and _neighbours(missing):
+        logger.info("Missing snapshots are interpolated from their neighbours, so every snapshot is processed.")
+        every = 1
+    if every > 1:
+        present = [f for f, (num, path) in sorted(frames.items()) if path is not None]
+        skipped = set(present) - set(present[::every])
+        frames = {f: slot for f, slot in frames.items() if f not in skipped}
+        logger.info(f"Processing 1 in {every} snapshots: {len(present) - len(skipped)} of {len(present)}")
 
     previous = _previous_records(output_dir, volume_format) if resume else {}
     previous = {f: r for f, r in previous.items() if f in frames and frames[f][1] is not None}
@@ -442,7 +455,7 @@ def export_sequence(
         write_sequence_manifest(output_dir, build_manifest(
             output_dir, {"exports": exports, "missing_snapshot_numbers": missing,
                          "failed_frames": sorted(failed), "irregular_gaps": slot_info["irregular_gaps"],
-                         "snapshot_step": slot_info.get("step")}, static, complete=False))
+                         "snapshot_step": slot_info.get("step"), "every": every}, static, complete=False))
 
     def _write(data, frame_num, interpolated):
         _record(write_fn(data, frame_num, interpolated), frame_num, interpolated, getattr(data, "time", None))
@@ -511,6 +524,7 @@ def export_sequence(
         "missing_snapshot_numbers": missing,
         "irregular_gaps": slot_info["irregular_gaps"],
         "resumed_frames": sorted(previous),
+        "every": every,
     }
     result["manifest_path"] = write_sequence_manifest(output_dir, build_manifest(output_dir, result, static))
     return result
@@ -615,6 +629,8 @@ def build_manifest(output_dir: str, result: dict, static: Optional[dict] = None,
         "irregular_gaps": [list(g) for g in result.get("irregular_gaps", [])],
         "versions": software_versions(),
     }
+    if result.get("every", 1) > 1:
+        manifest["every"] = result["every"]
     manifest.update(_json_safe(static or {}))
     manifest.setdefault("export", {})
     manifest["export"]["written"] = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
