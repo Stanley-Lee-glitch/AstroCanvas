@@ -10,7 +10,7 @@ git clone --depth 1 https://github.com/Stanley-Lee-glitch/AstroCanvas
 cd AstroCanvas
 ```
 
-The repository is about 4 MB: code, notebooks, small `.blend` files and settings. Example data is
+The repository is about 4 MB: code, documentation and tests. Example data is
 downloaded separately (step 4).
 
 ## 2. Install the `astrocanvas` package
@@ -124,5 +124,5 @@ python -m pytest tests
 
 ## Next
 
-- [Examples](Examples.md): what each of the three examples shows and how its files fit together.
+- [Examples](Examples.md): what each example shows and how its files fit together.
 - [pipeline.json](Pipeline/pipeline_json.md): point AstroCanvas at your own snapshots.

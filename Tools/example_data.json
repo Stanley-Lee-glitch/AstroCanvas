@@ -68,6 +68,17 @@
         ]
       },
       "files": [
+        {"path": "Example/Star_Formation/Data/README.md", "id": "10XyPoAoiTPgl7BfmezxhFWiKYvgTZXA3", "size": 386, "settings": true},
+        {"path": "Example/Star_Formation/Images/bfield_tracked_blender_cloud.jpg", "id": "1aYstxLQK8X9rkXG_ZTsLAChSzgJ_gMPR", "size": 250394, "settings": true},
+        {"path": "Example/Star_Formation/Images/bfield_tracked_blender_core.jpg", "id": "1N3BZaqY1KlhOuBvfGEpMcl86geIiGgHi", "size": 318481, "settings": true},
+        {"path": "Example/Star_Formation/Images/bfield_tracked_viewer_cloud.jpg", "id": "1JGV8MYbTp79gWtRo9rLKpGQGvH7dek9I", "size": 75653, "settings": true},
+        {"path": "Example/Star_Formation/Images/bfield_tracked_viewer_disk.jpg", "id": "1VRPHAwzDoqj4MU6H-OWEsYwqtNl3XoJL", "size": 116254, "settings": true},
+        {"path": "Example/Star_Formation/Images/star_formation_frames.png", "id": "12C7YWm76H8QzhKVhqmg1i7N6m6TZ-zYS", "size": 752770, "settings": true},
+        {"path": "Example/Star_Formation/Star_Formation.blend", "id": "1PQRSL0KL5_fTPlFs7u0WXEqTQ-LilsGJ", "size": 80155, "settings": true},
+        {"path": "Example/Star_Formation/Star_Formation.ipynb", "id": "1-Xj71EfW5KcJ_yiQFXIT62-eqaVeR1EC", "size": 23913, "settings": true},
+        {"path": "Example/Star_Formation/blender.json", "id": "1vR9KJspB1G7bgi6_x26LW2kvDB1Xa-LT", "size": 3052, "settings": true},
+        {"path": "Example/Star_Formation/pipeline.json", "id": "1Q9IHQqphNYbdBcYeZvotUKHvJaVJ4JrY", "size": 2421, "settings": true},
+        {"path": "Example/Star_Formation/run.sh", "id": "1Cikr1xbbW55Ygd-eiPu1T09zIWJDPUKh", "size": 3955, "settings": true},
         {"path": "Example/Star_Formation/Data/DiskForm.hydro.00000.athdf", "id": "1F79l3dfDauTr1c9VFijG4hidmG3iCphR", "size": 222628946},
         {"path": "Example/Star_Formation/Data/DiskForm.hydro.00005.athdf", "id": "1Ter-MUUQqkvI1TlfyiNrADosqFTFaCZF", "size": 111807087},
         {"path": "Example/Star_Formation/Data/DiskForm.hydro.00010.athdf", "id": "13cR8Q3e4Didfo1m6rRzeMWpmwBJqNXIQ", "size": 111905719},
@@ -127,6 +138,15 @@
         ]
       },
       "files": [
+        {"path": "Example/Stromgren_Ionization_Front/Data/README.md", "id": "1_HW3hAA9zjryj6lZ-H_8R9C65mHkb3vh", "size": 500, "settings": true},
+        {"path": "Example/Stromgren_Ionization_Front/Images/stromgren_0000.png", "id": "1NUEdncj61tCUUnf-KBGZFfrHFOeh59yk", "size": 368771, "settings": true},
+        {"path": "Example/Stromgren_Ionization_Front/Output/Stromgren/Stromgren_0000.vdb.json", "id": "1J24_ea2BbDcLGSXdMIsk908zQNrQVyIp", "size": 5279, "settings": true},
+        {"path": "Example/Stromgren_Ionization_Front/Output/sequence.json", "id": "1niaW2M8Q6n5QnFCdSPDMmHH-vqUhJEds", "size": 4831, "settings": true},
+        {"path": "Example/Stromgren_Ionization_Front/Stromgren_Ionization_Front.blend", "id": "1Pn2vkYZCvRMkt0l2vmySjlma_BjOO2p8", "size": 80890, "settings": true},
+        {"path": "Example/Stromgren_Ionization_Front/Stromgren_Ionization_Front.ipynb", "id": "1geA8G1ZNH9U1XD-y410aVIfOyFtuuA9O", "size": 26769, "settings": true},
+        {"path": "Example/Stromgren_Ionization_Front/blender.json", "id": "1m2z7NgLYtKTRxeg6ojnZzpRVfiL1SVjW", "size": 3583, "settings": true},
+        {"path": "Example/Stromgren_Ionization_Front/pipeline.json", "id": "1FpUrhBwgvtV7CYYoomZcO0t1j8L0V6kN", "size": 2377, "settings": true},
+        {"path": "Example/Stromgren_Ionization_Front/run.sh", "id": "1HQmH0G8jXkcsbfFx7FZLW6sQaxtDXret", "size": 3380, "settings": true},
         {"path": "Example/Stromgren_Ionization_Front/Output/Stromgren/Stromgren_0000.vdb", "id": "1iMRM7LBsIbOmlw5PEnh7EYuHIKQLl07u", "size": 60201079},
         {"path": "Example/Stromgren_Ionization_Front/Data/output_7bin_HHeZdust_real_0060.hdf5", "id": "1D63KXhjEpS4lA1Fix500AKJur574HmzP", "size": 27693266}
       ]
@@ -146,6 +166,12 @@
         ]
       },
       "files": [
+        {"path": "Example/Planet_Impact/Data/demo_impact_n50.xmf", "id": "1tf4phYp9CpgsD-7fpwwhOV0MU8NLBSOe", "size": 996337, "settings": true},
+        {"path": "Example/Planet_Impact/Planet_Impact.blend", "id": "183cB8TcinBlUoy3amShYgcjU3brjqTPH", "size": 80926, "settings": true},
+        {"path": "Example/Planet_Impact/Planet_Impact.ipynb", "id": "1k44-xIg6pcUr3JGog2O5y8tUXv4_xr0X", "size": 15408, "settings": true},
+        {"path": "Example/Planet_Impact/pipeline.json", "id": "1cfSgh3r2b5VbCD-z6EmTVUeoM9DqG7aM", "size": 3027, "settings": true},
+        {"path": "Example/Planet_Impact/planet_impact.py", "id": "1n6X6tRxcw7yl746C_k_iv02HN9gJerJU", "size": 5022, "settings": true},
+        {"path": "Example/Planet_Impact/run.sh", "id": "1m7knieXEkAnc8sbCkIt6KP_qE95GLLjr", "size": 3963, "settings": true},
         {"path": "Example/Planet_Impact/Data/demo_impact_n50_0000.hdf5", "id": "1hYm5_n1H9ZuvpHrXDwJrng7TZ2DFYbxm", "size": 12892623},
         {"path": "Example/Planet_Impact/Data/demo_impact_n50_0001.hdf5", "id": "1DlPpyoowbsqUrQiAYP7u7uGCCOANqUzD", "size": 12892646},
         {"path": "Example/Planet_Impact/Data/demo_impact_n50_0002.hdf5", "id": "1b6f45ZAWiB4qLQMPL7zj5whV4mvGmR1K", "size": 12892588},
