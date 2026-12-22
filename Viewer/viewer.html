@@ -235,7 +235,8 @@ $('aside').innerHTML = `  <h2>Views</h2>
   <h2>Render</h2>
   <label>Quality (steps per cell) <output id="o_qual"></output><input id="qual" type="range" min="0.5" max="4" step="0.1" value="1"></label>
   <label>Field of view <output id="o_fov"></output><input id="fov" type="range" min="15" max="90" step="1" value="${META.fov}"></label>
-  <div class="views" style="margin-top:12px"><button id="shot" title="Render the current view at 2× resolution and download it as a PNG">Save PNG (2×)</button></div>
+  <div class="views" style="margin-top:12px"><button id="shot" title="Render the current view at 2× resolution and download it as a PNG">Save PNG (2×)</button><button id="export_blender" title="Download a blender.json snippet matching the current camera, frame and look">Export blender.json</button></div>
+  <div class="views" style="margin-top:6px"><button id="copy_blender" title="Copy the blender.json snippet to the clipboard">Copy JSON</button></div>
   ${META.note ? `<p class="note">${META.note}</p>` : ''}`;
 const cv = $('c'), gl = cv.getContext('webgl2', {antialias: false});
 if (!gl) { $('load').textContent = 'This viewer needs WebGL2.'; return; }
@@ -1048,6 +1049,81 @@ $('shot').addEventListener('click', () => { const old = scale; scale = 2; draw()
     a.download = (document.title.replace(/[^\p{L}\p{N}]+/gu, '_') + '_' + (F[Math.round(tcur)]?.label.split(' ·')[0] || '').replace(/\s+/g, '_')).replace(/_+$/, '') + '.png';
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }, 'image/png');
   scale = old; req(); });
+function buildBlenderJson(){
+  const b = basis(), round = (v, n = 4) => Math.round(v * 10**n) / 10**n;
+  const curIdx = Math.max(0, Math.min(F.length - 1, Math.round(tcur)));
+  const fobj = F[curIdx] || {};
+  const mSnap = typeof fobj.label === 'string' && fobj.label.match(/snapshot\s+(\d+)/i);
+  const frameNum = fobj.frame ?? fobj.key ?? fobj.snap ?? (mSnap ? +mSnap[1] : curIdx);
+  const out = {
+    camera: {type: 'look_at', location: b.eye.map(v => round(v)), target: cam.target.map(v => round(v)), fov: val('fov')},
+    frames: {start: frameNum, end: frameNum},
+    objects: {},
+    world: {color: [0, 0, 0, 1], strength: 0},
+    render: {
+      engine: 'CYCLES', samples: 32, denoise: true, volume_bounces: 0, max_bounces: 4,
+      transparent_max_bounces: 64, volume_step_rate: 1.0, volume_max_steps: 1024, view_transform: 'AgX',
+    },
+  };
+  if (GLASS && META.layers){
+    const layers = {}, expoMul = 10**val('gain');
+    META.layers.forEach((l, i) => {
+      const key = l.field || l.label || `layer_${i}`;
+      layers[key] = {
+        color: l.color.map(c => round(c, 4)),
+        gain: round(l.gain ?? 1, 4),
+        fade_faces: !!l.fade_faces,
+        enabled: !!on[i],
+      };
+    });
+    out.objects.shells = {
+      type: 'glass_bands',
+      layers,
+      tone: {
+        percentile: META.tone.percentile,
+        soft: round(val('soft'), 4),
+        saturation: META.tone.saturation,
+        exposure: round(META.tone.exposure * expoMul, 4),
+        gamma: META.tone.gamma,
+        face_keep: round(val('face'), 4),
+        edge_lo: META.tone.edge_lo,
+        edge_hi: META.tone.edge_hi,
+      },
+      fade: META.fade.map(v => round(v, 4)),
+    };
+  } else if (!GLASS && META.bands){
+    const sh = val('shift'), wd = val('width'), sl = val('slope'), fr = val('fade') * cam.dist;
+    const levels = META.bands.centers.filter((_, i) => on[i]).map(c => round(c + sh, 3));
+    out.objects.volume = {type: 'volume', material: {
+      type: 'amr_level_bands', levels, width: round(wd, 3),
+      cmap: $('cmap')?.value || META.bands.cmap || 'turbo',
+      cmap_range: [round(META.bands.vmin + sh, 3), round(META.bands.vmax + sh, 3)],
+      amplitude: {base: META.bands.base, slope: round(sl, 3)},
+      fade: [round(fr * 0.46), round(fr)],
+      fade_center: cam.target.map(v => round(v)),
+    }};
+  }
+  if (META.lines){
+    const sets = {}, lwid = val('lwid');
+    META.lines.forEach((s, i) => {
+      const key = s.id || s.name || `set_${i}`;
+      sets[key] = {radius: round((s.radius ?? 0.003) * lwid, 5), bmin: s.bmin, bmax: s.bmax};
+    });
+    out.objects.field_lines = {type: 'field_lines', enabled: !!$('lshow')?.checked, sets};
+  }
+  return out;
+}
+$('export_blender').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(buildBlenderJson(), null, 2) + '\n'], {type: 'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'blender.json'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+});
+$('copy_blender').addEventListener('click', async () => {
+  const btn = $('copy_blender'), txt = JSON.stringify(buildBlenderJson(), null, 2);
+  try { await navigator.clipboard.writeText(txt); btn.textContent = 'Copied!'; }
+  catch { btn.textContent = 'Copy failed'; }
+  setTimeout(() => { btn.textContent = 'Copy JSON'; }, 1500);
+});
 cv.addEventListener('webglcontextlost', e => { e.preventDefault(); const d = document.createElement('div'); d.id = 'load'; d.textContent = 'The GPU stopped the render (too slow). Reload and lower Quality.'; $('view').append(d); });
 
 (async () => {
@@ -1080,6 +1156,7 @@ $('aside').innerHTML = `  <h2>Views</h2>
   <h2>Render</h2>
   <label>Quality (steps per cell) <output id="o_qual"></output><input id="qual" type="range" min="0.5" max="3" step="0.1" value="1"></label>
   <label>Field of view <output id="o_fov"></output><input id="fov" type="range" min="10" max="80" step="1" value="${META.fov}"></label>
+  <div class="views" style="margin-top:12px"><button id="export_blender" title="Download a blender.json snippet matching the current camera and frame">Export blender.json</button><button id="copy_blender" title="Copy the blender.json snippet to the clipboard">Copy JSON</button></div>
   ${META.note ? `<p class="note">${META.note}</p>` : ''}`;
 const cv = $('c'), gl = cv.getContext('webgl2', {antialias: false});
 if (!gl || !gl.getExtension('EXT_color_buffer_float')) { $('load').textContent = 'This viewer needs WebGL2 with float render targets.'; return; }
@@ -1349,6 +1426,74 @@ function fly(now){ if (!keys.size){ lastFly = 0; return; } const dt = lastFly ? 
   if (keys.has('w')) cam.dist *= Math.exp(-0.9*dt); if (keys.has('s')) cam.dist *= Math.exp(0.9*dt);
   cam.target = cam.target.map((x,i) => x + mv[i]); req(true); requestAnimationFrame(fly); }
 new ResizeObserver(() => req()).observe(cv);
+function buildBlenderJson(){
+  const b = basis(), round = (v, n = 4) => Math.round(v * 10**n) / 10**n;
+  const curIdx = Math.max(0, Math.min(F.length - 1, cur));
+  const fobj = F[curIdx] || {};
+  const mSnap = typeof fobj.label === 'string' && fobj.label.match(/snapshot\s+(\d+)/i);
+  const frameNum = fobj.frame ?? fobj.key ?? fobj.snap ?? (mSnap ? +mSnap[1] : curIdx);
+  return {
+    palettes: {
+      amber: {
+        range: META.look.t_range.map(v => round(v, 4)),
+        stops: [[0.0, [0.05, 0.008, 0.002]], [0.2, [0.35, 0.05, 0.008]], [0.4, [0.9, 0.22, 0.03]],
+                [0.6, [1.0, 0.5, 0.1]], [0.8, [1.0, 0.78, 0.4]], [1.0, [1.0, 0.95, 0.85]]],
+      },
+    },
+    camera: {type: 'look_at', location: b.eye.map(v => round(v)), target: cam.target.map(v => round(v)), fov: val('fov')},
+    frames: {start: frameNum, end: frameNum},
+    objects: {
+      gas: {
+        type: 'volume',
+        enabled: $('sv').checked,
+        material: {
+          type: 'glow_gas', name: 'Impact_gas',
+          densities: {vapour: round((fobj.vap_d ?? 3.0) * val('vd'), 4), spray: round(META.sprayD ?? 4.0, 4)},
+          glow: round((fobj.vap_e ?? 4.0) * val('ve'), 4),
+          color: [0.25, 0.08, 0.02], attribute: 'logT', palette: 'amber',
+        },
+      },
+      surface: {
+        type: 'mesh_sequence',
+        object: 'Impact_surface',
+        enabled: $('sm').checked,
+        material: {
+          type: 'glow_surface', name: 'Impact_surface', attribute: 'logT', palette: 'amber', melt: 'melt',
+          solid_glow: round(1.5 * val('se'), 4), melt_glow: round(4.0 * val('se'), 4),
+          rough_solid: 0.85, rough_melt: 0.25, specular: 0.2, speckle_scale: $('spk').checked ? 30.0 : 0.0,
+        },
+      },
+      debris: {
+        type: 'mesh_sequence',
+        object: 'Impact_debris',
+        enabled: $('sd').checked,
+        fragments: {
+          radius_attr: 'kernel', velocity_attr: 'vel', id_attr: 'pid', melt_attr: 'fluidity', transfer: ['T_K'],
+          material: {
+            type: 'glow_surface', name: 'Impact_debris', attribute: 'T_K', log10: true, palette: 'amber',
+            roughness: 0.5, specular: 0.2, glow: 1.2, speckle_scale: 60.0,
+          },
+        },
+      },
+    },
+    world: {color: [0, 0, 0, 1], strength: 0},
+    render: {
+      engine: 'CYCLES', samples: 32, denoise: true, volume_bounces: 0, max_bounces: 4,
+      transparent_max_bounces: 64, volume_step_rate: 1.0, volume_max_steps: 1024, view_transform: 'AgX',
+    },
+  };
+}
+$('export_blender').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(buildBlenderJson(), null, 2) + '\n'], {type: 'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'blender.json'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+});
+$('copy_blender').addEventListener('click', async () => {
+  const btn = $('copy_blender'), txt = JSON.stringify(buildBlenderJson(), null, 2);
+  try { await navigator.clipboard.writeText(txt); btn.textContent = 'Copied!'; }
+  catch { btn.textContent = 'Copy failed'; }
+  setTimeout(() => { btn.textContent = 'Copy JSON'; }, 1500);
+});
 show(0).then(() => { $('load').remove(); window.__ready = true; }).catch(e => { $('load').textContent = 'Could not load: ' + e.message; });
 }
 

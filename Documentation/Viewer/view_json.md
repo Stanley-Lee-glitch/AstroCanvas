@@ -67,7 +67,9 @@ rebuild rather than edit).
 
 Drag to orbit, right-drag to pan, scroll to zoom, W A S D Q E to fly. Space plays an animation,
 `C` toggles the auto camera, `B` the field lines. The side panel has the view presets and sliders for
-the look; the sliders change the page only, so copy values you like into `view.json`.
+the look; the sliders change the page only, so copy values you like into `view.json`, or use
+**Export blender.json** / **Copy JSON** under **Render** to export the current camera (`look_at`
+with vertical `fov`), frame, band overrides, and field-line toggle directly into `blender.json`.
 
 ## Opening a viewer folder
 

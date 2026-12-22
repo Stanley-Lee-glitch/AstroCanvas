@@ -9,8 +9,26 @@ keyframes the scene camera along it and returns the per-frame fade sphere to han
 `amr_level_band_material(frame_fade=...)`.
 """
 
+import math
+
 import bpy
 from mathutils import Vector
+
+
+def apply_vertical_fov(camera: bpy.types.Object, fov_deg: float) -> float:
+    """Set a Blender camera's vertical field of view in degrees to match WebGL's perspective.
+
+    Uses ``sensor_fit = "VERTICAL"`` and sets ``lens = sensor_height / (2 * tan(fov / 2))``.
+    Returns the computed focal length in mm.
+    """
+    fov_deg = float(fov_deg)
+    if not (0.0 < fov_deg < 180.0):
+        raise ValueError(f"fov must be in (0, 180) degrees, got {fov_deg!r}")
+    cam_data = camera.data
+    cam_data.sensor_fit = "VERTICAL"
+    lens = cam_data.sensor_height / (2.0 * math.tan(math.radians(fov_deg) / 2.0))
+    cam_data.lens = lens
+    return lens
 
 
 def setup_core_tracking_camera(
