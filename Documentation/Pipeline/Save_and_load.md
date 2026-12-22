@@ -2,7 +2,7 @@
 
 *Covers `backend/export/h5.py`*
 
-The HDF5 format of the `surface` and `particles` export objects: it saves/loads `SPHParticleData` and `SurfaceData` objects, with any number of frames. Blender reads it for mesh and particle animation. Volumes are written as VDB (`export/vdb.py`), not here.
+The HDF5 format of the `surface` and `particles` export objects: it saves/loads `SPHParticleData` and `SurfaceData` objects, with any number of frames. Blender reads it for mesh and particle animation. Volumes are written as VDB (`export/vdb.py`) and magnetic field lines have their own `.h5` layout (`export/lines.py`), not here.
 
 ## File format
 

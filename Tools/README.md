@@ -29,6 +29,11 @@ The file list (Drive file id, target path and size of every file, and the text f
 `example_data.json`. How to add an example: [Examples](../Documentation/Examples.md#adding-an-example). When files are added to or replaced in the Drive folder,
 update that list: a replaced file gets a new id.
 
+## `record_viewer.js`: record a viewer as a video
+
+Records the videos of the docs [Gallery](../Documentation/Gallery.md) from a web viewer, frame by frame, in a headless
+browser. Usage is at the top of the file.
+
 ## `build_example_blends.py`: rebuild the examples' `.blend` files
 
 The `.blend` files hold a copy of `blender_scene.py`. After editing it, download the examples' settings, run

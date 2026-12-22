@@ -63,22 +63,22 @@ sharp liquid/vapour boundary there.
 
 ## 3. From state to visual effect
 
-The backend (the `planet_impact` layer in `Example/Planet_Impact/planet_impact.py`, run by its `pipeline.json`) splits each particle's mass into
+The pipeline of the example (`Example/Planet_Impact/pipeline.json`, with the steps of `planet_impact.py`) splits each particle's mass into
 a condensed part, m (1 − x_v), and a vapour part, m x_v, and puts them on a grid:
 
-| Material | Criterion | Drawn as | Look (Blender script) |
+| Material | Criterion | Drawn as | Look (`blender.json`) |
 |---|---|---|---|
-| condensed, solid | condensed density ≥ `THRESHOLD` (1 g/cm³) after a `SURFACE_BLUR` blur, `melt` ≈ 0 | **surface mesh** `Impact_surface`: isosurface of the condensed density | rough (`rough_solid`), dark, faint glow (`solid_glow`), colour from T |
+| condensed, solid | condensed density ≥ `threshold` of the `isosurface` step (1 g/cm³), after the `blur` of its `deposit` (1.5 cells), `melt` ≈ 0 | **surface mesh** `Impact_surface`: isosurface of the condensed density | rough (`rough_solid`), dark, faint glow (`solid_glow`), colour from T |
 | condensed, partial melt or liquid | as above, `melt` 0.5 to 1 | same mesh; `melt` is a vertex attribute | glossy (`rough_melt`), brighter glow (+ `melt_glow` x melt) |
-| vapour (incl. vapour part of liquid+vapour and of supercritical) | vapour mass m x_v, kernels x `GAS_KERNEL_SCALE` (2.5), blur `GAS_BLUR` | **volume** grid `vapour` in `Impact_gas` | glowing gas, colour and glow from the `logT` grid |
-| low-density condensed ejecta | condensed particles with ρ < `SPRAY_DENSITY` (1 g/cm³) | **volume** grid `spray` | faint haze |
-| debris | condensed particles where the condensed density is below `THRESHOLD` (outside the surface) and x_v < 0.9 | **fragments** `Impact_debris` (`particle_fragments`) | size from the smoothing length, trail length from the speed, stretch from `fluidity`, colour from T |
+| vapour (incl. vapour part of liquid+vapour and of supercritical) | vapour mass m x_v, `deposit` with `kernel_scale` 2.5 and `blur` 2 | **volume** grid `vapour` in `Impact_gas` | glowing gas, colour and glow from the `logT` grid |
+| low-density condensed ejecta | condensed particles with ρ < `spray_density` of `impact_fields` (1 g/cm³) | **volume** grid `spray` | faint haze |
+| debris | condensed particles where the condensed density is below `threshold` of the `debris` step (outside the surface) and x_v < 0.9 | **fragments** `Impact_debris` (`particle_fragments`) | size from the smoothing length, trail length from the speed, stretch from `fluidity`, colour from T |
 
 All three use the same amber palette: `log10 T` from 3.35 to 4.15 (about 2200 to 14100 K) maps
 from near black through red to white (`palettes.amber` in `blender.json`). The mesh takes `logT` 1.5 cells inside the surface,
 so the colour is that of the material, not of the thin gas around it.
 
-Debris `fluidity` = `melt_fraction` x a ramp from 2000 K to 5000 K (`FLUID_T`, clipped to at
+Debris `fluidity` = `melt_fraction` x a ramp from 2000 K to 5000 K (`fluid_T` of `impact_fields`, clipped to at
 least 0.15): hot melt pulls into filaments, cooler material stays blobby. A fragment's random
 shape (number of pieces, sizes, curl) is seeded by the particle ID, so it keeps its shape from
 frame to frame.

@@ -51,7 +51,7 @@ What a run does:
    With `export.workers` it exports several snapshots at once; with `export.resume` it skips
    frames an earlier run finished.
 2. each snapshot is loaded by the `volume` loader (`yt.load()` + `load_volume()`)
-3. the `volume` layer calls `write_volume(..., frame=N)`: one file per level, `Output/<name>_level_<L>/<name>_level_<L>_NNNN.vdb`, each with its `.vdb.json` sidecar; `Output/sequence.json` lists every frame (see [Architecture](../Architecture.md#the-sequence-manifest-sequencejson))
+3. the `volume` object calls `write_volume(..., frame=N)`: one file per level, `Output/<name>_level_<L>/<name>_level_<L>_NNNN.vdb`, each with its `.vdb.json` sidecar; `Output/sequence.json` lists every frame (see [Architecture](../Architecture.md#the-sequence-manifest-sequencejson))
 4. the global min/max of every field goes into `sequence.json` (`field_ranges`), so the Blender material can reuse the same scale
 
 ### A Lower-Level example: load + inspect + export
@@ -184,11 +184,11 @@ It's useful for inspecting a dataset's grid layout in detail.
 
 To bring a volume into Blender for volume rendering (rather than extracting a surface from it), export to [OpenVDB](https://www.openvdb.org/) (`.vdb`) — a hierarchical, sparse volumetric format used across VFX/rendering tools (Blender, Houdini, ...) that Blender imports natively.
 
-`write_volume` is the one VDB writer for grids and AMR hierarchies (the `volume` layer of a pipeline
+`write_volume` is the one VDB writer for grids and AMR hierarchies (the `volume` object of a pipeline
 calls it). It writes through `write_vdb`, so each `.vdb` gets a `.vdb.json` sidecar
 (see [Architecture](../Architecture.md#the-vdbjson-sidecar)), and it returns the sidecar paths.
 
-### ```write_volume(data, stream, frame=None, fields=None, log=False, space=None, split=None, half_float=False, object_name=None, extra=None, background=None, units=None, core_field=None) -> list[str]```
+### ```write_volume(data, stream, frame=None, fields=None, log=False, space=None, split=None, half_float=False, npz=False, vdb_file=True, object_name=None, extra=None, background=None, units=None, core_field=None) -> list[str]```
 
 | Param | Default | Meaning |
 |---|---|---|
@@ -204,15 +204,17 @@ calls it). It writes through `write_vdb`, so each `.vdb` gets a `.vdb.json` side
 | `background` | `None` | VDB background value (default: just below each grid's minimum) |
 | `units` | `None` | `{field: unit}` stored per grid |
 | `core_field` | first field | `split="levels"`: field whose densest point is stored as `core` |
+| `npz` | `False` | also write the arrays as `.npz` next to each `.vdb`, which the web page can be built from without `openvdb` |
+| `vdb_file` | `True` | `False`: only the `.npz` and the sidecar, no `openvdb` needed (what a viewer-only run does) |
 
 **`split`** decides how a `FieldHierarchy` becomes files, i.e. whether it becomes one Blender object or many:
 
 | `split` | Files | Blender result |
 |---|---|---|
 | `"levels"` (the default for `layout="levels"`) | one per AMR level, `<stream>_level_<L>` | one object per level; the sidecar's `extra` holds `level`, `coarsest`, `child_bounds` (box of the next finer level) and `core` (densest gas, from the finest level), all in world units. `amr_level_band_material` and the core-tracking camera read these. Seamless AMR rendering |
-| `"single"` (the default otherwise) | one file, one internal grid per block (`<name>_l<L>_b<B>`) | one volume object made of nested internal grids (Cycles only); `create_combined_grid_material` shades it |
+| `"single"` (the default otherwise) | one file, one internal grid per block (`<name>_l<L>_b<B>`) | one volume object that holds every block as its own grid; a material of your own has to add up the grids by name |
 
-Use `split="levels"` with `layout="levels"` for AMR data; use `"single"` for a static frame you want to treat as one object.
+Use `split="levels"` with `layout="levels"` for AMR data: the materials of `blender.json` and the web page work with it.
 
 ## Extracting Surfaces from a Volume
 

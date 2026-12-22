@@ -23,8 +23,8 @@ https://stanley-lee-glitch.github.io/AstroCanvas/
 
 ## Installation
 
-The repository is about 4 MB, with all the code, scripts, notebooks, small `.blend` files and settings.
-Example data can be downloaded separately from
+The repository is about 5 MB: code, documentation and tests. The examples (settings, notebooks, `.blend` files,
+snapshots and web viewers) are downloaded separately (step 4) from
 **[AstroCanvas data](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing)**.
 
 ### Step 1: Get the code
@@ -63,11 +63,12 @@ Without it, viewer-only runs (`export.viewer` without `export.blender`), `astroc
 ```python
 import yt, astrocanvas
 
-ds = yt.load("DiskForm.hydro.00040.athdf")
-astrocanvas.view(ds, field="density", layout="levels", height=600)
+ds = yt.load("path/to/snapshot")
+astrocanvas.view(ds, field="density", height=600)
 ```
 
 Pass `center=[x, y, z], size=L` to zoom into a sub-region (in simulation code units), or `out="preview.html"` to write a self-contained HTML file instead of an inline notebook iframe.
+All options: [the web page](Documentation/Viewer/html_settings.md#a-quick-page-in-jupyter-astrocanvasview).
 
 ### Step 3: Set up Blender's Python
 
@@ -100,9 +101,9 @@ folder. Run the following from the root of the cloned repo to put them into `Exa
 ```bash
 python Tools/get_example_data.py --list               # all examples, their sizes, and what you already have
 python Tools/get_example_data.py sedov_blast          # 40 MB: four snapshots of a point explosion
-python Tools/get_example_data.py stromgren            # 90 MB
-python Tools/get_example_data.py planet_impact        # 3.6 GB: 300 SPH snapshots
-python Tools/get_example_data.py star_formation       # 8.8 GB: 29 Athena++ snapshots
+python Tools/get_example_data.py stromgren            # 95 MB: one SPH snapshot
+python Tools/get_example_data.py planet_impact        # 3.9 GB: 300 SPH snapshots
+python Tools/get_example_data.py star_formation       # 9.8 GB: 29 Athena++ snapshots
 python Tools/get_example_data.py all --settings-only  # the JSON files, notebooks and scripts of every example
 python Tools/get_example_data.py all --viewer-only    # only the web viewers
 ```
@@ -376,15 +377,15 @@ Keys starting with `_` are comments; paths are relative to `blender.json`.
 | `frames` | `start`, `end`: which frames to import |
 | `palettes` | named colour maps: `{"range": [lo, hi], "stops": [[position, [r, g, b]], ...]}` |
 | `world` | background `color` and `strength` |
-| `lights` | list of lights: `type` (`SUN`, `POINT`, `AREA`, ...), `energy`, `color`, `angle`, `rotation_deg` |
+| `lights` | list of lights: `type` (`SUN`, `POINT`, `AREA`, ...), `name`, `energy`, `color`, `angle`, `rotation_deg`, `location` |
 
-**`camera`** (`"type"` picks it; all take `clip_start`, `clip_end`)
+**`camera`** (`"type"` picks it; all take `lens` in mm or `fov` in vertical degrees, and `clip_start`, `clip_end`)
 
 | Type | Keys |
 |---|---|
-| `look_at` | `location`, `look_at`, `lens` or `fov` (vertical, degrees) |
-| `orbit` | `target`, `dist`, `elev` (degrees above the xy plane), `az` (degrees from +x), `lens` |
-| `views` | `views` (`name: [distance, [fade r0, r1]]`), `view` (one of them, or `track`), `direction`; for `track` (core-tracking camera, along `Output/sequence.json` `camera_track`): `far`, `near`, and to override the automatic track `form_value`, `zoom_snapshots`, `smooth_snapshots`; with none of `views`, `far`, `near`, `keyframes`, `form_value`, `zoom_snapshots`, `smooth_snapshots` the automatic camera is used, with `zoom` (times its distance: `2` = twice as far), `fade_ratio` (width of the edge fade, `0.3`), `fov` (`35`); `track`: `"auto"` or `"core"` forces one |
+| `look_at` | `location`, `look_at` |
+| `orbit` | `target`, `dist`, `elev` (degrees above the xy plane), `az` (degrees from +x) |
+| `views` | `views` (`name: [distance, [fade r0, r1]]`), `view` (one of them, or `track`), `direction`; for `track` (core-tracking camera, along `Output/sequence.json` `camera_track`): `far`, `near`, and to override the automatic track `form_value`, `zoom_snapshots`, `smooth_snapshots`; with none of `views`, `far`, `near`, `keyframes`, `form_value`, `zoom_snapshots`, `smooth_snapshots` the automatic camera is used, with `zoom` (times its distance: `2` = twice as far), `fade_ratio` (width of the edge fade, `0.3`), `fov` (`35`); `track`: `"auto"` or `"core"` forces one; `keyframes`: [your own camera path](Documentation/Blender/blender_json.md#camera-keyframes) |
 
 **`objects`** (one entry per object, `"type"` picks it; every object takes `"enabled": false`)
 
@@ -399,13 +400,13 @@ Keys starting with `_` are comments; paths are relative to `blender.json`.
 
 | Type | Look | Keys |
 |---|---|---|
-| `amr_level_bands` | Gaussian bands in log density across AMR levels. Bands are automatic from the data in the sidecars (or `emission_bands` in pipeline.json); override with `levels`, `count`, `width`, `cmap`, `cmap_range`, `cmap_start` (where on the colour map the range begins, default `0.15`; the web page `0`), `amplitude` (`{"base", "slope"}`) | `fade` (`[r0, r1]` or `"camera"`), `absorption`, `blend`, `object` (export object to take the bands from) |
+| `amr_level_bands` | Gaussian bands in log density across AMR levels. Bands are automatic from the data in the sidecars (or `emission_bands` in pipeline.json); override with `levels`, `count`, `width`, `cmap`, `cmap_range`, `cmap_start` (where on the colour map the range begins, default `0.15`; the web page `0`), `amplitude` (`{"base", "slope"}`) | `fade` (`[r0, r1]` or `"camera"`), `fade_center`, `absorption`, `blend`, `object` (export object to take the bands from) |
 | `glow_gas` | emitting volume coloured by a palette | `densities` (`{grid: weight}`), `glow`, `color`, `attribute`, `log10`, `palette` |
 | `glow_surface` | glowing surface coloured by a palette | `attribute`, `log10`, `palette`, `melt`, `solid_glow`, `melt_glow`, `rough_solid`, `rough_melt` (or `roughness`, `glow`), `specular`, `speckle_scale` |
 
 **`render`**: `engine`, `device` (GPU falls back to CPU), `samples`, `denoise`, `volume_bounces`,
 `max_bounces`, `transparent_max_bounces`, `volume_step_rate`, `volume_max_steps`, `view_transform`,
-`look`, `resolution`, `resolution_percentage`, `filepath`.
+`look`, `exposure` (stops), `resolution`, `resolution_percentage`, `filepath`.
 
 All details: [Blender scene settings](Documentation/Blender/blender_json.md).
 
@@ -419,7 +420,7 @@ The page reads the same `blender.json`, so bands and shells are set once.
 |---|---|
 | density bands | the `material` of the first `volume` object: `levels`, `count`, `width`, `cmap`, `cmap_range`, `cmap_start`, `amplitude {base, slope}`; a missing key is automatic from the data |
 | glass shells | the `glass_bands` object: `layers` (`color`, `gain`, `fade_faces`, `width`, `enabled`), `tone`, `fade` |
-| moving camera | `camera`: `views`, `direction`, `fov`, `far`, `near`, `keyframes`, and `form_value`, `zoom_snapshots`, `smooth_snapshots` (these three need a rebuild); `track` and `zoom` for the automatic camera |
+| moving camera | `camera`: `views`, `direction`, `fov`, `far`, `near`, `keyframes`, and `form_value`, `zoom_snapshots`, `smooth_snapshots` (these three need a rebuild). With none of `views`, `far`, `near`, `keyframes` or these three: the automatic camera, with `zoom` (times its distance) and `track` (`"auto"` / `"core"`) |
 
 **The `html` block** (only for the page; Blender ignores it; where both say something, `html` wins)
 
@@ -429,25 +430,41 @@ The page reads the same `blender.json`, so bands and shells are set once.
 | `theme` | `"night"` (`"ember"` for impacts) | page colours |
 | `camera.fov` | `35` (glass `30`, impact `25`) | vertical field of view in degrees |
 | `camera.direction` | `[1, 0.75, 0.6]` | the direction the camera looks from |
-| `camera.views` | e.g. `{"full", "mid", "inner"}` | named camera distances, one button each |
-| `camera.follow_views` | `["inner"]` when cores are stored | views that follow the collapsing core |
+| `camera.views` | automatic camera: `{"full", "mid", "close"}`, else `{"full", "mid", "inner"}` | named camera distances, one button each |
+| `camera.follow_views` | automatic camera: all but `full`, else `["inner"]` when cores are stored | views that follow the moving target |
 | `camera.start` | none | the view the page opens on: `frame` (Blender frame), `target`, `distance`, `direction`. Written by the export |
 | `camera.elevation`, `azimuth`, `distance`, `target`, `zoom_limits` | `55`, `-90`, first view, `[0, 0, 0]`, from the box size | Planet Impact: starting camera, closest and farthest zoom |
 | `lines_visible` | the `field_lines` object's `enabled` | show the magnetic field lines at start (`?bfield=0` or `1` in the URL overrides it) |
-| `impact.t_range`, `impact.point_radius` | `[3.25, 4.1]`, `0.04` | log10 T range of the colours, debris point size |
-| `impact.vapour_density`, `impact.vapour_emission` | `[[2.9, 3], [5.8, 1.5]]`, `[[2.9, 12], [5.8, 3]]` | vapour opacity and glow over time, `[[hours, value], ...]`, linear in between |
-| `impact.spray_density` | `4` | how much denser spray looks than vapour |
+| `impact.point_radius` | `0.04` | debris point size |
+| `impact.t_range` | the surface palette's `range` | log10 T range of the colours |
+| `impact.vapour_density`, `impact.vapour_emission` | the `glow_gas` material's vapour density, and that x its `glow` | vapour opacity and glow: a number, or `[[hours, value], ...]` over time, linear in between |
+| `impact.spray_density` | the `glow_gas` material's spray density | how much denser spray looks than vapour |
 | `sliders` | none | page-only sliders (quality, fade radius, edge highlight, line width, ...). Written by the export |
+| `bands`, `shells`, `tone`, `fade`, `lines` | the Blender objects | make the page differ from Blender: the keys of the volume material, a list of `{field, color, gain, ...}`, the glass `tone` and `fade`, and a list of `{id, radius, bmin, bmax}` |
+
+For Planet Impact, the palette, surface glow and roughness, debris glow, gas densities and `SUN` lights come from the
+Blender part of the same `blender.json`, so a change there changes both. `html.impact` is only for making the page differ.
 
 **Export blender.json** (under **Render** on the page) saves a complete `blender.json` for what you see: the
 camera and snapshot, bands or shells with brightness, hidden ones left out, and everything else kept from the
 file the page loaded. Put it next to `pipeline.json`: Blender renders that view, and the page opens on it after
 the next build. With several snapshots, **Export blender.json (animation)** writes the moving camera over all
-snapshots instead.
+snapshots instead (not on Planet Impact pages).
 
 Three things have no Blender version, and the page says so when you export: edge highlight, the slice plane, and
 a moment between two snapshots (the nearest snapshot is used). Lighting stays simpler on the page than in
 Cycles, so Planet Impact is close rather than identical.
+
+## Your own data
+
+1. `astrocanvas fields <snapshot>` lists the fields, AMR levels or particle types of your file.
+2. Write a `pipeline.json`: copy the example closest to your simulation code and change `snapshot` and `loading`.
+   `astrocanvas check pipeline.json` lists mistakes.
+3. Build only the web page, with few snapshots: `astrocanvas run pipeline.json --set export.blender.enabled=false --set export.viewer.every=10`.
+4. Set the look on the page and press **Export blender.json**; put the file next to `pipeline.json`.
+5. `astrocanvas run pipeline.json` for all snapshots, then render with `blender_scene.py`.
+
+[Getting started](Documentation/Getting_started.md#6-your-own-data) shows each step with a small public dataset.
 
 ## Quickstart
 
@@ -558,8 +575,8 @@ and `smooth_snapshots` in `blender.json` `camera` override them.
 
 ## Tests
 
-The calculation, conversion and sequence layers have a small test suite that needs neither
-`yt` nor Blender (the VDB tests are skipped without `openvdb`):
+The calculation, conversion and sequence layers have a test suite that needs neither example data
+nor Blender (the VDB tests are skipped without `openvdb`):
 
 ```bash
 pip install -e ".[test]"     # AstroCanvas + pytest

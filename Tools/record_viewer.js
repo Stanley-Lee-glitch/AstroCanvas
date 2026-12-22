@@ -7,7 +7,7 @@
 //          -c:v libx264 -preset slow -crf 26 -movflags +faststart -an out.mp4
 //
 // mode:   stromgren  one full turn around the shells (240 frames)
-//         impact     every snapshot, 5 frames each, with a slow orbit (31 x 5 + 30 frames)
+//         impact     every snapshot, 5 frames each, with a slow orbit (30 x 5 + 30 frames)
 //         star       all snapshots blended in steps of 1/8, Auto camera on (225 frames); [first last]
 //                    picks a frame range, so several processes can share the work (software WebGL is slow)
 // width:  canvas width in pixels (default 1280; height is 16:9)

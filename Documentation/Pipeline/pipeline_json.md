@@ -299,7 +299,8 @@ astrocanvas fields <snapshot>      # what is in a snapshot: fields, AMR levels o
 Output/
   sequence.json                         frames, objects, value ranges, the whole pipeline, versions
   <name>/<name>_NNNN.vdb (+ .vdb.json)  a volume object (split "levels": <name>_level_<L>/...)
-  <name>/<name>_NNNN.h5                 a surface or particles object
+  <name>/<name>_NNNN.h5                 a surface, particles or lines object
+Viewer/                                 the web page (index.html, data.json, blender.json, data/)
 ```
 
 `sequence.json` (version 2) is rewritten after every finished frame with `"complete": false` until the
@@ -312,6 +313,9 @@ end, so Blender (or `run.sh`) can render a frame as soon as it is listed. It hol
 | `streams` | one entry per file sequence: the numbered file pattern, frame range and `format` (`vdb` or `h5`) |
 | `field_ranges` | global value range of every written field per object (`field` / `field_range` when there is only one) |
 | `export` | `"function": "astrocanvas.run"` and `arguments`: the whole pipeline as it ran, paths relative to the output folder |
+| `auto_camera` | the automatic camera: where to look and how much to show, per frame ([how](../Blender/Animation_setup.md#automatic-camera)) |
+| `camera_track` | AMR levels: the camera path that follows the densest point |
+| `emission_bands` | the density bands of each volume object |
 | `versions` | astrocanvas version and commit, Python, numpy, scipy, yt, h5py, scikit-image, numba, openvdb |
 | `context` | what the `"once"` steps returned (e.g. the box centre) |
 

@@ -10,7 +10,7 @@ These modules draw what the backend already calculated; they compute nothing fro
 
 ## Band materials
 
-### ```create_band_material(name, bands, fade=None, fade_center=(0,0,0), fade_interpolation="SMOOTHSTEP", level_box=None, child_box=None, blend=(0.8, 0.95), absorption=0.0, absorb_bands=None) -> bpy.types.Material```
+### ```create_band_material(name, bands, fade=None, fade_center=(0,0,0), fade_interpolation="SMOOTHSTEP", level_box=None, child_box=None, blend=(0.8, 0.95), absorption=0.0, absorb_bands=None, volume_interpolation="CUBIC", per_object=False) -> bpy.types.Material```
 
 Emission-only volume material made of Gaussian bands ("layers", the yt / swiftsimio transfer function):
 each band adds `amplitude * color * exp(-(f - level)^2 / 2 width^2)` of its VDB grid, so gas glows only near
@@ -24,7 +24,7 @@ and by `amr_level_band_material`.
 ### ```amr_level_band_material(bands, fade=None, fade_center=(0,0,0), frame_fade=None, blend=(0.8, 0.95), absorption=0.0)```
 
 Returns a builder for `setup_volume_animation(..., material=...)` on exports made with
-a `volume` layer on `layout: "levels"` data. `bands` is the finished list from the backend
+a `volume` object on `layout: "levels"` data. `bands` is the finished list from the backend
 (`read_emission_bands(...)["bands"]`: level, width, amplitude, colour each). For each level object it reads the
 grid name, the level box and the next finer box from the sidecars and builds one `create_band_material`.
 `frame_fade` (`{frame: (center, (r0, r1))}`, e.g. from `setup_core_tracking_camera`) moves the fade sphere per frame.
@@ -39,10 +39,10 @@ on its own with a white band material, normalised on its own, and the layers are
 **maximum** instead of a sum. A thin shell is brightest where you see it edge-on, so edges glow while faces stay
 see-through, and overlapping shells never add up to white.
 
-The layers come from the VDB sidecar written by a `volume` object of a `bands` grid ,
+The layers come from the VDB sidecar written by a `volume` object of a `bands` grid,
 so after `setup_volume_animation` nothing else needs to be passed.
 
-### ```render_glass_bands(output_path, layers=None, objects=None, samples=8, absorption=0.0, fade=(0.42, 0.5), tone=None, keep_layer_images=True) -> str```
+### ```render_glass_bands(output_path, layers=None, objects=None, samples=8, absorption=0.0, fade=(0.42, 0.5), tone=None, keep_layer_images=True, reuse_layer_images=False) -> str```
 
 | Param | Default | Meaning |
 |---|---|---|
@@ -53,13 +53,14 @@ so after `setup_volume_animation` nothing else needs to be passed.
 | `fade` | `(0.42, 0.5)` | Soft radial fade (object coordinates; the band box is `[-0.5, 0.5]`) so the box edge doesn't show. |
 | `tone` | `None` | Overrides for `DEFAULT_TONE`: `percentile`, `soft`, `saturation`, `exposure`, `gamma`, `face_keep` (brightness kept on face-on parts, default 0.57), `edge_lo`, `edge_hi`. |
 | `keep_layer_images` | `True` | Keep `<name>_layer_<i>.exr` next to the PNG for re-compositing. |
+| `reuse_layer_images` | `False` | Use those kept images and redo only the composite (`reuse_layers` in `blender.json`). |
 
 The scene is switched to Cycles with the Standard view transform while the layers render; the scene camera is used as is.
 
 ### ```composite_glass_bands(layer_images, layers, tone=None) -> ndarray```
 
 Combines per-layer images into one RGB image in `[0, 1]`. Pure numpy, so colours, gains and tone can be changed in
-seconds from the kept EXRs without rendering again (see `Example/Stromgren_Ionization_Front/retune.py`).
+seconds from the kept EXRs without rendering again (`--set objects.shells.reuse_layers=true`).
 `load_layers(layers=None, objects=())` returns the layer list from an explicit list, a sidecar path or the objects' metadata.
 
 ```python
@@ -76,7 +77,7 @@ for frame in sorted(frames):
     render_glass_bands(f"Render/Stromgren_{frame:04d}.png", tone=dict(face_keep=0.57))
 ```
 
-### ```setup_live_composite_view(objects=None, layers=None, fade=(0.42, 0.5), tone=None, live=None, viewport=True) -> dict```
+### ```setup_live_composite_view(objects=None, layers=None, fade=(0.42, 0.5), tone=None, live=None, viewport=True, ...) -> dict```
 
 Shows the glass look **live** (Eevee viewport in Rendered mode, or F12) for up to 4 layers: the layers are packed into
 the R, G, B and alpha of Eevee's image, and the viewport compositor runs the composite's steps on them (normalise,

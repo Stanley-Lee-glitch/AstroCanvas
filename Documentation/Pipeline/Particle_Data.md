@@ -57,7 +57,7 @@ A wrong `ptype` stops the run at the first snapshot and lists the particle types
 
 **Region.** `box: {"center": [x, y, z], "size": L}` (code units) deposits or keeps only the particles in
 that cube, so a small disc in a big box gets the whole grid. `"center": "context:key"` takes the centre
-from a setup plugin (the Planet Impact example centres on the target body). Without `box` the grid
+from a step with `"once": true` (the Planet Impact example centres on the target body). Without `box` the grid
 covers all particles.
 
 ### Glass bands
@@ -84,7 +84,8 @@ Each band lights one thin shell of one field:
 | `field` | Grid field, e.g. `"NII_fraction"`. |
 | `mode` | `"contour"`: shell where the field equals `level`. `"ridge"`: shell where `<field>_ridge` (from the `ridges` step, `field_ops.ridge_relative_field`) equals `level`, i.e. at that fraction of the nearest ridge's height, so it follows ridges whose height changes along the shell. |
 | `level`, `width` | Shell position and thickness (Gaussian width). |
-| `color`, `gain`, `fade_faces` | Only used when compositing in Blender. |
+
+The colour and brightness of each shell are set in `blender.json` (`layers` of the [`glass_bands`](../Blender/blender_json.md#objects) object).
 
 The `bands` step's `smooth` (0.8) smooths contour bands; the ridge options are on the `ridges` step. The bands are stored in the sidecar
 (`extra["layers"]`, each with its VDB `grid` name), so `render_glass_bands` in Blender reads them from

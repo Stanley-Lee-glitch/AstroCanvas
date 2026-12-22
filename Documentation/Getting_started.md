@@ -1,7 +1,7 @@
 # Getting started
 
-This page installs AstroCanvas, downloads the smallest example and takes it all the way to a Blender
-render and a web viewer.
+This page installs AstroCanvas, downloads a small example and takes it all the way to a Blender
+render and a web page, then does the same for data of your own.
 
 ## 1. Get the code
 
@@ -10,7 +10,7 @@ git clone --depth 1 https://github.com/Stanley-Lee-glitch/AstroCanvas
 cd AstroCanvas
 ```
 
-The repository is about 4 MB: code, documentation and tests. Example data is
+The repository is about 5 MB: code, documentation and tests. Example data is
 downloaded separately (step 4).
 
 ## 2. Install the `astrocanvas` package
@@ -28,7 +28,8 @@ pip install -r requirements.txt -e .      # the same, with the exact tested vers
 conda install -c conda-forge openvdb
 ```
 
-Without it, surface and particle (HDF5) exports still work, but no `volume` layer can be written.
+Without it you can still build web pages (`export.viewer` without `export.blender`), and write surfaces and particles
+(`.h5`) for Blender. Only the `.vdb` volumes for Blender need it.
 
 ## 3. Set up Blender
 
@@ -62,9 +63,9 @@ Google Drive folder. One command puts them into `Example/` of your clone:
 ```bash
 python Tools/get_example_data.py --list               # all examples, their sizes, and what you already have
 python Tools/get_example_data.py sedov_blast          # 40 MB: four snapshots of a point explosion
-python Tools/get_example_data.py stromgren            # 90 MB
-python Tools/get_example_data.py planet_impact        # 3.6 GB: 300 SPH snapshots
-python Tools/get_example_data.py star_formation       # 8.8 GB: 29 Athena++ snapshots
+python Tools/get_example_data.py stromgren            # 95 MB: one SPH snapshot
+python Tools/get_example_data.py planet_impact        # 3.9 GB: 300 SPH snapshots
+python Tools/get_example_data.py star_formation       # 9.8 GB: 29 Athena++ snapshots
 python Tools/get_example_data.py all --settings-only  # the JSON files, notebooks and scripts of every example
 python Tools/get_example_data.py all --viewer-only    # only the web viewers
 ```
@@ -81,11 +82,11 @@ Strömgren (`python Tools/get_example_data.py stromgren`) shows every step. From
 ```bash
 cd Example/Stromgren_Ionization_Front
 astrocanvas check pipeline.json        # lists mistakes before anything runs
-astrocanvas run pipeline.json          # snapshot -> Output/*.vdb + Output/sequence.json
+astrocanvas run pipeline.json          # snapshot -> Output/ (.vdb, sequence.json) and the web page in Viewer/
                                        # (without pip install: python ../../cli.py run pipeline.json)
 ```
 
-Strömgren ships its `Output/` precomputed, so you can skip `run` if you only want to render.
+This takes one to two minutes. Strömgren ships its `Output/` precomputed, so you can skip `run` if you only want to render.
 
 Then build the Blender scene from `blender.json`, either headless:
 
@@ -101,20 +102,67 @@ And open the web viewer, which needs no Blender:
 cd Viewer && python -m http.server 8000      # then open http://localhost:8000
 ```
 
-Or inspect any `yt` dataset directly in a Jupyter notebook in one line (no `pipeline.json`, `openvdb`, or Blender needed):
+## 6. Your own data
+
+The steps below use the Sedov example's snapshots (`python Tools/get_example_data.py sedov_blast`) as if they were yours.
+
+**Look at one snapshot.** In a Jupyter notebook, one line and no settings
+([options](Viewer/html_settings.md#a-quick-page-in-jupyter-astrocanvasview)):
 
 ```python
 import yt, astrocanvas
 
-ds = yt.load("DiskForm.hydro.00040.athdf")
-astrocanvas.view(ds, field="density", layout="levels", height=600)
+ds = yt.load("Example/Sedov_Blast/Data/sedov_hdf5_chk_0003")
+astrocanvas.view(ds, field="density", height=600)
 ```
 
-Pass `center=[x, y, z], size=L` to crop a sub-region in simulation code units, or `out="preview.html"` to save a standalone HTML file.
+**See which fields it has**, and whether to load it as `volume` (grids) or `particles`:
 
-## 6. Tests
+```bash
+astrocanvas fields Example/Sedov_Blast/Data/sedov_hdf5_chk_0003
+```
 
-The calculation, conversion and sequence layers have a test suite that needs neither `yt` data nor
+**Write a `pipeline.json`** in a new folder. This one is enough for a grid code:
+
+```json
+{
+  "snapshot": {"name": "Blast", "input": {"dir": "../Example/Sedov_Blast/Data", "pattern": "sedov_hdf5_chk_*"}},
+  "loading": {"type": "volume", "fields": ["density"], "layout": "auto"},
+  "export": {
+    "space": {"center": true, "fit": 100},
+    "blender": {"enabled": true, "dir": "Output"},
+    "viewer": {"enabled": true, "dir": "Viewer", "res": 128, "every": 1},
+    "objects": [{"type": "volume", "log": true}]
+  }
+}
+```
+
+SPH particles go onto a grid first: see [Particle (SPH) data](Pipeline/Particle_Data.md) for that `pipeline.json`.
+
+**Build only the web page**, which is quick and needs no `openvdb`:
+
+```bash
+astrocanvas check pipeline.json
+astrocanvas run pipeline.json --set export.blender.enabled=false --set export.viewer.every=2   # every 2nd snapshot
+cd Viewer && python -m http.server 8000                                                        # open http://localhost:8000
+```
+
+The bands and the camera are automatic. Change them on the page until you like the picture, then press
+**Export blender.json (animation)**, or **Export blender.json** for only the view and snapshot on screen, and put the
+file next to `pipeline.json`. Its `frames` go up to the last snapshot on the page: write `"end": null` to render them all.
+
+**Run everything and render:**
+
+```bash
+astrocanvas run pipeline.json
+blender -b --factory-startup --python <clone>/blender_scene.py -o "//Blender_Plot/frame_" -a -- blender.json
+```
+
+Blender now shows what the page showed. From here on, changing the look never needs a new `run`.
+
+## 7. Tests
+
+The calculation, conversion and sequence layers have a test suite that needs neither example data nor
 Blender (VDB tests are skipped without `openvdb`):
 
 ```bash

@@ -19,9 +19,9 @@ These come with a notebook that walks through the example, a `.blend` that runs 
 
 | Example | Input | Shows | Size |
 |---|---|---|---|
-| [Star Formation](#star-formation) | Athena++ AMR, 29 snapshots | one VDB per AMR level, Gaussian density bands, a camera that follows the collapsing core, magnetic field lines | 8.8 GB |
-| [Strömgren ionisation front](#stromgren-ionisation-front) | SWIFT SPH with CHIMES chemistry, 1 snapshot | ion fractions deposited on a grid, glass-like shells (one per ion) | 90 MB |
-| [Planet Impact](#planet-impact) | SWIFT planetary SPH, 300 snapshots | material states from ANEOS tables, gas volume + surface mesh + debris fragments, a custom plugin | 3.6 GB |
+| [Star Formation](#star-formation) | Athena++ AMR, 29 snapshots | one VDB per AMR level, Gaussian density bands, a camera that follows the collapsing core, magnetic field lines | 9.8 GB |
+| [Strömgren ionisation front](#stromgren-ionisation-front) | SWIFT SPH with CHIMES chemistry, 1 snapshot | ion fractions deposited on a grid, glass-like shells (one per ion) | 95 MB |
+| [Planet Impact](#planet-impact) | SWIFT planetary SPH, 300 snapshots | material states from ANEOS tables, gas volume + surface mesh + debris fragments, a custom plugin | 3.9 GB |
 
 ## Small examples from public datasets
 
@@ -39,7 +39,8 @@ our Drive folder. The Drive folder has the backend output of one snapshot and th
 | `isolated_galaxy` | a disc galaxy and the gas around it, 1 snapshot | Enzo | 322 MB |
 | `cosmology` | the cosmic web forming, 47 snapshots | Enzo | 453 MB |
 
-The camera is automatic in all of them: `blender.json` sets none.
+The camera is automatic in all of them: `blender.json` sets none. To frame one differently, see
+[the camera settings](Blender/blender_json.md#camera).
 
 ## Running an example
 
@@ -137,8 +138,8 @@ After changing only colours, `--set objects.shells.reuse_layers=true` redoes the
 
 `Example/Planet_Impact/`: a giant impact between planets, 0 to 5.8 hours.
 
-**`pipeline.json`** shows how far plugins go. It loads SWIFT particles, runs the built-in
-`phase_fields` op (example plugin `backend/plugin/aneos_phase.py`: temperature, phase, melt and vapour fractions from ANEOS tables, downloaded into
+**`pipeline.json`** shows how far plugins go. It loads SWIFT particles, runs the
+`phase_fields` step of an example plugin (`backend/plugin/aneos_phase.py`: temperature, phase, melt and vapour fractions from ANEOS tables, downloaded into
 `Data/EoS/` on the first run). Its own plugin file `planet_impact.py` only calculates:
 
 - a step run once (`"once": true`), `impact_center`, that fixes one box on the target body at the first snapshot;
@@ -150,8 +151,9 @@ each to its own file: a gas VDB (`volume`: vapour, spray, temperature), a surfac
 material (`surface`) and the debris particles (`particles`).
 
 **`blender.json`** puts the gas in a `glow_gas` volume, the surface on a `glow_surface` mesh (rough
-dark crust, glossy glowing melt) and the debris as fragments, all coloured by one `amber` temperature
-palette.
+dark crust, glossy glowing melt) and the debris as fragments with rocky or molten surfaces, all coloured by one `amber`
+temperature palette and lit by two suns. The web page uses the same palette, glow, densities and lights, and shows every
+10th snapshot (`export.viewer.every`).
 
 The plugin is explained line by line in [Plugins](Pipeline/Plugins.md#a-full-example-planet-impact).
 
