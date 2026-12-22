@@ -164,8 +164,9 @@ One pool of `n_lines` lines covers every scale, from the whole box down to the f
 densest cell, so there are no regions or radii to choose. It works for any box (any size, shape or
 position) and for a single grid as well as for AMR. With `track`, up to a
 tenth of the lines per snapshot is renewed when one scale holds too many, so a run that zooms in keeps lines
-at every scale. Each line stores its scale (closest approach to the
-densest cell), which the web page uses to show the lines that fit the current zoom.
+at every scale. The smallest scale is 8 cells of the finest level. Each line stores its scale (closest
+approach to the densest cell), which the web page uses to show the lines that fit the current zoom: when
+fewer than a fifth of the lines fit, it adds the next larger ones that still enter the view.
 Tracked lines keep their ids: each seed moves with the gas velocity to the next snapshot and the line is
 traced again from there (field lines are frozen into the gas in ideal MHD). Every field named below must
 be listed in `loading.fields`.
@@ -177,9 +178,8 @@ be listed in `loading.fields`.
 | `density` | `"density"` | loaded field used to find the densest cell, which the small-scale lines are placed around |
 | `n_lines` | `200` | number of lines, shared by all scales |
 | `track` | `true` | follow the same lines over time (needs `export.output.workers` 1); `false`: new lines in every snapshot |
-| `points_per_line` | `96` | tracked lines: every line resampled to this many points, seed in the middle |
+| `points_per_line` | `96` | tracked lines: every line resampled to this many points, seed in the middle, closer together near the densest cell |
 | `max_jump` | `0.25` | tracked lines: a line that ends up further than this × its own size (a quarter of its length) from where the gas carried it is replaced by a new one |
-| `core_smooth` | `0.35` | tracked lines: how fast the centre follows the densest cell (1: at once) |
 | `seed` | `1` | random seed |
 | `as` | `"field_lines"` | name of the result, for a `lines` export object |
 

@@ -526,13 +526,27 @@ const bLogRRange = bLineRef?.logR_range || [-1.5, 1.5];
 const fmtScaleR = r => r >= 10 ? r.toFixed(0) : r >= 1 ? r.toFixed(1) : r.toFixed(2);
 let bWidthLo = 0.30, bWidthHi = 0.30;
 let bManualLo = bLogRRange[0], bManualHi = bLogRRange[1];
-function bScaleWindow(dist){
+// The automatic window shows at least a fifth of the lines (their share when they spread evenly over the scales):
+// when it holds fewer, its upper bound rises until it does, at most to the edge of the view.
+const B_FILL = 0.2;
+let bFill = true, lineStats = null;                        // bFill: false once the upper bound is set by hand
+function fillWindow(lo, hi, Rview, t){
+  const at = i => { const d = bLineRef.frames ? bLineRef.frames[i] : bLineRef;
+    if (!d) return null;
+    const {logR, sep} = lineStats(d), gap = val('lsep') * Rview, n = Math.ceil(B_FILL * logR.length);
+    const free = logR.filter((r, k) => r > lo && sep[k] >= gap).sort((x, y) => x - y);
+    return Math.max(hi, Math.min(free[n - 1] ?? Infinity, Math.log10(Rview))); };
+  const i = Math.floor(t), a = at(i), b = at(Math.ceil(t));
+  return a === null ? b ?? hi : b === null ? a : a + (b - a) * (t - i);
+}
+function bScaleWindow(dist, t = tcur){
   const [rMin, rMax] = bLogRRange;
   if (!$('lfov')?.checked) return [bManualLo, bManualHi];
   const fovDeg = $('fov') ? val('fov') : META.fov;
   const Rview = Math.max(1e-12, dist * Math.tan(fovDeg * Math.PI / 360));
   const target = Math.max(rMin, Math.min(rMax, Math.log10(Math.max(Rview * 0.15, 1e-30))));
-  return [Math.max(rMin, target - bWidthLo), Math.min(rMax, target + bWidthHi)];
+  const lo = Math.max(rMin, target - bWidthLo), hi = target + bWidthHi;
+  return [lo, Math.min(rMax, bFill && lineStats ? fillWindow(lo, hi, Rview, t) : hi)];
 }
 $('lpanel').innerHTML = (META.lines ? `
    <label class="chk" style="margin-top:12px"><input id="lshow" type="checkbox"${META.linesVisible ? ' checked' : ''}> Magnetic field lines <span class="note">(B)</span></label>
@@ -574,7 +588,7 @@ if (HAS_UNIFIED_LINES){
       const Rview = Math.max(1e-12, cam.dist * Math.tan(fovDeg * Math.PI / 360));
       const target = Math.max(rMin, Math.min(rMax, Math.log10(Math.max(Rview * 0.15, 1e-30))));
       if (which === 'lo') bWidthLo = Math.max(0.05, target - lo);
-      else bWidthHi = Math.max(0.05, hi - target);
+      else { bWidthHi = Math.max(0.05, hi - target); bFill = false; }
     } else {
       bManualLo = lo; bManualHi = hi;
     }
@@ -584,6 +598,7 @@ if (HAS_UNIFIED_LINES){
   $('bscale_hi')?.addEventListener('input', () => onDualInput('hi'));
   $('lfov')?.addEventListener('change', () => {
     if (!$('lfov').checked){ const [lo, hi] = bScaleWindow(cam.dist); bManualLo = lo; bManualHi = hi; }
+    else { bWidthLo = bWidthHi = 0.30; bFill = true; }
     syncBScaleUI(cam.dist); req();
   });
 }
@@ -948,10 +963,17 @@ if (META.lines){
   const arr = (s, dt) => { if (dt === 'i2') return Float32Array.from(new Int16Array(bytes(s)), x => x/32767);
     if (dt === 'f2') return Float32Array.from(new Uint16Array(bytes(s)), h2f); return new Float32Array(bytes(s)); };
   const unpack = d => d && (d._u || (d._u = {P: arr(d.points, d.points_dtype), B: arr(d.bmag, d.bmag_dtype), off: d.offsets, ids: d.ids, c: d.centre || [0,0,0], rs: d.r_scale, lb: d.logB}));
+  // each line's log10 scale, and how far its middle is from the middles of the lines before it (world units)
+  lineStats = d => { const X = unpack(d); if (X.stats) return X.stats;
+    const mids = X.rs.map((_, i) => { const m = 3 * (X.off[i] + ((X.off[i+1] - X.off[i]) >> 1)); return X.P.subarray(m, m + 3); });
+    return X.stats = {logR: X.rs.map(r => Math.log10(Math.max(r, 1e-30))),
+      sep: mids.map((p, i) => { let d2 = 1e18; for (let k = 0; k < i; k++) d2 = Math.min(d2, (p[0]-mids[k][0])**2 + (p[1]-mids[k][1])**2 + (p[2]-mids[k][2])**2);
+        return Math.sqrt(d2) * bLineRef.R; })}; };
   // One VAO for frame a, or for the interval (a, b) of tracked frames with 4-frame Catmull-Rom tangents
   // (using dPrev, da, db, dNext) and 2-frame birth/death opacity fade.
   function lineVAO(da, db, dPrev, dNext, lifeMap, idxA, idxB, nKeys){
     const A = unpack(da), Bf = unpack(db), Pprev = unpack(dPrev), Pnext = unpack(dNext), L = [];
+    for (const d of [da, db]) if (d?.r_scale) lineStats(d);
     const fadeAt = (id, ki) => {
       if (!lifeMap) return 1;
       const lf = lifeMap.get(id);
@@ -983,24 +1005,11 @@ if (META.lines){
     const pos0 = new Float32Array(n*6), pos1 = new Float32Array(n*6), vel0 = new Float32Array(n*6), vel1 = new Float32Array(n*6),
       tng0 = new Float32Array(n*6), tng1 = new Float32Array(n*6),
       side = new Float32Array(n*2), bv = new Float32Array(n*4), tp = new Float32Array(n*2), al = new Float32Array(n*4), mt = new Float32Array(n*6), idx = [];
-    // Per-line normalized separation from earlier lines (midpoints in units of r_scale / R)
-    const keptMids = [];
     let o0 = 0;
     for (const [X, i, Y, j, Xp, ipu, Xn, inu, a0, a1] of L){
       const xa = X.off[i], m = X.off[i+1] - xa, ya = Y.off[j], pa = Xp.off[ipu], na = Xn.off[inu];
       const rsVal = X.rs ? X.rs[i] : 0, lbVal = X.lb ? X.lb[i] : 0;
-      let sepVal = 1.0;
-      if (rsVal > 0){
-        const midIdx = xa + (m >> 1);
-        const mx = X.P[midIdx*3], my = X.P[midIdx*3+1], mz = X.P[midIdx*3+2];
-        let minD2 = 1e9;
-        for (let k = 0; k < keptMids.length; k++){
-          const km = keptMids[k], dx = mx - km[0], dy = my - km[1], dz = mz - km[2];
-          const d2 = dx*dx + dy*dy + dz*dz; if (d2 < minD2) minD2 = d2;
-        }
-        sepVal = keptMids.length ? Math.sqrt(minD2) * (bLineRef?.R || 50) : 1e9;
-        keptMids.push([mx, my, mz]);
-      }
+      const sepVal = rsVal > 0 ? X.stats.sep[i] : 1e9;
       for (let q = 0; q < m; q++){ const qp = Math.max(0, q-1), qn = Math.min(m-1, q+1), e = Math.min(q, m - 1 - q);
         for (let k = 0; k < 2; k++){ const o = 2*(o0 + q) + k;
           for (let c = 0; c < 3; c++){
@@ -1621,8 +1630,8 @@ function buildBlenderJson(animation = false){
   Object.assign(S, {levels: effectiveLevels(), width: val('width'), slope: val('slope'), cmap: $('cmap').value, fade: val('fade'), keyframes: useKf() ? keyframes : null});
   if (META.lines){
     // what the scale window and the spacing are at a camera distance; an animation needs them per snapshot
-    const window_ = d => [bScaleWindow(d).map(r => +(10 ** r).toPrecision(5))], gap = d => +(val('lsep') * d * Math.tan(val('fov') * Math.PI / 360)).toPrecision(5);
-    const each = f => animation ? Object.fromEntries(F.map((_, i) => [frameNumber(F, i), f(autoPose(i).dist)])) : f(cam.dist);
+    const window_ = (d, t) => [bScaleWindow(d, t).map(r => +(10 ** r).toPrecision(5))], gap = d => +(val('lsep') * d * Math.tan(val('fov') * Math.PI / 360)).toPrecision(5);
+    const each = f => animation ? Object.fromEntries(F.map((_, i) => [frameNumber(F, i), f(autoPose(i).dist, i)])) : f(cam.dist, S.i);
     S.lines = {visible: $('lshow').checked, cmap: +$('lcmap').value, opacity: val('lalpha'),
     // unified lines: Blender's radius is a fraction of the camera distance, matching the width drawn here
     radius: META.lines.map(s => rnd((s.unified ? 0.004 * Math.tan(val('fov') * Math.PI / 360) : (s.radius ?? 0.003)) * val('lwid'), 6)),

@@ -1,6 +1,7 @@
 """The look of the web page and the blender.json it exports: compose() and the export functions of
 Viewer/viewer.html, run in node on the examples' blender.json."""
 import json
+import math
 import pathlib
 import shutil
 import subprocess
@@ -195,3 +196,21 @@ def test_exported_band_colours_match_the_page(cmap):
     page = run("return X.map(TURBO);", X=x) if cmap == "turbo" else [[0.25 + 0.75 * v] * 3 for v in x]
     for b, p in zip(bands, page):
         assert b["color"] == pytest.approx(p, abs=0.13)       # the page draws turbo as a polynomial: 0.03 off on average, 0.13 at most
+
+
+def test_scale_window_rises_until_enough_lines_show():
+    """The automatic window of the field lines keeps its width where it holds a fifth of the lines, and otherwise
+    reaches further out, at most to the edge of the view. Lines too close to an earlier one do not count."""
+    html = (ROOT / "Viewer" / "viewer.html").read_text(encoding="utf-8")
+    js = html[html.index("const B_FILL"):html.index("function bScaleWindow(")]
+    logs = [-1] * 4 + [-0.5] * 2 + [0.1] * 2 + [0.4] * 2 + [2] * 10          # 20 lines: a fifth is 4
+    head = 'const val = () => 0.06, bLineRef = {frames: {0: "all free", 1: "four crowded", 2: "ten crowded"}};'
+    body = f"""{head}
+    {js}
+    const logR = {json.dumps(logs)}, far = logR.map(() => 9);
+    lineStats = d => ({{logR, sep: d === "all free" ? far : d === "four crowded" ? far.map((s, i) => i < 4 ? 0 : s) : far.map((s, i) => i < 10 ? 0 : s)}});
+    console.log(JSON.stringify([0, 1, 2, 0.5].map(t => fillWindow(-1.2, -0.7, 5, t))));"""
+    res = subprocess.run([NODE, "-"], input=body, capture_output=True, text=True, encoding="utf-8")
+    assert res.returncode == 0, res.stderr
+    # enough already; four crowded, so up to the fourth free one; nothing free inside the view: its edge; halfway in time
+    assert json.loads(res.stdout) == pytest.approx([-0.7, 0.1, math.log10(5), -0.3])
