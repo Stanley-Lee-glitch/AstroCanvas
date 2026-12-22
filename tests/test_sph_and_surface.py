@@ -5,7 +5,7 @@ import pytest
 pytest.importorskip("numba")
 
 from astrocanvas.backend.load.particle_data import SPHParticleData, SPHFields
-from astrocanvas.backend.calculate.sph_to_grid import sph_to_grid
+from astrocanvas.backend.calculate.sph_to_grid import kernel, kernel_gamma, scatter, sph_to_grid
 from astrocanvas.backend.load.volume_data import FieldHierarchy, GridBlock
 
 
@@ -74,6 +74,81 @@ def test_surface_vertices_are_in_data_units():
     np.testing.assert_allclose(s.vertices.mean(axis=0), [3.6, 4.5, 5.4], atol=0.01)
     r = np.linalg.norm(s.vertices - [3.6, 4.5, 5.4], axis=1)
     assert r.mean() == pytest.approx(0.25, abs=0.01)
+
+
+def _serial_scatter(x, y, z, m, h, res, box_x=0.0, box_y=0.0, box_z=0.0):
+    """Reference serial SPH scatter matching the original swiftsimio loop."""
+    image = np.zeros((res, res, res), dtype=np.float32)
+    max_idx = res - 1
+    float_res = np.float32(res)
+    pixel_width = np.float32(1.0) / float_res
+    drop_to_single_cell = pixel_width * np.float32(0.5)
+    inv_cell_vol = float_res * float_res * float_res
+
+    xshift_min, xshift_max = (0, 1) if box_x == 0.0 else (-1, int(np.ceil(1.0 / box_x) + 1))
+    yshift_min, yshift_max = (0, 1) if box_y == 0.0 else (-1, int(np.ceil(1.0 / box_y) + 1))
+    zshift_min, zshift_max = (0, 1) if box_z == 0.0 else (-1, int(np.ceil(1.0 / box_z) + 1))
+
+    for x0, y0, z0, mass, hsml in zip(x, y, z, m, h):
+        kw = np.float32(kernel_gamma * hsml)
+        span = int(1.0 + kw * float_res)
+        for xs in range(xshift_min, xshift_max):
+            for ys in range(yshift_min, yshift_max):
+                for zs in range(zshift_min, zshift_max):
+                    xp = x0 + xs * box_x
+                    yp = y0 + ys * box_y
+                    zp = z0 + zs * box_z
+                    cx = int(np.floor(res * xp))
+                    cy = int(np.floor(res * yp))
+                    cz = int(np.floor(res * zp))
+                    if (
+                        cx + span < 0 or cx - span > max_idx
+                        or cy + span < 0 or cy - span > max_idx
+                        or cz + span < 0 or cz - span > max_idx
+                    ):
+                        continue
+                    if kw < drop_to_single_cell:
+                        if 0 <= cx <= max_idx and 0 <= cy <= max_idx and 0 <= cz <= max_idx:
+                            image[cx, cy, cz] += mass * inv_cell_vol
+                    else:
+                        for ix in range(max(0, cx - span), min(cx + span, res)):
+                            dx = (np.float32(ix) + np.float32(0.5)) * pixel_width - np.float32(xp)
+                            dx2 = dx * dx
+                            for iy in range(max(0, cy - span), min(cy + span, res)):
+                                dy = (np.float32(iy) + np.float32(0.5)) * pixel_width - np.float32(yp)
+                                dy2 = dy * dy
+                                for iz in range(max(0, cz - span), min(cz + span, res)):
+                                    dz = (np.float32(iz) + np.float32(0.5)) * pixel_width - np.float32(zp)
+                                    r = np.sqrt(dx2 + dy2 + dz * dz)
+                                    image[ix, iy, iz] += mass * kernel(r, kw)
+    return image
+
+
+@pytest.mark.parametrize("periodic", [False, True])
+def test_parallel_scatter_matches_serial_and_conserves_mass(periodic):
+    rng = np.random.default_rng(42)
+    n = 300
+    x = rng.uniform(0.0, 1.0, n).astype(np.float64)
+    y = rng.uniform(0.0, 1.0, n).astype(np.float64)
+    z = rng.uniform(0.0, 1.0, n).astype(np.float64)
+    m = rng.uniform(0.5, 2.5, n).astype(np.float32)
+    # Mix of resolved kernels and tiny smoothing lengths (single-cell PIC branch)
+    h = rng.uniform(0.02, 0.08, n).astype(np.float32)
+    h[:30] = np.float32(0.001)
+
+    res = 32
+    box = 1.0 if periodic else 0.0
+
+    got = scatter(x, y, z, m, h, res, box, box, box)
+    ref = _serial_scatter(x, y, z, m, h, res, box, box, box)
+
+    np.testing.assert_allclose(got, ref, rtol=1e-5, atol=1e-6)
+    cell_vol = (1.0 / res) ** 3
+    if periodic:
+        # With periodic wrapping, all particle mass stays inside [0, 1]^3
+        assert got.sum() * cell_vol == pytest.approx(m.sum(), rel=0.05)
+    else:
+        assert got.sum() * cell_vol == pytest.approx(ref.sum() * cell_vol, rel=1e-5)
 
 
 def test_builtin_colormaps_match_matplotlib():
