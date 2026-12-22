@@ -2,14 +2,15 @@
 import numpy as np
 
 from astrocanvas.backend.calculate.distribution import PERCENTILES, value_distribution
-from astrocanvas.backend.load.volume_data import FieldHierarchy, GridBlock, LevelData
+from astrocanvas.backend.load.volume_data import FieldHierarchy, GridBlock, GridLevel
 
 
-def _block(values, field="density"):
+def _block(values, field="density", block_id=0):
     return GridBlock(
+        block_id=block_id,
         left_edge=np.zeros(3),
         right_edge=np.ones(3),
-        dimensions=np.array(values.shape),
+        dims=np.array(values.shape),
         fields={field: np.asarray(values, dtype=np.float64)},
     )
 
@@ -38,10 +39,11 @@ def test_value_distribution_hierarchy_aggregates_blocks():
     b0 = _block(np.array([[[1.0, 2.0]]]))
     b1 = _block(np.array([[[3.0, 4.0]]]))
     h = FieldHierarchy(
+        unit={"length": "1", "mass": "1", "time": "1"},
         levels={
-            0: LevelData(level=0, blocks=[b0]),
-            1: LevelData(level=1, blocks=[b1]),
-        }
+            0: GridLevel(level=0, cell_size=np.ones(3), blocks=[b0]),
+            1: GridLevel(level=1, cell_size=np.full(3, 0.5), blocks=[b1]),
+        },
     )
     dist = value_distribution(h, "density", log=False, bins=4)
     assert dist["min"] == 1.0
