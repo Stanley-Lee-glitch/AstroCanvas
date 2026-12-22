@@ -68,7 +68,7 @@ Every run is a `pipeline.json` (see [pipeline.json](Pipeline/pipeline_json.md)) 
 
 ## The export loop: `export_sequence`
 
-### ```export_sequence(input_dir, output_dir, load_fn, write_fn, start_frame=None, end_frame=None, interpolate_missing=True, max_interp_gap=3, interp_field=None, patterns=None, manifest=None, workers=1, resume=False) -> dict```
+### ```export_sequence(input_dir, output_dir, load_fn, write_fn, start_frame=None, end_frame=None, interpolate_missing=True, max_interp_gap=3, interp_field=None, patterns=None, manifest=None, workers=1, resume=False, volume_format="vdb", every=1) -> dict```
 
 `astrocanvas.run` calls this with the pipeline's loader, steps and objects; call it yourself for a one-off script.
 
@@ -83,6 +83,7 @@ Every run is a `pipeline.json` (see [pipeline.json](Pipeline/pipeline_json.md)) 
 | `manifest` | Static entries for `sequence.json` (object name, objects, ...). |
 | `workers` | Export this many frames at once, one process each (`load_fn` and `write_fn` must be picklable: top-level functions or `functools.partial` of them). |
 | `resume` | Skip frames that an earlier run listed in `sequence.json` and whose files are all still there. |
+| `every` | Process only every N-th snapshot, starting from the first; frames keep their numbers. Ignored when missing snapshots have to be interpolated. |
 
 What it does:
 

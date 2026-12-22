@@ -115,7 +115,7 @@ def write_vdb(
     Write ``grids`` (entries from ``make_grid_entry``) into one VDB plus its JSON
     sidecar. Returns the sidecar path.
 
-    vdb_file : write the ``.vdb`` file (needs openvdb). When False (HTML-only export),
+    vdb_file : write the ``.vdb`` file (needs openvdb). When False (viewer-only run),
                openvdb is not imported and ``npz`` is forced to True so the arrays are
                saved as ``<name>.npz`` alongside the ``.vdb.json`` sidecar.
 
@@ -591,7 +591,7 @@ def read_volume_arrays(vdb_path: str, names: Optional[List[str]] = None) -> Dict
     {grid name: dense float32 array, indexed [x, y, z]} of a ``.vdb`` written by ``write_vdb``
     (its sidecar gives each grid's dims and background). Reads the ``.vdb`` with openvdb; where
     openvdb is not installed or the last export wrote no ``.vdb``, reads ``<name>.npz`` next to it
-    (written by an HTML-only run, or with ``"npz": true`` on the volume object). Vector grids are skipped.
+    (written by a viewer-only run, or with ``"npz": true`` on the volume object). Vector grids are skipped.
     """
     meta = read_vdb_metadata(vdb_path)
     want = [g for g in meta["grids"] if g.get("type") != "vec3" and (names is None or g["name"] in names)]
@@ -606,7 +606,7 @@ def read_volume_arrays(vdb_path: str, names: Optional[List[str]] = None) -> Dict
     if vdb is None or "vdb" not in files:
         if "npz" not in files:
             raise ImportError(f"Reading {vdb_path} needs openvdb (conda install -c conda-forge openvdb), or an .npz "
-                              f"copy: run the pipeline again with \"formats\": [\"html\"] under export.output.")
+                              f"copy: run the pipeline again with \"npz\": true on the volume object.")
         with np.load(npz_path) as z:
             return {g["name"]: z[g["name"]].astype(np.float32) for g in want}
     out = {}

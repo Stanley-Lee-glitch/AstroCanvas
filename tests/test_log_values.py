@@ -51,7 +51,7 @@ def _page(tmp_path, arrays):
     """The page's data.json for one frame per array, exported in log."""
     from astrocanvas.backend import pipeline  # noqa: F401  (registers the volume object)
     from astrocanvas.backend.export.objects import VolumeObject
-    cfg = {"export": {"space": {"center": True, "fit": 100}, "output": {"dir": str(tmp_path / "Output"), "formats": ["html"]}}}
+    cfg = {"export": {"space": {"center": True, "fit": 100}, "viewer": {"enabled": True, "dir": str(tmp_path / "Viewer")}}}
     o = dict(VolumeObject.options, log=True)
     frames, ranges = [], []
     for i, a in enumerate(arrays):
@@ -59,10 +59,10 @@ def _page(tmp_path, arrays):
         ranges += r["facts"]["ranges"].values()
         frames.append({"frame": i, "snapshot_number": i, "facts": {"Cloud": r["facts"]},
                        "files": [f"Cloud/Cloud_{i:04d}.vdb"]})
-    write_sequence_manifest(str(tmp_path / "Output"), {
+    write_sequence_manifest(str(tmp_path / "Viewer_work"), {
         "astrovis_sequence": 2, "object_name": "Cloud", "objects": [{"name": "Cloud", "type": "volume", "kind": "volume"}],
         "field_ranges": {"Cloud": {"density": [min(r[0] for r in ranges), max(r[1] for r in ranges)]}}, "frames": frames})
-    build(str(tmp_path / "Output"), str(tmp_path / "Viewer"), res=16)
+    build(str(tmp_path / "Viewer_work"), str(tmp_path / "Viewer"), res=16)
     return json.loads((tmp_path / "Viewer" / "data.json").read_text())
 
 
@@ -74,7 +74,7 @@ def test_page_range_covers_low_densities(tmp_path):
 def test_a_frame_without_gas_does_not_change_the_range(tmp_path):
     d = _page(tmp_path, [np.zeros((16, 16, 16)), _cloud() * 1e-26])
     assert (d["lo"], d["hi"]) == (-26, -23)
-    assert (read_volume_arrays(str(tmp_path / "Output/Cloud/Cloud_0000.vdb"))["density"] == EMPTY_LOG).all()
+    assert (read_volume_arrays(str(tmp_path / "Viewer_work/Cloud/Cloud_0000.vdb"))["density"] == EMPTY_LOG).all()
 
 
 def test_near_zero_cells_do_not_blur_the_bands(tmp_path):

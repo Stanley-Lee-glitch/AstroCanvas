@@ -609,9 +609,8 @@ def _field_lines_validate(o, cfg):
         _, _, _, field_problems = _resolve_field_lines_fields(o, loaded)
         problems.extend(field_problems)
     if o["track"]:
-        out = cfg["export"]["output"]
-        if out.get("workers", 1) > 1:
-            problems.append("tracked lines follow the snapshots in order: set export.output.workers to 1")
+        if cfg["export"].get("workers", 1) > 1:
+            problems.append("tracked lines follow the snapshots in order: set export.workers to 1")
     return problems
 
 
@@ -628,4 +627,5 @@ field_lines.options = {
     "as": "field_lines",     # name of the line data, for the "lines" export object
 }
 field_lines.validate = _field_lines_validate
+field_lines.needs_every_snapshot = lambda o: bool(o["track"])      # each snapshot continues the lines of the last
 register("op", "field_lines")(field_lines)

@@ -16,7 +16,7 @@ import os
 
 import numpy as np
 
-from ..pipeline import register
+from ..pipeline import register, output_dir, blender_enabled
 from ..calculate.steps import (
     is_particles, from_context, box_from_context, grid_or_data,
     _as_list, _BUILTIN_OPS, _PARTICLE_BUILTIN_FIELDS, _grid_fields_from_steps,
@@ -27,7 +27,7 @@ logger = logging.getLogger("astrocanvas")
 
 def _file_path(cfg, name, frame):
     """<output>/<name>/<name>_NNNN.h5: one file per object and frame."""
-    return os.path.join(cfg["export"]["output"]["dir"], name, f"{name}_{frame:04d}.h5")
+    return os.path.join(output_dir(cfg), name, f"{name}_{frame:04d}.h5")
 
 
 def _save_object(path, name, obj):
@@ -168,9 +168,8 @@ class VolumeObject:
         split = o["split"] or ("levels" if getattr(grid, "layout", None) == "levels" else "single")
         units = {f: str(u) for f, u in (getattr(grid, "field_units", None) or {}).items()
                  if f in (fields or grid.field_units)}
-        formats = cfg["export"]["output"].get("formats", ["blender"])
-        vdb_file = "blender" in formats
-        sidecars = write_volume(grid, os.path.join(cfg["export"]["output"]["dir"], name), frame=frame, fields=fields,
+        vdb_file = blender_enabled(cfg)
+        sidecars = write_volume(grid, os.path.join(output_dir(cfg), name), frame=frame, fields=fields,
                                 log=log, space=cfg["export"]["space"], split=split,
                                 half_float=o["half_float"], npz=bool(o["npz"]) or not vdb_file,
                                 vdb_file=vdb_file, object_name=name,

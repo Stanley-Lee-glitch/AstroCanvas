@@ -31,7 +31,8 @@
 
   "export": {
     "space": {"center": true, "fit": 1, "_comment": "the box becomes [-0.5, 0.5], so cameras and fades don't depend on units"},
-    "output": {"dir": "Output", "formats": ["blender", "html"]},
+    "blender": {"enabled": true, "dir": "Output"},
+    "viewer": {"enabled": true, "dir": "Viewer", "res": 256, "every": 1},
     "objects": [
       {"type": "volume", "grid": "ions", "half_float": true,
        "fields": ["NI_fraction", "NII_fraction_ridge", "NIII_fraction_ridge", "NIV_fraction"],

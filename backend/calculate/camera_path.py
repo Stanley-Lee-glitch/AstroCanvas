@@ -162,12 +162,13 @@ def sequence_cores(manifest: dict) -> dict:
 
 
 def snapshot_step(manifest: dict) -> float:
-    """Snapshots per frame of a sequence (from the frames' snapshot numbers; 1 if unknown)."""
+    """Snapshots per listed frame of a sequence (from the frames' snapshot numbers; 1 if unknown).
+    A run that processed only every N-th snapshot ("every") lists every N-th frame."""
     fr = sorted((int(r["frame"]), r.get("snapshot_number")) for r in manifest.get("frames", []))
     fr = [(f, s) for f, s in fr if s is not None]
     if len(fr) < 2 or fr[-1][0] == fr[0][0]:
         return 1.0
-    return max(1e-9, (fr[-1][1] - fr[0][1]) / (fr[-1][0] - fr[0][0]))
+    return max(1e-9, (fr[-1][1] - fr[0][1]) / (fr[-1][0] - fr[0][0])) * manifest.get("every", 1)
 
 
 def read_camera_track(folder: str, override: dict = None) -> dict:

@@ -2,7 +2,7 @@
 Command line:
 
     astrocanvas run pipeline.json [--start N] [--end M] [--workers K] [--resume]
-                                  [--set export.output.dir=Out2 --set export.objects.0.res=128 --set calculation.3.res=128 ...]
+                                  [--set export.blender.dir=Out2 --set export.objects.0.res=128 --set calculation.3.res=128 ...]
     astrocanvas check pipeline.json
     astrocanvas plugins [pipeline.json]      (with a pipeline: its plugin files too)
     astrocanvas fields snapshot              (what is in a snapshot, to write pipeline.json)
@@ -105,9 +105,9 @@ def main(argv=None):
     if frames:
         overrides.setdefault("snapshot", {}).setdefault("frames", {}).update(frames)
     if a.workers:
-        overrides.setdefault("export", {}).setdefault("output", {})["workers"] = a.workers
+        overrides.setdefault("export", {})["workers"] = a.workers
     if a.resume:
-        overrides.setdefault("export", {}).setdefault("output", {})["resume"] = True
+        overrides.setdefault("export", {})["resume"] = True
     ensure_handler("WARNING" if a.quiet else None)
     try:
         pipeline.run(a.pipeline, **overrides)

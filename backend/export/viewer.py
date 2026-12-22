@@ -3,11 +3,10 @@
   python Viewer/make_viewer.py OUTPUT_DIR --out DIR [--look BLENDER.json] [--res N] [--inline]
   python Viewer/make_viewer.py update DIR ...
 
-Or set ``"formats": ["html"]`` (or ``["blender", "html"]``) under ``export.output`` in
-``pipeline.json`` so ``astrocanvas run pipeline.json`` builds ``<output.dir>/Viewer/``
-automatically at the end of the run.
+Or enable ``"viewer": {"enabled": true, "dir": "Viewer"}`` under ``export`` in ``pipeline.json``
+so ``astrocanvas run pipeline.json`` builds the viewer automatically at the end of the run.
 
-OUTPUT_DIR is the folder `astrocanvas run pipeline.json` wrote: sequence.json plus one folder per export
+OUTPUT_DIR is the folder `astrocanvas run pipeline.json` wrote (Output/, or Viewer_work/ after a viewer-only run): sequence.json plus one folder per export
 object. Everything calculated from the data comes from there; this module only encodes it for the browser
 (resamples to the viewer's cubes, quantises to 8 bits with the value ranges the pipeline recorded, packs
 PNG mosaics). What the viewer shows depends on the export objects:
@@ -23,7 +22,7 @@ PNG mosaics). What the viewer shows depends on the export objects:
   lines                             field lines on top of a volume (Star Formation's B_lines)
 
 Volumes are read with openvdb; without openvdb, from the .npz copies the pipeline writes when
-``formats`` is ``["html"]`` (or when the volume object has ``"npz": true``).
+only ``export.viewer`` is enabled (or when the volume object has ``"npz": true``).
 
 --look: the look (default: blender.json next to OUTPUT_DIR, i.e. Example/<name>/blender.json), the file Blender
         reads too; copied into DIR. What only the page has (title, view buttons, ...) is in its "html" block.

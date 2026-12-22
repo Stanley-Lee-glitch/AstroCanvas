@@ -42,7 +42,9 @@ only `density` (as log10) to the per-level VDBs alongside the field lines:
                    "magnetic_field": ["magnetic_field_x", "magnetic_field_y", "magnetic_field_z"],
                    "velocity": ["velocity_x", "velocity_y", "velocity_z"],
                    "density": "density", "track": true}],
-  "export":   {"space": {"scale": 100}, "output": {"dir": "Output", "formats": ["blender", "html"]},
+  "export":   {"space": {"scale": 100},
+               "blender": {"enabled": true, "dir": "Output"},
+               "viewer": {"enabled": true, "dir": "Viewer", "res": 128, "every": 1},
                "objects": [{"type": "volume", "name": "Star_Formation", "fields": ["density"], "log": true},
                            {"type": "lines", "name": "B_lines"}]}
 }
@@ -86,6 +88,8 @@ thin **bands**, one shell per ion, in a box centred and scaled to [-0.5, 0.5]:
                {"field": "NII_fraction", "mode": "ridge",   "level": 0.9, "width": 0.04}]}
   ],
   "export": {"space": {"center": true, "fit": 1},
+             "blender": {"enabled": true, "dir": "Output"},
+             "viewer": {"enabled": true, "dir": "Viewer", "res": 256, "every": 1},
              "objects": [{"type": "volume", "grid": "ions", "half_float": true}]}
 }
 ```
