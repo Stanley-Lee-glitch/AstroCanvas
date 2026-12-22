@@ -385,9 +385,9 @@ def trace_adaptive(F, seeds, R_min, R_max, max_len=None, bmin=0.0, fields=("Bmag
 
 def seeds_hierarchical(F, n_total, rng, core, R_min, R_max):
     """Seeds spread evenly over spheres of logarithmically spaced radii, from R_max (about the box centre)
-    down to R_min (about the core), about one sphere per factor 3.4. On each sphere the seeds follow the
+    down to R_min (about the core): five, or more when the range is over a factor 128. On each sphere the seeds follow the
     magnetic flux |B.n|, so line density follows field strength at every scale."""
-    n_shells = max(2, 1 + int(round(np.log2(R_max / R_min) / 1.75)))
+    n_shells = max(5, 1 + int(round(np.log2(R_max / R_min) / 1.75)))
     radii = np.geomspace(0.75 * R_max, 0.6 * R_min, n_shells)
     per_shell = max(8, int(np.ceil(n_total / n_shells)))
     parts = [seeds_flux_sphere(F, per_shell, float(r), rng, centre=_box(F)[0] if i == 0 else core)
@@ -431,6 +431,42 @@ def _dedupe_scale_aware(lines: LineData, core, R_min, sep_frac=0.08, keep_acc=No
     return keep, acc
 
 
+def _scale_bins(P, core, R_min, R_max):
+    """(bin of each line, number of bins): lines binned by the log of their closest approach to the core."""
+    n = max(5, int(round(np.log2(R_max / R_min) / 1.75)))
+    r = np.array([np.linalg.norm(p - core, axis=1).min() for p in P]).reshape(-1)
+    b = np.log(np.maximum(r, 1e-30) / R_min) / np.log(R_max / R_min) * n
+    return np.clip(b, 0, n - 1).astype(int), n
+
+
+def _pick_scarce(lines, keep, n, core, R_min, R_max, have=()):
+    """n of the lines `keep`, each time one at the scale that has the fewest lines so far, counting the
+    lines `have` (arrays of points) too."""
+    bins, n_bins = _scale_bins([lines.line(i) for i in keep], core, R_min, R_max)
+    count = np.bincount(_scale_bins(have, core, R_min, R_max)[0], minlength=n_bins)
+    waiting = [[i for i, b in zip(keep, bins) if b == k] for k in range(n_bins)]
+    picked = []
+    while len(picked) < n and any(waiting):
+        b = min((b for b in range(n_bins) if waiting[b]), key=lambda b: count[b])
+        picked.append(waiting[b].pop(0))
+        count[b] += 1
+    return sorted(picked)
+
+
+def _retire(P, n_lines, core, R_min, R_max, share=0.1):
+    """Indices of tracked lines to replace, newest first, at the scales that hold more than 1.25 x their even
+    part of the pool; at most `share` of the pool per snapshot. Without this a run that zooms in (collapse,
+    new AMR levels) would keep the lines, and the scales, it started with."""
+    bins, n_bins = _scale_bins(P, core, R_min, R_max)
+    count = np.bincount(bins, minlength=n_bins)
+    out = []
+    while len(out) < int(share * n_lines) and count.max() > 1.25 * n_lines / n_bins:
+        b = int(np.argmax(count))
+        out.append(max(i for i in np.flatnonzero(bins == b) if i not in out))
+        count[b] -= 1
+    return out
+
+
 def trace_unified(F, n_lines=200, seed=1, npts=96, sep_frac=0.08):
     """Trace one unified global pool of field lines for a single snapshot (untracked)."""
     R_max, R_min = _domain_scales(F)
@@ -442,7 +478,7 @@ def trace_unified(F, n_lines=200, seed=1, npts=96, sep_frac=0.08):
     if L.n_lines:
         keep, _ = _dedupe_scale_aware(L, core, R_min, sep_frac=sep_frac)
         if len(keep) > n_lines:
-            keep = [keep[j] for j in np.linspace(0, len(keep) - 1, n_lines).astype(int)]
+            keep = _pick_scarce(L, keep, n_lines, core, R_min, R_max)
         L = subset(L, keep)
     P = resample_lines(L, npts) if L.n_lines else np.zeros((0, npts, 3))
     bmag = np.linalg.norm(F.vec(P.reshape(-1, 3)), axis=1).reshape(len(P), npts) if len(P) else np.zeros((0, npts))
@@ -543,6 +579,10 @@ class UnifiedLineTracker:
                 if jumped:
                     cand_ids = [cand_ids[j] for j in ok]
                     cand_pts = cand_pts[ok] if ok else np.zeros((0, self.npts, 3))
+            drop = set(_retire(cand_pts, self.n_lines, core, R_min, R_max))
+            if drop:
+                ok = [j for j in range(len(cand_ids)) if j not in drop]
+                cand_ids, cand_pts = [cand_ids[j] for j in ok], cand_pts[ok]
             if cand_ids:
                 kept_ids += cand_ids
                 kept_pts.append(cand_pts)
@@ -551,13 +591,14 @@ class UnifiedLineTracker:
         if len(kept_ids) < self.n_lines:
             rng = np.random.default_rng(self.seed + 7919 * k)
             need = self.n_lines - len(kept_ids)
-            s = seeds_hierarchical(F, max(int(need * 1.8), 30), rng, core, R_min, R_max)
+            s = seeds_hierarchical(F, max(int(need * 3), 60), rng, core, R_min, R_max)
             Lnew = trace_adaptive(F, s, R_min, R_max, max_len=_seed_max_len(s, core, R_min, R_max))
             if Lnew.n_lines:
                 keep, _ = _dedupe_scale_aware(Lnew, core, R_min, sep_frac=0.08, keep_acc=acc)
                 if keep:
                     if len(keep) > need:
-                        keep = [keep[j] for j in np.linspace(0, len(keep) - 1, need).astype(int)]
+                        keep = _pick_scarce(Lnew, keep, need, core, R_min, R_max,
+                                            have=kept_pts[0] if kept_pts else ())
                     sub = subset(Lnew, keep)
                     kept_ids += list(range(self.next_id, self.next_id + sub.n_lines))
                     self.next_id += sub.n_lines

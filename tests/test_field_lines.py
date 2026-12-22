@@ -186,7 +186,7 @@ def test_jump_check_is_relative_to_the_size_of_each_line():
         for L, half in enumerate((0.5, 0.05, 0.005)):
             X, Y, Z = _cell_centres([-half] * 3, [half] * 3, [n] * 3)
             z = np.zeros((n, n, n))
-            turn = np.exp(-(X**2 + Y**2 + Z**2) / 0.003**2) if turned else z
+            turn = np.exp(-(X**2 + Y**2 + Z**2) / 0.006**2) if turned else z
             specs.append((L, [-half] * 3, [half] * 3, [n] * 3,
                           {"Bx": 20 * turn, "By": z, "Bz": z + 1.0, "vx": z, "vy": z, "vz": z,
                            "density": np.exp(-(X**2 + Y**2 + Z**2) / 1e-5)}))
@@ -196,9 +196,8 @@ def test_jump_check_is_relative_to_the_size_of_each_line():
     fr1, gap = tracker.step(lv[1])
     kept = set(fr1["sets"]["unified"]["ids"][~fr1["sets"]["unified"]["new"]])
     assert gap["jumped"] > 0
-    large = d0["ids"][d0["r_scale"] > 0.05]
-    assert len(large) and set(large) <= kept
-    assert all(d0["r_scale"][list(d0["ids"]).index(i)] < 0.05 for i in set(d0["ids"]) - kept)
+    large = set(d0["ids"][d0["r_scale"] > 0.05])
+    assert len(large) and len(large - kept) <= 6                 # at most the tenth that is renewed anyway
 
 
 def test_field_lines_step():
@@ -284,3 +283,13 @@ def test_field_lines_work_in_any_box(tmp_path, monkeypatch, lo, size, n, strengt
     b = np.frombuffer(base64.b64decode(fr["bmag"]), "<" + fr["bmag_dtype"])
     assert np.all(np.isfinite(b)) and np.allclose(b, s["bmag"][0].ravel(), rtol=2e-3)
     assert 0 < e["bmin"] < e["bmax"]
+
+
+def test_new_lines_go_to_the_scales_with_the_fewest():
+    from backend.calculate.field_lines import LineData, _pick_scarce
+    line = lambda r: np.stack([np.full(8, r), np.zeros(8), np.linspace(-r, r, 8)], 1)
+    radii = [0.4] * 5 + [0.01] * 5
+    L = LineData(np.concatenate([line(r) for r in radii]), np.arange(len(radii) + 1) * 8)
+    pick = lambda have: _pick_scarce(L, list(range(10)), 4, np.zeros(3), 0.005, 0.5, have or ())
+    assert sum(i >= 5 for i in pick(None)) == 2                               # both scales alike
+    assert all(i >= 5 for i in pick([line(0.4)] * 6))               # large lines are there already
