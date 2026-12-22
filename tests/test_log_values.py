@@ -74,7 +74,7 @@ def test_page_range_covers_low_densities(tmp_path):
 def test_a_frame_without_gas_does_not_change_the_range(tmp_path):
     d = _page(tmp_path, [np.zeros((16, 16, 16)), _cloud() * 1e-26])
     assert (d["lo"], d["hi"]) == (-26, -23)
-    assert (read_volume_arrays(str(tmp_path / "Output/Cloud/Cloud_0000.vdb"))["density"] == EMPTY_LOG).all()
+    assert (read_volume_arrays(str(tmp_path / "Viewer_work/Cloud/Cloud_0000.vdb"))["density"] == EMPTY_LOG).all()
 
 
 def test_near_zero_cells_do_not_blur_the_bands(tmp_path):
