@@ -93,7 +93,7 @@ Planet Impact in full:
 | | `layout` | `"auto"` | `"levels"`: one seamless grid per AMR level; `"blocks"`: the code's own blocks; `"auto"`: levels when blocks overlap |
 | | `levels` | all | only these refinement levels |
 | | `yt` | `{}` | extra `yt.load` arguments, e.g. `{"units_override": {...}}` |
-| `particles` (SPH: SWIFT, GIZMO, ...) | `ptype` | `"PartType0"` | yt particle type (a wrong one stops the run and lists the types in the file) |
+| `particles` (SPH: SWIFT, GIZMO, ...) | `ptype` | `"gas"` | yt particle type (a wrong one stops the run and lists the types in the file) |
 | | `fields` | `[]` | extra particle fields (positions, masses, densities and smoothing lengths are always read) |
 | | `derived` | `[]` | computed fields, e.g. `[{"type": "species_fraction", "element": "N"}]` for `NI_fraction`, `NII_fraction`, ... |
 | | `yt` | `{}` | extra `yt.load` arguments |
@@ -154,7 +154,8 @@ meshed and the faces a finer level covers are dropped.
 |---|---|---|
 | `grid` | the loaded grids | a grid made by `deposit` |
 | `field` | `"density"` | field of the surface |
-| `threshold` | (needed) | surface value, in the field's own units. A ridge surface is `"field": "f_ridge_surface", "threshold": 0` after a `ridges` step with `surface: true` |
+| `threshold` | `None` | surface value, in the field's own units. When omitted, chosen automatically from `percentile` on the first snapshot and fixed for the whole sequence; override with a physical value. A ridge surface is `"field": "f_ridge_surface", "threshold": 0` after a `ridges` step with `surface: true` |
+| `percentile` | `95.0` | percentile of positive field values used when `threshold` is `None` |
 | `attributes` | `{}` | uniform grid: per-vertex values from grid fields, `{name: field}` or `{name: {"field": f, "inward": cells}}` |
 | `as` | `"surface"` | name of the mesh, for a `surface` export object |
 
@@ -255,6 +256,7 @@ astrocanvas run pipeline.json --set calculation.3.res=128          # override an
 astrocanvas run pipeline.json --set calculation.3.box.size=80     # list entries by position
 astrocanvas run pipeline.json --set export.output.dir=Output_test --quiet
 astrocanvas plugins [pipeline.json]                     # every plugin, its options and defaults
+astrocanvas inspect <snapshot> [--fields ...] [--plot out.png] [--json]  # inspect a snapshot's fields, ranges and distributions
 ```
 
 ## What gets written

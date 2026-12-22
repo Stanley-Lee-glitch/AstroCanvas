@@ -508,14 +508,16 @@ def test_bands_isosurface_volume_particles_check_validations(tmp_path):
 
 def test_isosurface_auto_threshold_and_inspect(tmp_path, snapshots):
     from astrocanvas.backend.inspect import inspect_snapshot, format_report
-    snapshots("amr", numbers=(0,))
+    snapshots("amr", numbers=(0, 1))
     cfg = _cfg(tmp_path, loading={"type": "volume", "layout": "levels"},
                calculation=[{"op": "isosurface", "field": "density", "as": "auto_shell"}],
                objects=[{"type": "surface", "surface": "auto_shell"}])
     assert pipeline.check(cfg) == []
     r = pipeline.run(cfg)
-    facts = r["exports"][0]["facts"]["Obj"]
-    assert facts["vertices"] > 0 and facts["threshold"] > 0
+    f0 = r["exports"][0]["facts"]["Obj"]
+    f1 = r["exports"][1]["facts"]["Obj"]
+    assert f0["vertices"] > 0 and f0["threshold"] > 0
+    assert f1["threshold"] == f0["threshold"]
 
     plot = tmp_path / "dist.png"
     info = inspect_snapshot(str(tmp_path / "Data" / "snap_0000.hdf5"), plot_path=str(plot))

@@ -101,6 +101,15 @@ def inspect_snapshot(
 
     stats = []
     raw_arrays = {}
+    sph_particles = None
+    if is_sph and fields:
+        try:
+            from .load.particle_data import load_particles
+            extra_f = [f for f in fields if f != "density" and (field_type, f) in known]
+            sph_particles = load_particles(ds, ptype=field_type, fields=extra_f or None)
+        except Exception:
+            sph_particles = None
+
     for f in fields:
         key = (field_type, f)
         if key not in known:
@@ -114,6 +123,20 @@ def inspect_snapshot(
             vals = np.asarray(arr.to_value())
             units = str(getattr(arr, "units", ""))
         st = _field_stats(vals, f, units=units)
+        if is_sph and sph_particles is not None:
+            try:
+                from .calculate.sph_to_grid import sph_to_grid
+                g = sph_to_grid(sph_particles, fields=[f], res=64, intensive=(f != "density"), center=False)
+                gv = np.asarray(g.fields[f], dtype=np.float64).ravel()
+                gv = gv[np.isfinite(gv)]
+                gpos = gv[gv > 0]
+                if gpos.size > 0:
+                    st["suggested_isosurface_threshold"] = float(f"{float(np.percentile(gpos, 95)):.6g}")
+                    st["threshold_basis"] = "deposited_grid_64"
+            except Exception:
+                st["threshold_basis"] = "particles"
+        else:
+            st["threshold_basis"] = "grid"
         stats.append(st)
         raw_arrays[f] = (np.asarray(vals, dtype=np.float64).ravel(), st)
 

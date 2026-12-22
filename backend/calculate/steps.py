@@ -376,14 +376,20 @@ def isosurface(data, options, context):
     src = grid_or_data(data, options["grid"], "isosurface")
     field, threshold = options["field"], options["threshold"]
     if threshold is None:
-        threshold = _auto_threshold(src, field, options["percentile"])
-        if threshold is None:
-            logger.warning(f"  isosurface: no finite values for {field!r}; skipping")
-            if getattr(data, "surfaces", None) is None:
-                data.surfaces = {}
-            data.surfaces[options["as"]] = None
-            return data
-        logger.info(f"  isosurface: automatic threshold for {field!r} (p{options['percentile']:g}) = {threshold:.6g}")
+        cache = context.setdefault("_auto_thresholds", {}) if context is not None else {}
+        key = (options["as"], options["grid"], field)
+        if key in cache:
+            threshold = cache[key]
+        else:
+            threshold = _auto_threshold(src, field, options["percentile"])
+            if threshold is None:
+                logger.warning(f"  isosurface: no finite values for {field!r}; skipping")
+                if getattr(data, "surfaces", None) is None:
+                    data.surfaces = {}
+                data.surfaces[options["as"]] = None
+                return data
+            cache[key] = threshold
+            logger.info(f"  isosurface: automatic threshold for {field!r} (p{options['percentile']:g}) = {threshold:.6g}")
     if hasattr(src, "levels"):
         if options["attributes"]:
             raise ValueError("isosurface: \"attributes\" need a uniform grid (a \"deposit\" grid).")
