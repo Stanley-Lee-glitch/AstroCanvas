@@ -257,12 +257,76 @@ def bands(data, options, context):
     return data
 
 
+def _grid_fields_from_steps(cfg, grid, stop_fn=None):
+    """Return (fields_set, has_custom) on `grid` produced by calculation steps before `stop_fn(step)`."""
+    fields = set()
+    has_custom = False
+    for step in cfg.get("calculation") or []:
+        if stop_fn and stop_fn(step):
+            break
+        op_name = step.get("op")
+        if op_name == "deposit" and step.get("grid", "grid") == grid:
+            names = step.get("as") or step.get("field", "density")
+            fields.update(_as_list(names))
+        elif op_name == "ridges" and step.get("grid", "grid") == grid:
+            for f in _as_list(step.get("field", "density")):
+                fields.add(f"{f}_ridge")
+                if step.get("surface"):
+                    fields.add(f"{f}_ridge_surface")
+        elif op_name == "bands" and (step.get("as") or step.get("grid", "grid")) == grid:
+            band_fields = set()
+            for b in step.get("bands") or []:
+                if isinstance(b, dict) and "field" in b:
+                    band_fields.add(f"{b['field']}_ridge" if b.get("mode", "contour") == "ridge" else b["field"])
+            fields = band_fields
+        elif op_name not in _BUILTIN_OPS:
+            has_custom = True
+    return fields, has_custom
+
+
+def _bands_validate(o, cfg):
+    grid = o["grid"]
+    deposited = set()
+    ridged = set()
+    has_custom = False
+    for step in cfg.get("calculation") or []:
+        op_name = step.get("op")
+        if op_name == "bands" and step.get("grid", "grid") == grid and step.get("bands", []) == o["bands"]:
+            break
+        if op_name == "deposit" and step.get("grid", "grid") == grid:
+            names = step.get("as") or step.get("field", "density")
+            deposited.update(_as_list(names))
+        elif op_name == "ridges" and step.get("grid", "grid") == grid:
+            ridged.update(_as_list(step.get("field", "density")))
+        elif op_name not in _BUILTIN_OPS:
+            has_custom = True
+    if has_custom:
+        return []
+    if not deposited:
+        return [f"grid {grid!r} has no earlier \"deposit\" step."]
+    problems = []
+    for b in o["bands"] or []:
+        if not isinstance(b, dict) or "field" not in b:
+            continue
+        f = b["field"]
+        mode = b.get("mode", "contour")
+        if mode not in ("contour", "ridge"):
+            problems.append(f"band mode {mode!r} is not \"contour\" or \"ridge\".")
+            continue
+        if f not in deposited:
+            problems.append(f"band field {f!r} is not on grid {grid!r}; deposited: {sorted(deposited)}.")
+        elif mode == "ridge" and f not in ridged:
+            problems.append(f"\"ridge\" band of {f!r} on grid {grid!r} needs an earlier \"ridges\" step covering {f!r}.")
+    return problems
+
+
 bands.options = {
     "grid": "grid",          # grid made by "deposit"
     "as": None,              # name of the band grid (default: replace the fields of "grid")
     "bands": [],             # [{"field", "mode": "contour" | "ridge", "level", "width"}]
     "smooth": 0.8,           # contour bands: Gaussian smoothing (cells) first
 }
+bands.validate = _bands_validate
 register("op", "bands")(bands)
 
 
@@ -286,16 +350,46 @@ def _sample_attributes(surface, block, attributes):
     return surface
 
 
+def _auto_threshold(src, field, percentile=95.0):
+    """Automatic isosurface threshold: `percentile` of positive finite values (or all finite values)."""
+    blocks = [b for lvl in src.levels.values() for b in lvl.blocks] if hasattr(src, "levels") else [src]
+    vals = [np.asarray(b.fields[field], dtype=np.float64).ravel() for b in blocks if field in getattr(b, "fields", {})]
+    if not vals:
+        return None
+    v = np.concatenate(vals)
+    v = v[np.isfinite(v)]
+    if v.size == 0:
+        return None
+    pos = v[v > 0]
+    return float(np.percentile(pos if pos.size > 0 else v, float(percentile)))
+
+
 def isosurface(data, options, context):
     """
     Triangle mesh where a grid field == ``threshold`` (marching cubes), with outward normals
-    (from high values to low) -> ``data.surfaces[as]``, for a "surface" export object. On AMR
-    grids every level is meshed and faces that a finer level covers are dropped.
+    (from high values to low) -> ``data.surfaces[as]``, for a "surface" export object. When
+    ``threshold`` is None, picks ``percentile`` (default 95) of positive values automatically.
+    On AMR grids every level is meshed and faces that a finer level covers are dropped.
     """
     from ..export.vdb import data_bounds
     from .field_ops import grid_to_surface, merge_surfaces, drop_faces_inside
     src = grid_or_data(data, options["grid"], "isosurface")
     field, threshold = options["field"], options["threshold"]
+    if threshold is None:
+        cache = context.setdefault("auto_thresholds", {}) if context is not None else {}
+        key = f"{options['as']}:{options['grid'] or ''}:{field}"
+        if key in cache:
+            threshold = cache[key]
+        else:
+            threshold = _auto_threshold(src, field, options["percentile"])
+            if threshold is None:
+                logger.warning(f"  isosurface: no finite values for {field!r}; skipping")
+                if getattr(data, "surfaces", None) is None:
+                    data.surfaces = {}
+                data.surfaces[options["as"]] = None
+                return data
+            cache[key] = threshold
+            logger.info(f"  isosurface: automatic threshold for {field!r} (p{options['percentile']:g}) = {threshold:.6g}")
     if hasattr(src, "levels"):
         if options["attributes"]:
             raise ValueError("isosurface: \"attributes\" need a uniform grid (a \"deposit\" grid).")
@@ -318,6 +412,7 @@ def isosurface(data, options, context):
         logger.warning(f"  isosurface: no surface of {field!r} at {threshold}")
     else:
         surface.bounds = data_bounds(src)       # the grid's box, for export.space
+        surface.threshold = float(threshold)
     if getattr(data, "surfaces", None) is None:
         data.surfaces = {}
     data.surfaces[options["as"]] = surface
@@ -325,15 +420,54 @@ def isosurface(data, options, context):
 
 
 def _isosurface_validate(o, cfg):
+    problems = []
     if o["threshold"] is None:
-        return ["an isosurface needs a \"threshold\" (in the field's own units, one value for every frame)"]
-    return []
+        pct = o["percentile"]
+        if not isinstance(pct, (int, float)) or not (0 < float(pct) < 100):
+            problems.append(f"percentile must be between 0 and 100, not {pct!r}")
+    grid = o["grid"]
+    field = o["field"]
+    attrs = o["attributes"] or {}
+    stop = lambda s: (s.get("op") == "isosurface" and s.get("grid") == grid
+                      and s.get("field", "density") == field and s.get("as", "surface") == o["as"])
+    if grid is None:
+        if cfg["loading"].get("type") == "volume":
+            has_custom = False
+            for step in cfg.get("calculation") or []:
+                if stop(step):
+                    break
+                if step.get("op") not in _BUILTIN_OPS:
+                    has_custom = True
+            if not has_custom:
+                raw_fields = cfg["loading"].get("fields", ["density"])
+                loaded = _as_list(raw_fields) if raw_fields is not None else ["density"]
+                available = set(loaded)
+                if field not in available:
+                    problems.append(f"field {field!r} is not in loading.fields; loaded: {loaded}. Add it to loading.fields.")
+                for aname, spec in attrs.items():
+                    af = spec if isinstance(spec, str) else (spec.get("field") if isinstance(spec, dict) else None)
+                    if af and af not in available:
+                        problems.append(f"attribute {aname!r} field {af!r} is not in loading.fields; loaded: {loaded}.")
+    else:
+        grid_fields, has_custom = _grid_fields_from_steps(cfg, grid, stop_fn=stop)
+        if not has_custom:
+            if not grid_fields:
+                problems.append(f"grid {grid!r} has no earlier \"deposit\" step.")
+            else:
+                if field not in grid_fields:
+                    problems.append(f"field {field!r} is not on grid {grid!r}; available: {sorted(grid_fields)}.")
+                for aname, spec in attrs.items():
+                    af = spec if isinstance(spec, str) else (spec.get("field") if isinstance(spec, dict) else None)
+                    if af and af not in grid_fields:
+                        problems.append(f"attribute {aname!r} field {af!r} is not on grid {grid!r}; available: {sorted(grid_fields)}.")
+    return problems
 
 
 isosurface.options = {
     "grid": None,            # a grid made by "deposit" (default: the loaded grids)
     "field": "density",
-    "threshold": None,       # surface value, in the field's own (linear) units
+    "threshold": None,       # surface value in linear units (None = automatic from percentile)
+    "percentile": 95.0,      # used when threshold is None (percentile of positive finite values)
     "attributes": {},        # uniform grid: per-vertex values sampled from grid fields,
                              # {name: field} or {name: {"field": f, "inward": cells}}
     "as": "surface",         # name of the mesh, for the "surface" export object

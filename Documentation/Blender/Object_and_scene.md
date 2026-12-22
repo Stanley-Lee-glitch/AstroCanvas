@@ -50,14 +50,14 @@ set_object_shader("Gas_density_l0_b0", "Gas_volmat")
 
 ### Modifier helper
 
-- `add_gn_modifer(obj, mod_name)`
+- `add_gn_modifier(obj, mod_name)`
 
 This is useful when building Geometry Nodes workflows incrementally.
 
 ```python
-from astrocanvas.blender.objects import add_gn_modifer
+from astrocanvas.blender.objects import add_gn_modifier
 
-modifier, node_group = add_gn_modifer("Impact_debris", "Impact_debris_fragments")
+modifier, node_group = add_gn_modifier("Impact_debris", "Impact_debris_fragments")
 ```
 
 ## Scene basics (`blender/scene.py`)

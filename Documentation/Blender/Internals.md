@@ -16,8 +16,7 @@ blender -b --python blender_scene.py -a -- blender.json --set camera.view=mid
 ```
 
 Run from inside a `.blend` (Run Script), `blender_scene.py` finds the clone two folders above the
-`.blend` and reads `blender.json` next to it. `FRAME_START` / `FRAME_END` in the environment become
-`--set frames.start=…` / `frames.end=…`.
+`.blend` and reads `blender.json` next to it.
 
 ## `blender_scene.py`
 

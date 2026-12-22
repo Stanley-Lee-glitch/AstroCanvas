@@ -88,14 +88,14 @@ def test_check_lists_every_problem(tmp_path):
     (tmp_path / "Data").mkdir()
     problems = pipeline.check(_cfg(tmp_path, colour={}, frames={"start": -1},
                                    loading={"type": "particles", "ptypee": "io"},
-                                   calculation=[{"op": "isosurface", "grid": "grid"}],
+                                   calculation=[{"op": "isosurface", "grid": "grid", "percentile": 150}],
                                    objects=[{"type": "surface"}, {"type": "nope"}],
                                    space={"scale": 2, "fit": 1}))
     text = "\n".join(problems)
     assert "pipeline.json: unknown option(s) ['colour']" in text
     assert "snapshot.frames.start" in text
     assert "unknown option(s) ['ptypee']" in text
-    assert "needs a \"threshold\"" in text
+    assert "percentile must be between 0 and 100" in text
     assert "No object plugin named 'nope'" in text
     assert "fit or scale" in text
     ok = _cfg(tmp_path, loading={"type": "particles", "ptype": "io"},
@@ -425,6 +425,26 @@ def test_field_lines_end_to_end_exports_density_only_vdb_and_tracked_lines(tmp_p
     assert list(seq["field_ranges"]["Star_Formation"]) == ["density"]
 
 
+def test_auto_threshold_does_not_track_the_first_snapshot_twice(tmp_path, snapshots):
+    snapshots("amr_mhd", numbers=(0, 1))
+    B, V = [[f"{f}_{a}" for a in "xyz"] for f in ("magnetic_field", "velocity")]
+    lines = {"op": "field_lines", "magnetic_field": B, "velocity": V, "steps_per_radius": 30, "points_per_line": 24,
+             "sets": [{"name": "Cloud", "radius": 0.6, "seeds": 8, "dense_seeds": 0.25}]}
+
+    def run(folder, *more, objects=()):
+        cfg = _cfg(tmp_path, loading={"type": "volume", "layout": "levels", "fields": ["density", *B, *V]},
+                   calculation=[lines, *more], objects=[{"type": "lines", "name": "L"}, *objects],
+                   output={"dir": str(tmp_path / folder)})
+        pipeline.run(cfg)
+        seq = json.load(open(tmp_path / folder / "sequence.json"))
+        assert "_line_trackers" not in seq["context"]
+        return [f["facts"]["L"] for f in seq["frames"]]
+
+    alone = run("Alone")
+    both = run("Both", {"op": "isosurface", "field": "density", "as": "s"}, objects=[{"type": "surface", "surface": "s"}])
+    assert both == alone
+
+
 def test_deposit_and_ridges_check_reject_missing_fields(tmp_path):
     (tmp_path / "Data").mkdir()
     bad_dep = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": []},
@@ -446,3 +466,92 @@ def test_missing_volume_field_fails_fast_with_config_error(tmp_path, snapshots):
                objects=[{"type": "volume", "fields": ["density"]}])
     with pytest.raises(ConfigError, match="no_such_field"):
         pipeline.run(cfg)
+
+
+def test_bands_isosurface_volume_particles_check_validations(tmp_path):
+    (tmp_path / "Data").mkdir()
+
+    # bands: missing deposit grid, missing field, and ridge band without ridges step
+    no_grid = _cfg(tmp_path, calculation=[{"op": "bands", "grid": "g",
+                                           "bands": [{"field": "density", "mode": "contour", "level": 0.5, "width": 0.1}]}],
+                   objects=[{"type": "volume", "grid": "g"}])
+    assert any("no earlier \"deposit\"" in p for p in pipeline.check(no_grid))
+
+    bad_band = _cfg(tmp_path, calculation=[
+        {"op": "deposit", "grid": "g", "field": "density"},
+        {"op": "bands", "grid": "g", "bands": [
+            {"field": "missing", "mode": "contour", "level": 0.5, "width": 0.1},
+            {"field": "density", "mode": "ridge", "level": 0.9, "width": 0.05},
+        ]}], objects=[{"type": "volume", "grid": "g"}])
+    probs = pipeline.check(bad_band)
+    assert any("missing" in p and "deposited" in p for p in probs)
+    assert any("ridges" in p and "density" in p for p in probs)
+
+    # isosurface: volume loader missing field, deposited grid missing field/attr, and ridge_surface allowed
+    bad_vol_iso = _cfg(tmp_path, loading={"type": "volume", "fields": ["density"]},
+                       calculation=[{"op": "isosurface", "field": "temperature", "threshold": 1.0}],
+                       objects=[{"type": "surface"}])
+    assert any("temperature" in p and "loading.fields" in p for p in pipeline.check(bad_vol_iso))
+
+    bad_grid_iso = _cfg(tmp_path, calculation=[
+        {"op": "deposit", "grid": "g", "field": "density"},
+        {"op": "isosurface", "grid": "g", "field": "nope", "threshold": 1.0,
+         "attributes": {"t": {"field": "temp", "inward": 1.0}}}],
+        objects=[{"type": "surface"}])
+    probs = pipeline.check(bad_grid_iso)
+    assert any("nope" in p for p in probs) and any("temp" in p for p in probs)
+
+    ok_ridge_surf = _cfg(tmp_path, calculation=[
+        {"op": "deposit", "grid": "g", "field": "density"},
+        {"op": "ridges", "grid": "g", "field": "density", "surface": True},
+        {"op": "isosurface", "grid": "g", "field": "density_ridge_surface", "threshold": 0.0}],
+        objects=[{"type": "surface"}])
+    assert pipeline.check(ok_ridge_surf) == []
+
+    # VolumeObject: missing fields / core_field on volume loader and on deposited grid
+    bad_vol_obj = _cfg(tmp_path, loading={"type": "volume", "fields": ["density"]},
+                       objects=[{"type": "volume", "fields": ["pressure"], "core_field": "temp"}])
+    probs = pipeline.check(bad_vol_obj)
+    assert any("pressure" in p for p in probs) and any("core_field" in p and "temp" in p for p in probs)
+
+    bad_grid_vol = _cfg(tmp_path, calculation=[{"op": "deposit", "grid": "g", "field": "density"}],
+                        objects=[{"type": "volume", "grid": "g", "fields": ["temperature"]}])
+    assert any("temperature" in p and "available" in p for p in pipeline.check(bad_grid_vol))
+
+    # ParticlesObject: missing fields / where
+    bad_par_obj = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["frac"]},
+                       objects=[{"type": "particles", "fields": ["frac", "temp"], "where": "hot"}])
+    probs = pipeline.check(bad_par_obj)
+    assert any("temp" in p and "loading.fields" in p for p in probs)
+    assert any("hot" in p and "loading.fields" in p for p in probs)
+
+
+def test_isosurface_auto_threshold_and_inspect(tmp_path, snapshots):
+    from astrocanvas.backend.inspect import inspect_snapshot, format_report
+    snapshots("amr", numbers=(0, 1))
+    cfg = _cfg(tmp_path, loading={"type": "volume", "layout": "levels"},
+               calculation=[{"op": "isosurface", "field": "density", "as": "auto_shell"}],
+               objects=[{"type": "surface", "surface": "auto_shell"}])
+    assert pipeline.check(cfg) == []
+    r = pipeline.run(cfg)
+    f0 = r["exports"][0]["facts"]["Obj"]
+    f1 = r["exports"][1]["facts"]["Obj"]
+    assert f0["vertices"] > 0 and f0["threshold"] > 0
+    assert f1["threshold"] == f0["threshold"]
+
+    # Resuming after removing frame 1 must reuse the exact same threshold from sequence.json
+    os.remove(tmp_path / "Output" / "Obj" / "Obj_0001.h5")
+    r_res = pipeline.run(cfg, export={"output": {"resume": True}})
+    assert r_res["exports"][1]["facts"]["Obj"]["threshold"] == f0["threshold"]
+
+    # Parallel workers must also share the first snapshot's threshold
+    if multiprocessing.get_start_method(allow_none=False) == "fork":
+        r_par = pipeline.run(cfg, export={"output": {"dir": str(tmp_path / "OutPar"), "workers": 2}})
+        assert r_par["exports"][0]["facts"]["Obj"]["threshold"] == f0["threshold"]
+        assert r_par["exports"][1]["facts"]["Obj"]["threshold"] == f0["threshold"]
+
+    plot = tmp_path / "dist.png"
+    info = inspect_snapshot(str(tmp_path / "Data" / "snap_0000.hdf5"), plot_path=str(plot))
+    assert info["kind"] == "volume" and info["fields"][0]["field"] == "density"
+    assert info["fields"][0]["suggested_isosurface_threshold"] > 0
+    assert plot.exists() and "suggested isosurface threshold" in format_report(info)

@@ -39,7 +39,7 @@ A wrong `ptype` stops the run at the first snapshot and lists the particle types
 
 | Option | Default | Meaning |
 |---|---|---|
-| `ptype` | `"PartType0"` | yt particle type |
+| `ptype` | `"gas"` | yt particle type |
 | `fields` | `[]` | extra particle fields to read (coordinates, smoothing lengths, masses and densities are always read) |
 | `derived` | `[]` | derived plugins whose getters are added, e.g. `[{"type": "species_fraction", "element": "N"}]` for SWIFT/CHIMES `NI_fraction`, `NII_fraction`, ... |
 | `yt` | `{}` | extra `yt.load` arguments |

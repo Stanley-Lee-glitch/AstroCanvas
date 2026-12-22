@@ -13,7 +13,7 @@ Blender's own options (`-o`, `-f`, `-a`, ...) go before `--` (Blender ignores ev
 the settings file and `--set` go after it. Or open the example's `.blend` (the script is in its Scripting tab) and press **Run Script**: it
 reads `blender.json` next to the `.blend`. Edit `blender.json` and run again; the `.blend` does not
 need rebuilding. `--set key.sub=value` changes one setting for one run (values are read as JSON,
-list items by index). `FRAME_START` / `FRAME_END` in the environment import only those frames.
+list items by index; e.g. `--set frames.start=0 --set frames.end=10` to import only those frames).
 `python blender_scene.py --describe` (with `bpy` installed) lists every type below with its options.
 
 ## Layout

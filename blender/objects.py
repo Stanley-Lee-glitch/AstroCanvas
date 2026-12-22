@@ -72,7 +72,7 @@ def set_object_shader(obj: bpy.types.Object | str,
         
 
 
-def add_gn_modifer(obj, mod_name: str):
+def add_gn_modifier(obj, mod_name: str):
     """
     Add a modifier WITH gn_node group. 
     Delete existing modifier and gn_node group with the same name.

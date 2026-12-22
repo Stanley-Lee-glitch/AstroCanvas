@@ -70,8 +70,8 @@ while true; do
         frame=$((frame + 1)); continue
     fi
     echo "Rendering frame $frame"
-    FRAME_START=$frame FRAME_END=$frame GALLIUM_DRIVER=llvmpipe "$BLENDER" -b --factory-startup -E CYCLES \
-        --python ../../blender_scene.py -o "//Blender_Plot/frame_" -f "$frame" -- blender.json "${BSET[@]}" >> Blender_Plot/blender.log 2>&1 \
+    GALLIUM_DRIVER=llvmpipe "$BLENDER" -b --factory-startup -E CYCLES \
+        --python ../../blender_scene.py -o "//Blender_Plot/frame_" -f "$frame" -- blender.json --set "frames.start=$frame" --set "frames.end=$frame" "${BSET[@]}" >> Blender_Plot/blender.log 2>&1 \
         || echo "  Blender failed on frame $frame (see Blender_Plot/blender.log)"
     frame=$((frame + 1))
 done

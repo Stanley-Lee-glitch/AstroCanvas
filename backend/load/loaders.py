@@ -72,7 +72,7 @@ def load_particle_snapshot(path, options, cfg, context):
 load_particle_snapshot.options = {
     "fields": [],            # extra particle fields to read (coordinates, smoothing lengths,
                              # masses and densities are always read)
-    "ptype": "PartType0",    # yt particle type; "gas" = the dataset's SPH type (any code)
+    "ptype": "gas",          # yt particle type ("gas" = the dataset's SPH type for any code)
     "derived": [],           # field getters built from the first snapshot by a "derived"
                              # plugin, e.g. [{"type": "species_fraction", "element": "N"}]
                              # (backend/plugin/swift_chimes_species.py)

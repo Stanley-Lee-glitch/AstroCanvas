@@ -17,7 +17,10 @@ import os
 import numpy as np
 
 from ..pipeline import register
-from ..calculate.steps import is_particles, from_context, box_from_context, grid_or_data
+from ..calculate.steps import (
+    is_particles, from_context, box_from_context, grid_or_data,
+    _as_list, _BUILTIN_OPS, _PARTICLE_BUILTIN_FIELDS, _grid_fields_from_steps,
+)
 
 logger = logging.getLogger("astrocanvas")
 
@@ -109,14 +112,39 @@ class VolumeObject:
 
     @staticmethod
     def validate(o, cfg):
+        problems = []
         if o["split"] not in (None, "single", "levels"):
-            return [f"split must be \"single\" or \"levels\", not {o['split']!r}"]
+            problems.append(f"split must be \"single\" or \"levels\", not {o['split']!r}")
         if o["emission_bands"] is not None:
             try:
                 emission_bands(o["emission_bands"])
             except (KeyError, TypeError, ValueError) as e:
-                return [f"emission_bands: {e}"]
-        return []
+                problems.append(f"emission_bands: {e}")
+        fields = _as_list(o["fields"]) if o["fields"] else []
+        core = o["core_field"]
+        if (fields or core) and not any(s.get("op") not in _BUILTIN_OPS for s in (cfg.get("calculation") or [])):
+            grid = o["grid"]
+            if grid is None:
+                if cfg["loading"].get("type") == "volume":
+                    raw_fields = cfg["loading"].get("fields", ["density"])
+                    loaded = _as_list(raw_fields) if raw_fields is not None else ["density"]
+                    available = set(loaded)
+                    for f in fields:
+                        if f not in available:
+                            problems.append(f"field {f!r} is not in loading.fields; loaded: {loaded}. Add it to loading.fields.")
+                    if core and core not in available:
+                        problems.append(f"core_field {core!r} is not in loading.fields; loaded: {loaded}. Add it to loading.fields.")
+            else:
+                grid_fields, _ = _grid_fields_from_steps(cfg, grid)
+                if not grid_fields:
+                    problems.append(f"grid {grid!r} has no earlier \"deposit\" step.")
+                else:
+                    for f in fields:
+                        if f not in grid_fields:
+                            problems.append(f"field {f!r} is not on grid {grid!r}; available: {sorted(grid_fields)}.")
+                    if core and core not in grid_fields:
+                        problems.append(f"core_field {core!r} is not on grid {grid!r}; available: {sorted(grid_fields)}.")
+        return problems
 
     def prepare(self, data, o, cfg, context):
         return _volume_source(data, o["grid"])
@@ -191,7 +219,10 @@ class SurfaceObject:
                           faces=surface.faces, normals=surface.normals, attributes=surface.attributes)
         path = _file_path(cfg, name, frame)
         _save_object(path, name, out)
-        return {"files": [path], "facts": {"vertices": int(len(out.vertices))}}
+        facts = {"vertices": int(len(out.vertices))}
+        if getattr(surface, "threshold", None) is not None:
+            facts["threshold"] = float(surface.threshold)
+        return {"files": [path], "facts": facts}
 
 
 register("object", "surface")(SurfaceObject)
@@ -211,6 +242,25 @@ class ParticlesObject:
         "origin": None,          # subtract this point from the positions ([x, y, z] or "context:key")
         "box": None, "kernel_scale": 1.0,   # keep only particles inside the box (as in "deposit")
     }
+
+    @staticmethod
+    def validate(o, cfg):
+        if cfg["loading"].get("type") != "particles":
+            return []
+        if cfg["loading"].get("derived"):
+            return []
+        if any(s.get("op") not in _BUILTIN_OPS for s in (cfg.get("calculation") or [])):
+            return []
+        loaded = _as_list(cfg["loading"].get("fields") or []) if cfg["loading"].get("fields") else []
+        available = _PARTICLE_BUILTIN_FIELDS | set(loaded)
+        problems = []
+        if o["fields"] is not None:
+            for f in _as_list(o["fields"]):
+                if f not in available:
+                    problems.append(f"field {f!r} is not in loading.fields; loaded: {loaded}. Add it to loading.fields.")
+        if o["where"] and o["where"] not in available:
+            problems.append(f"where names {o['where']!r} which is not in loading.fields; loaded: {loaded}. Add it to loading.fields.")
+        return problems
 
     def prepare(self, data, o, cfg, context):
         from ..load.particle_data import SPHParticleData
