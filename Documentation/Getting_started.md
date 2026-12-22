@@ -55,25 +55,28 @@ Blender's Python is under `<blender_install>/<version>/python/bin/`
 
 ## 4. Get example data
 
-The snapshots and precomputed outputs live in the public
+The examples are not in git. Their settings, snapshots, some backend output and their web viewers live in the public
 [AstroCanvas data](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing)
-Google Drive folder. One command puts them in the right place of your clone:
+Google Drive folder. One command puts them into `Example/` of your clone:
 
 ```bash
-python Tools/get_example_data.py stromgren          # 90 MB: snapshot + precomputed VDB + viewer
-python Tools/get_example_data.py planet_impact      # 3.6 GB: 300 SPH snapshots + viewer
-python Tools/get_example_data.py star_formation     # 8.8 GB: 29 Athena++ snapshots + viewer
-python Tools/get_example_data.py all                # everything
-python Tools/get_example_data.py all --viewer-only  # only the three web viewers (97 MB)
-python Tools/get_example_data.py --list             # sizes, and what you already have
+python Tools/get_example_data.py --list               # all examples, their sizes, and what you already have
+python Tools/get_example_data.py sedov_blast          # 40 MB: four snapshots of a point explosion
+python Tools/get_example_data.py stromgren            # 90 MB
+python Tools/get_example_data.py planet_impact        # 3.6 GB: 300 SPH snapshots
+python Tools/get_example_data.py star_formation       # 8.8 GB: 29 Athena++ snapshots
+python Tools/get_example_data.py all --settings-only  # the JSON files, notebooks and scripts of every example
+python Tools/get_example_data.py all --viewer-only    # only the web viewers
 ```
 
-`--data-only` skips the viewer and `--only PATTERN` picks some snapshots. Downloads are checked against
-their checksums, and files you already have are skipped.
+`--data-only` skips the viewer and `--only PATTERN` picks some snapshots (the settings always come along). Files you
+already have are skipped, and a settings file you changed is kept (`--reset-settings` puts the original back). Snapshots of public
+datasets made by others come from the [yt project's site](https://yt-project.org/data/), not from Drive. Downloads are
+checked for completeness. The [Examples](Examples.md) page describes each one.
 
 ## 5. Run your first example
 
-Strömgren is the smallest. From its folder:
+Strömgren (`python Tools/get_example_data.py stromgren`) shows every step. From its folder:
 
 ```bash
 cd Example/Stromgren_Ionization_Front

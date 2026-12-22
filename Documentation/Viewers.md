@@ -2,20 +2,22 @@
 
 The example data as WebGL pages you can fly through in the browser, no Blender needed. Drag to orbit,
 right-drag to pan, scroll to zoom, W A S D Q E to fly; the side panel has view presets and sliders for the look.
-They load several MB of data, so give them a few seconds (the Star Formation animation downloads all 29
-snapshots, about 78 MB, in the background and shows its progress next to the time slider).
+Most load in a few seconds. The Star Formation animation is the largest: it loads the snapshots you look at, and
+downloads all 141 (about 370 MB) when you press Play, with the progress next to the time slider.
 
-| Viewer | What it shows |
-|---|---|
-| [Star Formation, animated](viewer/star-formation/index.html) | all shipped snapshots: play (Space), scrub, blend between snapshots; the **Moving camera** (on by default) frames the cloud, flies in as the core collapses and follows it; the Inner view follows the core too. **Magnetic field lines** (coloured by log \|B\|) can be shown or hidden with the *Magnetic field lines* box under the views or `B`; open it [with lines](viewer/star-formation/index.html?bfield=1) or [without](viewer/star-formation/index.html?bfield=0) |
-| [Strömgren ionisation front](viewer/stromgren/index.html) | nitrogen ion shells with the `blender.json` glass-band colours; click a shell to hide it |
-| [Planet Impact](viewer/planet-impact/index.html) | condensed-material surface, vapour/spray volume and debris, coloured by temperature, 31 snapshots (0 to 5.8 h) with a time slider and Play |
+<!-- example viewers: filled in from Tools/example_data.json when the site is built -->
+
+In animated viewers, Space plays and the slider scrubs. **Moving camera** (`C`) follows the structure through the run.
+In Star Formation, the *Magnetic field lines* box or `B` shows and hides the field lines; open it
+[with lines](viewer/star-formation/index.html?bfield=1) or [without](viewer/star-formation/index.html?bfield=0). In the
+Strömgren viewer, click a shell to hide it. The examples made from public datasets come from the
+[yt project's sample data](https://yt-project.org/data/); each one names the simulation code that made it.
 
 The look matches the Blender scripts (same bands, colours and composite), but the lighting is simpler than
 Cycles: no shadows or reflections. Use the viewers to explore and tune, and Blender for final frames.
-How to rebuild them from data: see the "Interactive viewer" section of the README and `Viewer/make_viewer.py`.
+To run one yourself, [download the example](Examples.md); to add one, see [Adding an example](Examples.md#adding-an-example).
 
-All four are the **same generic page** (`Viewer/viewer.html`) pointed at different data folders. Each folder holds
+They are all the **same generic page** (`Viewer/viewer.html`) pointed at different data folders. Each folder holds
 `data.json` (what the data is), `blender.json` (the look, the same file Blender reads; every key optional) and `data/`. Edit
 `blender.json` and reload to change the look; a folder without it gets automatic defaults. **Export blender.json** on
 the page saves the view and settings on screen for Blender: see [the web page](Viewer/html_settings.md).

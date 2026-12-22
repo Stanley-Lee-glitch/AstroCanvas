@@ -269,8 +269,9 @@ def build_volume(out_dir, manifest, vol, lines, view, out, res, inline):
     track = read_camera_track(out_dir, auto)
     if track and len(frames) > 1:
         data["autocam"] = {k: track[k] for k in ("form_value", "zoom_snapshots", "smooth_snapshots", "auto")}
-        data["autocam"]["path"] = [track["frames"][r["frame"]]["target"] + [track["frames"][r["frame"]]["progress"]]
-                                   for r in recs]
+        # a snapshot without a density peak (e.g. still uniform gas) is not on the track: use the nearest one that is
+        near = [track["frames"][min(track["frames"], key=lambda f: abs(f - r["frame"]))] for r in recs]
+        data["autocam"]["path"] = [t["target"] + [t["progress"]] for t in near]
     auto = {int(f): c for f, c in ((manifest.get("auto_camera") or {}).get("frames") or {}).items()}
     if all(r["frame"] in auto for r in recs):
         data["autoview"] = [auto[r["frame"]]["target"] + [auto[r["frame"]]["view"]] for r in recs]

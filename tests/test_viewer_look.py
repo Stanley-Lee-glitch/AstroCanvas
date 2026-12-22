@@ -37,7 +37,7 @@ def run(body, **values):
 
 
 def look(name):
-    return json.loads((ROOT / "Example" / name / "blender.json").read_text(encoding="utf-8"))
+    return json.loads((ROOT / "tests" / "examples" / name / "blender.json").read_text(encoding="utf-8"))
 
 
 def compose(D, V):

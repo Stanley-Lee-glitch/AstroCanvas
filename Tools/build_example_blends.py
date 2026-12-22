@@ -7,12 +7,13 @@ the .blend. Changing blender.json needs no rebuild.
 
 The .blend holds a COPY of blender_scene.py, so after editing that file rebuild the .blend files:
 
-    python Example/build_example_blends.py            # rebuild every .blend listed in EXAMPLES
-    python Example/build_example_blends.py --check    # only report .blend files that are out of date
-    blender -b --factory-startup --python Example/build_example_blends.py -- --check
+    python Tools/build_example_blends.py            # rebuild every .blend listed in EXAMPLES
+    python Tools/build_example_blends.py --check    # only report .blend files that are out of date
+    blender -b --factory-startup --python Tools/build_example_blends.py -- --check
 
 It needs Blender's Python module (pip install bpy==4.2.0, Python 3.11) or runs inside Blender.
-Build with the oldest Blender the examples support (4.2), so 4.2 can open the files.
+The Example/ folder comes from Google Drive (python Tools/get_example_data.py all --settings-only);
+upload rebuilt .blend files there again. Build with the oldest Blender the examples support (4.2), so 4.2 can open the files.
 
 The text block is also linked to ../../blender_scene.py (relative path), so when the two
 differ Blender shows a "modified outside" warning in the Text Editor with a Reload button.
@@ -23,7 +24,7 @@ import sys
 
 import bpy
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+EXAMPLE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Example")
 
 # example folder -> (.blend name, script path relative to the example folder)
 SCRIPT = os.path.join("..", "..", "blender_scene.py")
@@ -56,8 +57,8 @@ def out_of_date():
     """Examples whose .blend is missing or whose embedded script differs from the .py."""
     stale = []
     for folder, (blend, script) in EXAMPLES.items():
-        blend_path = os.path.join(HERE, folder, blend)
-        script_path = os.path.normpath(os.path.join(HERE, folder, script))
+        blend_path = os.path.join(EXAMPLE, folder, blend)
+        script_path = os.path.normpath(os.path.join(EXAMPLE, folder, script))
         if not os.path.isfile(blend_path) or os.path.getsize(blend_path) < 1024:   # missing or an LFS pointer
             stale.append((folder, "missing (or only a git-lfs pointer from an old clone)"))
             continue
@@ -72,8 +73,8 @@ def out_of_date():
 
 def build(folder, blend, script):
     """Write Example/<folder>/<blend>: factory scene emptied, the script in the Scripting tab."""
-    script_path = os.path.normpath(os.path.join(HERE, folder, script))
-    blend_path = os.path.join(HERE, folder, blend)
+    script_path = os.path.normpath(os.path.join(EXAMPLE, folder, script))
+    blend_path = os.path.join(EXAMPLE, folder, blend)
 
     bpy.ops.wm.read_factory_settings(use_empty=True)   # no cube/light/camera; the script builds the scene
     # Linked to ../../blender_scene.py (saved as a relative path), so Blender flags differences.
@@ -98,7 +99,7 @@ def build(folder, blend, script):
     # the save above can leave a .blend1 backup when the file existed: don't ship it
     if os.path.exists(blend_path + "1"):
         os.remove(blend_path + "1")
-    print(f"wrote {os.path.relpath(blend_path, os.path.dirname(HERE))} "
+    print(f"wrote {os.path.relpath(blend_path, os.path.dirname(EXAMPLE))} "
           f"({os.path.getsize(blend_path) / 1024:.0f} KB)")
 
 

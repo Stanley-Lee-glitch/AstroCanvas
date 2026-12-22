@@ -1297,7 +1297,7 @@ async function fetchBytes(src){
     finally { clearTimeout(to); }
   }
   throw err; }
-// every downloaded file is kept (compressed, ~75 MB for all snapshots); decoded volumes are kept for the last few only
+// every downloaded file is kept (compressed, about 3 MB a snapshot); decoded volumes are kept for the last few only
 const bytes = new Map(), dl = new Set();
 function getBytes(src, fr){
   if (!bytes.has(src)) bytes.set(src, slotted(() => fetchBytes(src), fr).then(b => {
@@ -1306,8 +1306,10 @@ function getBytes(src, fr){
 function downloadFrame(i){ return Promise.all(F[i].parts.map(s => getBytes(s, i))).then(() => { dl.add(i); drawBuf(); dlStat(); }); }
 function dlStat(){ const e = $('dls'); if (!e || nF < 2) return;
   const tot = F.reduce((s, f) => s + (f.bytes || 0), 0), got = [...prog.values()].reduce((s, v) => s + v, 0);
-  e.textContent = dl.size >= nF ? 'all ' + nF + ' downloaded' : `downloading ${dl.size}/${nF} · ${(got/1e6).toFixed(0)}/${(tot/1e6).toFixed(0)} MB`; }
-async function downloadAll(){   // runs once after the first snapshot is on screen; the queue still serves the slider first
+  e.textContent = dl.size >= nF ? 'all ' + nF + ' downloaded' : !allAsked ? `${dl.size} of ${nF} downloaded` : `downloading ${dl.size}/${nF} · ${(got/1e6).toFixed(0)}${tot ? '/' + (tot/1e6).toFixed(0) : ''} MB`; }
+let allAsked = false;
+async function downloadAll(){   // runs once, after the first snapshot is on screen or on Play; the queue still serves the slider first
+  if (allAsked) return; allAsked = true;
   for (let i = 0; i < nF; i++) await Promise.race([downloadFrame(i).catch(() => {}), new Promise(r => setTimeout(r, 50))]);
 }
 // PNG (8-bit grey) -> pixels. Also runs inside the decode workers (pasted there with toString), so it must stay self-contained.
@@ -1430,7 +1432,7 @@ function setTime(t){
 
 $('t').addEventListener('input', () => setTime(parseFloat($('t').value)));
 function togglePlay(){ playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play'; $('play').classList.toggle('on', playing);
-  if (playing){ if (tcur >= nF - 1) tcur = 0; lastT = performance.now(); requestAnimationFrame(tick); } }
+  if (playing){ downloadAll(); if (tcur >= nF - 1) tcur = 0; lastT = performance.now(); requestAnimationFrame(tick); } }
 $('play').addEventListener('click', togglePlay);
 let lastT = 0;
 // playback never skips snapshots: it waits until the next one is decoded
@@ -1654,7 +1656,7 @@ cv.addEventListener('webglcontextlost', e => { e.preventDefault(); const d = doc
 (async () => {
   $('load').textContent = 'Loading volume…';
   setTime(tcur); while (slot[0].frame < 0) await new Promise(r => setTimeout(r, 50));
-  if (nF > 1){ dlStat(); downloadAll(); }
+  if (nF > 1){ dlStat(); if (nF <= 60) downloadAll(); }   // a longer run (hundreds of MB) downloads around the slider until Play
   $('load').remove(); tlabel(); req();
   window.__ready = true; window.__raw = getRaw; window.__setTime = setTime; window.__view = v => go(v);
   window.__bench = n => { const px = new Uint8Array(4), one = () => { draw(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };

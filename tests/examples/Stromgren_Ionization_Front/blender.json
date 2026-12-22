@@ -1,0 +1,105 @@
+{
+  "_help": "Blender look of the Stromgren ion shells, read by ../../blender_scene.py (also inside Stromgren_Ionization_Front.blend). objects.shells: glass bands on the VDB of pipeline.json. layers: per field, color (RGB 0-1), gain, fade_faces (dim face-on parts, keep edges); tone: the composite (see the notebook); saturation, exposure, gamma and face_keep also act on the live look. live: the viewport look, the composite done by the viewport compositor (up to 4 layers; volumetric_tile_size '1' is closest to the final image, ~4x the GPU memory of '2'). render: 'composite' renders Render/Stromgren_XXXX.png (default headless), 'live' renders the Eevee look, 'none' only sets up the viewport (default in the .blend). After changing layers or tone, add --set objects.shells.reuse_layers=true to redo only the composite (a few seconds).",
+  "output": "Output",
+  "camera": {
+    "type": "look_at",
+    "location": [
+      1.05,
+      -1.45,
+      0.9
+    ],
+    "look_at": [
+      0,
+      0,
+      0
+    ],
+    "lens": 50,
+    "_comment": "box is [-0.5, 0.5]"
+  },
+  "objects": {
+    "shells": {
+      "type": "glass_bands",
+      "prefix": "Stromgren",
+      "render_dir": "Render",
+      "layers": {
+        "NI_fraction": {
+          "color": [
+            0.25,
+            0.95,
+            0.95
+          ],
+          "gain": 1.6,
+          "fade_faces": false
+        },
+        "NII_fraction": {
+          "color": [
+            0.3,
+            0.75,
+            0.7
+          ],
+          "gain": 0.6,
+          "fade_faces": true
+        },
+        "NIII_fraction": {
+          "color": [
+            0.5,
+            0.55,
+            1.0
+          ],
+          "gain": 1.3,
+          "fade_faces": true
+        },
+        "NIV_fraction": {
+          "color": [
+            1.0,
+            0.2,
+            0.75
+          ],
+          "gain": 1.4,
+          "fade_faces": true
+        }
+      },
+      "tone": {
+        "percentile": 99.95,
+        "soft": 0.45,
+        "saturation": 1.1,
+        "exposure": 1.3,
+        "gamma": 1.07,
+        "face_keep": 0.57,
+        "edge_lo": 0.25,
+        "edge_hi": 0.6
+      },
+      "live": {
+        "volumetric_tile_size": "2"
+      },
+      "fade": [
+        0.42,
+        0.5
+      ],
+      "absorption": 0.0,
+      "samples": 8,
+      "reuse_layers": false,
+      "_comment": "fade: soft spherical fade (inner, outer radius); absorption > 0 dims shells behind others; samples: Cycles samples per layer (8-16 is enough)"
+    }
+  },
+  "render": {
+    "device": "GPU",
+    "denoise": true,
+    "resolution": [
+      800,
+      600
+    ]
+  },
+  "html": {
+    "_help": "Only for the web page (Blender ignores it). Bands, shells and tone come from the objects above, so both draw the same.",
+    "title": "Strömgren ionisation front",
+    "subtitle": "SWIFT/CHIMES snapshot 0060 · nitrogen ion shells · glass-band look",
+    "note": "Shells from pipeline.json (bands step) and colours as in blender.json: NI contour 0.5, NII/NIII ridge 0.9, NIV contour 0.6. Each shell is integrated on its own, normalised to its 99.95th percentile, face-on parts dimmed and merged with a per-pixel max, like the Blender composite.",
+    "description": "An interactive 3D viewer for an ionisation front around a star, drawn with WebGL in the browser. Orbit, zoom and fly through glowing glass-like shells of nitrogen ions in cyan, teal, violet and magenta, and switch shells on and off.",
+    "camera": {
+      "fov": 30.0,
+      "direction": [1.05, -1.45, 0.9],
+      "views": {"default": 2.0, "close": 1.0, "inside": 0.3}
+    }
+  }
+}

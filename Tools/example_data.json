@@ -1,15 +1,129 @@
 {
   "drive_folder": "https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_",
   "examples": {
+    "star_formation": {
+      "title": "Star Formation",
+      "description": "A collapsing, magnetised cloud from Athena++, 141 snapshots with nested AMR levels. The camera flies in as the core collapses and follows it; magnetic field lines are coloured by strength.",
+      "viewer": {
+        "path": "Example/Star_Formation/Viewer",
+        "unzip_to": "Example/Star_Formation",
+        "size": 370040112,
+        "sha256": "ac145418d9162198545dddb21fb721ca800633bf9c9c6882fe51c8077d8fe0ef",
+        "parts": [
+          {"id": "18sQG_tRWcjo5lXHMclEw_8ye0CsXncPM", "size": 6800000},
+          {"id": "1-CeadUYmD2YeWtn296rzMI-a6qTa2Z1D", "size": 6800000},
+          {"id": "1Q-0YF9ZSsafwh317b0jjpvRJ0_KF79Ai", "size": 6800000},
+          {"id": "14Lu8PHpQvKe5_BwhfS_mSzmzQ6oWhFKF", "size": 6800000},
+          {"id": "1FcotwfaKG6zgu4BEHnj7yJmVt6KqmBQn", "size": 6800000},
+          {"id": "1bgOAwuzvk0o0DJqppPODS_r-mPbQ1qEU", "size": 6800000},
+          {"id": "1GxcUZIFS__cDpTxhjngmdZ-3kLa484IV", "size": 6800000},
+          {"id": "1uhDTRlwsv3iE_tj1tZ8s2HuectMwEaVJ", "size": 6800000},
+          {"id": "1xccabeBPdBHik3chfE8fz8XbdLyR4O1f", "size": 6800000},
+          {"id": "1BPnOd_o4ggZwAjQ-J180-YT5h4qUmq7b", "size": 6800000},
+          {"id": "15ivoKZDBUNolKBG0taRy4rpzycRCd7Jm", "size": 6800000},
+          {"id": "1bBW_iFk6-VIEWazZmpdWUDpHanobm42s", "size": 6800000},
+          {"id": "1MnJDFMEebDGOt76G9Gia79B1IyoLRUan", "size": 6800000},
+          {"id": "1oBiPp2bHK7WwkI43DZj8dGw156VvTnvc", "size": 6800000},
+          {"id": "1npL56-Wov_A8UaTa-ANNtaZXz3OQ3QG4", "size": 6800000},
+          {"id": "1ru3JSIhQXI-ZlcHpx1augWK43WyvvgZP", "size": 6800000},
+          {"id": "1kAtQ6_f-ttW7LU8Q5BEanS172RAX1LVS", "size": 6800000},
+          {"id": "1o_Zd_lqw2xteksAM9Al3k8KaMpijcQw4", "size": 6800000},
+          {"id": "1wD7EwENeFM9DvKzq1staCcuxEYniITDQ", "size": 6800000},
+          {"id": "1oTOCSOVzvmuRC-zFMIAyxRBxLSyiyrr4", "size": 6800000},
+          {"id": "167rEjuE0Mwn-eYqJ4LUanRZ-cn0-49tK", "size": 6800000},
+          {"id": "1kyF2U3KpW13GpoFHIMM6ft3hi230XqRC", "size": 6800000},
+          {"id": "1KBv_AYMh2Z3XI2tLO2OFpbclWKCjA92a", "size": 6800000},
+          {"id": "1INbC8wKTLnEusOa-DkC7wOLxNOmZ99bh", "size": 6800000},
+          {"id": "1OGWyFM9yVgP5EMClGHqliQGkxVfxqDVJ", "size": 6800000},
+          {"id": "1X_yAEY22qX59JWJIX_XyPYSUGJzaXFZE", "size": 6800000},
+          {"id": "1Jn_xW_LnPVWeco-qptB_uzVN_CMEvTVB", "size": 6800000},
+          {"id": "1ZgKcig1uejDtCOaGzCq_AlZ2Sg4oeMUX", "size": 6800000},
+          {"id": "1XiyQh3b_8G75cEeK7CUohzs6ebDmaSfx", "size": 6800000},
+          {"id": "1Zhj1ZgwttWhs2HeOmTMdS7jk-C_6Kz2e", "size": 6800000},
+          {"id": "1wpmBhNavjMTcn7Mt2swBFaYRE_OLFKZH", "size": 6800000},
+          {"id": "1YVhAtP7XktIO_zELPtoL3qS4NM1Gtkt2", "size": 6800000},
+          {"id": "1sPLQGjs-UC84iceLAEK1SgbgxjAEFvMQ", "size": 6800000},
+          {"id": "1mdVEy92Z8UBcXriMcj3CCZOCAl87wHrz", "size": 6800000},
+          {"id": "15hMKbprF6S5hMsoz5MvbL7Hr6ik2jlq9", "size": 6800000},
+          {"id": "1orf2teptSG6KRa_z8c3MqBdHjCRu_nw0", "size": 6800000},
+          {"id": "1qVCeQZNjRzD8ls2joLU_gwrXRoCvrvOl", "size": 6800000},
+          {"id": "1_3ojjtZxp_v-ju-KFzDUsIpdglscNU9N", "size": 6800000},
+          {"id": "1Y_YNDxk3dMgl3mN7uY1_y_DQ-QuxG-SG", "size": 6800000},
+          {"id": "1wz69GlOJsKhIHE-rEsfleoxiaIfxGQUM", "size": 6800000},
+          {"id": "1dVoOfJnu4dmFE-rPfQhTEv8x1yL9iUsR", "size": 6800000},
+          {"id": "1hPcLxdaXxuPJbnUZalIesxaOldP-UrEB", "size": 6800000},
+          {"id": "1VEZZmeD_tQfqGqC7LLMeY5HIsbwDBSSx", "size": 6800000},
+          {"id": "1o6PpOGOuUIK8nqTHGTPexJqUx6X-3ARV", "size": 6800000},
+          {"id": "1wZFVk1YN41nuiUhARx_t1j6wox_qRN0W", "size": 6800000},
+          {"id": "1qUD65K-01p66O_szxf7OEtVgCldd8ZrF", "size": 6800000},
+          {"id": "1UrEIKFamXTWmKGXXa4LsnhKZ3FgZr1Nv", "size": 6800000},
+          {"id": "1C8QZVERBa_9I1YV-DYS8zs6b8H2W8uWs", "size": 6800000},
+          {"id": "1dTX7iWi5CBtF8z9cZJyeHWVIDUcK_xVF", "size": 6800000},
+          {"id": "1ZeQ8jU493WNS7Rm7g1ZQnkJi9obO9iiD", "size": 6800000},
+          {"id": "1ME7CoIlghPKtsWtc0-pdqmNHFZi8M4ks", "size": 6800000},
+          {"id": "1VbHVrpukrSsg885mxFumccEedxwUtBT5", "size": 6800000},
+          {"id": "1ArrRbcrcfrChkItA_0u1PlGvyWrHc36_", "size": 6800000},
+          {"id": "1ECbbPw-jq4SQs4HxdQvvzQS4kHZmmVb7", "size": 6800000},
+          {"id": "18I2lnQ1W3LXPgCqwhwhVCgyKyEbNISoe", "size": 2840112}
+        ]
+      },
+      "files": [
+        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00000.athdf", "id": "1F79l3dfDauTr1c9VFijG4hidmG3iCphR", "size": 222628946},
+        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00005.athdf", "id": "1Ter-MUUQqkvI1TlfyiNrADosqFTFaCZF", "size": 111807087},
+        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00010.athdf", "id": "13cR8Q3e4Didfo1m6rRzeMWpmwBJqNXIQ", "size": 111905719},
+        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00015.athdf", "id": "1j18nvc_nGH_XBgNw8_7T0RNa-GFlX28A", "size": 111676020},
+        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00020.athdf", "id": "167j1clO-z_DEZOTc9r1PnSLo595d9AGk", "size": 111584937},
+        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00025.athdf", "id": "1Fqkx18aF05Qa2Qu5v04BVNCu-DN4wDKF", "size": 137870208},
+        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00030.athdf", "id": "1R0k-hG79KCx8eK1Zx3shY5oW_PuecJTk", "size": 188946547},
+        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00035.athdf", "id": "1yXboBIQIjPe7CNPK84rtmY2vPIhT-Txa", "size": 522924638},
+        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00040.athdf", "id": "1yOFdIba-QTrW-gdJUC4cKYQVHXvgzRCC", "size": 456639121},
+        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00045.athdf", "id": "1pE1ijeoY9efNunVndkl9owd6gJSY6wpa", "size": 367013469},
+        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00050.athdf", "id": "1LhIr8AVlofE5pAnNEIZwNgSRfErJIz2_", "size": 368809360},
+        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00055.athdf", "id": "1Mz2BNK19Ymow4YUsz3mGurHWw8Hvb72a", "size": 371044733},
+        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00060.athdf", "id": "1dvXwL7bcd90QyFotZtxzXrIZNmMbf7Fy", "size": 373606887},
+        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00065.athdf", "id": "1jMv4_O5k0sjkSnNJ_5JS7omp-NxV3OjC", "size": 374851500},
+        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00070.athdf", "id": "1maah6BkxI8zND3AQ94kiiw7r2pLCHCfI", "size": 375705241},
+        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00075.athdf", "id": "1vbNHAHO4blSeBVsegNoivMoNAiKR3J3T", "size": 375350537},
+        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00080.athdf", "id": "1nwECYDvmb_dtTAwEh7ctPuM70SLvbZPB", "size": 375557372},
+        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00085.athdf", "id": "1Rlfid4WZgNgkhZ2Uygx_W7wUKHkKkCgQ", "size": 373956942},
+        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00090.athdf", "id": "1I3iE13366ZUcIZwR4dZPCQTh84sfA2dj", "size": 374185008},
+        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00095.athdf", "id": "16W1DW9E6msRgWYqPo-SViXJBSodrFNpq", "size": 374221729},
+        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00100.athdf", "id": "1T-cOmjWbHLmXlpZY3Mpdu7n8hkP-Yy9A", "size": 372337159},
+        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00105.athdf", "id": "1jMaatXvfodiPH3hZqN0MIcoHLy1IjyVA", "size": 372127454},
+        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00110.athdf", "id": "1ISfGzRsmdbk9iZ49LhkL6jZ0X5R8hzNx", "size": 369910524},
+        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00115.athdf", "id": "1pM4BU578GJOeKqO90XhWzjMYKw_F2D_d", "size": 368594373},
+        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00120.athdf", "id": "1hv7F4t7PMLZ2FAjOU07avwHybzVesAFm", "size": 367276056},
+        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00125.athdf", "id": "1kFdgyi5h2yDmmkbIMh0ARe1I059aQsoG", "size": 364414016},
+        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00130.athdf", "id": "1Pp4c2cryFv2u1wBrIFnF_cRGTrYDX2hp", "size": 361981093},
+        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00135.athdf", "id": "1XL6W9P2hDxEkqR46UZscWGqJGkouS6rG", "size": 358541031},
+        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00140.athdf", "id": "1b8qY6GiEeKQSarW_Q_brH9Q9C-owF8Gh", "size": 356593591}
+      ],
+      "output": {
+        "path": "Example/Star_Formation/Output",
+        "unzip_to": "Example/Star_Formation",
+        "size": 41460628,
+        "sha256": "abf207d6ed5b95f526279b7c625fc1a70783f01a13ddadf2bc3e70290662ee6c",
+        "parts": [
+          {"id": "14pbmqbBxbwC5kEfbNqg4PARetJLy2zb5", "size": 6800000},
+          {"id": "1w5No9PZ4Ehcrgl0UWLpVRsGuGbYLQTy8", "size": 6800000},
+          {"id": "1lhhDBDWvLExtkXbq-ucIeQvpnUrOB3DU", "size": 6800000},
+          {"id": "1Y4jOwFGD1Vicyw_-BLVj0knifQ0wXjvI", "size": 6800000},
+          {"id": "1SbDlAc5YF93WuShhzAtC1eZK1j6zBQv9", "size": 6800000},
+          {"id": "1gRS_Ll-lDebrLbFUUp1f9qIajLYAkpze", "size": 6800000},
+          {"id": "1eWqTuI6xJ_uR-hsqq_mLC5FHtsO4ndZW", "size": 660628}
+        ]
+      }
+    },
     "stromgren": {
-      "description": "Strömgren ionization front: one trimmed SWIFT/CHIMES snapshot and the precomputed VDB, so the .blend renders without running the backend",
+      "title": "Strömgren ionisation front",
+      "description": "An ionisation front expanding into gas, from SWIFT with CHIMES chemistry. Each glass shell is one nitrogen ion.",
       "viewer": {
         "path": "Example/Stromgren_Ionization_Front/Viewer",
         "unzip_to": "Example/Stromgren_Ionization_Front",
-        "size": 6690349,
-        "sha256": "505a88e12ba87e27afeadd111fe0b02b72b531b73f958393607253abcf84724c",
+        "size": 6751287,
+        "sha256": "65be930b6471be5047929eea710afec6c947210d3df74da3519ce19b633e6a0e",
         "parts": [
-          {"id": "12OmRoF4huZF93Z8FROO6pN34aOOFgsAE", "size": 6690349}
+          {"id": "1FotISNPHxqRzvqs9N9EcU92kmAUtI-Zk", "size": 6751287}
         ]
       },
       "files": [
@@ -18,16 +132,17 @@
       ]
     },
     "planet_impact": {
-      "description": "Planet impact: 300 SPH snapshots (demo_impact_n50_0000-0299.hdf5)",
+      "title": "Planet Impact",
+      "description": "A giant impact between two planets, from SWIFT, 0 to 5.8 hours. Molten and solid surface, vapour, spray and debris, coloured by temperature.",
       "viewer": {
         "path": "Example/Planet_Impact/Viewer",
         "unzip_to": "Example/Planet_Impact",
-        "size": 18539895,
-        "sha256": "d4b3ccc05ab0005739c9a9efcde651dbef88a06d9d4b3eec49c076feb5a4f77a",
+        "size": 18580441,
+        "sha256": "f86633b5e523bf88932564c2bc1443a669677ff67afd98e9163ac6a2ecaf3ce0",
         "parts": [
-          {"id": "1Y37Y5efMDxeX0RLqU8k3B1E9BroxhMdj", "size": 6800000},
-          {"id": "15Jtn6ugBUhPVJgHcEZ4WCrBQCq_xdxO4", "size": 6800000},
-          {"id": "1yDNSLGe4c-N1ueEjrtye8H-_lKHjkzAF", "size": 4939895}
+          {"id": "1M9fYsf1rDZj8lfFV7-cxSAmxY61wBAId", "size": 6800000},
+          {"id": "1Zc8sYw--0jvlJ1ZLqHCXvNt-YsdfFQzw", "size": 6800000},
+          {"id": "1v2kvwynfltqGDxDhI4cMk4Fsy87JN_uK", "size": 4980441}
         ]
       },
       "files": [
@@ -331,60 +446,281 @@
         {"path": "Example/Planet_Impact/Data/demo_impact_n50_0297.hdf5", "id": "1KQFmKXjyi0GV0EICncKxnkG9h9Qqk7Rg", "size": 12907738},
         {"path": "Example/Planet_Impact/Data/demo_impact_n50_0298.hdf5", "id": "1wl__5XQ4t2BTHFYdw8TScjtg-YzoQoiV", "size": 12907850},
         {"path": "Example/Planet_Impact/Data/demo_impact_n50_0299.hdf5", "id": "1p1leV74VEMFzMi4UzhhpKWHs07p1ULjd", "size": 12907750}
-      ]
-    },
-    "star_formation": {
-      "description": "Star formation: 29 Athena++ AMR snapshots (every 5th, 00000-00140) with density, velocity and B field",
-      "viewer": {
-        "path": "Example/Star_Formation/Viewer",
-        "unzip_to": "Example/Star_Formation",
-        "size": 75675750,
-        "sha256": "997d04b60b06ae118a442d8d3b23282b063f9c111c8a6ea649e48eb12cbf6f39",
+      ],
+      "output": {
+        "path": "Example/Planet_Impact/Output",
+        "unzip_to": "Example/Planet_Impact",
+        "size": 31474464,
+        "sha256": "7fadf3ff1144c7b0df68c70031f9763269852ab3887dbdc9f4174d3c07d55be3",
         "parts": [
-          {"id": "1EnQjejRX6MClFWFnWXqBE4L0OuS6eKjj", "size": 6800000},
-          {"id": "18-sd9cpBORvLDS7aZFxlLYdFsIFeLhcO", "size": 6800000},
-          {"id": "1AI6DjPa3079jaU3w6EMwPdTE8bLKGqqW", "size": 6800000},
-          {"id": "15dadzh7OXb3BzO6JKkmE1aqfGI7F_8Yf", "size": 6800000},
-          {"id": "13mUpgKga0Ke2I7sJ8aH67koP4wx7Cx9e", "size": 6800000},
-          {"id": "144EkdpWDAbP0SFYfEForjysg4HfSRaM7", "size": 6800000},
-          {"id": "1CtD5KzYEPNbO8mSKiz0kawDSx9v2xuuY", "size": 6800000},
-          {"id": "10ok0CTi8LzKX3if3wjr9d5MR_2ucA9B9", "size": 6800000},
-          {"id": "18B9jwiJQ_-iHHQjiuKGZEPuF3HV8Ercf", "size": 6800000},
-          {"id": "1RNaARv2IFx-sks9xPgV5zZDnfTosIh4d", "size": 6800000},
-          {"id": "1T6cmULsd9ZKjXFhNGbG-t-n0O-Xi_-jf", "size": 6800000},
-          {"id": "18CO9jBIYTH8sXd3Yib86wS9YsWG_M_LD", "size": 875750}
+          {"id": "15V2BpBghYujwjZUy-Shr2EDsjB7HuEht", "size": 6800000},
+          {"id": "1Ci2j8hiA05MFGqm6bozogibzPOUzo-ER", "size": 6800000},
+          {"id": "1d70YYYXwzklZW7J_lchd61QXdKTTVJg-", "size": 6800000},
+          {"id": "1J26CxLW_RLGaUegLsuUT-okPbYIrzK5P", "size": 6800000},
+          {"id": "1RfoyyVl88nSc6DsXn3__oOYNPPAJQFlK", "size": 4274464}
+        ]
+      }
+    },
+    "cosmology": {
+      "title": "Cosmological structure",
+      "description": "A small piece of the universe, 32 Mpc/h wide: gas gathers into sheets, filaments and halos.",
+      "credit": "Data: yt project sample data (enzo_tiny_cosmology), Enzo",
+      "archive": {
+        "url": "https://yt-project.org/data/enzo_tiny_cosmology.tar.gz",
+        "size": 438589126,
+        "sha256": "91b04e443dfdafc2de234d7bb6f7ab4a0a970ec43e6ff5c59e0c9ded8fa41fa9",
+        "folder": "enzo_tiny_cosmology",
+        "members": ["DD????/*"],
+        "unzip_to": "Example/Cosmology/Data"
+      },
+      "viewer": {
+        "path": "Example/Cosmology/Viewer",
+        "unzip_to": "Example/Cosmology",
+        "size": 12415298,
+        "sha256": "528cfa953ed14f7ab71bf6fcd736f512604c93a7c586ac6c3bb30ab850726fa0",
+        "parts": [
+          {"id": "16RFvAxkFSmnu3QocBw1K2quR7xM5ZXJ0", "size": 6800000},
+          {"id": "1cE2NgravBCTUucaVBXg72J4MYK8_lzAm", "size": 5615298}
+        ]
+      },
+      "output": {
+        "path": "Example/Cosmology/Output",
+        "unzip_to": "Example/Cosmology",
+        "size": 1852374,
+        "sha256": "15bf8aeb3414d1c75dfc4cd3f6529c5f7316de13abdf55a9d76ea8f839639c51",
+        "parts": [
+          {"id": "1zQ5Y4ENVj2scd1Iq4ik-zh_T4rhGoyPA", "size": 1852374}
         ]
       },
       "files": [
-        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00000.athdf", "id": "1F79l3dfDauTr1c9VFijG4hidmG3iCphR", "size": 222628946},
-        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00005.athdf", "id": "1Ter-MUUQqkvI1TlfyiNrADosqFTFaCZF", "size": 111807087},
-        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00010.athdf", "id": "13cR8Q3e4Didfo1m6rRzeMWpmwBJqNXIQ", "size": 111905719},
-        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00015.athdf", "id": "1j18nvc_nGH_XBgNw8_7T0RNa-GFlX28A", "size": 111676020},
-        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00020.athdf", "id": "167j1clO-z_DEZOTc9r1PnSLo595d9AGk", "size": 111584937},
-        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00025.athdf", "id": "1Fqkx18aF05Qa2Qu5v04BVNCu-DN4wDKF", "size": 137870208},
-        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00030.athdf", "id": "1R0k-hG79KCx8eK1Zx3shY5oW_PuecJTk", "size": 188946547},
-        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00035.athdf", "id": "1yXboBIQIjPe7CNPK84rtmY2vPIhT-Txa", "size": 522924638},
-        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00040.athdf", "id": "1yOFdIba-QTrW-gdJUC4cKYQVHXvgzRCC", "size": 456639121},
-        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00045.athdf", "id": "1pE1ijeoY9efNunVndkl9owd6gJSY6wpa", "size": 367013469},
-        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00050.athdf", "id": "1LhIr8AVlofE5pAnNEIZwNgSRfErJIz2_", "size": 368809360},
-        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00055.athdf", "id": "1Mz2BNK19Ymow4YUsz3mGurHWw8Hvb72a", "size": 371044733},
-        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00060.athdf", "id": "1dvXwL7bcd90QyFotZtxzXrIZNmMbf7Fy", "size": 373606887},
-        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00065.athdf", "id": "1jMv4_O5k0sjkSnNJ_5JS7omp-NxV3OjC", "size": 374851500},
-        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00070.athdf", "id": "1maah6BkxI8zND3AQ94kiiw7r2pLCHCfI", "size": 375705241},
-        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00075.athdf", "id": "1vbNHAHO4blSeBVsegNoivMoNAiKR3J3T", "size": 375350537},
-        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00080.athdf", "id": "1nwECYDvmb_dtTAwEh7ctPuM70SLvbZPB", "size": 375557372},
-        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00085.athdf", "id": "1Rlfid4WZgNgkhZ2Uygx_W7wUKHkKkCgQ", "size": 373956942},
-        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00090.athdf", "id": "1I3iE13366ZUcIZwR4dZPCQTh84sfA2dj", "size": 374185008},
-        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00095.athdf", "id": "16W1DW9E6msRgWYqPo-SViXJBSodrFNpq", "size": 374221729},
-        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00100.athdf", "id": "1T-cOmjWbHLmXlpZY3Mpdu7n8hkP-Yy9A", "size": 372337159},
-        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00105.athdf", "id": "1jMaatXvfodiPH3hZqN0MIcoHLy1IjyVA", "size": 372127454},
-        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00110.athdf", "id": "1ISfGzRsmdbk9iZ49LhkL6jZ0X5R8hzNx", "size": 369910524},
-        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00115.athdf", "id": "1pM4BU578GJOeKqO90XhWzjMYKw_F2D_d", "size": 368594373},
-        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00120.athdf", "id": "1hv7F4t7PMLZ2FAjOU07avwHybzVesAFm", "size": 367276056},
-        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00125.athdf", "id": "1kFdgyi5h2yDmmkbIMh0ARe1I059aQsoG", "size": 364414016},
-        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00130.athdf", "id": "1Pp4c2cryFv2u1wBrIFnF_cRGTrYDX2hp", "size": 361981093},
-        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00135.athdf", "id": "1XL6W9P2hDxEkqR46UZscWGqJGkouS6rG", "size": 358541031},
-        {"path": "Example/Star_Formation/Data/DiskForm.hydro.00140.athdf", "id": "1b8qY6GiEeKQSarW_Q_brH9Q9C-owF8Gh", "size": 356593591}
+        {"path": "Example/Cosmology/README.md", "id": "1hGYzaRr-KW_818YTTglWqzwqifRabLqn", "size": 1295, "settings": true},
+        {"path": "Example/Cosmology/pipeline.json", "id": "1331bZbz9X2YL4NBmqv7tQ-g8Yiko2YqI", "size": 951, "settings": true},
+        {"path": "Example/Cosmology/blender.json", "id": "1XOodby0kqxx4iww6jZkc5GBYS0AiSYHI", "size": 927, "settings": true},
+        {"path": "Example/Cosmology/Data/README.md", "id": "1DUvPXw8iSn7ivA1EC4hQSKCiiYcANjEK", "size": 336, "settings": true}
+      ]
+    },
+    "isolated_galaxy": {
+      "title": "Isolated galaxy",
+      "description": "A single disc galaxy with the gas that flows in and out around it.",
+      "credit": "Data: yt project sample data (IsolatedGalaxy), Enzo",
+      "archive": {
+        "url": "https://yt-project.org/data/IsolatedGalaxy.tar.gz",
+        "size": 305378625,
+        "sha256": "fc081bd4420efd02f7ba2db7eaf4bff0299d5cc4da93436be55a30c219daaf18",
+        "folder": "IsolatedGalaxy",
+        "members": ["galaxy0030/*"],
+        "unzip_to": "Example/Isolated_Galaxy/Data"
+      },
+      "viewer": {
+        "path": "Example/Isolated_Galaxy/Viewer",
+        "unzip_to": "Example/Isolated_Galaxy",
+        "size": 2560834,
+        "sha256": "cfaa8cb7e9ce42a350b6dc589d0e850efc61ab558791577ba251051a5d1a4e26",
+        "parts": [
+          {"id": "1Z5X3LulvFFrRek4mGz2bOrzCcekyFkhw", "size": 2560834}
+        ]
+      },
+      "output": {
+        "path": "Example/Isolated_Galaxy/Output",
+        "unzip_to": "Example/Isolated_Galaxy",
+        "size": 14381651,
+        "sha256": "a8b8ac919943f898e1b5ab6cc257fef7637fd7b6d8d3fa0a286793abe7270d8b",
+        "parts": [
+          {"id": "1P9qvF7-xZKQz7oT_4xdAsNn-Lh6ujNW1", "size": 6800000},
+          {"id": "1XzFnIBRlXforTAaL7NL12BUClD2DnchS", "size": 6800000},
+          {"id": "1eVuGQGzW6fOvcB2LTQ-VpniNWQe2uJ3q", "size": 781651}
+        ]
+      },
+      "files": [
+        {"path": "Example/Isolated_Galaxy/README.md", "id": "1CkRMK20KkGmGctLd4fl8VBOX0kYMWsVW", "size": 1259, "settings": true},
+        {"path": "Example/Isolated_Galaxy/pipeline.json", "id": "1qY7P-jveWkROzXsy564PD_i6ZpdSichZ", "size": 820, "settings": true},
+        {"path": "Example/Isolated_Galaxy/blender.json", "id": "1oCLjWgFc1_USHbrQ7BV6RcTrgT7qvWDD", "size": 1038, "settings": true},
+        {"path": "Example/Isolated_Galaxy/Data/README.md", "id": "1G2gEA9ePPWoyGuUS7BN9bkaCKgHvzB24", "size": 332, "settings": true}
+      ]
+    },
+    "gas_sloshing": {
+      "title": "Sloshing gas in a galaxy cluster",
+      "description": "The hot gas of a galaxy cluster is disturbed and sloshes around in the cluster core.",
+      "credit": "Data: yt project sample data (GasSloshingLowRes), FLASH",
+      "archive": {
+        "url": "https://yt-project.org/data/GasSloshingLowRes.tar.gz",
+        "size": 1062612868,
+        "sha256": "1eb53d8c0b90e2ebb95aee129046bd230f5296347c90a44558b6f2bdb79951ed",
+        "folder": "GasSloshingLowRes",
+        "members": ["*plt_cnt_0[0-9]00"],
+        "unzip_to": "Example/Gas_Sloshing/Data"
+      },
+      "viewer": {
+        "path": "Example/Gas_Sloshing/Viewer",
+        "unzip_to": "Example/Gas_Sloshing",
+        "size": 3954956,
+        "sha256": "34dfc3abb549d81d9b20d59754d271ddf9f9e809d061ec98d10ad177b38a2b7d",
+        "parts": [
+          {"id": "1DuJSKkkJZVz7l6XAc3A3W-xCXE4xEpmG", "size": 3954956}
+        ]
+      },
+      "output": {
+        "path": "Example/Gas_Sloshing/Output",
+        "unzip_to": "Example/Gas_Sloshing",
+        "size": 1786026,
+        "sha256": "5ab222a0a3285c41cb0e6200edf0d41d73da5062a15555c5c1cb5cf57764d24e",
+        "parts": [
+          {"id": "19FdHKotCcqGWFi1vhBxuCKASPMxJf83w", "size": 1786026}
+        ]
+      },
+      "files": [
+        {"path": "Example/Gas_Sloshing/README.md", "id": "15WlGBHyCEYoBeYGbNRCkeCP8MeQa2Jw7", "size": 1299, "settings": true},
+        {"path": "Example/Gas_Sloshing/pipeline.json", "id": "1ZgTcNqFrh3IgqGSpogG3wx8ITZFfPqFr", "size": 848, "settings": true},
+        {"path": "Example/Gas_Sloshing/blender.json", "id": "1QPfYhEt0dxPSAWBf10uIv0FmZptDXYwi", "size": 931, "settings": true},
+        {"path": "Example/Gas_Sloshing/Data/README.md", "id": "1ybGAanjKjzxVGDPRtdAawxzaYds23FmV", "size": 336, "settings": true}
+      ]
+    },
+    "two_spheres": {
+      "title": "Two collapsing spheres",
+      "description": "Two gas spheres side by side, each collapsing under its own gravity.",
+      "credit": "Data: yt project sample data (ActiveParticleTwoSphere), Enzo",
+      "archive": {
+        "url": "https://yt-project.org/data/ActiveParticleTwoSphere.tar.gz",
+        "size": 23409444,
+        "sha256": "7b056da9180417c9339bb5c3b98f5dfa5ac33f2f6c2a0d5b70c624a41dd60d4e",
+        "folder": "ActiveParticleTwoSphere",
+        "members": ["DD????/*"],
+        "unzip_to": "Example/Two_Spheres/Data"
+      },
+      "viewer": {
+        "path": "Example/Two_Spheres/Viewer",
+        "unzip_to": "Example/Two_Spheres",
+        "size": 144715,
+        "sha256": "f79a019f992fcbe9416c02f66191f9e915d7ab5e9546127ab308ac08f247375b",
+        "parts": [
+          {"id": "1t3NIw8Smliy5GPlSu4Jj3PTe4DhiW-ql", "size": 144715}
+        ]
+      },
+      "output": {
+        "path": "Example/Two_Spheres/Output",
+        "unzip_to": "Example/Two_Spheres",
+        "size": 124099,
+        "sha256": "4782e2244549701d35547df46c130befae317a6e022a405d4642e61734000e2b",
+        "parts": [
+          {"id": "1iyQXgC_WzkFX9z_1cwsHtdIN1Pwlr6CT", "size": 124099}
+        ]
+      },
+      "files": [
+        {"path": "Example/Two_Spheres/README.md", "id": "1UxmjNilA_V8Z9jgxh5yRc52fICdNaaZI", "size": 1282, "settings": true},
+        {"path": "Example/Two_Spheres/pipeline.json", "id": "10axzeuYAxNIVkfI7XtljuhtOPbczcFBi", "size": 811, "settings": true},
+        {"path": "Example/Two_Spheres/blender.json", "id": "1aNHLmngyVxfhK39-oFkCmLgOvdPRQVWL", "size": 905, "settings": true},
+        {"path": "Example/Two_Spheres/Data/README.md", "id": "15VptJiUC41IGugHMct1wLhILXtOC1QGl", "size": 346, "settings": true}
+      ]
+    },
+    "turbulent_box": {
+      "title": "Turbulent gas",
+      "description": "A box of turbulent gas: filaments and the dense clumps where they meet.",
+      "credit": "Data: yt project sample data (TurbBoxLowRes), Orion2",
+      "archive": {
+        "url": "https://yt-project.org/data/TurbBoxLowRes.tar.gz",
+        "size": 92302735,
+        "sha256": "96b9e08dcf007bd4410ed98f9252aad33138515b8e83f4168f4f7bcda5e5bc27",
+        "folder": "",
+        "members": ["*.hdf5"],
+        "unzip_to": "Example/Turbulent_Box/Data"
+      },
+      "viewer": {
+        "path": "Example/Turbulent_Box/Viewer",
+        "unzip_to": "Example/Turbulent_Box",
+        "size": 943845,
+        "sha256": "e960183bc416b71b85cf93c0939abd1bbf3bcc9ecf412af217539efebd9bb63a",
+        "parts": [
+          {"id": "1ypLrMgoGde-nL_90H9u761LsrUxqYLUy", "size": 943845}
+        ]
+      },
+      "output": {
+        "path": "Example/Turbulent_Box/Output",
+        "unzip_to": "Example/Turbulent_Box",
+        "size": 4617127,
+        "sha256": "82cc134b74f0945e134d68b92df1222bb2fb8dff735c8d41dc71919f833d6951",
+        "parts": [
+          {"id": "1FiL6_1NVDWFlBZSHgUAvs7c2c7dLyCip", "size": 4617127}
+        ]
+      },
+      "files": [
+        {"path": "Example/Turbulent_Box/README.md", "id": "1eeos2N2VkJOr4-wRCiE3FApcxVt75hNz", "size": 1262, "settings": true},
+        {"path": "Example/Turbulent_Box/pipeline.json", "id": "1OcU-iBAdktFB4faEteQjeKivlR_vts9g", "size": 799, "settings": true},
+        {"path": "Example/Turbulent_Box/blender.json", "id": "1Wfd62WZkIIeFTkTpgG_EsayAbuH547Gz", "size": 899, "settings": true},
+        {"path": "Example/Turbulent_Box/Data/README.md", "id": "1JzsNIyoTmCPoKsK0BTXBiZ3qpQuiWVJ1", "size": 330, "settings": true}
+      ]
+    },
+    "shock_cloud": {
+      "title": "Shock hitting a cloud",
+      "description": "A shock wave runs over a dense cloud and starts to strip gas from it.",
+      "credit": "Data: yt project sample data (ShockCloud), Athena",
+      "archive": {
+        "url": "https://yt-project.org/data/ShockCloud.tar.gz",
+        "size": 108954395,
+        "sha256": "5a41fe85c293b5714fa3fb989c7d905ed8b6cc92276c524ec786933081176027",
+        "folder": "ShockCloud",
+        "members": ["id?/*.vtk"],
+        "unzip_to": "Example/Shock_Cloud/Data"
+      },
+      "viewer": {
+        "path": "Example/Shock_Cloud/Viewer",
+        "unzip_to": "Example/Shock_Cloud",
+        "size": 613261,
+        "sha256": "e7a9c62262ca4aad248183d81cc196522ea29455985281dcc847262be1b54b86",
+        "parts": [
+          {"id": "1GIyLUITSQHSA6Z-mhvitrvOOAUVMlUo5", "size": 613261}
+        ]
+      },
+      "output": {
+        "path": "Example/Shock_Cloud/Output",
+        "unzip_to": "Example/Shock_Cloud",
+        "size": 3799824,
+        "sha256": "7df77ebf69885bab277cbb42c8537bf39b5d5d803e5e9af8dc13a9a6c9097bfb",
+        "parts": [
+          {"id": "1CkxWEtaisFgXWmOOTB5OnKfo8IfkQyA8", "size": 3799824}
+        ]
+      },
+      "files": [
+        {"path": "Example/Shock_Cloud/README.md", "id": "1hdZJj-je4DL6PLoXMgrwA7GxFK1_wQgC", "size": 1260, "settings": true},
+        {"path": "Example/Shock_Cloud/pipeline.json", "id": "1Seg2ibWAi4hgJjL9yAdTCCuOGn6FdcL6", "size": 834, "settings": true},
+        {"path": "Example/Shock_Cloud/blender.json", "id": "1R0ZiLEJs3ILNOlVA7PRWbAoKJX4H7iVt", "size": 913, "settings": true},
+        {"path": "Example/Shock_Cloud/Data/README.md", "id": "1HD2vU_kknIhQvUApeMbhXzBqSCcb3bq5", "size": 322, "settings": true}
+      ]
+    },
+    "sedov_blast": {
+      "title": "Sedov blast wave",
+      "description": "A point explosion in uniform gas, the classic Sedov-Taylor test. The shell sweeps up the gas and leaves a hot, thin interior.",
+      "credit": "Data: yt project sample data (Sedov3D), FLASH",
+      "archive": {
+        "url": "https://yt-project.org/data/Sedov3D.tar.gz",
+        "size": 39033455,
+        "sha256": "4e3220744024333293c707bafe64706d325e1f6ee0914bee4be78c3b48d3f97e",
+        "folder": "Sedov_3d",
+        "members": ["sedov_hdf5_chk_*"],
+        "unzip_to": "Example/Sedov_Blast/Data"
+      },
+      "viewer": {
+        "path": "Example/Sedov_Blast/Viewer",
+        "unzip_to": "Example/Sedov_Blast",
+        "size": 282938,
+        "sha256": "ab456522f8342c85950a2fa9b24762b81dcc13cb34aa76277741209dcecf8100",
+        "parts": [
+          {"id": "1tGTeLcC15b30WhS5UTvG-yQf3xJlGecF", "size": 282938}
+        ]
+      },
+      "output": {
+        "path": "Example/Sedov_Blast/Output",
+        "unzip_to": "Example/Sedov_Blast",
+        "size": 817053,
+        "sha256": "467d12c81b66d7d6a344303bb6d5424ae7f4874a23e6bfbacf7086eca71daf4b",
+        "parts": [
+          {"id": "17M4v9LtBnESkmzdogBOFHT26yOrYxoPP", "size": 817053}
+        ]
+      },
+      "files": [
+        {"path": "Example/Sedov_Blast/README.md", "id": "1fCWt7naj4nS345Yk0Ug3L3k1bRI90m4K", "size": 1303, "settings": true},
+        {"path": "Example/Sedov_Blast/pipeline.json", "id": "1F-PUvOGCGGikyZrOsKRusuVcyvlSupw7", "size": 808, "settings": true},
+        {"path": "Example/Sedov_Blast/blender.json", "id": "1Ow0IAKRj5kI8OHHCOchLCwZkJl_3f9tP", "size": 959, "settings": true},
+        {"path": "Example/Sedov_Blast/Data/README.md", "id": "1Sm1c9IG2VFeffcqZ6O_3L89RScDOakqM", "size": 315, "settings": true}
       ]
     }
   }

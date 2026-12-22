@@ -21,7 +21,7 @@ Run from inside a `.blend` (Run Script), `blender_scene.py` finds the clone two 
 ## `blender_scene.py`
 
 A thin wrapper of about 70 lines and the same file for every example; the `.blend` files hold a copy
-in their Scripting tab (`Example/build_example_blends.py` refreshes the copies). It only finds the
+in their Scripting tab (`Tools/build_example_blends.py` refreshes the copies). It only finds the
 clone, parses `[settings file] [--set key=value ...] [--describe]`, and calls `blender/scene.py`.
 
 ## `blender/scene.py`

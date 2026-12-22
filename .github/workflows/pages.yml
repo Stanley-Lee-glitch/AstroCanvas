@@ -23,14 +23,11 @@ jobs:
       - run: pip install mkdocs mkdocs-material
       # Interactive viewers: they live in the AstroCanvas Google Drive folder, not in git.
       # Download them, then copy them into the site, so they open at <site>/viewer/<name>/.
-      - run: python Tools/get_example_data.py all --viewer-only
+      # The list is Tools/example_data.json: an example added there appears on the site by itself.
+      - run: python Tools/get_example_data.py all --viewer-only --site Documentation
       - run: |
-          mkdir -p Documentation/viewer
-          cp -r Example/Star_Formation/Viewer             Documentation/viewer/star-formation
           mkdir -p Documentation/viewer/star-formation-bfield   # old link: the B field is now a toggle in star-formation
           printf '<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=../star-formation/index.html?bfield=1"><a href="../star-formation/index.html?bfield=1">Star Formation viewer with field lines</a>\n' > Documentation/viewer/star-formation-bfield/index.html
-          cp -r Example/Stromgren_Ionization_Front/Viewer Documentation/viewer/stromgren
-          cp -r Example/Planet_Impact/Viewer              Documentation/viewer/planet-impact
       - run: mkdocs build --strict -d site
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

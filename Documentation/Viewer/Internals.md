@@ -95,8 +95,9 @@ Blender's `"view": "track"` camera reads the same track, so the viewer and the r
 
 ## Publishing and recording
 
-The example viewers are not in git; they live in the AstroCanvas Drive folder. The docs site
-downloads them when it builds (`.github/workflows/pages.yml`). After rebuilding one,
+The examples and their viewers are not in git; they live in the AstroCanvas Drive folder. The docs site
+downloads them when it builds and lists them on the [viewers page](../Viewers.md) (`.github/workflows/pages.yml`,
+`get_example_data.py all --viewer-only --site Documentation`). After rebuilding one,
 `python Tools/get_example_data.py --pack-viewer star_formation` zips it into parts under 7 MB and
 prints what to upload and which ids and checksums to put in `Tools/example_data.json`.
 

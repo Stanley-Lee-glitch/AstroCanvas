@@ -49,15 +49,20 @@ def _snapshot_sort_key(name: str):
 def collect_snapshot_files(input_dir: str, patterns: Optional[Union[str, List[str]]] = None) -> List[str]:
     """
     Snapshot files in a directory that match the glob ``patterns`` (default: *.athdf, *.hdf5,
-    *.h5), sorted by their trailing integer (if present) or by file name otherwise.
+    *.h5), sorted by their trailing integer (if present) or by file name otherwise. A pattern with
+    a "/" looks in subfolders, for codes that write one folder per snapshot (Enzo: "DD????/DD????").
     """
     import fnmatch
+    import glob
     if not os.path.isdir(input_dir):
         raise FileNotFoundError(f"Snapshot directory does not exist: {input_dir}")
     patterns = ["*.athdf", "*.hdf5", "*.h5"] if patterns is None else patterns
     patterns = [patterns] if isinstance(patterns, str) else patterns
     names = sorted(n for n in os.listdir(input_dir) if os.path.isfile(os.path.join(input_dir, n)))
     found = [os.path.join(input_dir, n) for n in names if any(fnmatch.fnmatch(n, p) for p in patterns)]
+    for p in patterns:
+        if "/" in p:
+            found += [f for f in glob.glob(os.path.join(glob.escape(input_dir), p)) if os.path.isfile(f) and f not in found]
     found.sort(key=lambda path: _snapshot_sort_key(os.path.basename(path)))
     if found:
         logger.info(f"Discovered {len(found)} snapshot files in '{input_dir}':")

@@ -1,15 +1,47 @@
 # Examples
 
-Each folder in `Example/` is a complete project: its two JSON files, a notebook that walks through
-it, a `.blend` that runs the shared Blender script, and a `run.sh` that does everything in one (Slurm)
-job. Download the data first with `python Tools/get_example_data.py <name>` (see
-[Getting started](Getting_started.md#4-get-example-data)).
+Each example is a folder with its settings, its snapshots, some backend output and its web viewer. The folders live in
+the public [AstroCanvas data](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing)
+Google Drive folder, not in git. One command puts them into `Example/` of your clone:
+
+```bash
+python Tools/get_example_data.py sedov_blast          # one example, ready to run
+python Tools/get_example_data.py all --settings-only  # only the settings, notebooks and scripts of all of them
+```
+
+(More options in [Getting started](Getting_started.md#4-get-example-data).) See them all running in the
+[interactive viewers](Viewers.md).
+
+## The three full examples
+
+These come with a notebook that walks through the example, a `.blend` that runs the shared Blender script, and a
+`run.sh` that does everything in one (Slurm) job.
 
 | Example | Input | Shows | Size |
 |---|---|---|---|
 | [Star Formation](#star-formation) | Athena++ AMR, 29 snapshots | one VDB per AMR level, Gaussian density bands, a camera that follows the collapsing core, magnetic field lines | 8.8 GB |
 | [Strömgren ionisation front](#stromgren-ionisation-front) | SWIFT SPH with CHIMES chemistry, 1 snapshot | ion fractions deposited on a grid, glass-like shells (one per ion) | 90 MB |
 | [Planet Impact](#planet-impact) | SWIFT planetary SPH, 300 snapshots | material states from ANEOS tables, gas volume + surface mesh + debris fragments, a custom plugin | 3.6 GB |
+
+## Small examples from public datasets
+
+Each is one `pipeline.json` and one `blender.json`, a good start for data from the same kind of code. The snapshots are
+other people's public data, so they are downloaded from the [yt project's site](https://yt-project.org/data/) instead of
+our Drive folder. The Drive folder has the backend output of one snapshot and the full viewer.
+
+| Name | Shows | Code | Size |
+|---|---|---|---|
+| `sedov_blast` | a point explosion in uniform gas, 4 snapshots | FLASH | 40 MB |
+| `two_spheres` | two gas spheres collapsing, 12 snapshots | Enzo | 24 MB |
+| `turbulent_box` | filaments and clumps in turbulent gas, 1 snapshot | Orion2 | 98 MB |
+| `shock_cloud` | a shock hitting a dense cloud | Athena | 113 MB |
+| `gas_sloshing` | hot gas sloshing in a galaxy cluster, 7 snapshots | FLASH | 1.1 GB |
+| `isolated_galaxy` | a disc galaxy and the gas around it, 1 snapshot | Enzo | 322 MB |
+| `cosmology` | the cosmic web forming, 47 snapshots | Enzo | 453 MB |
+
+The camera is automatic in all of them: `blender.json` sets none.
+
+## Running an example
 
 Every example runs the same two steps:
 
@@ -19,7 +51,7 @@ astrocanvas run pipeline.json                                              # 1. 
 blender -b --factory-startup --python ../../blender_scene.py -a -- blender.json   # 2. render
 ```
 
-or `bash run.sh` (`sbatch run.sh` on a cluster), which renders each frame as soon as the backend has
+For the three full examples, `bash run.sh` (`sbatch run.sh` on a cluster) does both and renders each frame as soon as the backend has
 written it. Its settings are environment variables listed at the top of each `run.sh`
 (`FRAME_START`, `FRAME_END`, `SKIP_BACKEND=1`, `BLENDER_SET="key=value ..."`, ...).
 
@@ -121,12 +153,28 @@ The plugin is explained line by line in [Plugins](Pipeline/Plugins.md#a-full-exa
 
 ## Notebooks
 
-Each example's notebook (`Star_Formation.ipynb`, `Stromgren_Ionization_Front.ipynb`,
+The notebook of each full example (`Star_Formation.ipynb`, `Stromgren_Ionization_Front.ipynb`,
 `Planet_Impact.ipynb`) runs the same steps cell by cell, shows intermediate results, and opens the web
 viewer in its last cell.
 
 ## Rebuilding the `.blend` files
 
 Each `.blend` holds no data, only a copy of `blender_scene.py` in its Scripting tab. After editing
-`blender_scene.py`, run `python Example/build_example_blends.py` (needs `pip install bpy==4.2.0`) so the
+`blender_scene.py`, run `python Tools/build_example_blends.py` (needs `pip install bpy==4.2.0`) so the
 copies match. `--check` only reports differences.
+
+## Adding an example
+
+1. Make `Example/<Name>/` with `pipeline.json`, `blender.json` and a short `README.md`, and run it with both
+   `export.blender` and `export.viewer` enabled. Add a `preview.jpg` (640 pixels wide) to its `Viewer/`.
+2. Add an entry to `Tools/example_data.json`: `title`, `description` and `credit` (the text on the
+   [viewers page](Viewers.md)), and the `viewer` and `output` folders. Snapshots that are published elsewhere go under
+   `archive` (address, size, sha256), so they are downloaded from their own site.
+3. `python Tools/get_example_data.py --pack-viewer <name>` and `--pack-output <name>` zip the two folders and print what
+   to upload to Drive and what to write in the entry. List each settings file under `files` with `"settings": true`.
+
+The website needs nothing else: its build downloads every viewer in the list and adds it to the viewers page. The whole
+site has to stay under 1 GB, the limit of GitHub Pages.
+
+Settings kept in Drive have no git history. To change one, upload the new file and put its new id and size in
+`example_data.json`: that change is in git.
