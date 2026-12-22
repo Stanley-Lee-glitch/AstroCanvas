@@ -13,13 +13,13 @@ All files here are small previews (videos under 2 MB). The full data and outputs
 
 Athena++ AMR simulation of a collapsing cloud that forms a disk, 29 snapshots (0 to 140).
 Density is rendered as Gaussian bands; the camera frames the whole cloud, then flies in and follows the
-collapsing core (the **Auto camera**, same path as the Blender example's `VIEW=track`).
+collapsing core (**Moving camera** on the page, `"view": "track"` in `blender.json`).
 
 <video controls muted loop playsinline preload="metadata" width="100%" poster="../assets/gallery/star_formation_poster.jpg">
   <source src="../assets/gallery/star_formation.mp4" type="video/mp4">
   Your browser cannot play this video: <a href="../assets/gallery/star_formation.mp4">download it (MP4)</a>.
 </video>
-*Viewer: all 29 snapshots blended into one smooth collapse, with the Auto camera and the magnetic field lines on.*
+*Viewer: all 29 snapshots blended into one smooth collapse, with the moving camera and the magnetic field lines on.*
 
 ![Twelve Blender frames of the Star Formation example, from the round initial cloud to a disk](assets/gallery/star_formation_blender_frames.jpg)
 *Blender: twelve frames from snapshot 0 to 140. The cloud collapses and a hot (orange) disk forms at the core.*

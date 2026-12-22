@@ -144,6 +144,6 @@ export_sequence("Data", "Out", load_fn, write_fn, interp_field="density", worker
 ```
 
 `write_volume(data, stream, frame=None, fields=None, log=False, space=None, split=None,
-half_float=False, object_name=None, extra=None, units=None, core_field=None)`
+half_float=False, npz=False, vdb_file=True, object_name=None, extra=None, background=None, units=None, core_field=None)`
 writes a `GridBlock` or a `FieldHierarchy` and returns the sidecar paths
 (details: [Volume data](Volume_Data.md)).

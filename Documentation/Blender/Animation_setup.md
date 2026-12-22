@@ -10,7 +10,7 @@ Once backend data has been exported, the `blender/` modules turn it into animate
 
 ## Mesh animation
 
-### ```setup_mesh_animation(frames_data, object=None, scale=None, target_size=200, center=False, material=None) -> bpy.types.Object```
+### ```setup_mesh_animation(frames_data, object=None, scale=None, target_size=200, center=False, start_frame=0, end_frame=None, material=None) -> bpy.types.Object```
 
 Registers a frame-change handler that rebuilds one Blender mesh object from a time series of particle or surface frames.
 
@@ -22,6 +22,7 @@ Registers a frame-change handler that rebuilds one Blender mesh object from a ti
 | `target_size` | `200` | Used only when `scale` is `None`; auto-computes a scale from the first frame's extent. |
 | `center` | `False` | Recenter coordinates/vertices around their mean on each frame update. |
 | `material` | `None` | Optional material assigned to the object. |
+| `start_frame`, `end_frame` | `0`, `None` | Only show these frames. |
 
 ### Methodology
 
@@ -92,11 +93,11 @@ grids stay wide; set `zoom` or `views` there. Glass-shell volumes do not get an 
 
 ## Core-tracking camera
 
-For AMR level exports (a `volume` layer on data loaded with `layout: "levels"`), each level sidecar stores the
+For AMR level exports (a `volume` object on data loaded with `layout: "levels"`), each level sidecar stores the
 position of the densest gas (`extra["core"]`, from `field_ops.find_core`). After the snapshot loop the pipeline turns
 those positions into one camera track for the whole run and writes it into `sequence.json` (`camera_track`, from
 `backend/calculate/camera_path.py`; plain Python, no Blender): the camera starts on the whole cloud and flies in to
-follow the core once it forms. Its settings are chosen from the data; the WebGL viewer's auto camera reads the same
+follow the core once it forms. Its settings are chosen from the data; the web page's **Moving camera** reads the same
 track, so both move the same way.
 
 ### ```read_camera_track(folder, override=None) -> dict``` (`astrocanvas.backend.calculate.camera_path`)
@@ -109,7 +110,7 @@ track, so both move the same way.
 Returns `{"form_value", "zoom_snapshots", "smooth_snapshots", "auto", "formed_frame", "frames": {frame: {"target", "progress"}}}`,
 where `progress` goes from 0 (looking at the box centre) to 1 (locked on the core), and `auto` lists the settings chosen from the data.
 
-### ```setup_core_tracking_camera(track, far=(165.0, (22.0, 48.0)), near=(2.6, (0.9, 1.6)), direction=(1.0, 0.75, 0.6), zoom=True, camera=None, fade_ratio=None) -> dict```
+### ```setup_core_tracking_camera(track, far=(165.0, (22.0, 48.0)), near=(2.6, (0.9, 1.6)), direction=(1.0, 0.75, 0.6), zoom=True, fade_ratio=0.3, camera=None) -> dict```
 
 Keyframes the scene camera (or `camera`) along a track `{frame: {"center", "progress"}}`. `far` and `near` are `(camera distance, (fade r0, fade r1))`
 before formation and once locked on (a track with its own `"distance"` per frame, like the automatic camera's, uses that instead); with `zoom=True` both are interpolated in log space while the camera locks on,
@@ -140,13 +141,15 @@ setup_volume_animation("Output", material=amr_level_band_material(bands, fade=(2
 
 ### ```import_field_lines(output_dir, object_name="B_lines", sets=None, frame_start=0, frames_per_snapshot=1.0, scale=None, radius_scale=1.0, resolution=6, strength=6.0, collection=None, name_prefix="BField", r_bands=None, min_separation=0.0, density=1.0, colors=None, opacity=1.0, fade=None, fade_center=(0, 0, 0), frame_fade=None) -> dict```
 
-One glowing tube object per line set that the pipeline wrote (the `field_lines` step writes one, `unified`) (a `lines` object of `pipeline.json`: `Output/B_lines/B_lines_NNNN.h5`). Blender only draws them. Returns `{set id: object}`.
+One glowing tube object per line set that the pipeline wrote with a `lines` object (`Output/B_lines/B_lines_NNNN.h5`). The `field_lines` step makes one set, `unified`. Blender only draws them. Returns `{set id: object}`.
 
 - **output_dir**, **object_name**: the pipeline's output folder and the `lines` object's name.
 - **sets**: set ids or names to import (default: all), or `{set id: {"radius", "bmin", "bmax"}}` to also set each set's look: tube radius as a fraction of the distance to the camera, so lines look equally thick at any zoom (default 0.0006), and |B| colour range (default the 5th–99th percentile over all frames).
 - **frame_start**, **frames_per_snapshot**: Blender frame of pipeline frame 0, and Blender frames between pipeline frames. The lines still move smoothly with 2, 4, ... frames per snapshot.
 - **scale**: Blender units per code unit. Default: the `export.space` rule of the pipeline run, stored in the files, so the lines line up with the run's volumes.
 - **radius_scale**, **resolution**, **strength**: tube thickness factor, tube sides, emission strength.
+- **colors**, **opacity**, **fade**, **fade_center**, **frame_fade**: the look of the web page: colour stops over log |B|, opacity, and the soft sphere outside which lines disappear.
+- **r_bands**, **min_separation**, **density**: which lines to draw: ranges of line scale, the smallest gap between lines, and the share of lines kept. The page's export writes them so that Blender draws the lines the page showed.
 
 ### Methodology
 

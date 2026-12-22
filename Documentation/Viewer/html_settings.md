@@ -44,6 +44,7 @@ something. (`data.json` there describes the data: rebuild it rather than edit it
 | `impact.vapour_density`, `impact.vapour_emission` | the `glow_gas` material's vapour density, and that x its `glow` | vapour opacity and glow: a number, or `[[hours, value], ...]` over time, linear in between |
 | `impact.spray_density` | the `glow_gas` material's spray density | how much denser spray looks than vapour |
 | `sliders` | none | page-only sliders (quality, fade radius, edge highlight, line width, ...). Written by the export |
+| `bands`, `shells`, `tone`, `fade`, `lines` | the Blender objects | make the page differ from Blender: the keys of the volume material, a list of `{field, color, gain, ...}`, the glass `tone` and `fade`, and a list of `{id, radius, bmin, bmax}` |
 
 For Planet Impact, the palette, surface glow and roughness, debris glow, gas densities and `SUN` lights come from the
 Blender part of the same `blender.json`, so a change there changes both. `html.impact` is only for making the page differ.
@@ -54,7 +55,7 @@ Blender part of the same `blender.json`, so a change there changes both. `html.i
 camera and snapshot, bands or shells with brightness, hidden ones left out, and everything else kept from the
 file the page loaded. Put it next to `pipeline.json`: Blender renders that view, and the page opens on it after
 the next build. With several snapshots, **Export blender.json (animation)** writes the moving camera over all
-snapshots instead.
+snapshots instead (not on Planet Impact pages). **Copy JSON** puts the same file on the clipboard.
 
 Three things have no Blender version, and the page says so when you export: edge highlight, the slice plane, and
 a moment between two snapshots (the nearest snapshot is used). Lighting stays simpler on the page than in
@@ -69,9 +70,24 @@ Cycles, so Planet Impact is close rather than identical.
 
 ## Controls
 
-Drag to orbit, right-drag to pan, scroll to zoom, W A S D Q E to fly. Space plays an animation,
-`C` toggles the auto camera, `B` the field lines. The side panel has the view presets and sliders for
-the look; they change the page only, until you save them with **Export blender.json**.
+| Input | Does |
+|---|---|
+| drag; right-drag or Shift-drag; scroll or pinch | orbit; pan; zoom |
+| W A S D Q E | fly |
+| Space | play or stop the animation |
+| `C` | **Moving camera** on or off |
+| `F` | go to the moving target, press again for the closest view |
+| `B` | show or hide the magnetic field lines |
+| Left and right arrow | previous and next snapshot (Planet Impact) |
+
+The side panel has the view buttons, **Turntable**, the bands or shells, sliders for the look, **Slice & Probe**
+([how it works](../Viewers.md#interactive-slice-3d-probe)) and **Save PNG (2×)**. They change the page only, until you
+save them with **Export blender.json**.
+
+**Camera keyframes** (under the view buttons, on pages with several snapshots) is a table of your own camera path: *Add preset* adds a view
+button at the current snapshot, *Insert current view* adds what you see now, *Reset to auto track* goes back. With two
+or more rows, **Moving camera** follows the table, and the animation export writes it as
+[`camera.keyframes`](../Blender/blender_json.md#camera-keyframes).
 
 ## Opening a viewer folder
 
@@ -84,3 +100,29 @@ cd Example/Star_Formation/Viewer && python -m http.server 8000   # any static we
   next to it, so the page asks you to pick the folder and reads it locally (nothing is uploaded).
 
 How the folder is built, and what `data.json` holds: [Viewer internals](Internals.md).
+
+## A quick page in Jupyter: `astrocanvas.view`
+
+One line shows any dataset `yt` can load, with no `pipeline.json`, `openvdb` or Blender:
+
+```python
+import yt, astrocanvas
+
+ds = yt.load("Example/Sedov_Blast/Data/sedov_hdf5_chk_0003")
+astrocanvas.view(ds)                             # in a notebook cell
+astrocanvas.view(ds, out="preview.html")         # or one self-contained file
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `field` | `"density"` | the field to show |
+| `vtype`, `ptype` | `"gas"` | yt field type (grids), particle type (SPH) |
+| `layout` | `"auto"` | grids: `"levels"`, `"blocks"` or `"auto"`, as in `pipeline.json` |
+| `res` | `128` | cells per side of the volumes on the page; for SPH data also of the grid the particles go on |
+| `log` | `True` | show log10 of the field |
+| `center`, `size` | the whole box | only a cube of side `size` around `center`, in code units. Without `center`: the box centre (grids) or the centre of mass (SPH) |
+| `height` | `600` | height in the notebook, in pixels |
+| `out` | none | write this HTML file and return its path, instead of showing it |
+
+It shows one snapshot, with automatic bands and the automatic camera. For several snapshots, shells, surfaces or
+field lines, write a [`pipeline.json`](../Pipeline/pipeline_json.md).

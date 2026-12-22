@@ -13,7 +13,7 @@ pipeline Output/ ──make_viewer.py──►     <folder>/index.html   copy of
 ```
 
 `viewer.html` holds no data and no settings. When it opens it reads `data.json` and `blender.json` from
-its own folder (or from `?data=`; a `view.json` of an older folder still works), fills every missing key with a default computed from the
+its own folder (or from `?data=`), fills every missing key with a default computed from the
 data, and draws. So the same page works for every dataset, and a newer page can be dropped into old
 folders with `make_viewer.py update`.
 
@@ -25,10 +25,10 @@ Written by the builder; rebuild rather than edit.
 |---|---|
 | the kind of scene | volume with AMR levels, glass shells, impact (mesh + volume + points) |
 | frames | snapshot numbers and times, one entry per animation frame |
-| boxes | the box of every AMR level per frame, and the core position for the auto camera |
+| boxes | the box of every AMR level per frame, and the core position for the moving camera |
 | quantisation | the value range each 8-bit PNG maps back to |
 | files | the PNG mosaics and JSON files under `data/`, per frame |
-| camera path | the auto camera track from `sequence.json` (Star Formation) |
+| camera path | the automatic camera and, for AMR levels, the core-following track from `sequence.json` |
 | line sets | the field-line sets and which frames they cover |
 
 Volumes are stored as **grayscale PNG mosaics**: each 3D grid is cut into slices that are tiled into
@@ -47,7 +47,7 @@ A single file of WebGL 2 code, in parts:
 | glass shells | renders each shell and combines them with the `tone` settings, like Blender's composite |
 | impact | surface mesh, vapour/spray volume and debris points, coloured by temperature |
 | field lines | tubes per line set, coloured by log \|B\|; tracked lines move smoothly between snapshots |
-| camera | orbit, pan, zoom, fly; named views; auto camera that follows the time slider |
+| camera | orbit, pan, zoom, fly; named views; moving camera that follows the time slider, or the keyframe table |
 | export | the page's state written into the loaded `blender.json` (`exportVolume`, `exportGlass`, `exportImpact`; plain functions, tested in node by `tests/test_viewer_look.py`) |
 | side panel | view presets, look sliders, histogram, band toggles, time slider |
 
@@ -59,6 +59,7 @@ simpler than Cycles: no shadows or reflections.
 | Command | Builds |
 |---|---|
 | `make_viewer.py OUTPUT_DIR --out DIR` | the viewer of a pipeline output folder (`sequence.json` + one folder per export object); the look from `blender.json` next to `OUTPUT_DIR` (or `--look`) |
+| `make_viewer.py OUTPUT_DIR --out DIR --every N` | the same with only every N-th snapshot |
 | `make_viewer.py update DIR ...` | copies the current `viewer.html` into built folders; data untouched |
 
 `--inline` writes one self-contained `index.html` (data embedded) that opens with a double-click; `--res` sets

@@ -38,7 +38,7 @@ while nothing has collapsed, then, once the core has formed (snapshot ~30), a sl
 which it then follows. Orbiting keeps it on, so you can choose the angle; zooming, panning, flying or a view preset
 hands the camera to you, and **Moving camera** glides back onto the path.
 
-The path is the one the Blender example renders with `VIEW=track`: the pipeline computes it once per run and writes
+The path is the one the Blender example renders with `camera.view` `track`: the pipeline computes it once per run and writes
 it into `Output/sequence.json` (`camera_track`), with settings chosen from the data (the fly-in starts when the peak
 density has made a quarter of its rise, and lasts a third of the snapshots left). `form_value`, `zoom_snapshots`
 and `smooth_snapshots` in `blender.json` `camera` override them (rebuild with `make_viewer.py`).

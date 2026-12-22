@@ -40,8 +40,8 @@ in the order they are listed, after the camera.
 
 | `type` | Keys |
 |---|---|
-| `look_at` | `location`, `look_at`, `lens` or `fov` (vertical, degrees) |
-| `orbit` | `target`, `dist`, `elev` (degrees above the xy plane), `az` (degrees from +x), `lens` |
+| `look_at` | `location`, `look_at` |
+| `orbit` | `target`, `dist`, `elev` (degrees above the xy plane), `az` (degrees from +x) |
 | `views` | `views` (`name: [distance, [fade r0, r1]]`), `view` (one of them, or `track`), `direction`; for `track` (core-tracking camera along `Output/sequence.json` `camera_track`, which the pipeline computes with settings chosen from the data): `far`, `near`, and `form_value`, `zoom_snapshots`, `smooth_snapshots` to override the automatic settings. Without any of these keys: the automatic camera, see below |
 
 **Automatic camera.** The pipeline stores a target and distance for every frame in `Output/sequence.json` (`auto_camera`).
@@ -57,7 +57,33 @@ A `views` camera uses them when none of `views`, `far`, `near`, `keyframes`, `fo
 
 The web page reads the same keys except `fade_ratio`, which its export writes.
 
-All take `clip_start`, `clip_end`. A `views` camera also sets the fade sphere that an `amr_level_bands` material with `"fade": "camera"` uses.
+#### Camera keyframes
+
+`camera.keyframes` of a `views` camera (Blender and the page) replaces the automatic or tracking path
+with your own list. The page's **Camera keyframes** table writes them for you.
+
+```json
+"camera": {
+  "type": "views",
+  "views": {"full": 165, "inner": 2.6},
+  "keyframes": [
+    {"frame": 0, "view": "full"},
+    {"frame": 20, "distance": 40, "direction": [1, 0.5, 0.4], "follow": "core"},
+    {"frame": 28, "view": "inner"}
+  ]
+}
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `frame` | (needed) | Blender frame (the position of the snapshot in the run) |
+| `view` or `distance` | (one is needed) | a name from `views`, or a camera distance |
+| `direction` | the camera's `direction` | where the camera looks from |
+| `follow` | `"core"` for a view called `inner`, else `"origin"` | aim at the moving target of that frame, or at the box centre |
+
+Between two keyframes the distance changes at a steady rate of zoom, and the direction and target move smoothly.
+
+All take `lens` (mm) or `fov` (vertical, degrees), `clip_start` and `clip_end`. A `views` camera also sets the fade sphere that an `amr_level_bands` material with `"fade": "camera"` uses.
 
 ### `objects`
 
@@ -74,11 +100,16 @@ Every object takes `"enabled": false` to leave it out.
 
 | `type` | Look | Keys |
 |---|---|---|
-| `amr_level_bands` | Gaussian bands in log density across AMR levels. Bands are automatic from the data in the sidecars (or `emission_bands` in pipeline.json); override with `levels`, `count`, `width`, `cmap`, `cmap_range`, `cmap_start` (where on the colour map the range begins, default `0.15`; the web page `0`), `amplitude` (`{"base", "slope"}`) | `fade` (`[r0, r1]` or `"camera"`), `absorption`, `blend`, `object` (export object to take the bands from) |
+| `amr_level_bands` | Gaussian bands in log density across AMR levels. Bands are automatic from the data in the sidecars (or `emission_bands` in pipeline.json); override with `levels`, `count`, `width`, `cmap`, `cmap_range`, `cmap_start` (where on the colour map the range begins, default `0.15`; the web page `0`), `amplitude` (`{"base", "slope"}`) | `fade` (`[r0, r1]` or `"camera"`), `fade_center`, `absorption`, `blend`, `object` (export object to take the bands from) |
 | `glow_gas` | emitting volume, coloured by a palette | `densities` (`{grid: weight}`), `glow`, `color`, `attribute`, `log10`, `palette` |
 | `glow_surface` | Principled surface coloured and glowing by a palette | `attribute`, `log10`, `palette`, `melt` (attribute: solid → melt), `solid_glow`, `melt_glow`, `rough_solid`, `rough_melt`, or without `melt`: `roughness`, `glow`; `specular`, `speckle_scale` |
 
 `palette` is a name from `palettes` or an inline `{"range", "stops"}`. Every material takes `name`.
+
+### `lights` and `world`
+
+Each light takes `type` (`SUN`, `POINT`, `AREA`, ...), `name`, `energy`, `color`, `angle` (sun: apparent size in radians),
+`rotation_deg` and `location`. `world` is the background: `color` and `strength`.
 
 ### `render`
 
@@ -89,7 +120,6 @@ biased ray marching), `view_transform`, `look`, `exposure` (stops), `resolution`
 ## Adding a type
 
 How the file is turned into a scene: [Blender internals](Internals.md).
-
 
 The builders are plain functions in `blender/scene.py`, registered in `CAMERAS`,
 `OBJECTS` and `MATERIALS`. A new look that needs code goes there once, and every example can then

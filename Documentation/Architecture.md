@@ -4,7 +4,7 @@
 
 AstroCanvas is split into five layers. Each layer only uses the layers before it, so the science
 (loading, maths, file writing) runs in a normal Python environment and Blender only reads finished files.
-The Backend folders follow the layers:
+The `backend/` folders follow the layers:
 
 ```text
  snapshots ──► 1. Load ──► 2. Calculate ──► 3. Export ──► .vdb + .vdb.json / .h5 ──► 5. Blender
@@ -19,6 +19,7 @@ backend/
 ├── snapshot_loop.py   the loop over snapshots: export_sequence, gaps, interpolation, sequence.json
 ├── load/              snapshot -> data (the only code that uses yt)
 │   ├── loaders.py       the loaders pipeline.json names: volume, particles
+│   ├── fields.py        `astrocanvas fields`: what is in a snapshot
 │   ├── volume_data.py   GridBlock, FieldHierarchy, load_volume
 │   └── particle_data.py SPHParticleData, load_particles
 ├── calculate/         arrays from the data
@@ -26,13 +27,16 @@ backend/
 │   ├── sph_to_grid.py   particles -> grid
 │   ├── field_ops.py     ridges, bands, surfaces, AMR helpers, particle crop, mesh merge
 │   ├── field_lines.py   LevelField (AMR level grids), seeding, tracing and tracking over all scales
-│   ├── camera_path.py   core-following camera path (Blender and the WebGL viewer)
+│   ├── auto_camera.py   automatic camera for any volume (Blender and the web page)
+│   ├── camera_path.py   core-following camera path (Blender and the web page)
+│   ├── colormaps.py     colours of the density bands
 │   └── distribution.py  value distribution of a volume (sidecar extra.distribution, automatic bands)
 ├── export/            arrays -> files
 │   ├── objects.py       the export objects pipeline.json names: volume, surface, particles, lines
 │   ├── vdb.py           write_volume, write_vdb, sidecar and sequence manifest
 │   ├── h5.py            save, load, SurfaceData (meshes and particles)
-│   └── lines.py         field lines .h5 per frame: write_lines, read_lines (Blender, viewer)
+│   ├── lines.py         field lines .h5 per frame: write_lines, read_lines (Blender, viewer)
+│   └── viewer.py        the web page of an output folder, and astrocanvas.view
 └── plugin/            example plugins tied to one code or material, named in "plugins"
     ├── swift_chimes_species.py  derived species_fraction
     └── aneos_phase.py           op phase_fields
@@ -57,7 +61,10 @@ Every run is a `pipeline.json` (see [pipeline.json](Pipeline/pipeline_json.md)) 
 
 | You want to… | `pipeline.json` | `blender.json` |
 |---|---|---|
+| Look at one snapshot, nothing written | none: `astrocanvas.view(ds)` in Jupyter ([web page](Viewer/html_settings.md#a-quick-page-in-jupyter-astrocanvasview)) | none |
+| Build only the web page | `export.viewer` without `export.blender` | optional |
 | Render AMR/grid snapshots as a volume | `loading: {"type": "volume", "layout": "levels"}`, `export.objects: [{"type": "volume"}]` | `volume` object with an `amr_level_bands` material |
+| Let the camera frame the data by itself | the same | leave the camera distances out ([automatic camera](Blender/Animation_setup.md#automatic-camera)) |
 | Follow a collapsing core with the camera | the same (each level sidecar stores the core) | `camera: {"type": "views", "view": "track"}` |
 | Render SPH snapshots as a volume | `loading: {"type": "particles"}`, `calculation: [{"op": "deposit", "res": 256}]`, `export.objects: [{"type": "volume", "grid": "grid"}]` | `volume` object with a `glow_gas` material |
 | Render glass-like species shells | a `deposit` step, then `ridges` / `bands` steps, a `volume` object of that grid, `space: {"center": true, "fit": 1}` | `glass_bands` object |
@@ -170,13 +177,14 @@ which frames are done.
 
 | Key | Meaning |
 |---|---|
-| `frames[]` | `frame`, `snapshot_number`, `source` (snapshot file), `time` (code units), `interpolated`, `files` (relative to the folder), `facts` (per layer: value `ranges`, AMR `core`, ...) |
-| `streams` | `{name: {dir, frames, format}}`: each stream is one numbered file sequence `<dir>/<name>_NNNN.vdb` or `.h5` (one AMR level, one volume, one mesh or particle layer) that Blender plays on one object |
+| `frames[]` | `frame`, `snapshot_number`, `source` (snapshot file), `time` (code units), `interpolated`, `files` (relative to the folder), `facts` (per object: value `ranges`, AMR `core`, ...) |
+| `streams` | `{name: {dir, frames, format}}`: each stream is one numbered file sequence `<dir>/<name>_NNNN.vdb` or `.h5` (one AMR level, one volume, one mesh or particle object) that Blender plays on one object |
 | `objects` | name, type and kind (`volume`, `surface`, `points`, ...) of each export object |
-| `field_ranges` | global min/max of every written field, per layer; `field` and `field_range` too when there is only one |
+| `field_ranges` | global min/max of every written field, per object; `field` and `field_range` too when there is only one |
 | `camera_track` | when frames have an AMR `core`: the core-following camera track of the whole run, per frame `target` and fly-in `progress` (0..1), with its settings (`form_value`, `zoom_snapshots`, `smooth_snapshots`) chosen from the data (`auto`); Blender and the web viewer read it and can override the settings |
 | `auto_camera` | the automatic camera: per frame `target` and `view` (half the height to show), from the `focus` fact of each frame; used when `blender.json` sets no camera distances |
-| `object_name`, `kind`, `context` | the pipeline's name, `"pipeline"`, and what setup plugins found (e.g. a fixed box centre) |
+| `emission_bands` | the finished density bands of every volume object (levels, width, colours), automatic from the data unless `pipeline.json` sets them |
+| `object_name`, `kind`, `context` | the pipeline's name, `"pipeline"`, and what the `"once"` steps returned (e.g. a fixed box centre) |
 | `snapshot_step`, `missing_snapshot_numbers`, `failed_frames`, `unfilled_frames`, `irregular_gaps` | Gap bookkeeping |
 | `export` | The export call: `function` (`astrocanvas.run`), `arguments` (the whole pipeline, paths relative to the output folder), `written` (UTC) |
 | `versions` | astrocanvas version and commit, Python, numpy, scipy, yt, h5py, scikit-image, numba, openvdb |
