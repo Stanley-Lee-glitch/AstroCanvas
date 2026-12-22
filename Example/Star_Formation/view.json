@@ -28,22 +28,16 @@
     {
       "id": "cloud",
       "name": "Cloud",
-      "bmin": 0.1132,
-      "bmax": 1.8394,
       "radius": 0.004
     },
     {
       "id": "core",
       "name": "Core",
-      "bmin": 0.1996,
-      "bmax": 20.3394,
       "radius": 0.0028
     },
     {
       "id": "disk",
       "name": "Disk",
-      "bmin": 0.1688,
-      "bmax": 51.2092,
       "radius": 0.0028
     }
   ],

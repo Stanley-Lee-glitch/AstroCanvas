@@ -4,7 +4,7 @@ particle data (size, velocity, melt, ids) all come from the exported .h5."""
 import bpy
 
 from .compat import set_resolution_mode, random_value_sockets
-from .objects import resolve_object, add_gn_modifer
+from .objects import resolve_object, add_gn_modifier
 
 
 def particle_fragments(obj,
@@ -48,7 +48,7 @@ def particle_fragments(obj,
     Returns the node group.
     """
     obj = resolve_object(obj)
-    gn_mod, ng = add_gn_modifer(obj, obj.name + "_fragments")
+    gn_mod, ng = add_gn_modifier(obj, obj.name + "_fragments")
     ng.interface.new_socket(name="Geometry", in_out='INPUT', socket_type='NodeSocketGeometry')
     ng.interface.new_socket(name="Geometry", in_out='OUTPUT', socket_type='NodeSocketGeometry')
     N, L = ng.nodes, ng.links

@@ -12,8 +12,6 @@
 #     Everything after "--" is for this script: the settings file (default: blender.json in the
 #     current folder) and any number of --set key=value to change one setting for this run, e.g.
 #       --set camera.view=mid   --set render.samples=16   --set objects.field_lines.enabled=true
-#     FRAME_START / FRAME_END (environment) import only those frames (run.sh renders each frame
-#     while the backend is still exporting).
 #   * `python blender_scene.py --describe` (with bpy installed) lists every type and option.
 #
 # The .blend files hold a copy of this file; after editing it run
@@ -55,9 +53,6 @@ def _args():
     if path is None:
         base = os.path.dirname(bpy.path.abspath(bpy.data.filepath)) if bpy.data.filepath else os.getcwd()
         path = os.path.join(base, "blender.json")
-    for env, key in (("FRAME_START", "frames.start"), ("FRAME_END", "frames.end")):
-        if env in os.environ:
-            sets.append(f"{key}={os.environ[env]}")
     return path, sets, describe
 
 

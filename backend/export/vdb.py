@@ -196,7 +196,6 @@ def read_vdb_metadata(vdb_path: str, required: bool = True) -> Optional[dict]:
 # ------------------------------------------------------------------
 MANIFEST_NAME = "sequence.json"
 MANIFEST_VERSION = 2
-SUPPORTED_MANIFEST_VERSIONS = (1, 2)
 
 
 def manifest_path(folder: str) -> str:
@@ -220,7 +219,7 @@ def read_sequence_manifest(folder: str, required: bool = False) -> Optional[dict
     Read ``folder/sequence.json`` (or the file itself if a .json path is given).
     Returns None when there is none and required=False.
 
-    Schema (version 2; version 1 files are still read):
+    Schema (version 2):
       astrovis_sequence : 2
       complete          : False while the export is still running
       object_name       : name of the run (pipeline "name")
@@ -247,7 +246,7 @@ def read_sequence_manifest(folder: str, required: bool = False) -> Optional[dict
         return None
     with open(path) as fh:
         meta = json.load(fh)
-    if meta.get("astrovis_sequence") not in SUPPORTED_MANIFEST_VERSIONS:
+    if meta.get("astrovis_sequence") != MANIFEST_VERSION:
         logger.warning(f"  Warning: {path} has manifest version {meta.get('astrovis_sequence')}, expected {MANIFEST_VERSION}.")
     return meta
 
