@@ -74,8 +74,8 @@ a condensed part, m (1 − x_v), and a vapour part, m x_v, and puts them on a gr
 | low-density condensed ejecta | condensed particles with ρ < `SPRAY_DENSITY` (1 g/cm³) | **volume** grid `spray` | faint haze |
 | debris | condensed particles where the condensed density is below `THRESHOLD` (outside the surface) and x_v < 0.9 | **fragments** `Impact_debris` (`particle_fragments`) | size from the smoothing length, trail length from the speed, stretch from `fluidity`, colour from T |
 
-All three use the same amber palette: `log10 T` from 3.25 to 4.1 (about 1800 to 12600 K) maps
-from dark red to white (`T_RANGE`, `PALETTE`). The mesh takes `logT` 1.5 cells inside the surface,
+All three use the same amber palette: `log10 T` from 3.35 to 4.15 (about 2200 to 14100 K) maps
+from near black through red to white (`palettes.amber` in `blender.json`). The mesh takes `logT` 1.5 cells inside the surface,
 so the colour is that of the material, not of the thin gas around it.
 
 Debris `fluidity` = `melt_fraction` x a ramp from 2000 K to 5000 K (`FLUID_T`, clipped to at

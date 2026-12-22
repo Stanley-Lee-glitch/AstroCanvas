@@ -278,6 +278,21 @@ def main():
     check(len(me.polygons) > 0, f"particle_fragments makes fragments ({len(me.polygons)} faces)")
     evaluated(debris).to_mesh_clear()
 
+    # rocky fragments keep their shape as they fly: moving the particles moves the mesh and changes nothing else
+    def rocks(name, shift):
+        ob = points_object(name, n=20, seed=3)
+        for v in ob.data.vertices:
+            v.co = [4 * c + s for c, s in zip(v.co, shift)]
+        fragments.particle_fragments(ob, radius_attr="kernel", velocity_attr="vel", id_attr="pid", wiggle=0.05,
+                                     trail_time=0.1, voxel_size=0.0625, rock_detail=0.05, rock_scale=8.0)
+        verts = np.array([v.co for v in evaluated(ob).to_mesh().vertices]) - shift
+        evaluated(ob).to_mesh_clear()
+        bpy.data.objects.remove(ob)
+        return verts
+    here, there = rocks("rocks_a", (0, 0, 0)), rocks("rocks_b", (1, 0.5, 0))      # whole voxels, so only the noise could differ
+    gap = max(np.abs(here - v).max(axis=1).min() for v in there[::10])
+    check(len(here) == len(there) > 0 and gap < 1e-3, f"rocky fragments keep their shape as they move (largest change {gap:.1e})")
+
     # --- AMR level bands: draws the finished band list from the backend
     from astrocanvas.backend.export.vdb import band_list
     bands = band_list([0.3, 0.5, 0.7], 0.05, {"base": 0.003, "slope": 0.55}, "turbo", [0.0, 1.0])

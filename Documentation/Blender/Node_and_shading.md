@@ -102,7 +102,9 @@ setup_live_composite_view()        # then look at the viewport, or press F12
 Geometry Nodes modifier that turns the particles of a mesh (from a `particles` export object) into small
 fragments with trails along their velocity, fused into one mesh (Points to Volume, Volume to Mesh). Used by
 `blender.json` `mesh_sequence` objects with `"fragments"` (Planet Impact's debris). Size, trail length and melt
-state all come from per-particle attributes of the export; only the shape is made up.
+state all come from per-particle attributes of the export; only the shape is made up. `rock_detail` (0: off) roughens
+the surface of solid pieces by up to about half that length, with bumps of size 1 / `rock_scale`; melt stays smooth.
+The shape of a piece stays the same as it flies.
 
 ## See also
 

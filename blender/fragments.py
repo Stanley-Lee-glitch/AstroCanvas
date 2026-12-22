@@ -40,6 +40,8 @@ def particle_fragments(obj,
       length varies 25-100%.
     * curl: each trail bends sideways by up to `curl` x its length, in its own random
       direction; `wiggle` adds a small noise roughness that differs per piece.
+    * rock: `rock_detail` > 0 dents and raises the surface of solid pieces by up to about half
+      that length (Voronoi cells, `rock_scale` per unit length); melt (`melt_attr` = 1) stays smooth.
     * all random numbers are seeded by `id_attr` (particle ID), so a fragment keeps its
       shape from frame to frame even if the particle order changes.
 
@@ -125,7 +127,12 @@ def particle_fragments(obj,
     setr = N.new("GeometryNodeSetPointRadius")
     L.new(move.outputs[0], setr.inputs["Points"])
     L.new(size, setr.inputs["Radius"])
-    source = setr.outputs[0]                 # the pieces, kept for the attribute transfer
+    # position + piece_shift = place on the piece + a random offset per piece: the noise below is looked up
+    # there, so it moves with the piece (at the plain position the shape would change as the piece flies)
+    source = store(setr.outputs[0], "piece_shift",
+                   vm('SUBTRACT', rnd('FLOAT_VECTOR', (-100, -100, -100), (100, 100, 100), fid, 7),
+                      N.new("GeometryNodeInputPosition").outputs[0]), 'FLOAT_VECTOR')
+    # source: the pieces, kept for the attribute transfer
     pts = source
 
     if trail_time > 0 and trail_samples > 0:
@@ -160,8 +167,7 @@ def particle_fragments(obj,
         noise.noise_dimensions = '3D'
         noise.inputs["Scale"].default_value = 1.5
         noise.inputs["Detail"].default_value = 2.0
-        where = vm('ADD', N.new("GeometryNodeInputPosition").outputs[0],
-                   rnd('FLOAT_VECTOR', (-100, -100, -100), (100, 100, 100), named("frag_id", 'INT'), 7))
+        where = vm('ADD', N.new("GeometryNodeInputPosition").outputs[0], named("piece_shift", 'FLOAT_VECTOR'))
         L.new(where, noise.inputs["Vector"])
         amp = vm('SCALE', vm('SUBTRACT', noise.outputs["Color"], (0.5, 0.5, 0.5)), scale=2.0 * wiggle)
         bend2 = N.new("GeometryNodeSetPosition")
@@ -183,25 +189,30 @@ def particle_fragments(obj,
     geo = v2m.outputs[0]
 
     if rock_detail > 0:
-        # Faceted rocky displacement along surface normal using 3D Voronoi F1,
-        # scaled by (1 - melt) so solid chunks are jagged rocks while molten ejecta stay liquid-smooth.
+        # Voronoi displacement along the normal, scaled by (1 - melt): solid chunks get a rocky surface, melt
+        # stays smooth. Melt and piece_shift come from the nearest point of the piece or its trail.
+        near_piece = N.new("GeometryNodeSampleNearest")
+        near_piece.domain = 'POINT'
+        L.new(pts, near_piece.inputs["Geometry"])
+
+        def of_piece(name, dtype):
+            n = N.new("GeometryNodeSampleIndex")
+            n.data_type = dtype
+            n.domain = 'POINT'
+            L.new(pts, n.inputs["Geometry"])
+            L.new(named(name, dtype), n.inputs["Value"])
+            L.new(near_piece.outputs["Index"], n.inputs["Index"])
+            return n.outputs[0]
+
         vor = N.new("ShaderNodeTexVoronoi")
         vor.voronoi_dimensions = '3D'
         vor.feature = 'F1'
         vor.inputs["Scale"].default_value = rock_scale
-        L.new(N.new("GeometryNodeInputPosition").outputs[0], vor.inputs["Vector"])
-        disp = m('MULTIPLY', m('SUBTRACT', vor.outputs["Distance"], 0.5), rock_detail)
-        if melt_attr:
-            near_m = N.new("GeometryNodeSampleNearest")
-            near_m.domain = 'POINT'
-            L.new(source, near_m.inputs["Geometry"])
-            val_m = N.new("GeometryNodeSampleIndex")
-            val_m.data_type = 'FLOAT'
-            val_m.domain = 'POINT'
-            L.new(source, val_m.inputs["Geometry"])
-            L.new(named(melt_attr, 'FLOAT'), val_m.inputs["Value"])
-            L.new(near_m.outputs["Index"], val_m.inputs["Index"])
-            disp = m('MULTIPLY', disp, m('SUBTRACT', 1.0, val_m.outputs[0]))
+        L.new(vm('ADD', N.new("GeometryNodeInputPosition").outputs[0], of_piece("piece_shift", 'FLOAT_VECTOR')),
+              vor.inputs["Vector"])
+        melt = m('MINIMUM', m('MAXIMUM', of_piece(melt_attr, 'FLOAT'), 0.0), 1.0)
+        disp = m('MULTIPLY', m('MULTIPLY', m('SUBTRACT', vor.outputs["Distance"], 0.5), rock_detail),
+                 m('SUBTRACT', 1.0, melt))
         offset = vm('SCALE', N.new("GeometryNodeInputNormal").outputs[0], scale=disp)
         rock_mv = N.new("GeometryNodeSetPosition")
         L.new(geo, rock_mv.inputs["Geometry"])
