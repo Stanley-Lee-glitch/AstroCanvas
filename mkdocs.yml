@@ -22,8 +22,8 @@ nav:
       - Particle (SPH) data: Pipeline/Particle_Data.md
       - Planetary material states: Pipeline/Planetary_EoS.md
       - HDF5 save and load: Pipeline/Save_and_load.md
-  - Web viewer (view.json):
-      - view.json: Viewer/view_json.md
+  - Web page:
+      - Look and export: Viewer/html_settings.md
       - Internals: Viewer/Internals.md
       - Open the viewers: Viewers.md
   - Blender (blender.json):

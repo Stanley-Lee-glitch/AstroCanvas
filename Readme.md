@@ -56,7 +56,18 @@ Install it with conda into the same environment:
 conda install -c conda-forge openvdb
 ```
 
-Without it, HTML-only runs (`"formats": ["html"]`), surface, and particle (HDF5) exports still work.
+Without it, HTML-only runs (`"formats": ["html"]`), `astrocanvas.view(ds)`, surface, and particle (HDF5) exports still work.
+
+### Quick 3D preview in Jupyter (one line, no `openvdb` or `pipeline.json`)
+
+```python
+import yt, astrocanvas
+
+ds = yt.load("DiskForm.hydro.00040.athdf")
+astrocanvas.view(ds, field="density", layout="levels", height=600)
+```
+
+Pass `center=[x, y, z], size=L` to zoom into a sub-region (in simulation code units), or `out="preview.html"` to write a self-contained HTML file instead of an inline notebook iframe.
 
 ### Step 3: Set up Blender's Python
 
@@ -95,20 +106,19 @@ python Tools/get_example_data.py --list           # sizes, and what you already 
 
 `--data-only` skips the viewer, `--only PATTERN` picks some snapshots.
 
-## Architecture: Three JSON files control everything
+## Architecture: Two JSON files control everything
 
 The pipeline for visualization:
 
 ```text
-snapshots --pipeline.json--> Output/ (.vdb, .h5, sequence.json) --blender.json-----> renders
-                                     \-------------------------view.json-----------> web viewer
+snapshots --pipeline.json--> Output/ (.vdb, .h5, sequence.json) --blender.json--> renders
+                                                                                  \-> web viewer
 ```
 
 | File | Controls | Run with |
 |---|---|---|
 | `pipeline.json` | the backend: which snapshots, which fields, what to compute and write | `astrocanvas run pipeline.json` |
-| `view.json` | the web viewer's look: title, colour bands, camera views | reload the viewer page |
-| `blender.json` | the Blender scene: objects and materials, camera, lights, render | `blender_scene.py` (shared, no code to write) |
+| `blender.json` | the look, in Blender and on the web page: objects and materials, camera, lights, render, page texts | `blender_scene.py` (shared, no code to write), or reload the page |
 
 ### 1. `pipeline.json`: the backend
 
@@ -221,7 +231,12 @@ meshed and the faces a finer level covers are dropped.
 | `as` | `"surface"` | name of the mesh, for a `surface` export object |
 
 **`field_lines`**: magnetic field lines traced on the loaded `levels` grids (`loading.layout: "levels"`).
-Lines are traced in *sets*, each a sphere of radius `radius` about the origin or the densest cell.
+One pool of `n_lines` lines covers every scale, from the whole box down to the finest AMR level around the
+densest cell, so there are no regions or radii to choose. It works for any box (any size, shape or
+position) and for a single grid as well as for AMR. With `track`, up to a
+tenth of the lines per snapshot is renewed when one scale holds too many, so a run that zooms in keeps lines
+at every scale. Each line stores its scale (closest approach to the
+densest cell), which the web page uses to show the lines that fit the current zoom.
 Tracked lines keep their ids: each seed moves with the gas velocity to the next snapshot and the line is
 traced again from there (field lines are frozen into the gas in ideal MHD). Every field named below must
 be listed in `loading.fields`.
@@ -230,11 +245,13 @@ be listed in `loading.fields`.
 |---|---|---|
 | `magnetic_field` | auto-detected from loaded fields | 3 loaded fields for **B** (and \|B\| colour), e.g. `["magnetic_field_x", "magnetic_field_y", "magnetic_field_z"]` |
 | `velocity` | auto-detected from loaded fields | 3 loaded fields for gas velocity, needed when `track` is `true`, e.g. `["velocity_x", "velocity_y", "velocity_z"]` |
-| `density` | `"density"` | loaded field used to locate the core and place dense seeds |
-| `sets` | (needed) | `[{"name", "radius" (code units), "centre": "origin" or "core", "seeds" (35, on a sphere by magnetic flux), "dense_seeds" (0.3: extra seeds in dense gas, fraction of `seeds`), "min_separation" (0.1 × radius)}]` |
-| `track` | `true` | follow the same lines over time (needs `export.output.workers` 1 and no `resume`); `false`: new lines in every snapshot |
+| `density` | `"density"` | loaded field used to find the densest cell, which the small-scale lines are placed around |
+| `n_lines` | `200` | number of lines, shared by all scales |
+| `track` | `true` | follow the same lines over time (needs `export.output.workers` 1); `false`: new lines in every snapshot |
 | `points_per_line` | `96` | tracked lines: every line resampled to this many points, seed in the middle |
-| `steps_per_radius`, `track_separation`, `seed` | `150`, `0.3`, `1` | integration step = radius / this; an older line wins over a newer one closer than this × `min_separation`; random seed |
+| `max_jump` | `0.25` | tracked lines: a line that ends up further than this × its own size (a quarter of its length) from where the gas carried it is replaced by a new one |
+| `core_smooth` | `0.35` | tracked lines: how fast the centre follows the densest cell (1: at once) |
+| `seed` | `1` | random seed |
 | `as` | `"field_lines"` | name of the result, for a `lines` export object |
 
 Steps tied to one code or material are example plugins in `backend/plugin/`, named under
@@ -272,79 +289,25 @@ never compute new arrays. With particle data, a volume takes a `grid` from a `de
 | | `npz` | `false` | also write each `.vdb`'s arrays as `.npz` next to it, so the web viewer can be built where `openvdb` is not installed |
 | | `split` | `"levels"` when `loading.layout` is `"levels"`, else `"single"` | AMR: `"single"` (all blocks in one file) or `"levels"` (one file per level, which Blender blends) |
 | | `core_field` | first field | `split: "levels"`: field whose peak is stored as the core (for the tracking camera) |
-| | `emission_bands` | automatic | optional. Every volume sidecar stores `extra.distribution` of the written field (min, max, percentiles, a 64-bin histogram), and Blender and the web viewer pick shader band levels from it: 10 levels evenly over 10–90% of [lowest 1st percentile, highest max] of the whole sequence, width 0.12 × the level spacing, turbo colours over levels ± 0.3, amplitude `0.003 × 10^(0.55 × (level − lowest level))`. Give any of `levels`, `count`, `width`, `cmap`, `cmap_range`, `amplitude {base, slope}` here to fix it for both; `blender.json` and `view.json` can still override each key. The result, with the finished band list (`bands`: level, width, amplitude, colour, which Blender only draws), is written to `sequence.json` under `emission_bands.<object>` |
+| | `emission_bands` | automatic | optional. Every volume sidecar stores `extra.distribution` of the written field (min, max, percentiles, a 64-bin histogram), and Blender and the web viewer pick shader band levels from it: 10 levels evenly over 10–90% of [lowest 1st percentile, highest max] of the whole sequence, width 0.12 × the level spacing, turbo colours over levels ± 0.3, amplitude `0.003 × 10^(0.55 × (level − lowest level))`. Give any of `levels`, `count`, `width`, `cmap`, `cmap_range`, `amplitude {base, slope}` here to fix it for both; `blender.json` can still override each key. The result, with the finished band list (`bands`: level, width, amplitude, colour, which Blender only draws), is written to `sequence.json` under `emission_bands.<object>` |
 | `surface` → mesh `.h5` | `surface` | the only `isosurface` result | which `isosurface` step's mesh (its `as`). Meshes are not interpolated over missing snapshots |
 | `particles` → points `.h5` | `fields` | all loaded | values stored on each point |
 | | `where` | all | only particles where this boolean field is true |
 | | `origin` | none | subtract this point from positions (`[x, y, z]` or `"context:key"`) |
 | | `box`, `kernel_scale` | all, `1.0` | only particles whose kernel reaches this region |
-| `lines` → lines `.h5` | `lines` | the only `field_lines` result | which `field_lines` step's lines (its `as`). One group per set: points (units of the set's R about its centre), offsets, \|B\|, line ids; `sequence.json` facts give per set the line count and, for tracked lines, the accuracy of each gap (lines carried over, left, merged, drift) |
+| `lines` → lines `.h5` | `lines` | the only `field_lines` result | which `field_lines` step's lines (its `as`). One group, `unified`: points (units of its R about its centre), offsets, \|B\|, line ids and scales; `sequence.json` facts give the line count and, for tracked lines, how many were carried over from the previous snapshot, survived and jumped |
 
 ```bash
 astrocanvas check pipeline.json     # lists mistakes before anything runs
 astrocanvas run pipeline.json       # --workers 4, --resume, --start/--end, --set calculation.3.res=128
 astrocanvas plugins                 # every loader, step and object, with its options
-astrocanvas inspect <snapshot> [--fields ...] [--plot out.png] [--json]  # inspect fields, ranges and distributions
+astrocanvas fields <snapshot>        # what is in a snapshot: fields, AMR levels or particle types
 ```
 
 Your own steps go in a small Python file listed under `"plugins"`; see
 [Plugins](Documentation/Pipeline/Plugins.md) for how to write one.
 
-### 2. `view.json`: the web viewer
-
-```json
-{
-  "title": "Star formation",
-  "camera": {"fov": 35, "direction": [1, 0.75, 0.6], "views": {"full": 165, "mid": 22, "inner": 2.6}},
-  "lines_visible": true
-}
-```
-
-Every key is optional: a missing key gets an automatic default from the data. Edit it and reload the
-page. `view.json` sits next to the viewer's `index.html` and `data.json` (the data description, which you
-rebuild rather than edit).
-
-**All viewers**
-
-| Key | Default | Choices |
-|---|---|---|
-| `title`, `subtitle`, `note`, `description` | from the data | texts shown on the page |
-| `theme` | `"night"` (`"ember"` for impacts) | page colours |
-| `camera.fov` | `35` (glass `30`, impact `25`) | field of view in degrees |
-| `camera.direction` | `[1, 0.75, 0.6]` | the direction the camera looks from |
-| `camera.views` | e.g. `{"full", "mid", "inner"}` | named camera distances, one button each |
-
-**Volume with density bands** (Star Formation)
-
-| Key | Default | Choices |
-|---|---|---|
-| `bands` | automatic, from the backend sidecars | any of `levels`, `count`, `width`, `cmap`, `cmap_range`, `amplitude {base, slope}` overrides the bands that `make_viewer.py` copied into `data.json` (automatic from the data, or set by `emission_bands` in pipeline.json). Blender's `amr_level_bands` material takes the same keys. Sliders on the page still nudge width, slope and shift |
-| `camera.follow_views` | `["inner"]` when cores are stored | views that follow the collapsing core |
-| `camera.far`, `camera.near` | `full`, `inner` | the views the auto camera flies between |
-| `camera.auto` | automatic, from `Output/sequence.json` `camera_track` | `form_value` (peak log ρ at which the fly-in starts), `zoom_snapshots` (its length), `smooth_snapshots` (path smoothing): any of them overrides the pipeline's automatic track (rebuild with `make_viewer.py`) |
-| `lines` | from the data | per field-line set: `name`, `bmin`, `bmax` (colour range), `radius` |
-| `lines_visible` | `true` | show the magnetic field lines at start (`?bfield=0` or `1` in the URL overrides it) |
-
-**Glass shells** (Strömgren)
-
-| Key | Default | Choices |
-|---|---|---|
-| `shells` | colours from a turbo map | per shell (matched by `field`): `label`, `color` (RGB 0-1), `gain`, `fade_faces` |
-| `tone` | `percentile 99.95, soft 0.45, saturation 1.1, exposure 1.3, gamma 1.07, face_keep 0.57, edge_lo 0.25, edge_hi 0.6` | how the shells are combined into the image |
-| `fade` | `[0.42, 0.5]` | soft edge of the box, as a fraction of its size |
-
-**Impact** (Planet Impact)
-
-| Key | Default | Choices |
-|---|---|---|
-| `impact.t_range` | `[3.25, 4.1]` | log10 T range of the colours |
-| `impact.point_radius` | `0.04` | debris point size |
-| `impact.vapour_density`, `impact.vapour_emission` | `[[2.9, 3], [5.8, 1.5]]`, `[[2.9, 12], [5.8, 3]]` | vapour opacity and glow over time, `[[hours, value], ...]`, linear in between |
-| `impact.spray_density` | `4` | how much denser spray looks than vapour |
-| `camera.elevation`, `camera.azimuth`, `camera.distance`, `camera.target` | `55`, `-90`, first view, `[0, 0, 0]` | starting camera |
-| `camera.zoom_limits` | from the box size | closest and farthest zoom |
-
-### 3. `blender.json`: the Blender scene
+### 2. `blender.json`: the look
 
 Read by one shared script, `blender_scene.py` (top of the clone), for every example: no Blender code
 to write. Run it headless from the example folder, or open the example's `.blend` and press
@@ -389,7 +352,7 @@ Keys starting with `_` are comments; paths are relative to `blender.json`.
 
 | Type | Keys |
 |---|---|
-| `look_at` | `location`, `look_at`, `lens` |
+| `look_at` | `location`, `look_at`, `lens` or `fov` (vertical, degrees) |
 | `orbit` | `target`, `dist`, `elev` (degrees above the xy plane), `az` (degrees from +x), `lens` |
 | `views` | `views` (`name: [distance, [fade r0, r1]]`), `view` (one of them, or `track`), `direction`; for `track` (core-tracking camera, along `Output/sequence.json` `camera_track`): `far`, `near`, and to override the automatic track `form_value`, `zoom_snapshots`, `smooth_snapshots` |
 
@@ -399,14 +362,14 @@ Keys starting with `_` are comments; paths are relative to `blender.json`.
 |---|---|---|
 | `volume` | the VDB sequence in `Output/` (one object per AMR level for level exports) | `material` |
 | `mesh_sequence` | per-frame meshes from `Output/<object>/<object>_NNNN.h5` | `object` (the export object's name in pipeline.json), `material`, `fragments` (debris fragments with their own `material`) |
-| `glass_bands` | the VDB as glass-like shells | `layers` (per field: `color`, `gain`, `fade_faces`), `tone`, `live`, `fade`, `absorption`, `samples`, `render` (`none` / `live` / `composite`), `reuse_layers`, `render_dir`, `prefix` |
-| `field_lines` | the magnetic field lines of a pipeline `lines` object, as glowing tubes | `object` (default `B_lines`), `sets` (list, or `{set: {radius, bmin, bmax}}` for the look), `frames_per_snapshot`, `scale`, `strength`, `radius_scale`, `resolution` |
+| `glass_bands` | the VDB as glass-like shells | `layers` (per field: `color`, `gain`, `fade_faces`, `width`, `enabled`), `tone`, `live`, `fade`, `absorption`, `samples`, `render` (`none` / `live` / `composite`), `reuse_layers`, `render_dir`, `prefix` |
+| `field_lines` | the magnetic field lines of a pipeline `lines` object, as glowing tubes | `object` (default `B_lines`), `sets` (list, or `{set: {radius, bmin, bmax}}` for the look), `frames_per_snapshot`, `scale`, `strength`, `radius_scale`, `resolution`, `colors` (`[[0-1, [r, g, b]], ...]` over log \|B\|), `opacity`, `fade` (`[r0, r1]` or `"camera"`), `fade_center`, `r_bands`, `min_separation`, `density` (the page's export writes these) |
 
 **Materials** (`"type"` picks it; every material takes `name`)
 
 | Type | Look | Keys |
 |---|---|---|
-| `amr_level_bands` | Gaussian bands in log density across AMR levels. Bands are automatic from the data in the sidecars (or `emission_bands` in pipeline.json); override with `levels`, `count`, `width`, `cmap`, `cmap_range`, `amplitude` (`{"base", "slope"}`) | `fade` (`[r0, r1]` or `"camera"`), `absorption`, `blend`, `object` (export object to take the bands from) |
+| `amr_level_bands` | Gaussian bands in log density across AMR levels. Bands are automatic from the data in the sidecars (or `emission_bands` in pipeline.json); override with `levels`, `count`, `width`, `cmap`, `cmap_range`, `cmap_start` (where on the colour map the range begins, default `0.15`; the web page `0`), `amplitude` (`{"base", "slope"}`) | `fade` (`[r0, r1]` or `"camera"`), `absorption`, `blend`, `object` (export object to take the bands from) |
 | `glow_gas` | emitting volume coloured by a palette | `densities` (`{grid: weight}`), `glow`, `color`, `attribute`, `log10`, `palette` |
 | `glow_surface` | glowing surface coloured by a palette | `attribute`, `log10`, `palette`, `melt`, `solid_glow`, `melt_glow`, `rough_solid`, `rough_melt` (or `roughness`, `glow`), `specular`, `speckle_scale` |
 
@@ -415,6 +378,46 @@ Keys starting with `_` are comments; paths are relative to `blender.json`.
 `look`, `resolution`, `resolution_percentage`, `filepath`.
 
 All details: [Blender scene settings](Documentation/Blender/blender_json.md).
+
+#### The web page
+
+The page reads the same `blender.json`, so bands and shells are set once.
+
+**What the page takes from the Blender settings**
+
+| Page | From `blender.json` |
+|---|---|
+| density bands | the `material` of the first `volume` object: `levels`, `count`, `width`, `cmap`, `cmap_range`, `cmap_start`, `amplitude {base, slope}`; a missing key is automatic from the data |
+| glass shells | the `glass_bands` object: `layers` (`color`, `gain`, `fade_faces`, `width`, `enabled`), `tone`, `fade` |
+| moving camera | `camera`: `views`, `direction`, `fov`, `far`, `near`, `keyframes`, and `form_value`, `zoom_snapshots`, `smooth_snapshots` (these three need a rebuild) |
+
+**The `html` block** (only for the page; Blender ignores it; where both say something, `html` wins)
+
+| Key | Default | Choices |
+|---|---|---|
+| `title`, `subtitle`, `note`, `description` | title from the data | texts shown on the page |
+| `theme` | `"night"` (`"ember"` for impacts) | page colours |
+| `camera.fov` | `35` (glass `30`, impact `25`) | vertical field of view in degrees |
+| `camera.direction` | `[1, 0.75, 0.6]` | the direction the camera looks from |
+| `camera.views` | e.g. `{"full", "mid", "inner"}` | named camera distances, one button each |
+| `camera.follow_views` | `["inner"]` when cores are stored | views that follow the collapsing core |
+| `camera.start` | none | the view the page opens on: `frame` (Blender frame), `target`, `distance`, `direction`. Written by the export |
+| `camera.elevation`, `azimuth`, `distance`, `target`, `zoom_limits` | `55`, `-90`, first view, `[0, 0, 0]`, from the box size | Planet Impact: starting camera, closest and farthest zoom |
+| `lines_visible` | the `field_lines` object's `enabled` | show the magnetic field lines at start (`?bfield=0` or `1` in the URL overrides it) |
+| `impact.t_range`, `impact.point_radius` | `[3.25, 4.1]`, `0.04` | log10 T range of the colours, debris point size |
+| `impact.vapour_density`, `impact.vapour_emission` | `[[2.9, 3], [5.8, 1.5]]`, `[[2.9, 12], [5.8, 3]]` | vapour opacity and glow over time, `[[hours, value], ...]`, linear in between |
+| `impact.spray_density` | `4` | how much denser spray looks than vapour |
+| `sliders` | none | page-only sliders (quality, fade radius, edge highlight, line width, ...). Written by the export |
+
+**Export blender.json** (under **Render** on the page) saves a complete `blender.json` for what you see: the
+camera and snapshot, bands or shells with brightness, hidden ones left out, and everything else kept from the
+file the page loaded. Put it next to `pipeline.json`: Blender renders that view, and the page opens on it after
+the next build. With several snapshots, **Export blender.json (animation)** writes the moving camera over all
+snapshots instead.
+
+Three things have no Blender version, and the page says so when you export: edge highlight, the slice plane, and
+a moment between two snapshots (the nearest snapshot is used). Lighting stays simpler on the page than in
+Cycles, so Planet Impact is close rather than identical.
 
 ## Quickstart
 
@@ -460,7 +463,7 @@ everything else from a data folder, so the same page works for any data AstroCan
 |---|---|
 | `index.html` | a copy of `Viewer/viewer.html` (the page reads the folder it sits in) |
 | `data.json` | what the data is: frames, AMR boxes, value ranges, file names. Written by the builder; rebuild rather than edit |
-| `view.json` | how it looks: title and texts, density bands or shell colours, tone, camera views. Edit and reload; every key is optional and has an automatic default, so a folder without `view.json` still shows a sensible picture |
+| `blender.json` | how it looks (a copy of the example's `blender.json`). Edit and reload; every key is optional and has an automatic default, so a folder without it still shows a sensible picture |
 | `data/` | volumes as PNG mosaics, field lines and meshes as JSON |
 
 Drag to orbit, scroll to zoom, W A S D Q E to fly. It ray-marches the same density bands / glass-band shells /
@@ -471,7 +474,7 @@ example with `python Tools/get_example_data.py all --viewer-only`:
 
 | Viewer | What it shows |
 |---|---|
-| [`Example/Star_Formation/Viewer`](Example/Star_Formation/Viewer/index.html) | all shipped snapshots as an animation (play, scrub, blend between snapshots; downloads everything in the background), with animated magnetic field lines you can show or hide (*Show magnetic field lines* box, `B` key, `?bfield=0` or `1` in the URL, `"lines_visible"` in `view.json`) |
+| [`Example/Star_Formation/Viewer`](Example/Star_Formation/Viewer/index.html) | all shipped snapshots as an animation (play, scrub, blend between snapshots; downloads everything in the background), with animated magnetic field lines you can show or hide (*Show magnetic field lines* box, `B` key, `?bfield=0` or `1` in the URL, `html.lines_visible` in `blender.json`) |
 | [`Example/Stromgren_Ionization_Front/Viewer`](Example/Stromgren_Ionization_Front/Viewer/index.html) | the four nitrogen ion shells with the `blender.json` glass-band colours |
 | [`Example/Planet_Impact/Viewer`](Example/Planet_Impact/Viewer/index.html) | surface mesh + vapour/spray volume + debris for 30 snapshots (every 10th), time slider and Play |
 
@@ -499,7 +502,7 @@ python Viewer/make_viewer.py update Example/*/Viewer*   # put the newest viewer.
 
 The builder calculates nothing itself: levels, bands, shells, field lines and the camera track all come from `Output/`
 (`sequence.json` and the `.vdb` / `.npz` / `.vdb.json` / `.h5` files); it only resamples and packs them for the
-browser. The look comes from `view.json` next to `pipeline.json` (or `Output/`), which is copied next to the page.
+browser. The look comes from `blender.json` next to `pipeline.json` (or `Output/`), which is copied next to the page.
 
 The example viewers are not in git. After rebuilding one that should be published (the docs site downloads them
 from Drive when it builds), run `python Tools/get_example_data.py --pack-viewer star_formation` (or `stromgren`,
@@ -512,17 +515,16 @@ of the viewer's cubes. See the docstring of `make_viewer.py` for what each kind 
 The field lines are calculated by the pipeline (`field_lines` step and `lines` object in
 `Example/Star_Formation/pipeline.json`), *tracked*: each line's seed is carried with the gas velocity from
 snapshot to snapshot and the line is traced again, so the page moves the same lines smoothly between snapshots.
-`Output/sequence.json` reports, per frame and set, how many lines carried over and how far the advected lines drift
-from the retraced ones. The same files go into Blender as glowing tubes (`objects.field_lines` in
+`Output/sequence.json` reports, per frame, how many lines carried over, survived and were replaced. The same files go into Blender as glowing tubes (`objects.field_lines` in
 `Example/Star_Formation/blender.json`, off by default). Their look (tube radius, |B| colour range) is set in
-`view.json` and `blender.json`.
+`blender.json`.
 
 The Star Formation animation opens with an **Auto camera** (button or `C`): the camera frames the cloud, flies in
 as the core collapses and follows it, the same path as the Blender example's `camera.view` `track`. The pipeline
 computes that track once per run and writes it into `Output/sequence.json` (`camera_track`), with settings chosen
 from the data: the fly-in starts when the peak density has made a quarter of its rise from the first frame to its
-highest value, and lasts a third of the snapshots left after that. `camera.auto` in `view.json` (and `form_value`,
-`zoom_snapshots`, `smooth_snapshots` in `blender.json` `camera`) override them.
+highest value, and lasts a third of the snapshots left after that. `form_value`, `zoom_snapshots`
+and `smooth_snapshots` in `blender.json` `camera` override them.
 
 ## Tests
 
@@ -540,6 +542,6 @@ The [documentation](https://stanley-lee-glitch.github.io/AstroCanvas/) has a pag
 
 - [Getting started](Documentation/Getting_started.md) and [Examples](Documentation/Examples.md)
 - `pipeline.json`: [options](Documentation/Pipeline/pipeline_json.md), [plugins](Documentation/Pipeline/Plugins.md), [internals](Documentation/Pipeline/Internals.md)
-- `view.json`: [options](Documentation/Viewer/view_json.md), [internals](Documentation/Viewer/Internals.md)
 - `blender.json`: [options](Documentation/Blender/blender_json.md), [internals](Documentation/Blender/Internals.md)
+- the web page: [look and export](Documentation/Viewer/html_settings.md), [internals](Documentation/Viewer/Internals.md)
 - [Architecture](Documentation/Architecture.md): the five layers (load, calculate, convert, sequence, Blender), the export loop and the file formats

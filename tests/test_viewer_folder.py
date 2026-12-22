@@ -18,9 +18,9 @@ def _grid(path, grids, extra, bounds):
     path = pathlib.Path(path); path.parent.mkdir(parents=True, exist_ok=True)
     side = dict(astrovis_vdb=1, vdb=path.name, object_name=path.parent.name, scale=1.0, extra=extra,
                 bounds=dict(left_edge=bounds[0], right_edge=bounds[1]),
-                grids=[dict(name=n, field=n, log=False, range=[float(a.min()), float(a.max())], background=0.0,
-                            left_edge=le, right_edge=[l + d * s for l, s in zip(le, a.shape)], cell_size=[d] * 3,
-                            dims=list(a.shape), **kw) for n, (a, le, d, kw) in grids.items()])
+                grids=[{**dict(name=n, field=n, log=False, range=[float(a.min()), float(a.max())], background=0.0,
+                               left_edge=le, right_edge=[l + d * s for l, s in zip(le, a.shape)], cell_size=[d] * 3,
+                               dims=list(a.shape)), **kw} for n, (a, le, d, kw) in grids.items()])
     pathlib.Path(str(path) + ".json").write_text(json.dumps(side))
     np.savez(str(path)[:-4] + ".npz", **{n: g[0] for n, g in grids.items()})
 
@@ -47,20 +47,21 @@ def _amr_output(out):
 
 def test_amr_levels_bands_and_camera_from_the_output(tmp_path):
     _amr_output(tmp_path / "Output")
-    (tmp_path / "view.json").write_text(json.dumps({"title": "Cloud", "camera": {"views": {"full": 165, "inner": 2.6}}}))
+    (tmp_path / "blender.json").write_text(json.dumps({"html": {"title": "Cloud"}, "camera": {"views": {"full": 165, "inner": 2.6}}}))
     mv.build(tmp_path / "Output", tmp_path / "viewer", res=8)
     data = json.loads((tmp_path / "viewer/data.json").read_text())
-    view = json.loads((tmp_path / "viewer/view.json").read_text())
-    assert view["title"] == "Cloud"                                   # view.json next to Output/ is used
+    view = json.loads((tmp_path / "viewer/blender.json").read_text())
+    assert view["html"]["title"] == "Cloud"                                   # blender.json next to Output/ is used
     assert data["mode"] == "amr" and data["N"] == 8 and data["lo"] == -1 and data["hi"] == 7
     f = data["frames"][2]
     assert f["boxes"] == [[0.0, 0.0, 0.0, 50.0], [0.0, 0.0, 0.0, 12.5]] and f["peak"] == 7.0 and f["snap"] == 10
+    assert [x["frame"] for x in data["frames"]] == [0, 1, 2, 3]         # what the page exports for Blender
     assert len(f["parts"]) == 1 and (tmp_path / "viewer" / f["parts"][0]).exists()
     assert data["bands"]["levels"]                                    # automatic, from the sidecars
     path = data["autocam"]["path"]
     assert path[0][3] == 0 and path[-1][3] == 1 and data["autocam"]["auto"]
-    # view.json camera.auto overrides the stored track: computed again from the stored cores
-    (tmp_path / "view.json").write_text(json.dumps({"camera": {"auto": {"form_value": 100}}}))
+    # form_value in blender.json overrides the stored track: computed again from the stored cores
+    (tmp_path / "blender.json").write_text(json.dumps({"camera": {"form_value": 100}}))
     mv.build(tmp_path / "Output", tmp_path / "viewer2", res=8)
     data2 = json.loads((tmp_path / "viewer2/data.json").read_text())
     assert data2["autocam"]["form_value"] == 100 and all(p[3] == 0 for p in data2["autocam"]["path"])
@@ -90,3 +91,154 @@ def test_inline_folder_embeds_everything(tmp_path):
     page = (tmp_path / "index.html").read_text()
     assert "window.ASTROVIS_INLINE" in page and '"Glass"' in page
     assert not (tmp_path / "data.json").exists()
+
+
+def _extract_inline_payload(html_text):
+    marker = "window.ASTROVIS_INLINE = "
+    start = html_text.index(marker) + len(marker)
+    end = html_text.index(";</script>", start)
+    return json.loads(html_text[start:end].replace("<\\/", "</"))
+
+
+def test_view_amr_dataset_without_openvdb(tmp_path, monkeypatch):
+    yt = pytest.importorskip("yt")
+    import astrocanvas
+
+    monkeypatch.setitem(sys.modules, "openvdb", None)
+    grid_data = [
+        {
+            "left_edge": [0.0, 0.0, 0.0],
+            "right_edge": [1.0, 1.0, 1.0],
+            "level": 0,
+            "dimensions": [8, 8, 8],
+            "density": np.linspace(1.0, 10.0, 8 ** 3, dtype=np.float64).reshape(8, 8, 8),
+        },
+        {
+            "left_edge": [0.25, 0.25, 0.25],
+            "right_edge": [0.75, 0.75, 0.75],
+            "level": 1,
+            "dimensions": [8, 8, 8],
+            "density": np.linspace(10.0, 100.0, 8 ** 3, dtype=np.float64).reshape(8, 8, 8),
+        },
+    ]
+    ds = yt.load_amr_grids(grid_data, [8, 8, 8], bbox=np.array([[0.0, 1.0], [0.0, 1.0], [0.0, 1.0]]))
+
+    out_html = tmp_path / "amr_view.html"
+    res_path = astrocanvas.view(ds, field="density", layout="levels", res=8, out=out_html)
+    assert res_path == out_html and out_html.exists()
+    page = out_html.read_text(encoding="utf-8")
+    assert "window.ASTROVIS_INLINE" in page
+    assert "data:image/png;base64," in page
+
+    # Verify space={"center": True, "fit": 100.0} centres and scales box to [-50, 50]
+    payload = _extract_inline_payload(page)
+    assert payload["data"]["half"] == pytest.approx(50.0)
+    assert payload["data"]["frames"][0]["boxes"][0] == pytest.approx([0.0, 0.0, 0.0, 50.0])
+
+    # Verify center/size region cropping on AMR
+    crop_html = tmp_path / "amr_crop.html"
+    astrocanvas.view(ds, field="density", layout="levels", res=4, center=[0.5, 0.5, 0.5], size=0.5, out=crop_html)
+    crop_payload = _extract_inline_payload(crop_html.read_text(encoding="utf-8"))
+    assert crop_payload["data"]["half"] == pytest.approx(50.0)
+    assert crop_payload["data"]["frames"][0]["boxes"][0] == pytest.approx([0.0, 0.0, 0.0, 50.0])
+
+    with pytest.raises(ValueError, match="size"):
+        astrocanvas.view(ds, field="density", center=[0.5, 0.5, 0.5])
+
+    # Also test interactive return (IPython.display.HTML when available, else str)
+    widget = astrocanvas.view(ds, field="density", layout="levels", res=8, height=500)
+    raw = widget.html if hasattr(widget, "html") else widget
+    assert "window.ASTROVIS_INLINE" in raw
+    if hasattr(widget, "data"):
+        assert "<iframe" in widget.data and "height:500px" in widget.data
+
+
+def test_view_particles_dataset_without_openvdb(tmp_path, monkeypatch):
+    yt = pytest.importorskip("yt")
+    import astrocanvas
+
+    monkeypatch.setitem(sys.modules, "openvdb", None)
+    rng = np.random.default_rng(42)
+    n = 64
+    pdata = {
+        "particle_position_x": rng.uniform(0.1, 0.9, n),
+        "particle_position_y": rng.uniform(0.1, 0.9, n),
+        "particle_position_z": rng.uniform(0.1, 0.9, n),
+        "particle_mass": np.full(n, 1.0 / n),
+        "smoothing_length": np.full(n, 0.05),
+    }
+    ds = yt.load_particles(pdata, bbox=np.array([[0.0, 1.0], [0.0, 1.0], [0.0, 1.0]]))
+
+    out_html = tmp_path / "sph_view.html"
+    res_path = astrocanvas.view(ds, field="density", ptype="io", res=16, out=out_html)
+    assert res_path == out_html and out_html.exists()
+    page = out_html.read_text(encoding="utf-8")
+    assert "window.ASTROVIS_INLINE" in page
+    assert "data:image/png;base64," in page
+    payload = _extract_inline_payload(page)
+    assert payload["data"]["half"] == pytest.approx(50.0)
+    assert payload["data"]["frames"][0]["boxes"][0] == pytest.approx([0.0, 0.0, 0.0, 50.0])
+
+    # Verify center/size region cropping on SPH (both explicit center and default mass-weighted center)
+    crop_html = tmp_path / "sph_crop.html"
+    astrocanvas.view(ds, field="density", ptype="io", res=16, center=[0.5, 0.5, 0.5], size=0.6, out=crop_html)
+    crop_payload = _extract_inline_payload(crop_html.read_text(encoding="utf-8"))
+    assert crop_payload["data"]["half"] == pytest.approx(50.0)
+    assert crop_payload["data"]["frames"][0]["boxes"][0] == pytest.approx([0.0, 0.0, 0.0, 50.0])
+
+    crop_default_html = tmp_path / "sph_crop_default.html"
+    astrocanvas.view(ds, field="density", ptype="io", res=16, size=0.6, out=crop_default_html)
+    crop_default_payload = _extract_inline_payload(crop_default_html.read_text(encoding="utf-8"))
+    assert crop_default_payload["data"]["half"] == pytest.approx(50.0)
+
+
+def test_volume_data_json_carries_units_and_log(tmp_path):
+    out = tmp_path / "Output"
+    a = np.linspace(-1.0, 5.0, 8 ** 3, dtype=np.float32).reshape(8, 8, 8)
+    dist = dict(field="density", log=True, min=-1.0, max=5.0, percentiles={"1": -1.0})
+    _grid(out / "Cloud_level_0/Cloud_level_0_0000.vdb",
+          {"density": (a, [-10.0] * 3, 2.5, {"log": True, "units": "code_mass/code_length**3"})},
+          dict(level=0, distribution=dist), ([-10.0] * 3, [10.0] * 3))
+    seq = dict(astrovis_sequence=2, objects=[dict(name="Cloud", type="volume", kind="volume")],
+               object_name="Cloud", field_ranges={"Cloud": {"density": [-1.0, 5.0]}},
+               frames=[dict(frame=0, snapshot_number=0, time=0.0, files=["Cloud_level_0/Cloud_level_0_0000.vdb"])])
+    (out / "sequence.json").write_text(json.dumps(seq))
+    mv.build(out, tmp_path / "viewer", res=8)
+    data = json.loads((tmp_path / "viewer/data.json").read_text())
+    assert data["units"] == "code_mass/code_length**3"
+    assert data["log"] is True
+    assert data["field"] == "density"
+    # 8-bit quantisation round-trip accuracy used by the browser probe
+    from astrocanvas.backend.export.viewer import quantise
+    q = quantise(a, data["lo"], data["hi"])
+    inv = data["lo"] + (q / 255.0) * (data["hi"] - data["lo"])
+    assert np.max(np.abs(inv - a)) <= (data["hi"] - data["lo"]) / 255.0 + 1e-6
+
+
+def test_viewer_html_has_slice_and_probe():
+    html = (pathlib.Path(__file__).resolve().parents[1] / "Viewer" / "viewer.html").read_text()
+    for token in ("Slice &amp; Probe", 'id="sl_on"', 'id="sl_axes"', 'id="sl_pos"', 'id="sl_only"', 'id="probe"',
+                  "sampleVal(", "cmapLut", "slAxis", "function probeAt(", "META.units", "META.log"):
+        assert token in html, f"missing {token!r} in Viewer/viewer.html"
+
+
+def test_viewer_html_has_ux_amendments():
+    html = (pathlib.Path(__file__).resolve().parents[1] / "Viewer" / "viewer.html").read_text()
+    for token in (
+        "function effectiveLevels()",
+        "'spacing'",
+        'id="custom_levels"',
+        'id="apply_levels"',
+        'id="reset_levels"',
+        "def-tick",
+        "function bScaleWindow(",
+        "function syncBScaleUI(",
+        'id="bscale_lo"',
+        'id="bscale_hi"',
+        'id="lcmap"',
+        'id="kf_details"',
+        'id="kf_add_preset"',
+        'id="kf_add_cur"',
+        'id="kf_reset"',
+    ):
+        assert token in html, f"missing {token!r} in Viewer/viewer.html"

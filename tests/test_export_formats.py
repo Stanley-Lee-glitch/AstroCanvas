@@ -72,7 +72,7 @@ def test_blender_only_writes_vdb_and_no_viewer(tmp_path, amr_snapshots):
 def test_html_only_works_without_openvdb(tmp_path, amr_snapshots, monkeypatch):
     amr_snapshots((0, 1))
     monkeypatch.setitem(sys.modules, "openvdb", None)
-    (tmp_path / "view.json").write_text(json.dumps({"title": "HTML Only Cloud"}))
+    (tmp_path / "blender.json").write_text(json.dumps({"title": "HTML Only Cloud"}))
     p = tmp_path / "pipeline.json"
     p.write_text(json.dumps(_cfg(tmp_path, formats=["html"])))
 
@@ -83,7 +83,7 @@ def test_html_only_works_without_openvdb(tmp_path, amr_snapshots, monkeypatch):
     assert (out / "Cloud_level_0" / "Cloud_level_0_0000.vdb.json").exists()
     assert (out / "Viewer" / "index.html").exists()
     assert (out / "Viewer" / "data.json").exists()
-    view = json.loads((out / "Viewer" / "view.json").read_text())
+    view = json.loads((out / "Viewer" / "blender.json").read_text())
     assert view["title"] == "HTML Only Cloud"
     assert res["viewer_path"] == str(out / "Viewer" / "index.html")
 

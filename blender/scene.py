@@ -1,10 +1,10 @@
 """
 Build a Blender scene from a blender.json settings file.
 
-Each example has three JSON files:
+Each example has two JSON files:
     pipeline.json   backend: snapshots -> Output/ (VDB, HDF5) + Output/sequence.json
-    blender.json    Blender: how Output/ looks (objects and materials, camera, lights, render)
-    view.json       web viewer
+    blender.json    how Output/ looks: objects and materials, camera, lights, render. The web page reads it
+                    too, plus an "html" block (titles, view buttons, ...) that Blender ignores
 
 blender.json is read by one shared script, blender_scene.py at the top of the clone:
 
@@ -165,8 +165,9 @@ def set_world(color=(0.0, 0.0, 0.0, 1.0), strength=0.0):
 # camera
 # --------------------------------------------------------------------------------------------
 def _camera_look_at(ctx, c):
-    """Fixed camera at `location` looking at `look_at`. Options: location, look_at, lens."""
-    cam = set_camera(tuple(c.get("location", (0, 0, 10))), tuple(c.get("look_at", (0, 0, 0))), c.get("lens", 50))
+    """Fixed camera at `location` looking at `look_at` (or `target`). Options: location, look_at, target, lens, fov."""
+    target = c.get("look_at", c.get("target", (0, 0, 0)))
+    cam = set_camera(tuple(c.get("location", (0, 0, 10))), tuple(target), c.get("lens", 50))
     _camera_clip(cam, c)
 
 
@@ -182,12 +183,31 @@ def _camera_orbit(ctx, c):
 def _camera_views(ctx, c):
     """Named views {name: [distance, [fade r0, r1]]} along `direction`; view "track" follows the
     collapsing core from view `far` to view `near`, along the track the pipeline wrote into sequence.json
-    ("camera_track", automatic from the data); form_value / zoom_snapshots / smooth_snapshots here override it."""
-    from .camera import setup_core_tracking_camera
+    ("camera_track", automatic from the data); form_value / zoom_snapshots / smooth_snapshots here override it.
+    If `keyframes` is given, keyframes the camera along those explicit viewer-style keyframes instead
+    (fade_ratio: fade radius / camera distance for keyframes that give a distance, default 0.3)."""
+    from .camera import setup_core_tracking_camera, setup_keyframe_camera
     from ..backend.calculate.camera_path import read_camera_track, TRACK_KEYS
-    views = {k: (float(v[0]), tuple(v[1])) for k, v in c["views"].items()}
-    view = c.get("view", "track")
+    raw_views = c.get("views") or {}
+    views = {
+        k: (float(v[0]), tuple(v[1])) if isinstance(v, (list, tuple)) else (float(v), (float(v) * 0.3 * 0.46, float(v) * 0.3))
+        for k, v in raw_views.items()
+    }
     direction = tuple(c.get("direction", (1.0, 0.75, 0.6)))
+    if c.get("keyframes"):
+        set_camera((10.0, 0, 0), (0, 0, 0))
+        try:
+            tr = read_camera_track(ctx.output, {k: c[k] for k in TRACK_KEYS if k in c})
+        except FileNotFoundError:
+            tr = {}
+        cores = {f: t["target"] for f, t in (tr or {}).get("frames", {}).items()}
+        ctx.frame_fade = setup_keyframe_camera(c["keyframes"], views=views, cores=cores, direction=direction,
+                                               fade_ratio=float(c.get("fade_ratio", 0.3)))
+        first_f = min(ctx.frame_fade)
+        ctx.fade = ctx.frame_fade[first_f][1]
+        _camera_clip(bpy.context.scene.camera, c)
+        return
+    view = c.get("view", "track")
     if view == "track":
         far, near = views[c.get("far", "full")], views[c.get("near", "inner")]
         set_camera((far[0], 0, 0), (0, 0, 0))
@@ -208,7 +228,10 @@ def _camera_views(ctx, c):
 
 
 def _camera_clip(cam, c):
-    if "lens" in c:
+    if "fov" in c and c["fov"] is not None:
+        from .camera import apply_vertical_fov
+        apply_vertical_fov(cam, c["fov"])
+    elif "lens" in c:
         cam.data.lens = c["lens"]
     if "clip_start" in c:
         cam.data.clip_start = c["clip_start"]
@@ -269,6 +292,9 @@ def _value_attr(nt, m):
 
 
 def _speckle(nt, scale):
+    """Noise factor on the glow; scale 0: none."""
+    if not scale:
+        return 1.0
     noise = nt.nodes.new("ShaderNodeTexNoise")
     noise.inputs["Scale"].default_value = scale
     noise.inputs["Detail"].default_value = 8
@@ -329,13 +355,13 @@ def material_glow_gas(ctx, m, name):
 
 def material_amr_level_bands(ctx, m, name):
     """Gaussian density bands for AMR level exports (amr_level_band_material). The bands (levels,
-    width, cmap, cmap_range, amplitude {base, slope}) are read from the sidecars: automatic from the
+    width, cmap, cmap_range, cmap_start, amplitude {base, slope}) are read from the sidecars: automatic from the
     data, or as pipeline.json's "emission_bands" fixed them (read_emission_bands). Any of those keys
     given here overrides it for Blender. Other options: fade ([r0, r1], or "camera": from a
     "views" camera), absorption, blend, fade_center, object (export object to read the bands of)."""
     from .material import amr_level_band_material
     from ..backend.export.vdb import read_emission_bands
-    override = {k: m[k] for k in ("levels", "count", "width", "cmap", "cmap_range", "amplitude") if k in m}
+    override = {k: m[k] for k in ("levels", "count", "width", "cmap", "cmap_range", "cmap_start", "amplitude") if k in m}
     b = read_emission_bands(ctx.output, m.get("object"), override)
     print(f"{name}: emission bands {b['levels']} (width {b['width']}; automatic: {b['auto'] or 'none'})")
     fade = m.get("fade", "camera")
@@ -379,7 +405,10 @@ def object_volume(ctx, o, name):
     Options: material."""
     from .volume import setup_volume_animation
     mat = make_material(ctx, o.get("material"), name)
-    return setup_volume_animation(ctx.output, material=mat, start_frame=ctx.frame_start, end_frame=ctx.frame_end)
+    objects = setup_volume_animation(ctx.output, material=mat, start_frame=ctx.frame_start, end_frame=ctx.frame_end)
+    if objects:                              # -a renders the imported frames, not Blender's default 1..250
+        bpy.context.scene.frame_start, bpy.context.scene.frame_end = ctx.frame_start, max(objects)
+    return objects
 
 
 def _h5_series(ctx, key):
@@ -434,9 +463,13 @@ def object_mesh_sequence(ctx, o, name):
 def object_field_lines(ctx, o, name):
     """Magnetic field lines the pipeline wrote (a "lines" object; import_field_lines). Options: object (its name
     in pipeline.json, default B_lines), sets (list, or {set: {radius, bmin, bmax}}), frames_per_snapshot, scale,
-    strength, radius_scale, resolution."""
+    strength, radius_scale, resolution, and the web page's look: r_bands, min_separation, density, colors, opacity,
+    fade ([r0, r1] or "camera") and fade_center."""
     from .field_lines import import_field_lines
-    kw = {k: o[k] for k in ("sets", "frames_per_snapshot", "scale", "strength", "radius_scale", "resolution") if k in o}
+    kw = {k: o[k] for k in ("sets", "frames_per_snapshot", "scale", "strength", "radius_scale", "resolution", "r_bands",
+                            "min_separation", "density", "colors", "opacity", "fade", "fade_center") if k in o}
+    if kw.get("fade") == "camera":
+        kw.update(fade=ctx.fade, frame_fade=ctx.frame_fade)
     lines = import_field_lines(ctx.output, o.get("object", "B_lines"), frame_start=o.get("frame_start", 0), **kw)
     for ob in lines.values():
         print("field lines:", ob.name, ob["astrocanvas_lines"].to_dict())
@@ -445,7 +478,7 @@ def object_field_lines(ctx, o, name):
 
 def object_glass_bands(ctx, o, name):
     """Glass-like shells (glass_bands.py) on the VDB sequence: per-layer look by field, tone and
-    live viewport look. Options: layers {field: {color, gain, fade_faces}},
+    live viewport look. Options: layers {field: {color, gain, fade_faces, width, enabled}},
     tone, live, fade [r0, r1], absorption, samples, render ("none" | "live" | "composite"),
     reuse_layers, render_dir, prefix."""
     from .volume import setup_volume_animation
@@ -455,6 +488,9 @@ def object_glass_bands(ctx, o, name):
     bpy.context.scene.frame_set(first)
     style = o.get("layers", {})
     layers = [dict(layer, **style.get(layer["field"], {})) for layer in load_layers(None, _visible_volume_objects())]
+    layers = [layer for layer in layers if layer.get("enabled", True)]
+    if not layers:
+        raise SystemExit(f"{name}: every layer has \"enabled\": false, so there is nothing to draw")
     ctx.glass = dict(o, frames=frames, first=first, layer_list=layers, name=name)
     if _glass_mode(ctx) != "composite":
         _glass_live(ctx)
@@ -503,7 +539,7 @@ def add_lights(lights):
 
 def apply_render(ctx, r):
     """Render settings. Keys: engine, device, samples, denoise, volume_bounces, max_bounces,
-    transparent_max_bounces, volume_step_rate, volume_max_steps, view_transform, look,
+    transparent_max_bounces, volume_step_rate, volume_max_steps, view_transform, look, exposure (stops),
     resolution [x, y], resolution_percentage, filepath (relative to blender.json)."""
     from .compat import set_volume_steps
     sc = bpy.context.scene
@@ -521,6 +557,8 @@ def apply_render(ctx, r):
         set_volume_steps(sc, step_rate=r.get("volume_step_rate", 1.0), **kw)   # Biased ray marching in Blender 5
     if "view_transform" in r:
         sc.view_settings.view_transform = r["view_transform"]
+    if "exposure" in r:
+        sc.view_settings.exposure = float(r["exposure"])
     if "look" in r:
         sc.view_settings.look = r["look"]
     if "resolution" in r:

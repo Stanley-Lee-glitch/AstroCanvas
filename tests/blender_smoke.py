@@ -228,6 +228,36 @@ def field_lines_checks(tmp):
     check(any(n.bl_idname == "ShaderNodeAttribute" and n.attribute_name == "bnorm" for n in mat.node_tree.nodes),
           "field lines: emission coloured by the bnorm attribute")
 
+    # the web page's look: line spacing, colours, opacity and fade
+    ob = field_lines.import_field_lines(d, "L", sets={"test": {"radius": 0.01}}, scale=100.0, name_prefix="Look", min_separation=9.0,
+                                        colors=[[0, [1, 0, 0]], [1, [1, 1, 1]]], opacity=0.5, fade=(1.0, 2.0), fade_center=(1.0, 0, 0))["test"]
+    check(xs_at(1)[:, 0].min() > 0, "field lines: a line closer than min_separation is hidden")
+    check(list(ob["av_fade_r"])[:2] == [1.0, 2.0] and any(n.bl_idname == "ShaderNodeMixShader" for n in ob.data.materials[0].node_tree.nodes),
+          "field lines: opacity and fade in the material")
+
+    # without "scale" the lines follow the export.space rule stored in the files: world = (code + shift) * scale
+    write_lines(os.path.join(d, "S", "S_0000.h5"), dict(frame([0], [0.0]), scale=5.0, shift=[-2.0, 0, 0]))
+    ob = field_lines.import_field_lines(d, "S", sets={"test": {"radius": 0.01}}, name_prefix="Space")["test"]
+    check(abs(xs_at(0)[:, 0].mean() + 10.0) < 0.1, "field lines: placed by the run's export.space")
+
+    # lines of all scales in one set (r_scale): the tube radius is a fraction of the distance to the camera
+    fr = frame([0], [0.0])
+    fr["sets"]["Test"].update(r_scale=np.array([0.01]), logB=np.array([0.3]))
+    write_lines(os.path.join(d, "U", "U_0000.h5"), fr)
+    cam = bpy.data.objects.new("Lines Camera", bpy.data.cameras.new("Lines Camera"))
+    sc.collection.objects.link(cam)
+    before, sc.camera = sc.camera, cam
+    ob = field_lines.import_field_lines(d, "U", sets={"test": {"radius": 0.01}}, scale=100.0, name_prefix="Unified")["test"]
+    widths = []                                                   # mid-line: 2 x 0.01 x distance, halved by the end taper
+    for dist in (100.0, 10.0):
+        cam.location = (0, -dist, 0)
+        bpy.context.view_layer.update()
+        co = xs_at(0)
+        widths.append(np.ptp(co[np.abs(co[:, 2]) < 0.5][:, 0]))
+    sc.camera = before
+    check(abs(widths[0] - 1.0) < 0.1 and abs(widths[1] - 0.1) < 0.01,
+          f"field lines: tubes get thinner as the camera comes closer ({widths[0]:.3g}, {widths[1]:.3g})")
+
 
 def check(cond, msg):
     if not cond:

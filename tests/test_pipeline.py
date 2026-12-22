@@ -406,9 +406,7 @@ def test_field_lines_end_to_end_exports_density_only_vdb_and_tracked_lines(tmp_p
                       "magnetic_field": ["magnetic_field_x", "magnetic_field_y", "magnetic_field_z"],
                       "velocity": ["velocity_x", "velocity_y", "velocity_z"],
                       "density": "density",
-                      "sets": [{"name": "Cloud", "radius": 0.6, "centre": "origin", "seeds": 8, "dense_seeds": 0.25},
-                               {"name": "Core", "radius": 0.3, "centre": "core", "seeds": 8, "dense_seeds": 0.25}],
-                      "steps_per_radius": 30, "points_per_line": 24, "track": True}],
+                      "n_lines": 16, "points_per_line": 24, "track": True}],
         objects=[{"type": "volume", "name": "Star_Formation", "fields": ["density"], "log": True},
                  {"type": "lines", "name": "B_lines"}],
         space={"scale": 100},
@@ -421,15 +419,14 @@ def test_field_lines_end_to_end_exports_density_only_vdb_and_tracked_lines(tmp_p
     assert os.path.exists(tmp_path / "Output" / "B_lines" / "B_lines_0000.h5")
     assert os.path.exists(tmp_path / "Output" / "B_lines" / "B_lines_0001.h5")
     seq = json.load(open(tmp_path / "Output" / "sequence.json"))
-    assert seq["frames"][1]["facts"]["B_lines"]["sets"]["Cloud"]["gap"]["survived"] > 0
+    assert seq["frames"][1]["facts"]["B_lines"]["sets"]["unified"]["gap"]["survived"] > 0
     assert list(seq["field_ranges"]["Star_Formation"]) == ["density"]
 
 
 def test_auto_threshold_does_not_track_the_first_snapshot_twice(tmp_path, snapshots):
     snapshots("amr_mhd", numbers=(0, 1))
     B, V = [[f"{f}_{a}" for a in "xyz"] for f in ("magnetic_field", "velocity")]
-    lines = {"op": "field_lines", "magnetic_field": B, "velocity": V, "steps_per_radius": 30, "points_per_line": 24,
-             "sets": [{"name": "Cloud", "radius": 0.6, "seeds": 8, "dense_seeds": 0.25}]}
+    lines = {"op": "field_lines", "magnetic_field": B, "velocity": V, "n_lines": 16, "points_per_line": 24}
 
     def run(folder, *more, objects=()):
         cfg = _cfg(tmp_path, loading={"type": "volume", "layout": "levels", "fields": ["density", *B, *V]},
@@ -526,8 +523,7 @@ def test_bands_isosurface_volume_particles_check_validations(tmp_path):
     assert any("hot" in p and "loading.fields" in p for p in probs)
 
 
-def test_isosurface_auto_threshold_and_inspect(tmp_path, snapshots):
-    from astrocanvas.backend.inspect import inspect_snapshot, format_report
+def test_isosurface_auto_threshold(tmp_path, snapshots):
     snapshots("amr", numbers=(0, 1))
     cfg = _cfg(tmp_path, loading={"type": "volume", "layout": "levels"},
                calculation=[{"op": "isosurface", "field": "density", "as": "auto_shell"}],
@@ -550,8 +546,10 @@ def test_isosurface_auto_threshold_and_inspect(tmp_path, snapshots):
         assert r_par["exports"][0]["facts"]["Obj"]["threshold"] == f0["threshold"]
         assert r_par["exports"][1]["facts"]["Obj"]["threshold"] == f0["threshold"]
 
-    plot = tmp_path / "dist.png"
-    info = inspect_snapshot(str(tmp_path / "Data" / "snap_0000.hdf5"), plot_path=str(plot))
-    assert info["kind"] == "volume" and info["fields"][0]["field"] == "density"
-    assert info["fields"][0]["suggested_isosurface_threshold"] > 0
-    assert plot.exists() and "suggested isosurface threshold" in format_report(info)
+
+def test_fields_command_lists_a_snapshot(tmp_path, snapshots, capsys):
+    from astrocanvas import cli
+    snapshots("amr", numbers=(0,))
+    assert cli.main(["fields", str(tmp_path / "Data" / "snap_0000.hdf5")]) == 0
+    out = capsys.readouterr().out
+    assert "AMR:" in out and "density" in out

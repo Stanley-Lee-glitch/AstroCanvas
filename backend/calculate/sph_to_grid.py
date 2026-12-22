@@ -4,14 +4,20 @@ SPH kernel and scatter implementation adapted from swiftsimio
 
 """
 
+import os
 import numpy as np
-from numba import jit
+from numba import jit, prange, get_num_threads
 from ..load.particle_data import SPHParticleData
 from ..load.volume_data import GridBlock
 from typing import Union, List
 
 import logging
 logger = logging.getLogger("astrocanvas")
+
+# Record the PID at import time so forked worker processes (e.g. from
+# ProcessPoolExecutor) can fall back to the serial Numba kernel and avoid
+# Numba/OpenMP threadpool deadlocks after fork().
+_INIT_PID = os.getpid()
 
 # Taken from Dehnen & Aly 2012
 kernel_gamma = 1.936492
@@ -67,6 +73,347 @@ Takes the 3D positions of the particles and projects them onto a grid.
 """
 
 @jit(nopython=True, fastmath=True)
+def _scatter_serial(
+    x: np.float64,
+    y: np.float64,
+    z: np.float64,
+    m: np.float32,
+    h: np.float32,
+    res: int,
+    box_x: np.float64 = 0.0,
+    box_y: np.float64 = 0.0,
+    box_z: np.float64 = 0.0,
+) -> np.ndarray:
+    """Serial SPH scatter kernel (safe to call in forked worker processes)."""
+    image = np.zeros((res, res, res), dtype=np.float32)
+    n_particles = len(x)
+    if res <= 0 or n_particles == 0:
+        return image
+
+    maximal_array_index = np.int32(res) - 1
+    float_res = np.float32(res)
+    pixel_width = 1.0 / float_res
+    float_res_64 = np.float64(res)
+    drop_to_single_cell = pixel_width * 0.5
+    inverse_cell_volume = float_res * float_res * float_res
+
+    if box_x == 0.0:
+        xshift_min = 0
+        xshift_max = 1
+    else:
+        xshift_min = -1
+        xshift_max = int(np.ceil(1 / box_x) + 1)
+    if box_y == 0.0:
+        yshift_min = 0
+        yshift_max = 1
+    else:
+        yshift_min = -1
+        yshift_max = int(np.ceil(1 / box_y) + 1)
+    if box_z == 0.0:
+        zshift_min = 0
+        zshift_max = 1
+    else:
+        zshift_min = -1
+        zshift_max = int(np.ceil(1 / box_z) + 1)
+
+    for i in range(n_particles):
+        x_pos_original = x[i]
+        y_pos_original = y[i]
+        z_pos_original = z[i]
+        mass = m[i]
+        hsml = h[i]
+
+        kernel_width = kernel_gamma * hsml
+        cells_spanned = np.int32(1.0 + kernel_width * float_res)
+
+        for zshift in range(zshift_min, zshift_max):
+            z_pos = z_pos_original + zshift * box_z
+            particle_cell_z = np.int32(np.floor(float_res_64 * z_pos))
+
+            if kernel_width < drop_to_single_cell:
+                if particle_cell_z < 0 or particle_cell_z > maximal_array_index:
+                    continue
+                for xshift in range(xshift_min, xshift_max):
+                    x_pos = x_pos_original + xshift * box_x
+                    particle_cell_x = np.int32(np.floor(float_res_64 * x_pos))
+                    if particle_cell_x < 0 or particle_cell_x > maximal_array_index:
+                        continue
+                    for yshift in range(yshift_min, yshift_max):
+                        y_pos = y_pos_original + yshift * box_y
+                        particle_cell_y = np.int32(np.floor(float_res_64 * y_pos))
+                        if particle_cell_y < 0 or particle_cell_y > maximal_array_index:
+                            continue
+                        image[
+                            particle_cell_x, particle_cell_y, particle_cell_z
+                        ] += mass * inverse_cell_volume
+            else:
+                z_lo = max(np.int32(0), particle_cell_z - cells_spanned)
+                z_hi = min(particle_cell_z + cells_spanned, maximal_array_index + 1)
+                if z_lo >= z_hi:
+                    continue
+
+                for xshift in range(xshift_min, xshift_max):
+                    x_pos = x_pos_original + xshift * box_x
+                    particle_cell_x = np.int32(np.floor(float_res_64 * x_pos))
+                    x_lo = max(np.int32(0), particle_cell_x - cells_spanned)
+                    x_hi = min(
+                        particle_cell_x + cells_spanned, maximal_array_index + 1
+                    )
+                    if x_lo >= x_hi:
+                        continue
+
+                    for yshift in range(yshift_min, yshift_max):
+                        y_pos = y_pos_original + yshift * box_y
+                        particle_cell_y = np.int32(np.floor(float_res_64 * y_pos))
+                        y_lo = max(np.int32(0), particle_cell_y - cells_spanned)
+                        y_hi = min(
+                            particle_cell_y + cells_spanned, maximal_array_index + 1
+                        )
+                        if y_lo >= y_hi:
+                            continue
+
+                        for cell_x in range(x_lo, x_hi):
+                            distance_x = (
+                                np.float32(cell_x) + 0.5
+                            ) * pixel_width - np.float32(x_pos)
+                            distance_x_2 = distance_x * distance_x
+                            for cell_y in range(y_lo, y_hi):
+                                distance_y = (
+                                    np.float32(cell_y) + 0.5
+                                ) * pixel_width - np.float32(y_pos)
+                                distance_y_2 = distance_y * distance_y
+                                for cell_z in range(z_lo, z_hi):
+                                    distance_z = (
+                                        np.float32(cell_z) + 0.5
+                                    ) * pixel_width - np.float32(z_pos)
+                                    distance_z_2 = distance_z * distance_z
+
+                                    r = np.sqrt(
+                                        distance_x_2 + distance_y_2 + distance_z_2
+                                    )
+
+                                    kernel_eval = kernel(r, kernel_width)
+
+                                    image[cell_x, cell_y, cell_z] += mass * kernel_eval
+
+    return image
+
+
+@jit(nopython=True, parallel=True, fastmath=True)
+def _scatter_parallel(
+    x: np.float64,
+    y: np.float64,
+    z: np.float64,
+    m: np.float32,
+    h: np.float32,
+    res: int,
+    box_x: np.float64 = 0.0,
+    box_y: np.float64 = 0.0,
+    box_z: np.float64 = 0.0,
+) -> np.ndarray:
+    """Parallel SPH scatter kernel using CSR X-slab binning.
+
+    Partitioning along the outermost axis (x) ensures each slab occupies a
+    contiguous block of memory in C-order ``image[x, y, z]``, eliminating
+    false sharing between threads while keeping the innermost ``z`` loop
+    stride-1.
+    """
+    image = np.zeros((res, res, res), dtype=np.float32)
+    n_particles = len(x)
+    if res <= 0 or n_particles == 0:
+        return image
+
+    maximal_array_index = np.int32(res) - 1
+    float_res = np.float32(res)
+    pixel_width = 1.0 / float_res
+    float_res_64 = np.float64(res)
+    drop_to_single_cell = pixel_width * 0.5
+    inverse_cell_volume = float_res * float_res * float_res
+
+    if box_x == 0.0:
+        xshift_min = 0
+        xshift_max = 1
+    else:
+        xshift_min = -1
+        xshift_max = int(np.ceil(1 / box_x) + 1)
+    if box_y == 0.0:
+        yshift_min = 0
+        yshift_max = 1
+    else:
+        yshift_min = -1
+        yshift_max = int(np.ceil(1 / box_y) + 1)
+    if box_z == 0.0:
+        zshift_min = 0
+        zshift_max = 1
+    else:
+        zshift_min = -1
+        zshift_max = int(np.ceil(1 / box_z) + 1)
+
+    # Partition x-planes into contiguous slabs (~4 per thread for load balance).
+    n_threads = get_num_threads()
+    target_slabs = n_threads * 4
+    slab_size = (np.int32(res) + target_slabs - 1) // target_slabs
+    if slab_size < 1:
+        slab_size = np.int32(1)
+    n_slabs = (np.int32(res) + slab_size - 1) // slab_size
+
+    # Pass 1: count how many (particle, xshift) entries overlap each X-slab.
+    counts = np.zeros(n_slabs, dtype=np.int32)
+    for i in range(n_particles):
+        x_pos_original = x[i]
+        kernel_width = kernel_gamma * h[i]
+        cells_spanned = np.int32(1.0 + kernel_width * float_res)
+
+        for xshift in range(xshift_min, xshift_max):
+            x_pos = x_pos_original + xshift * box_x
+            particle_cell_x = np.int32(np.floor(float_res_64 * x_pos))
+
+            if kernel_width < drop_to_single_cell:
+                if 0 <= particle_cell_x <= maximal_array_index:
+                    counts[particle_cell_x // slab_size] += 1
+            else:
+                x_lo = max(np.int32(0), particle_cell_x - cells_spanned)
+                x_hi = min(particle_cell_x + cells_spanned, maximal_array_index + 1)
+                if x_lo < x_hi:
+                    slab_lo = x_lo // slab_size
+                    slab_hi = (x_hi - 1) // slab_size
+                    for s in range(slab_lo, slab_hi + 1):
+                        counts[s] += 1
+
+    # Pass 2: prefix sum to build CSR offsets.
+    offsets = np.empty(n_slabs + 1, dtype=np.int32)
+    offsets[0] = 0
+    for s in range(n_slabs):
+        offsets[s + 1] = offsets[s] + counts[s]
+
+    total_entries = offsets[n_slabs]
+    if total_entries == 0:
+        return image
+
+    # Pass 3: fill CSR arrays with (particle_index, xshift) in particle order.
+    slab_particles = np.empty(total_entries, dtype=np.int32)
+    slab_xshifts = np.empty(total_entries, dtype=np.int32)
+    cursor = np.empty(n_slabs, dtype=np.int32)
+    for s in range(n_slabs):
+        cursor[s] = offsets[s]
+
+    for i in range(n_particles):
+        x_pos_original = x[i]
+        kernel_width = kernel_gamma * h[i]
+        cells_spanned = np.int32(1.0 + kernel_width * float_res)
+
+        for xshift in range(xshift_min, xshift_max):
+            x_pos = x_pos_original + xshift * box_x
+            particle_cell_x = np.int32(np.floor(float_res_64 * x_pos))
+
+            if kernel_width < drop_to_single_cell:
+                if 0 <= particle_cell_x <= maximal_array_index:
+                    s = particle_cell_x // slab_size
+                    idx = cursor[s]
+                    slab_particles[idx] = i
+                    slab_xshifts[idx] = xshift
+                    cursor[s] = idx + 1
+            else:
+                x_lo = max(np.int32(0), particle_cell_x - cells_spanned)
+                x_hi = min(particle_cell_x + cells_spanned, maximal_array_index + 1)
+                if x_lo < x_hi:
+                    slab_lo = x_lo // slab_size
+                    slab_hi = (x_hi - 1) // slab_size
+                    for s in range(slab_lo, slab_hi + 1):
+                        idx = cursor[s]
+                        slab_particles[idx] = i
+                        slab_xshifts[idx] = xshift
+                        cursor[s] = idx + 1
+
+    # Pass 4: deposit each X-slab in parallel; threads only touch their own
+    # contiguous x-planes and only iterate over particles overlapping their slab.
+    for s in prange(n_slabs):
+        slab_x_start = s * slab_size
+        slab_x_end = min((s + 1) * slab_size, np.int32(res))
+        start = offsets[s]
+        end = offsets[s + 1]
+
+        for k in range(start, end):
+            i = slab_particles[k]
+            xshift = slab_xshifts[k]
+
+            x_pos = x[i] + xshift * box_x
+            y_pos_original = y[i]
+            z_pos_original = z[i]
+            mass = m[i]
+            hsml = h[i]
+
+            kernel_width = kernel_gamma * hsml
+            cells_spanned = np.int32(1.0 + kernel_width * float_res)
+            particle_cell_x = np.int32(np.floor(float_res_64 * x_pos))
+
+            if kernel_width < drop_to_single_cell:
+                for yshift in range(yshift_min, yshift_max):
+                    y_pos = y_pos_original + yshift * box_y
+                    particle_cell_y = np.int32(np.floor(float_res_64 * y_pos))
+                    if particle_cell_y < 0 or particle_cell_y > maximal_array_index:
+                        continue
+                    for zshift in range(zshift_min, zshift_max):
+                        z_pos = z_pos_original + zshift * box_z
+                        particle_cell_z = np.int32(np.floor(float_res_64 * z_pos))
+                        if particle_cell_z < 0 or particle_cell_z > maximal_array_index:
+                            continue
+                        image[
+                            particle_cell_x, particle_cell_y, particle_cell_z
+                        ] += mass * inverse_cell_volume
+            else:
+                cx_lo = max(slab_x_start, particle_cell_x - cells_spanned)
+                cx_hi = min(slab_x_end, particle_cell_x + cells_spanned)
+                if cx_lo >= cx_hi:
+                    continue
+
+                for yshift in range(yshift_min, yshift_max):
+                    y_pos = y_pos_original + yshift * box_y
+                    particle_cell_y = np.int32(np.floor(float_res_64 * y_pos))
+                    y_lo = max(np.int32(0), particle_cell_y - cells_spanned)
+                    y_hi = min(
+                        particle_cell_y + cells_spanned, maximal_array_index + 1
+                    )
+                    if y_lo >= y_hi:
+                        continue
+
+                    for zshift in range(zshift_min, zshift_max):
+                        z_pos = z_pos_original + zshift * box_z
+                        particle_cell_z = np.int32(np.floor(float_res_64 * z_pos))
+                        z_lo = max(np.int32(0), particle_cell_z - cells_spanned)
+                        z_hi = min(
+                            particle_cell_z + cells_spanned, maximal_array_index + 1
+                        )
+                        if z_lo >= z_hi:
+                            continue
+
+                        for cell_x in range(cx_lo, cx_hi):
+                            distance_x = (
+                                np.float32(cell_x) + 0.5
+                            ) * pixel_width - np.float32(x_pos)
+                            distance_x_2 = distance_x * distance_x
+                            for cell_y in range(y_lo, y_hi):
+                                distance_y = (
+                                    np.float32(cell_y) + 0.5
+                                ) * pixel_width - np.float32(y_pos)
+                                distance_y_2 = distance_y * distance_y
+                                for cell_z in range(z_lo, z_hi):
+                                    distance_z = (
+                                        np.float32(cell_z) + 0.5
+                                    ) * pixel_width - np.float32(z_pos)
+                                    distance_z_2 = distance_z * distance_z
+
+                                    r = np.sqrt(
+                                        distance_x_2 + distance_y_2 + distance_z_2
+                                    )
+
+                                    kernel_eval = kernel(r, kernel_width)
+
+                                    image[cell_x, cell_y, cell_z] += mass * kernel_eval
+
+    return image
+
+
 def scatter(
     x: np.float64,
     y: np.float64,
@@ -79,7 +426,7 @@ def scatter(
     box_z: np.float64 = 0.0,
 ) -> np.ndarray:
     """
-    Create a weighted voxel grid.
+    Create a weighted voxel grid using race-free X-slab parallelization.
 
     Computes contributions to a voxel grid from particles with positions
     (`x`,`y`,`z`) with smoothing lengths `h` weighted by quantities `m`.
@@ -123,157 +470,16 @@ def scatter(
     np.ndarray[np.float32, np.float32, np.float32]
         Voxel grid of quantity.
 
-    See Also
-    --------
-    scatter_parallel
-        Parallel implementation of this function.
-
-    slice_scatter
-        Create scatter plot of a slice of data.
-
-    slice_scatter_parallel
-        Create scatter plot of a slice of data in parallel.
-
     Notes
     -----
-    Explicitly defining the types in this function allows for a 25-50% performance
-    improvement. In our testing, using numpy floats and integers is also an improvement
-    over using the numba np.ones.
+    Bins particles into disjoint X-slabs via a CSR pass and deposits each slab
+    in parallel using ``numba.prange``. Inside forked worker processes (where
+    ``os.getpid() != _INIT_PID``), falls back to the serial Numba kernel to
+    avoid Numba/OpenMP threadpool deadlocks after ``fork()``.
     """
-    # Output np.array for our image
-    image = np.zeros((res, res, res), dtype=np.float32)
-    maximal_array_index = np.int32(res) - 1
-
-    # Change that integer to a float, we know that our x, y are bounded
-    # by [0, 1].
-    float_res = np.float32(res)
-    pixel_width = 1.0 / float_res
-
-    # We need this for combining with the x_pos and y_pos variables.
-    float_res_64 = np.float64(res)
-
-    # If the kernel width is smaller than this, we drop to just PIC method
-    drop_to_single_cell = pixel_width * 0.5
-
-    # Pre-calculate this constant for use with the above
-    inverse_cell_volume = float_res * float_res * float_res
-
-    if box_x == 0.0:
-        xshift_min = 0
-        xshift_max = 1
-    else:
-        xshift_min = -1  # x_min is always at x=0
-        xshift_max = int(np.ceil(1 / box_x) + 1)  # tile the box to cover [0, 1]
-    if box_y == 0.0:
-        yshift_min = 0
-        yshift_max = 1
-    else:
-        yshift_min = -1  # y_min is always at y=0
-        yshift_max = int(np.ceil(1 / box_y) + 1)  # tile the box to cover [0, 1]
-    if box_z == 0.0:
-        zshift_min = 0
-        zshift_max = 1
-    else:
-        zshift_min = -1  # z_min is always at z=0
-        zshift_max = int(np.ceil(1 / box_z) + 1)  # tile the box to cover [0, 1]
-
-    for x_pos_original, y_pos_original, z_pos_original, mass, hsml in zip(
-        x, y, z, m, h
-    ):
-        # loop over periodic copies of the particle
-        for xshift in range(xshift_min, xshift_max):
-            for yshift in range(yshift_min, yshift_max):
-                for zshift in range(zshift_min, zshift_max):
-                    x_pos = x_pos_original + xshift * box_x
-                    y_pos = y_pos_original + yshift * box_y
-                    z_pos = z_pos_original + zshift * box_z
-
-                    # Calculate the cell that this particle; use the 64 bit version of the
-                    # resolution as this is the same type as the positions
-                    particle_cell_x = np.int32(np.floor(float_res_64 * x_pos))
-                    particle_cell_y = np.int32(np.floor(float_res_64 * y_pos))
-                    particle_cell_z = np.int32(np.floor(float_res_64 * z_pos))
-
-                    # SWIFT stores hsml as the FWHM.
-                    kernel_width = kernel_gamma * hsml
-
-                    # The number of cells that this kernel spans
-                    cells_spanned = np.int32(1.0 + kernel_width * float_res)
-
-                    if (
-                        particle_cell_x + cells_spanned < 0
-                        or particle_cell_x - cells_spanned > maximal_array_index
-                        or particle_cell_y + cells_spanned < 0
-                        or particle_cell_y - cells_spanned > maximal_array_index
-                        or particle_cell_z + cells_spanned < 0
-                        or particle_cell_z - cells_spanned > maximal_array_index
-                    ):
-                        # Can happily skip this particle
-                        continue
-
-                    if kernel_width < drop_to_single_cell:
-                        # Easygame, gg
-                        if (
-                            particle_cell_x >= 0
-                            and particle_cell_x <= maximal_array_index
-                            and particle_cell_y >= 0
-                            and particle_cell_y <= maximal_array_index
-                            and particle_cell_z >= 0
-                            and particle_cell_z <= maximal_array_index
-                        ):
-                            image[
-                                particle_cell_x, particle_cell_y, particle_cell_z
-                            ] += mass * inverse_cell_volume
-                    else:
-                        # Now we loop over the square of cells that the kernel lives in
-                        for cell_x in range(
-                            # Ensure that the lowest x value is 0, otherwise we segfault
-                            max(0, particle_cell_x - cells_spanned),
-                            # Ensure that the highest x value lies within the np.array
-                            # bounds, otherwise we'll segfault (oops).
-                            min(
-                                particle_cell_x + cells_spanned, maximal_array_index + 1
-                            ),
-                        ):
-                            # The distance in x to our new favourite cell -- remember that
-                            # our x, y are all in a box of [0, 1]; calculate the distance
-                            # to the cell centre
-                            distance_x = (
-                                np.float32(cell_x) + 0.5
-                            ) * pixel_width - np.float32(x_pos)
-                            distance_x_2 = distance_x * distance_x
-                            for cell_y in range(
-                                max(0, particle_cell_y - cells_spanned),
-                                min(
-                                    particle_cell_y + cells_spanned,
-                                    maximal_array_index + 1,
-                                ),
-                            ):
-                                distance_y = (
-                                    np.float32(cell_y) + 0.5
-                                ) * pixel_width - np.float32(y_pos)
-                                distance_y_2 = distance_y * distance_y
-                                for cell_z in range(
-                                    max(0, particle_cell_z - cells_spanned),
-                                    min(
-                                        particle_cell_z + cells_spanned,
-                                        maximal_array_index + 1,
-                                    ),
-                                ):
-                                    distance_z = (
-                                        np.float32(cell_z) + 0.5
-                                    ) * pixel_width - np.float32(z_pos)
-                                    distance_z_2 = distance_z * distance_z
-
-                                    r = np.sqrt(
-                                        distance_x_2 + distance_y_2 + distance_z_2
-                                    )
-
-                                    kernel_eval = kernel(r, kernel_width)
-
-                                    image[cell_x, cell_y, cell_z] += mass * kernel_eval
-
-    return image
+    if os.getpid() != _INIT_PID or get_num_threads() <= 1:
+        return _scatter_serial(x, y, z, m, h, res, box_x, box_y, box_z)
+    return _scatter_parallel(x, y, z, m, h, res, box_x, box_y, box_z)
 
 # Convert SPH particle data to a cubic GridBlock
 def sph_to_grid(

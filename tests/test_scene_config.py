@@ -51,3 +51,105 @@ def test_example_settings_load():
     assert res.returncode == 0, res.stdout + res.stderr
     for ex in EXAMPLES:
         assert f"ok {ex}" in res.stdout
+
+
+CHECK_FOV = r"""
+import importlib.util, math, os, sys
+_root = sys.argv[1]
+_spec = importlib.util.spec_from_file_location(
+    "astrocanvas", os.path.join(_root, "__init__.py"), submodule_search_locations=[_root])
+_mod = importlib.util.module_from_spec(_spec)
+sys.modules["astrocanvas"] = _mod
+_spec.loader.exec_module(_mod)
+import bpy
+from astrocanvas.blender import scene as sc
+
+cfg = {
+    "_dir": sys.argv[1],
+    "camera": {
+        "type": "look_at",
+        "location": [10.0, 5.0, 3.0],
+        "target": [1.0, 2.0, 0.5],
+        "fov": 35.0,
+    },
+    "objects": {},
+}
+sc.build_scene(cfg)
+cam = bpy.context.scene.camera
+assert cam is not None
+assert cam.data.sensor_fit == "VERTICAL", cam.data.sensor_fit
+expected_lens = cam.data.sensor_height / (2.0 * math.tan(math.radians(35.0) / 2.0))
+assert math.isclose(cam.data.lens, expected_lens, rel_tol=1e-5), (cam.data.lens, expected_lens)
+assert math.isclose(cam.data.angle_y, math.radians(35.0), rel_tol=1e-4), (cam.data.angle_y, math.radians(35.0))
+print("ok fov")
+os._exit(0)
+"""
+
+
+def test_look_at_camera_fov_matches_vertical_webgl():
+    if not _has_bpy():
+        pytest.skip("bpy is not installed")
+    res = subprocess.run([sys.executable, "-c", CHECK_FOV, ROOT], capture_output=True, text=True)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "ok fov" in res.stdout
+
+
+def test_viewer_html_has_blender_export():      # what it writes: test_viewer_look.py
+    with open(os.path.join(ROOT, "Viewer", "viewer.html"), encoding="utf-8") as fh:
+        html = fh.read()
+    for token in ('id="export_blender"', 'id="export_anim"', 'id="copy_blender"', 'id="export_note"', "Export blender.json"):
+        assert token in html, token
+
+
+CHECK_KEYFRAMES = r"""
+import importlib.util, math, os, sys
+_root = sys.argv[1]
+_spec = importlib.util.spec_from_file_location(
+    "astrocanvas", os.path.join(_root, "__init__.py"), submodule_search_locations=[_root])
+_mod = importlib.util.module_from_spec(_spec)
+sys.modules["astrocanvas"] = _mod
+_spec.loader.exec_module(_mod)
+import bpy
+from astrocanvas.blender import scene as sc
+
+cfg = {
+    "_dir": sys.argv[1],
+    "camera": {
+        "type": "views",
+        "views": {"full": [165.0, [22.0, 48.0]], "mid": [22.0, [3.0, 6.6]], "inner": [2.6, [0.9, 1.6]]},
+        "direction": [1.0, 0.75, 0.6],
+        "fov": 35.0,
+        "keyframes": [
+            {"frame": 0, "view": "full"},
+            {"frame": 10, "view": "mid"},
+            {"frame": 20, "distance": 2.0, "direction": [0.0, 1.0, 0.0], "follow": "origin"},
+        ],
+    },
+    "objects": {},
+}
+ctx = sc.build_scene(cfg)
+cam = bpy.context.scene.camera
+assert cam is not None
+assert ctx.frame_fade is not None
+assert 0 in ctx.frame_fade and 10 in ctx.frame_fade and 20 in ctx.frame_fade
+bpy.context.scene.frame_set(0)
+assert math.isclose(cam.location.length, 165.0, rel_tol=1e-4), cam.location.length
+bpy.context.scene.frame_set(5)
+# Smoothstep at u=0.5 is e=0.5 -> geometric midpoint sqrt(165 * 22)
+assert math.isclose(cam.location.length, math.sqrt(165.0 * 22.0), rel_tol=1e-3), cam.location.length
+bpy.context.scene.frame_set(10)
+assert math.isclose(cam.location.length, 22.0, rel_tol=1e-4), cam.location.length
+bpy.context.scene.frame_set(20)
+assert math.isclose(cam.location.length, 2.0, rel_tol=1e-4), cam.location.length
+assert math.isclose(cam.location.y, 2.0, abs_tol=1e-4), tuple(cam.location)
+print("ok keyframes")
+os._exit(0)
+"""
+
+
+def test_views_camera_keyframes_in_blender():
+    if not _has_bpy():
+        pytest.skip("bpy is not installed")
+    res = subprocess.run([sys.executable, "-c", CHECK_KEYFRAMES, ROOT], capture_output=True, text=True)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "ok keyframes" in res.stdout

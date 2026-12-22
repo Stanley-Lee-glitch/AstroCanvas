@@ -47,12 +47,12 @@ def _to_world(points, bounds, space):
 # volume
 # ==================================================================
 
-BAND_KEYS = ("levels", "count", "width", "cmap", "cmap_range", "amplitude")
+BAND_KEYS = ("levels", "count", "width", "cmap", "cmap_range", "cmap_start", "amplitude")
 
 
 def emission_bands(spec):
     """Check the optional "emission_bands" of a volume export object: any of levels, count,
-    width, cmap, cmap_range, amplitude {base, slope}. Missing keys are filled in automatically
+    width, cmap, cmap_range, cmap_start, amplitude {base, slope}. Missing keys are filled in automatically
     from the data by backend.export.vdb.read_emission_bands, so none is needed."""
     if not isinstance(spec, dict):
         raise TypeError("give a dict with any of " + ", ".join(BAND_KEYS))
@@ -320,7 +320,10 @@ class LinesObject:
 
     def write(self, lines, name, frame, o, cfg, context):
         from .lines import write_lines
+        from .vdb import space_transform
         path = _file_path(cfg, name, frame)
+        scale, shift = space_transform(*lines["bounds"], cfg["export"]["space"])
+        lines = dict(lines, scale=scale, shift=shift)
         write_lines(path, lines)
         facts = {}
         for s, d in lines["sets"].items():

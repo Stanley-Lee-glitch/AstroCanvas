@@ -23,7 +23,7 @@ astrocanvas run pipeline.json --set calculation.3.res=128
 | `astrocanvas run pipeline.json [--start N] [--end M] [--workers K] [--resume] [--set KEY=VALUE ...] [--quiet]` | `pipeline.run(path, **overrides)` |
 | `astrocanvas check pipeline.json` | `pipeline.check(path)`, prints every problem |
 | `astrocanvas plugins [pipeline.json]` | `pipeline.available()` and each plugin's `options` |
-| `astrocanvas inspect <snapshot> [--fields ...] [--plot out.png] [--json]` | inspects a snapshot's fields, value ranges and distributions (optional plot or JSON output) |
+| `astrocanvas fields <snapshot>` | lists what is in a snapshot: its fields, AMR levels or particle types |
 
 `--set a.b=value` reads the value as JSON when it parses (numbers, `true`, lists), else as a string.
 `--set calculation.N.key=value` or `--set export.objects.N.key=value` edits a copy of that list, because
@@ -96,7 +96,7 @@ and write it).
 | op `ridges` | `ridges` | `field_ops.ridge_relative_field`; with `surface`, `detect_ridges` + `poisson_chi` |
 | op `bands` | `bands` | band fields; stores the band list on the grid |
 | op `isosurface` | `isosurface` | `field_ops.grid_to_surface` (faces outward); AMR levels merged (`merge_surfaces`, `drop_faces_inside`); `attributes` sampled at the vertices; stored in `data.surfaces[as]` with the grid's box |
-| op `field_lines` | `field_lines` | `calculate.field_lines`: `LineTracker` (kept in the run's context, one `step` per snapshot) or `trace_line_sets`; samples the loaded `levels` grids via `LevelField` using the configured `magnetic_field`, `velocity` and `density` fields |
+| op `field_lines` | `field_lines` | `calculate.field_lines`: `UnifiedLineTracker` (kept in the run's context, one `step` per snapshot) or `trace_unified`; samples the loaded `levels` grids via `LevelField` using the configured `magnetic_field`, `velocity` and `density` fields |
 | object `volume` | `VolumeObject` | `export.vdb.write_volume`; a `bands` grid is written as glass bands; the sidecar gets `extra.distribution` (`calculate.distribution.value_distribution`) |
 | object `surface` | `SurfaceObject` | an `isosurface` mesh in world units (`export.space`), writes `.h5` |
 | object `particles` | `ParticlesObject` | positions in world units (`export.space`) and fields, writes `.h5` |

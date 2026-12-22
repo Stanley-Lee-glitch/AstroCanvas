@@ -1,6 +1,6 @@
 """Build the interactive WebGL viewer (HTML) of a pipeline output. No Blender needed.
 
-  python Viewer/make_viewer.py OUTPUT_DIR --out DIR [--view VIEW.json] [--res N] [--inline]
+  python Viewer/make_viewer.py OUTPUT_DIR --out DIR [--look BLENDER.json] [--res N] [--inline]
   python Viewer/make_viewer.py update DIR ...
 
 Or set ``"formats": ["html"]`` (or ``["blender", "html"]``) under ``export.output`` in
@@ -13,9 +13,10 @@ object. Everything calculated from the data comes from there; this module only e
 PNG mosaics). What the viewer shows depends on the export objects:
 
   volume, AMR "levels" export       nested levels with emission bands (Star Formation); the bands come from
-                                    the sidecars (automatic from the data, view.json "bands" overrides) and
-                                    the auto camera from sequence.json "camera_track" (view.json
-                                    camera.auto can override form_value / zoom_snapshots / smooth_snapshots,
+                                    the sidecars (automatic from the data, the volume material in blender.json
+                                    overrides) and
+                                    the auto camera from sequence.json "camera_track" (blender.json
+                                    camera can override form_value / zoom_snapshots / smooth_snapshots,
                                     then the track is computed again here from the stored core positions)
   volume made by a "bands" step     glass shells (Strömgren): shells and levels from the sidecar
   volume + surface + particles      surface mesh, vapour/spray volume and debris (Planet Impact)
@@ -24,14 +25,16 @@ PNG mosaics). What the viewer shows depends on the export objects:
 Volumes are read with openvdb; without openvdb, from the .npz copies the pipeline writes when
 ``formats`` is ``["html"]`` (or when the volume object has ``"npz": true``).
 
---view: the look (default: view.json next to OUTPUT_DIR, i.e. Example/<name>/view.json); copied into DIR.
+--look: the look (default: blender.json next to OUTPUT_DIR, i.e. Example/<name>/blender.json), the file Blender
+        reads too; copied into DIR. What only the page has (title, view buttons, ...) is in its "html" block.
 --res:  cells per side of the viewer's cubes (default: 128 for AMR levels, the grid's own size up to 256
         for glass shells, half the grid for Planet Impact).
 update: copy the current viewer.html into built folders (data files are not touched).
 
 Output: DIR/index.html (a copy of the generic viewer.html, the same page for every dataset)
         DIR/data.json  (what the data is: frames, boxes, quantisation, file names; rebuild, don't edit)
-        DIR/view.json  (title, colours, bands, shells, tone, camera; edit and reload, every key optional)
+        DIR/blender.json  (the look; edit and reload, every key optional; "Export blender.json" on the page
+                       saves one with the current view and settings)
         DIR/data/      (volumes as grayscale PNG mosaics, meshes and field lines as JSON)
 Open it through any static web server (GitHub Pages, `python -m http.server` in DIR, or Jupyter:
 IFrame("DIR/index.html", "100%", 650)), or as viewer.html?data=DIR/. Opened from disk (file://) the page
@@ -39,23 +42,31 @@ asks for the folder, because browsers block reading files next to a local page. 
 self-contained index.html instead (double-click to open)."""
 import argparse
 import base64
+import html as _html
 import json
 import math
 import os
 import pathlib
 import re
+import tempfile
 
 import numpy as np
 from scipy import ndimage
 
-from .vdb import read_vdb_metadata, read_volume_arrays, read_emission_bands, read_sequence_manifest
-from ..calculate.camera_path import read_camera_track
+from .vdb import (
+    prepare_values,
+    read_emission_bands,
+    read_sequence_manifest,
+    read_vdb_metadata,
+    read_volume_arrays,
+    write_sequence_manifest,
+    write_volume,
+)
+from ..calculate.camera_path import TRACK_KEYS, read_camera_track
 
 VIEWER_HTML = pathlib.Path(__file__).resolve().parents[2] / "Viewer" / "viewer.html"
 
 b64 = lambda a: base64.b64encode(np.ascontiguousarray(a).tobytes()).decode()
-VIEW_HELP = ("view.json holds the look and camera; every key is optional (automatic defaults in viewer.html). "
-             "Edit it and reload the page. data.json describes the data; rebuild it instead of editing.")
 
 
 # ---------------------------------------------------------------- encoding
@@ -154,10 +165,15 @@ def amr_frame(out_dir, files, N, lo, hi):
     return q, boxes, levels[0][4]
 
 
-def line_sets(out_dir, manifest, name, frame_index, scale):
+def sig(x, n=5):
+    """x with n significant digits (any size of box or field strength)."""
+    return float(f"{float(x):.{n}g}")
+
+
+def line_sets(out_dir, manifest, name, frame_index):
     """The field lines of a "lines" export object as data.json "lines" entries, one per set, each with
     "frames" = {viewer frame index: arrays} (points int16 = x/32767 in units of R about "centre", |B|
-    float16, centre in world units), and the set's |B| colour range over all frames (view.json overrides)."""
+    float16; float32 where those are too coarse), centre in world units), and the set's |B| colour range over all frames (blender.json overrides)."""
     from .lines import read_frame, colour_range
     traced = {}
     for rec in manifest["frames"]:
@@ -171,19 +187,49 @@ def line_sets(out_dir, manifest, name, frame_index, scale):
     for sname in first["sets"]:
         lo, hi = colour_range(np.concatenate([t["sets"][sname]["bmag"] for t in traced.values() if sname in t["sets"]]))
         frames = {}
+        all_logB, all_rscale = [], []
+        scale, R = first["scale"], float(first["sets"][sname]["R"])
+        smallest = min((float(np.min(t["sets"][sname]["r_scale"])) for t in traced.values()
+                        if len(t["sets"].get(sname, {}).get("r_scale", ()))), default=R)
+        fine = smallest / R * 32767 < 50                # int16 steps too coarse for the smallest lines
+        tiny_or_huge = lo < 1e-3 or hi > 1e4            # outside what float16 holds well
         for i, t in traced.items():
             d = t["sets"].get(sname)
             if d is None:
                 continue
-            frames[str(i)] = dict(centre=[round(float(x) * scale, 5) for x in d["centre"]],
-                                  points=b64(np.clip(np.round(d["points"] * 32767), -32767, 32767).astype("<i2")), points_dtype="i2",
-                                  bmag=b64(np.asarray(d["bmag"]).astype("<f2")), bmag_dtype="f2", offsets=[int(x) for x in d["offsets"]])
+            fr_entry = dict(centre=[sig(x, 9) for x in (np.asarray(d["centre"]) + t["shift"]) * scale],
+                            points=b64(np.asarray(d["points"]).astype("<f4") if fine else
+                                       np.clip(np.round(d["points"] * 32767), -32767, 32767).astype("<i2")),
+                            points_dtype="f4" if fine else "i2",
+                            bmag=b64(np.asarray(d["bmag"]).astype("<f4" if tiny_or_huge else "<f2")),
+                            bmag_dtype="f4" if tiny_or_huge else "f2", offsets=[int(x) for x in d["offsets"]])
             if "ids" in d:       # tracked: the same id is the same line in other frames
-                frames[str(i)]["ids"] = [int(x) for x in d["ids"]]
+                fr_entry["ids"] = [int(x) for x in d["ids"]]
+            if "r_scale" in d:
+                rs = np.asarray(d["r_scale"], dtype=np.float64) * scale
+                fr_entry["r_scale"] = [sig(x) for x in rs]
+                all_rscale.append(rs)
+            if "logB" in d:
+                lb = np.asarray(d["logB"], dtype=np.float64)
+                fr_entry["logB"] = [round(float(x), 3) for x in lb]
+                all_logB.append(lb)
+            frames[str(i)] = fr_entry
         lid = sname.lower()
-        data.append(dict(id=lid, R=float(first["sets"][sname]["R"]) * scale,
-                         files={k: f"data/lines_{lid}_f{int(k):03d}.json" for k in frames}, _frame_arrays=frames))
-        view.append(dict(id=lid, name=sname, bmin=round(lo, 4), bmax=round(hi, 4), radius=0.003))
+        entry = dict(id=lid, R=R * scale,
+                     bmin=sig(lo), bmax=sig(hi), radius=0.003,
+                     files={k: f"data/lines_{lid}_f{int(k):03d}.json" for k in frames}, _frame_arrays=frames)
+        if all_logB and all_rscale:
+            rs_cat = np.concatenate(all_rscale)
+            lr_cat = np.log10(np.maximum(rs_cat, 1e-30))
+            lr_lo, lr_hi = float(np.min(lr_cat)), float(np.max(lr_cat))
+            if lr_hi <= lr_lo:
+                lr_hi = lr_lo + 1.0
+            hist_counts, _ = np.histogram(lr_cat, bins=64, range=(lr_lo, lr_hi))
+            entry["unified"] = True
+            entry["logR_range"] = [round(lr_lo, 3), round(lr_hi, 3)]
+            entry["r_scale_range"] = [sig(np.min(rs_cat)), sig(np.max(rs_cat))]
+        data.append(entry)
+        view.append(dict(id=lid, name=sname, bmin=sig(lo), bmax=sig(hi), radius=0.003))
     return data, view
 
 
@@ -200,24 +246,31 @@ def build_volume(out_dir, manifest, vol, lines, view, out, res, inline):
         files = sorted(object_files(rec, vol), key=lambda f: int((re.findall(r"_level_(\d+)", f) or ["0"])[0]))
         q, boxes, extra = amr_frame(out_dir, files, N, lo, hi)
         core = (rec.get("facts") or {}).get(vol, {}).get("core") or extra.get("core")
-        f = dict(boxes=boxes, snap=rec.get("snapshot_number"), label=frame_label(rec, f"{len(boxes)} levels"))
+        f = dict(frame=rec["frame"], boxes=boxes, snap=rec.get("snapshot_number"), label=frame_label(rec, f"{len(boxes)} levels"))
         if core:
             f.update(core=[round(float(x), 5) for x in core["position"]], peak=round(float(core["max"]), 3))
         store(out, f, f"f{i:03d}", pack(q, N), inline)
         frames.append(f); index[rec["frame"]] = i
         print(f"frame {rec['frame']}: {len(boxes)} levels", flush=True)
+    first_meta = read_vdb_metadata(os.path.join(out_dir, object_files(recs[0], vol)[0]))
+    g0 = first_meta["grids"][0]
     data = dict(astrovis_viewer=2, renderer="volume", mode="amr", N=N, maxLevels=max(len(f["boxes"]) for f in frames),
-                half=frames[0]["boxes"][0][3], lo=lo, hi=hi, frames=frames, start=len(frames) - 1 if len(frames) > 1 else 0,
-                bands=read_emission_bands(out_dir, vol))
-    auto = (view.get("camera") or {}).get("auto") or {}
+                half=frames[0]["boxes"][0][3], lo=lo, hi=hi, log=bool(g0.get("log", False)), frames=frames,
+                start=len(frames) - 1 if len(frames) > 1 else 0, bands=read_emission_bands(out_dir, vol))
+    if g0.get("units"):
+        data["units"] = g0["units"]
+    if g0.get("field"):
+        data["field"] = g0["field"]
+    shared = view.get("camera") or {}                  # Blender's "track" camera takes the same three keys
+    auto = {k: shared[k] for k in TRACK_KEYS if k in shared}
+    auto.update(((view.get("html") or {}).get("camera") or {}).get("auto") or {})
     track = read_camera_track(out_dir, auto)
     if track and len(frames) > 1:
         data["autocam"] = {k: track[k] for k in ("form_value", "zoom_snapshots", "smooth_snapshots", "auto")}
         data["autocam"]["path"] = [track["frames"][r["frame"]]["target"] + [track["frames"][r["frame"]]["progress"]]
                                    for r in recs]
     if lines:
-        scale = read_vdb_metadata(os.path.join(out_dir, object_files(recs[0], vol)[0])).get("scale", 1.0)
-        data["lines"], defaults = line_sets(out_dir, manifest, lines, index, scale)
+        data["lines"], defaults = line_sets(out_dir, manifest, lines, index)
         given = {v.get("id"): v for v in view.get("lines", [])}
         view["lines"] = [dict(d, **given.get(d["id"], {})) for d in defaults]
         view.setdefault("lines_visible", True)
@@ -240,17 +293,20 @@ def build_glass(out_dir, manifest, vol, view, out, res, inline):
                 top = grids[l["grid"]]["range"][1]
                 rng = round(min(top, max(1.0, 1.5 * l["level"])) if l.get("mode") == "ridge" else min(1.0, top) or 1.0, 4)
                 ion = l["field"].split("_")[0]
-                layers.append(dict(field=l["field"], label=re.sub(r"^([A-Z][a-z]?)([IVX]+)$", r"\1 \2", ion),
-                                   level=l["level"], width=l["width"], range=rng))
+                ly = dict(field=l["field"], label=re.sub(r"^([A-Z][a-z]?)([IVX]+)$", r"\1 \2", ion),
+                          level=l["level"], width=l["width"], range=rng, log=bool(grids[l["grid"]].get("log", False)))
+                if grids[l["grid"]].get("units"):
+                    ly["units"] = grids[l["grid"]]["units"]
+                layers.append(ly)
         q = np.stack([zyx(quantise(downsample(arr[l["grid"]], f), 0, ly["range"])) for l, ly in zip(L, layers)])
         N = q.shape[1]
-        fr = dict(label=frame_label(rec)); store(out, fr, f"f{i:03d}", pack(q, N), inline); frames.append(fr)
+        fr = dict(frame=rec["frame"], label=frame_label(rec)); store(out, fr, f"f{i:03d}", pack(q, N), inline); frames.append(fr)
         half = max(abs(x) for x in meta["bounds"]["left_edge"] + meta["bounds"]["right_edge"])
     return dict(astrovis_viewer=2, renderer="volume", mode="glass", N=N, half=half, layers=layers, frames=frames)
 
 
 def build_impact(out_dir, manifest, gas, surface, points, view, out, res, inline):
-    """Surface mesh + vapour/spray volume + debris points; the vapour look over time is in view.json "impact"."""
+    """Surface mesh + vapour/spray volume + debris points; the vapour look over time is in blender.json html.impact."""
     from .h5 import load
     recs = [r for r in manifest["frames"] if object_files(r, gas)]
     rng = (manifest.get("field_ranges") or {}).get(gas, {})
@@ -289,7 +345,7 @@ def build_impact(out_dir, manifest, gas, surface, points, view, out, res, inline
             mesh.update(pts=b64(np.asarray(P.coordinates, np.float32)), pt=b64(logT.astype(np.float32)), np=len(P.coordinates))
         else:
             mesh.update(pts="", pt="", np=0)
-        fr = dict(label=f"{(rec.get('time') or 0) / 3600:.2f} h · snapshot {rec.get('snapshot_number')}",
+        fr = dict(frame=rec["frame"], label=f"{(rec.get('time') or 0) / 3600:.2f} h · snapshot {rec.get('snapshot_number')}",
                   hours=round((rec.get("time") or 0) / 3600, 4), tlo=round(tlo, 4), thi=round(thi, 4))
         store(out, fr, f"p{i:04d}", pack(vol, N), inline)
         if inline:
@@ -306,13 +362,13 @@ def build_impact(out_dir, manifest, gas, surface, points, view, out, res, inline
 # ---------------------------------------------------------------- folder
 
 def dump_view(view):
-    """view.json text: indented, but short number lists kept on one line so it is easy to edit."""
+    """blender.json text: indented, but short number lists kept on one line so it is easy to edit."""
     txt = json.dumps(view, indent=2, ensure_ascii=False)
     return re.sub(r"\[\s*([-\d.eE,\s]+?)\s*\]", lambda m: "[" + ", ".join(x.strip() for x in m.group(1).split(",")) + "]", txt) + "\n"
 
 
 def write_folder(out, data, view, inline=False):
-    """DIR/index.html (a copy of the generic viewer.html) + DIR/data.json + DIR/view.json (+ data/ files).
+    """DIR/index.html (a copy of the generic viewer.html) + DIR/data.json + DIR/blender.json (+ data/ files).
     inline=True: one self-contained index.html instead (data, settings and PNGs embedded)."""
     out = pathlib.Path(out); out.mkdir(parents=True, exist_ok=True)
     data = json.loads(json.dumps(data))
@@ -330,25 +386,30 @@ def write_folder(out, data, view, inline=False):
     if inline:
         blob = json.dumps(dict(data=data, view=view)).replace("</", "<\\/")
         html = html.replace("<script>\n'use strict';", f"<script>window.ASTROVIS_INLINE = {blob};</script>\n<script>\n'use strict';", 1)
-        for f in ("data.json", "view.json"):
+        for f in ("data.json", "view.json", "blender.json"):
             if (out / f).exists():
                 (out / f).unlink()
     else:
         (out / "data.json").write_text(json.dumps(data))
-        (out / "view.json").write_text(dump_view(view))
+        for f in ("view.json", "blender.json"):      # the look of an earlier build
+            if (out / f).exists():
+                (out / f).unlink()
+        if view:
+            (out / "blender.json").write_text(dump_view(view))
     (out / "index.html").write_text(html)
     return out / "index.html"
 
 
-def build(out_dir, out, view_path=None, res=None, inline=False, every=1):
+def build(out_dir, out, look_path=None, res=None, inline=False, every=1):
     """Viewer folder `out` for the pipeline output `out_dir` (see the module docstring), with every
     `every`-th exported snapshot, starting from the first."""
     out_dir, out = str(out_dir), pathlib.Path(out)
     manifest = read_sequence_manifest(out_dir, required=True)
-    view_path = view_path or os.path.join(os.path.dirname(os.path.abspath(out_dir)), "view.json")
-    view = json.loads(pathlib.Path(view_path).read_text()) if os.path.exists(view_path) else {}
-    view.setdefault("_help", VIEW_HELP)
-    view.setdefault("title", manifest.get("object_name", "AstroCanvas viewer").replace("_", " "))
+    if look_path and not os.path.exists(look_path):
+        raise SystemExit(f"{look_path} not found")
+    look_path = look_path or os.path.join(os.path.dirname(os.path.abspath(out_dir)), "blender.json")
+    look = json.loads(pathlib.Path(look_path).read_text()) if os.path.exists(look_path) else {}
+    view = json.loads(json.dumps(look))
     if out.exists():                       # old data files of an earlier build
         for f in (out / "data").glob("*") if (out / "data").exists() else []:
             f.unlink()
@@ -370,7 +431,8 @@ def build(out_dir, out, view_path=None, res=None, inline=False, every=1):
         data = build_glass(out_dir, manifest, vol, view, out, res, inline)
     else:
         data = build_volume(out_dir, manifest, vol, lines, view, out, res, inline)
-    return write_folder(out, data, view, inline)
+    data["title"] = manifest.get("object_name", "AstroCanvas viewer").replace("_", " ")   # html.title wins
+    return write_folder(out, data, look, inline)
 
 
 def update_folder(out):
@@ -380,11 +442,179 @@ def update_folder(out):
     return out / "index.html"
 
 
+def _volume_distribution(vol_data, fname, log):
+    """Summary distribution (min, max, 1st percentile) of `fname` after optional log10."""
+    if hasattr(vol_data, "levels"):
+        arrays = [
+            prepare_values(b.fields[fname], log=log).ravel()
+            for lvl in vol_data.levels.values()
+            for b in lvl.blocks
+            if fname in b.fields
+        ]
+    else:
+        arrays = [prepare_values(vol_data.fields[fname], log=log).ravel()]
+    vals = np.concatenate(arrays) if len(arrays) > 1 else arrays[0]
+    lo, hi = float(vals.min()), float(vals.max())
+    return {
+        "field": fname,
+        "log": bool(log),
+        "min": lo,
+        "max": hi,
+        "percentiles": {"1": float(np.percentile(vals, 1))},
+    }
+
+
+def view(ds, field=None, vtype="gas", ptype="gas", layout="auto", res=128, log=True, height=600, out=None,
+         center=None, size=None):
+    """
+    Build an interactive 3D WebGL viewer for a ``yt`` dataset in one line (no ``openvdb`` needed).
+
+    Auto-detects grid/AMR volume datasets vs SPH/particle datasets, writes a single frame as
+    ``.npz`` + ``.vdb.json`` into a temporary directory (centred and scaled to ``[-50, 50]``), and
+    compiles a self-contained inline HTML viewer.
+
+    Parameters
+    ----------
+    ds : yt Dataset
+        Loaded ``yt`` dataset (AMR/grid or SPH/particles).
+    field : str, optional
+        Field to render (default: ``"density"``).
+    vtype : str
+        Volume field type for grid/AMR datasets (default: ``"gas"``).
+    ptype : str
+        Particle type for SPH datasets (default: ``"gas"``).
+    layout : str
+        AMR loading layout passed to ``load_volume`` (default: ``"auto"``).
+    res : int
+        Resolution per side of the viewer cubes / SPH grid (default: ``128``).
+    log : bool
+        Apply ``log10`` scaling to field values (default: ``True``).
+    height : int
+        Iframe height in pixels when displaying inline in Jupyter (default: ``600``).
+    out : str or pathlib.Path, optional
+        If given, write a self-contained HTML file to this path and return it.
+    center : array-like of 3 floats, optional
+        Centre of the cropped region in simulation code units (requires ``size``). When ``size`` is
+        given without ``center``, defaults to the mass-weighted particle centre (SPH) or domain
+        centre (AMR/grid).
+    size : float or array-like of 3 floats, optional
+        Side length(s) of the cropped box in simulation code units (scalar for SPH).
+
+    Returns
+    -------
+    pathlib.Path
+        When ``out`` is given (the written HTML file path).
+    IPython.display.HTML
+        When ``out`` is None and ``IPython.display`` is available (an ``<iframe>`` with ``srcdoc``
+        and ``.html`` holding the raw self-contained HTML string).
+    str
+        Otherwise, the raw self-contained HTML string.
+    """
+    if center is not None and size is None:
+        raise ValueError("center requires size to be specified.")
+
+    fname = field or "density"
+    is_sph = bool(getattr(ds, "_sph_ptypes", ())) or not hasattr(ds.index, "grids")
+    if is_sph:
+        from ..load.particle_data import load_particles
+        from ..calculate.sph_to_grid import sph_to_grid
+        pfields = None if fname == "density" else [fname]
+        pdata = load_particles(ds, ptype=ptype, fields=pfields)
+        if size is not None:
+            from ..calculate.field_ops import crop_particles
+            if center is None:
+                masses = np.asarray(pdata.masses, dtype=np.float64)
+                coords = np.asarray(pdata.coordinates, dtype=np.float64)
+                if coords.size and np.any(masses > 0):
+                    c = np.average(coords, axis=0, weights=masses)
+                elif coords.size:
+                    c = coords.mean(axis=0)
+                else:
+                    c = np.zeros(3, dtype=np.float64)
+            else:
+                c = np.asarray(center, dtype=np.float64)
+            pdata = crop_particles(pdata, {"center": c, "size": float(size)})
+        vol_data = sph_to_grid(pdata, fields=[fname], res=res)
+    else:
+        from ..load.volume_data import load_volume
+        region = None
+        if size is not None:
+            if center is None:
+                c = np.asarray(ds.domain_center.v, dtype=np.float64)
+            else:
+                c = np.asarray(center, dtype=np.float64)
+            half = np.broadcast_to(np.asarray(size, dtype=np.float64) / 2.0, (3,))
+            region = ds.box(c - half, c + half)
+        vol_data = load_volume(ds, vtype=vtype, fields=[fname], layout=layout, region=region)
+
+    dist = _volume_distribution(vol_data, fname, log)
+    lo, hi = dist["min"], dist["max"]
+    if not hi > lo:
+        hi = lo + 1.0
+    obj_name = re.sub(r"[^\w-]+", "_", str(getattr(ds, "basename", None) or "volume")).strip("_") or "volume"
+
+    with tempfile.TemporaryDirectory(prefix="astrocanvas_view_") as tmp:
+        data_dir = os.path.join(tmp, "Output")
+        viewer_dir = os.path.join(tmp, "Viewer")
+        sidecars = write_volume(
+            vol_data,
+            stream=os.path.join(data_dir, obj_name),
+            frame=0,
+            fields=[fname],
+            log=log,
+            space={"center": True, "fit": 100.0},
+            vdb_file=False,
+            npz=True,
+            object_name=obj_name,
+            extra={"distribution": dist},
+        )
+        rel_files = [os.path.relpath(s[:-len(".json")], data_dir).replace("\\", "/") for s in sidecars]
+        t_val = getattr(ds, "current_time", 0.0)
+        try:
+            t_val = float(t_val.to_value()) if hasattr(t_val, "to_value") else float(t_val)
+        except Exception:
+            t_val = 0.0
+        manifest = {
+            "astrovis_sequence": 2,
+            "object_name": obj_name,
+            "objects": [{"name": obj_name, "type": "volume", "kind": "volume"}],
+            "field_ranges": {obj_name: {fname: [lo, hi]}},
+            "frames": [{
+                "frame": 0,
+                "snapshot_number": 0,
+                "time": t_val,
+                "files": rel_files,
+            }],
+        }
+        write_sequence_manifest(data_dir, manifest)
+        index_path = build(data_dir, viewer_dir, res=res, inline=True)
+        html_text = index_path.read_text(encoding="utf-8")
+
+    if out is not None:
+        out_path = pathlib.Path(out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(html_text, encoding="utf-8")
+        return out_path
+
+    try:
+        from IPython.display import HTML
+    except ImportError:
+        return html_text
+
+    iframe = (
+        f'<iframe srcdoc="{_html.escape(html_text, quote=True)}" '
+        f'style="width:100%;height:{int(height)}px;border:0"></iframe>'
+    )
+    widget = HTML(iframe)
+    widget.html = html_text
+    return widget
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("inputs", nargs="+", help="OUTPUT_DIR, or: update DIR ...")
     ap.add_argument("--out", help="viewer folder to write")
-    ap.add_argument("--view", help="view.json with the look (default: view.json next to OUTPUT_DIR)")
+    ap.add_argument("--look", help="blender.json with the look (default: blender.json next to OUTPUT_DIR)")
     ap.add_argument("--res", type=int, help="cells per side of the viewer's cubes")
     ap.add_argument("--every", type=int, default=1, help="only every N-th snapshot (default 1: all)")
     ap.add_argument("--inline", action="store_true", help="one self-contained index.html")
@@ -397,5 +627,5 @@ def main(argv=None):
     else:
         if not a.out:
             ap.error("--out DIR is needed")
-        p = build(a.inputs[0], a.out, a.view, a.res, a.inline, a.every)
+        p = build(a.inputs[0], a.out, a.look, a.res, a.inline, a.every)
         print("wrote", p, os.path.getsize(p) / 1e6, "MB")

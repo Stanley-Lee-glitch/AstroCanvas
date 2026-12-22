@@ -13,8 +13,8 @@ astrocanvas.run("pipeline.json")           # the same from Python
 astrocanvas.run("pipeline.json", snapshot={"frames": {"start": 0, "end": 4}})   # with overrides on top
 ```
 
-The file says **what to compute**. How it looks (colours, camera, lights) is set on the Blender side or
-in the viewer's `view.json`, so changing the look never re-runs the backend.
+The file says **what to compute**. How it looks (colours, camera, lights) is set in
+`blender.json`, for Blender and the web page alike, so changing the look never re-runs the backend.
 
 ## Sections
 
@@ -160,7 +160,12 @@ meshed and the faces a finer level covers are dropped.
 | `as` | `"surface"` | name of the mesh, for a `surface` export object |
 
 **`field_lines`**: magnetic field lines traced on the loaded `levels` grids (`loading.layout: "levels"`).
-Lines are traced in *sets*, each a sphere of radius `radius` about the origin or the densest cell.
+One pool of `n_lines` lines covers every scale, from the whole box down to the finest AMR level around the
+densest cell, so there are no regions or radii to choose. It works for any box (any size, shape or
+position) and for a single grid as well as for AMR. With `track`, up to a
+tenth of the lines per snapshot is renewed when one scale holds too many, so a run that zooms in keeps lines
+at every scale. Each line stores its scale (closest approach to the
+densest cell), which the web page uses to show the lines that fit the current zoom.
 Tracked lines keep their ids: each seed moves with the gas velocity to the next snapshot and the line is
 traced again from there (field lines are frozen into the gas in ideal MHD). Every field named below must
 be listed in `loading.fields`.
@@ -169,11 +174,13 @@ be listed in `loading.fields`.
 |---|---|---|
 | `magnetic_field` | auto-detected from loaded fields | 3 loaded fields for **B** (and \|B\| colour), e.g. `["magnetic_field_x", "magnetic_field_y", "magnetic_field_z"]` |
 | `velocity` | auto-detected from loaded fields | 3 loaded fields for gas velocity, needed when `track` is `true`, e.g. `["velocity_x", "velocity_y", "velocity_z"]` |
-| `density` | `"density"` | loaded field used to locate the core and place dense seeds |
-| `sets` | (needed) | `[{"name", "radius" (code units), "centre": "origin" or "core", "seeds" (35, on a sphere by magnetic flux), "dense_seeds" (0.3: extra seeds in dense gas, fraction of `seeds`), "min_separation" (0.1 × radius)}]` |
-| `track` | `true` | follow the same lines over time (needs `export.output.workers` 1 and no `resume`); `false`: new lines in every snapshot |
+| `density` | `"density"` | loaded field used to find the densest cell, which the small-scale lines are placed around |
+| `n_lines` | `200` | number of lines, shared by all scales |
+| `track` | `true` | follow the same lines over time (needs `export.output.workers` 1); `false`: new lines in every snapshot |
 | `points_per_line` | `96` | tracked lines: every line resampled to this many points, seed in the middle |
-| `steps_per_radius`, `track_separation`, `seed` | `150`, `0.3`, `1` | integration step = radius / this; an older line wins over a newer one closer than this × `min_separation`; random seed |
+| `max_jump` | `0.25` | tracked lines: a line that ends up further than this × its own size (a quarter of its length) from where the gas carried it is replaced by a new one |
+| `core_smooth` | `0.35` | tracked lines: how fast the centre follows the densest cell (1: at once) |
+| `seed` | `1` | random seed |
 | `as` | `"field_lines"` | name of the result, for a `lines` export object |
 
 Steps tied to one code or material are example plugins in `backend/plugin/`, named under
@@ -211,13 +218,13 @@ never compute new arrays. With particle data, a volume takes a `grid` from a `de
 | | `npz` | `false` | also write each `.vdb`'s arrays as `.npz` next to it, so the web viewer can be built where `openvdb` is not installed |
 | | `split` | `"levels"` when `loading.layout` is `"levels"`, else `"single"` | AMR: `"single"` (all blocks in one file) or `"levels"` (one file per level, which Blender blends) |
 | | `core_field` | first field | `split: "levels"`: field whose peak is stored as the core (for the tracking camera) |
-| | `emission_bands` | automatic | optional. Every volume sidecar stores `extra.distribution` of the written field (min, max, percentiles, a 64-bin histogram), and Blender and the web viewer pick shader band levels from it: 10 levels evenly over 10–90% of [lowest 1st percentile, highest max] of the whole sequence, width 0.12 × the level spacing, turbo colours over levels ± 0.3, amplitude `0.003 × 10^(0.55 × (level − lowest level))`. Give any of `levels`, `count`, `width`, `cmap`, `cmap_range`, `amplitude {base, slope}` here to fix it for both; `blender.json` and `view.json` can still override each key. The result, with the finished band list (`bands`: level, width, amplitude, colour, which Blender only draws), is written to `sequence.json` under `emission_bands.<object>` |
+| | `emission_bands` | automatic | optional. Every volume sidecar stores `extra.distribution` of the written field (min, max, percentiles, a 64-bin histogram), and Blender and the web viewer pick shader band levels from it: 10 levels evenly over 10–90% of [lowest 1st percentile, highest max] of the whole sequence, width 0.12 × the level spacing, turbo colours over levels ± 0.3, amplitude `0.003 × 10^(0.55 × (level − lowest level))`. Give any of `levels`, `count`, `width`, `cmap`, `cmap_range`, `amplitude {base, slope}` here to fix it for both; `blender.json` can still override each key. The result, with the finished band list (`bands`: level, width, amplitude, colour, which Blender only draws), is written to `sequence.json` under `emission_bands.<object>` |
 | `surface` → mesh `.h5` | `surface` | the only `isosurface` result | which `isosurface` step's mesh (its `as`). Meshes are not interpolated over missing snapshots |
 | `particles` → points `.h5` | `fields` | all loaded | values stored on each point |
 | | `where` | all | only particles where this boolean field is true |
 | | `origin` | none | subtract this point from positions (`[x, y, z]` or `"context:key"`) |
 | | `box`, `kernel_scale` | all, `1.0` | only particles whose kernel reaches this region |
-| `lines` → lines `.h5` | `lines` | the only `field_lines` result | which `field_lines` step's lines (its `as`). One group per set: points (units of the set's R about its centre), offsets, \|B\|, line ids; `sequence.json` facts give per set the line count and, for tracked lines, the accuracy of each gap (lines carried over, left, merged, drift) |
+| `lines` → lines `.h5` | `lines` | the only `field_lines` result | which `field_lines` step's lines (its `as`). One group, `unified`: points (units of its R about its centre), offsets, \|B\|, line ids and scales; `sequence.json` facts give the line count and, for tracked lines, how many were carried over from the previous snapshot, survived and jumped |
 
 ### Notes
 
@@ -260,7 +267,7 @@ astrocanvas run pipeline.json --set calculation.3.res=128          # override an
 astrocanvas run pipeline.json --set calculation.3.box.size=80     # list entries by position
 astrocanvas run pipeline.json --set export.output.dir=Output_test --quiet
 astrocanvas plugins [pipeline.json]                     # every plugin, its options and defaults
-astrocanvas inspect <snapshot> [--fields ...] [--plot out.png] [--json]  # inspect a snapshot's fields, ranges and distributions
+astrocanvas fields <snapshot>      # what is in a snapshot: fields, AMR levels or particle types
 ```
 
 ## What gets written

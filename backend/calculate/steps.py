@@ -540,12 +540,12 @@ def _resolve_field_lines_fields(o, loaded):
 
 
 def field_lines(data, options, context):
-    """Magnetic field lines of the snapshot, in line sets (each a sphere of radius R about the origin or
-    the densest cell). Reads the loaded AMR 'levels' grids (magnetic_field, density, and velocity when
-    "track" is true) — those fields must be listed in loading.fields and named in this step. With "track"
-    the same lines are followed from snapshot to snapshot: their seeds move with the gas velocity.
-    The lines go to data.lines[<as>], for a "lines" export object."""
-    from .field_lines import LevelField, LineTracker, trace_line_sets
+    """Magnetic field lines of the snapshot: one pool of ``n_lines`` lines over all scales, from the whole
+    box down to the finest AMR level, each with its r_scale (closest approach to the densest cell) and logB.
+    Reads the loaded AMR 'levels' grids (magnetic_field, density, and velocity when "track" is true).
+    With "track" the same lines are followed from snapshot to snapshot: their seeds move with the gas
+    velocity. The lines go to data.lines[<as>]."""
+    from .field_lines import LevelField, UnifiedLineTracker, trace_unified
     if not hasattr(data, "levels") or getattr(data, "layout", None) != "levels":
         raise ValueError("field_lines needs the volume loader with layout=\"levels\".")
     first_block = next(iter(data.levels.values())).blocks[0]
@@ -554,34 +554,46 @@ def field_lines(data, options, context):
     if problems:
         raise ValueError("field_lines: " + "; ".join(problems))
     F = LevelField(data, B, V if options["track"] else None, rho, time=getattr(data, "time", 0.0))
-    sets = [(s["name"], float(s["radius"]), s.get("centre", "origin"), int(s.get("seeds", 35)),
-             float(s.get("dense_seeds", 0.3)), float(s.get("min_separation", 0.1))) for s in options["sets"]]
     if options["track"]:
         trackers = context.setdefault("_line_trackers", {})
         if options["as"] not in trackers:
-            trackers[options["as"]] = LineTracker(sets, options["steps_per_radius"], options["seed"],
-                                                  options["points_per_line"], options["track_separation"],
-                                                  log=logger.info)
+            tr = UnifiedLineTracker(
+                n_lines=options["n_lines"], seed=options["seed"],
+                npts=options["points_per_line"], max_jump=options["max_jump"],
+                core_smooth=options["core_smooth"], log=logger.info,
+            )
+            _maybe_restore_tracker(tr, options, B, V, rho, context)
+            trackers[options["as"]] = tr
         fr, gap = trackers[options["as"]].step(F)
         lines = dict(time=fr["time"], core=fr["core"], sets={})
         for name, d in fr["sets"].items():
             L, n = d["points"].shape[:2]
-            g = (gap or {}).get("sets", {}).get(name)
-            lines["sets"][name] = dict(points=d["points"].reshape(-1, 3), offsets=np.arange(L + 1) * n,
-                                       bmag=d["bmag"].reshape(-1), ids=d["ids"], new=d["new"], centre=d["centre"],
-                                       R=d["R"], gap=_gap_summary(gap["t0"], gap["t1"], name, g) if g else None)
+            lines["sets"][name] = dict(
+                points=d["points"].reshape(-1, 3), offsets=np.arange(L + 1) * n,
+                bmag=d["bmag"].reshape(-1), ids=d["ids"], new=d["new"],
+                r_scale=d["r_scale"], logB=d["logB"],
+                centre=d["centre"], R=d["R"], gap=gap,
+            )
     else:
-        lines = trace_line_sets(F, sets, options["steps_per_radius"], options["seed"])
+        lines = trace_unified(F, n_lines=options["n_lines"], seed=options["seed"],
+                              npts=options["points_per_line"])
+    lines["bounds"] = (F.lo, F.hi)          # the data box, for export.space
     if getattr(data, "lines", None) is None:
         data.lines = {}
     data.lines[options["as"]] = lines
     return data
 
 
-def _gap_summary(t0, t1, name, g):
-    from .field_lines import gap_report
-    row = gap_report([dict(t0=t0, t1=t1, sets={name: g})])[0]
-    return {k: (round(v, 5) if isinstance(v, float) else v) for k, v in row.items()}
+def _maybe_restore_tracker(tracker, options, B, V, rho, context):
+    """If resuming (--resume), restore `tracker` from the last exported HDF5 frame + its velocity field."""
+    res = (context or {}).get("_resume_lines", {}).get(options["as"])
+    if not res:
+        return
+    from .field_lines import LevelField
+    prev_data = res["load_prev"]()
+    prev_F = LevelField(prev_data, B, V, rho, time=getattr(prev_data, "time", res["frame_dict"]["time"]))
+    tracker.restore_from_frame(res["frame_dict"], prev_F, k=res["k"])
+    logger.info(f"field_lines: resumed '{options['as']}' from frame {res['frame_num']}")
 
 
 def _field_lines_validate(o, cfg):
@@ -596,19 +608,10 @@ def _field_lines_validate(o, cfg):
         loaded = _as_list(raw_fields) if raw_fields is not None else ["density"]
         _, _, _, field_problems = _resolve_field_lines_fields(o, loaded)
         problems.extend(field_problems)
-    if not o["sets"]:
-        problems.append("give at least one line set in \"sets\"")
-    for s in o["sets"] or []:
-        if not isinstance(s, dict) or "name" not in s or "radius" not in s:
-            problems.append(f"each set needs \"name\" and \"radius\": {s!r}")
-        elif s.get("centre", "origin") not in ("origin", "core"):
-            problems.append(f"set {s['name']}: centre must be \"origin\" or \"core\"")
     if o["track"]:
         out = cfg["export"]["output"]
         if out.get("workers", 1) > 1:
             problems.append("tracked lines follow the snapshots in order: set export.output.workers to 1")
-        if out.get("resume"):
-            problems.append("tracked lines must start from the first snapshot: export.output.resume can't be used")
     return problems
 
 
@@ -616,13 +619,12 @@ field_lines.options = {
     "magnetic_field": None,  # 3 loaded fields, e.g. ["magnetic_field_x", "magnetic_field_y", "magnetic_field_z"]
     "velocity": None,        # 3 loaded fields; needed when track is true
     "density": "density",    # loaded field used for the core and the dense seeds
-    "sets": [],              # [{name, radius (code units), centre "origin" | "core" (densest cell),
-                             #   seeds (on a sphere, by magnetic flux), dense_seeds (extra seeds in dense gas,
-                             #   fraction of seeds), min_separation (x radius)}]
+    "n_lines": 200,          # number of field lines, shared by all scales
     "track": True,           # follow the same lines over time (seeds move with the gas); false: new lines per snapshot
     "points_per_line": 96,   # tracked lines: every line resampled to this many points
-    "steps_per_radius": 150, # integration step = radius / this
-    "track_separation": 0.3, # tracked lines: an older line wins over a newer one closer than this x min_separation
+    "max_jump": 0.25,        # tracked lines: replace a line that moved further than this x its own size (1/4 of its
+                             # length) from where the gas carried it
+    "core_smooth": 0.35,     # tracked lines: exponential moving average alpha for smoothed core centre
     "seed": 1,               # random seed of the seeding
     "as": "field_lines",     # name of the line data, for the "lines" export object
 }

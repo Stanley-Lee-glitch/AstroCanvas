@@ -4,8 +4,8 @@ Run a whole export from one settings file: ``pipeline.json``.
     astrocanvas run pipeline.json          # command line
     astrocanvas.run("pipeline.json")       # Python, same thing
 
-A pipeline says what to compute; how it looks (colours, camera) lives in Blender or
-view.json, so a look change never re-runs this. It has four sections, in the order
+A pipeline says what to compute; how it looks (colours, camera) lives in
+blender.json, so a look change never re-runs this. It has four sections, in the order
 the work happens, plus the plugin files it uses:
 
     plugins       Python files that register more steps (bare name = backend/plugin/<name>.py)
@@ -140,7 +140,8 @@ DEFAULTS = {
     "calculation": [],
     "export": {
         "space": {},
-        "output": {"dir": "Output", "workers": 1, "resume": False, "formats": ["blender"], "html_every": 1},
+        "output": {"dir": "Output", "workers": 1, "resume": False, "formats": ["blender"], "html_every": 1,
+                   "viewer": {"res": None, "every": 1}},
         "objects": [],
     },
 }
@@ -280,6 +281,18 @@ def check(config: Union[str, dict], raise_on_error: bool = False) -> List[str]:
         _unknown_keys(exp["output"], DEFAULTS["export"]["output"], "export.output", problems)
         if not isinstance(exp["output"].get("workers", 1), int) or exp["output"].get("workers", 1) < 1:
             problems.append("export.output.workers must be a whole number >= 1.")
+        vcfg = exp["output"].get("viewer")
+        if vcfg is not None:
+            if not isinstance(vcfg, dict):
+                problems.append("export.output.viewer must be an object {\"res\": ..., \"every\": ...}.")
+            else:
+                _unknown_keys(vcfg, DEFAULTS["export"]["output"]["viewer"], "export.output.viewer", problems)
+                vr = vcfg.get("res")
+                if vr is not None and (not isinstance(vr, int) or isinstance(vr, bool) or vr < 8):
+                    problems.append(f"export.output.viewer.res must be a whole number >= 8 or null, not {vr!r}.")
+                ve = vcfg.get("every", 1)
+                if not isinstance(ve, int) or isinstance(ve, bool) or ve < 1:
+                    problems.append(f"export.output.viewer.every must be a whole number >= 1, not {ve!r}.")
         formats = exp["output"].get("formats")
         if not isinstance(formats, list) or not formats:
             problems.append(f"export.output.formats must be a non-empty list from {list(EXPORT_FORMATS)}, not {formats!r}.")
@@ -511,6 +524,29 @@ def run(config: Union[str, dict], **overrides) -> dict:
         prev = read_sequence_manifest(out) or {}
         if prev.get("context", {}).get("auto_thresholds"):
             context["auto_thresholds"] = dict(prev["context"]["auto_thresholds"])
+        # Prepare resume state for tracked field_lines objects from their last written HDF5 frame
+        from .export.lines import frame_files, read_frame
+        from .snapshot_loop import collect_snapshot_files, _build_snapshot_slots
+        snap_files = collect_snapshot_files(snap["input"]["dir"], patterns=snap["input"]["pattern"])
+        slots = _build_snapshot_slots(snap_files) if snap_files else {"slots": []}
+        snap_map = {f_idx: path for f_idx, (_, path) in enumerate(slots["slots"]) if path}
+        resume_lines = {}
+        for i, obj in enumerate(cfg["export"]["objects"]):
+            if obj.get("type") == "lines":
+                oname = object_name(cfg, i, obj)
+                h5s = frame_files(out, oname)
+                if h5s:
+                    last_f = max(h5s)
+                    if last_f in snap_map:
+                        made = [s.get("as", "field_lines") for s in cfg["calculation"] if s.get("op") == "field_lines"]
+                        as_name = obj.get("lines") or (made[0] if made else "field_lines")
+                        resume_lines[as_name] = dict(
+                            frame_num=last_f, k=len(h5s),
+                            frame_dict=read_frame(h5s[last_f]),
+                            load_prev=functools.partial(_load, cfg, context, snap_map[last_f]),
+                        )
+        if resume_lines:
+            context["_resume_lines"] = resume_lines
     run_once_steps(cfg, context)
 
     objects = []
@@ -558,7 +594,7 @@ def run(config: Union[str, dict], **overrides) -> dict:
                 r[0], r[1] = min(r[0], lo), max(r[1], hi)
     static["field_ranges"] = ranges
     # camera track over the whole run, from the per-frame core positions (AMR "levels" volumes);
-    # its settings are automatic from the data, blender.json / view.json can override them
+    # its settings are automatic from the data, blender.json can override them
     from .snapshot_loop import build_manifest
     from .calculate.camera_path import camera_track, sequence_cores, snapshot_step
     m = build_manifest(out, result, static)
@@ -568,14 +604,14 @@ def run(config: Union[str, dict], **overrides) -> dict:
             _help="Where the camera looks per frame (target) and how far it has flown in from the whole view to the "
                   "core (progress 0..1). form_value: peak at which the core counts as formed; zoom_snapshots / "
                   "smooth_snapshots: length of the fly-in and of the path smoothing, in snapshots. All automatic "
-                  "from the data (listed in auto); blender.json camera / view.json camera.auto can override them.",
+                  "from the data (listed in auto); blender.json camera can override them.",
             **track)
     if len(ranges) == 1:
         only = next(iter(ranges.values()))
         if len(only) == 1:
             static["field"], static["field_range"] = next(iter(only.items()))
     # suggested emission bands of every volume object (automatic from the data, or as
-    # emission_bands fixed them); blender.json and view.json override them key by key
+    # emission_bands fixed them); blender.json overrides them key by key
     from .export.vdb import read_emission_bands
     bands = {}
     for o in objects:
@@ -590,10 +626,14 @@ def run(config: Union[str, dict], **overrides) -> dict:
     finish_manifest(out, result, static)
     if "html" in formats:
         from .export.viewer import build as build_viewer
-        view_path = os.path.join(cfg["_base"], "view.json")
+        blender_path = os.path.join(cfg["_base"], "blender.json")
+        vcfg = cfg["export"]["output"].get("viewer") or {}
+        v_every = vcfg.get("every", 1)
+        if v_every == 1 and cfg["export"]["output"].get("html_every", 1) > 1:
+            v_every = cfg["export"]["output"]["html_every"]
         viewer_index = build_viewer(out, os.path.join(out, "Viewer"),
-                                    view_path=view_path if os.path.exists(view_path) else None,
-                                    every=cfg["export"]["output"]["html_every"])
+                                    look_path=blender_path if os.path.exists(blender_path) else None,
+                                    res=vcfg.get("res"), every=v_every)
         result["viewer_path"] = str(viewer_index)
     result.update({"object_name": name, "field_ranges": ranges})
     logger.info(f"Done: {len(result['exports'])} frame(s) in {out}"
