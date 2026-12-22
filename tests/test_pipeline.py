@@ -519,6 +519,17 @@ def test_isosurface_auto_threshold_and_inspect(tmp_path, snapshots):
     assert f0["vertices"] > 0 and f0["threshold"] > 0
     assert f1["threshold"] == f0["threshold"]
 
+    # Resuming after removing frame 1 must reuse the exact same threshold from sequence.json
+    os.remove(tmp_path / "Output" / "Obj" / "Obj_0001.h5")
+    r_res = pipeline.run(cfg, export={"output": {"resume": True}})
+    assert r_res["exports"][1]["facts"]["Obj"]["threshold"] == f0["threshold"]
+
+    # Parallel workers must also share the first snapshot's threshold
+    if multiprocessing.get_start_method(allow_none=False) == "fork":
+        r_par = pipeline.run(cfg, export={"output": {"dir": str(tmp_path / "OutPar"), "workers": 2}})
+        assert r_par["exports"][0]["facts"]["Obj"]["threshold"] == f0["threshold"]
+        assert r_par["exports"][1]["facts"]["Obj"]["threshold"] == f0["threshold"]
+
     plot = tmp_path / "dist.png"
     info = inspect_snapshot(str(tmp_path / "Data" / "snap_0000.hdf5"), plot_path=str(plot))
     assert info["kind"] == "volume" and info["fields"][0]["field"] == "density"

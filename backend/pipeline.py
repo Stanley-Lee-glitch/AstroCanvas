@@ -439,11 +439,19 @@ def _first_snapshot(cfg):
     return files[min(start, len(files) - 1)]
 
 
+def _needs_auto_threshold(step: dict, context: dict) -> bool:
+    if step.get("op") != "isosurface" or step.get("threshold") is not None:
+        return False
+    key = f"{step.get('as', 'surface')}:{step.get('grid') or ''}:{step.get('field', 'density')}"
+    return key not in (context.get("auto_thresholds") or {})
+
+
 def run_once_steps(cfg: dict, context: dict) -> None:
-    """The "once" steps, on the first snapshot: the calculation runs in order up to the
-    last "once" step, and each "once" step's results go into the context."""
+    """The "once" steps (and any automatic isosurface thresholds), on the first snapshot:
+    the calculation runs in order up to the last such step, and its results go into context
+    so all frames, worker processes, and resumed runs share the same values."""
     steps = cfg["calculation"]
-    last = max((i for i, s in enumerate(steps) if s.get("once")), default=None)
+    last = max((i for i, s in enumerate(steps) if s.get("once") or _needs_auto_threshold(s, context)), default=None)
     if last is None:
         return
     data = _load(cfg, context, _first_snapshot(cfg))
@@ -458,6 +466,7 @@ def run(config: Union[str, dict], **overrides) -> dict:
     Returns the summary of the export (see snapshot_loop.export_sequence).
     """
     from .snapshot_loop import export_sequence, export_info, finish_manifest
+    from .export.vdb import read_sequence_manifest
     ensure_handler()
 
     cfg = load_config(config, overrides)
@@ -466,6 +475,10 @@ def run(config: Union[str, dict], **overrides) -> dict:
     name = snap["name"]
 
     context = {"output_dir": out, "name": name, "base_dir": cfg["_base"], "space": cfg["export"]["space"]}
+    if cfg["export"]["output"]["resume"]:
+        prev = read_sequence_manifest(out) or {}
+        if prev.get("context", {}).get("auto_thresholds"):
+            context["auto_thresholds"] = dict(prev["context"]["auto_thresholds"])
     run_once_steps(cfg, context)
 
     objects = []

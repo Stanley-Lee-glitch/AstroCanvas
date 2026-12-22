@@ -376,8 +376,8 @@ def isosurface(data, options, context):
     src = grid_or_data(data, options["grid"], "isosurface")
     field, threshold = options["field"], options["threshold"]
     if threshold is None:
-        cache = context.setdefault("_auto_thresholds", {}) if context is not None else {}
-        key = (options["as"], options["grid"], field)
+        cache = context.setdefault("auto_thresholds", {}) if context is not None else {}
+        key = f"{options['as']}:{options['grid'] or ''}:{field}"
         if key in cache:
             threshold = cache[key]
         else:
