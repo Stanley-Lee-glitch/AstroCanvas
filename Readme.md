@@ -123,7 +123,7 @@ objects to write, one file per object per frame). Export objects only write what
 {
   "snapshot": {"name": "Star_Formation", "input": {"dir": "Data", "pattern": "*.athdf"}},
   "loading":  {"type": "volume", "fields": ["density"], "layout": "levels"},
-  "export":   {"space": {"scale": 100}, "output": {"dir": "Output"},
+  "export":   {"space": {"scale": 100}, "output": {"dir": "Output", "formats": ["blender", "html"]},
                "objects": [{"type": "volume", "log": true}]}
 }
 ```

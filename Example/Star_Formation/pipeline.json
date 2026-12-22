@@ -28,7 +28,7 @@
 
   "export": {
     "space": {"scale": 100},
-    "output": {"dir": "Output"},
+    "output": {"dir": "Output", "formats": ["blender", "html"]},
     "objects": [
       {
         "type": "volume",

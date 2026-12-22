@@ -32,7 +32,7 @@ which files  file -> data   steps, in order   one file per object per frame
 | `snapshot` | the name, which snapshot files, which frames | `{"name": "Impact", "input": {"dir": "Data", "pattern": "*.hdf5"}}` |
 | `loading` | the loader and its options | `{"type": "volume", "fields": ["density"], "layout": "levels"}` |
 | `calculation` | one ordered list of steps | `[{"op": "phase_fields"}, {"op": "impact_center", "once": true}, {"op": "deposit", ...}]` |
-| `export` | world units, where to write, and the objects | `{"space": {"scale": 100}, "output": {"dir": "Output"}, "objects": [...]}` |
+| `export` | world units, where to write, and the objects | `{"space": {"scale": 100}, "output": {"dir": "Output", "formats": ["blender", "html"]}, "objects": [...]}` |
 
 Paths are relative to the folder of `pipeline.json`. Everything that is not given has a default. Keys that
 start with `_` (`"_comment"`, `"_res"`, ...) are notes and are ignored.
@@ -57,7 +57,7 @@ Planet Impact in full:
     {"op": "isosurface", "grid": "planet", "field": "condensed", "threshold": 1.0}
   ],
   "export": {
-    "output": {"dir": "Output"},
+    "output": {"dir": "Output", "formats": ["blender", "html"]},
     "objects": [
       {"type": "volume", "name": "Impact_gas", "grid": "gas", "fields": ["vapour"]},
       {"type": "surface", "name": "Impact_surface"},
