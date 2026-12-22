@@ -304,18 +304,21 @@ def resample_lines(lines: LineData, n=96):
 # ---------------------------------------------------------------------------
 
 def _domain_scales(F):
-    """Return (R_max, R_min) in code units for a LevelField or UniformField."""
+    """(R_max, R_min) in code units: half the box's shortest side, and the smallest scale to seed lines at:
+    a quarter of the finest level's side, but no more than 32 of its cells."""
     R_max = 0.5 * float(np.min(F.hi - F.lo))
-    if hasattr(F, "grids") and len(F.grids) > 1:
-        g_fine = F.grids[0]
-        fine_half = 0.5 * float(np.min(g_fine["right"] - g_fine["left"]))
-        R_min = max(0.5 * fine_half, R_max / 1000.0)
-    else:
-        R_min = R_max / 16.0
-    return float(R_max), float(min(R_min, R_max))
+    if not hasattr(F, "grids"):
+        return R_max, min(32.0 * F.dx, 0.25 * R_max)
+    g = F.grids[0]
+    return R_max, min(32.0 * float(np.min(g["dx"])), 0.25 * float(np.min(g["right"] - g["left"])), 0.25 * R_max)
 
 
-def _integrate_adaptive(F, seeds, sign, max_len, R_min, R_max, bmin=0.0, max_steps=600):
+def _box(F):
+    """Centre of the box and half its longest side: what the stored points are relative to, so |x| <= 1."""
+    return 0.5 * (F.lo + F.hi), 0.5 * float(np.max(F.hi - F.lo))
+
+
+def _integrate_adaptive(F, seeds, sign, max_len, R_min, R_max, bmin=0.0, max_steps=1000):
     """Adaptive-step RK4 streamline integration across the domain using local cell_size.
     `max_len` may be a scalar or a per-seed 1D array."""
     p = np.asarray(seeds, dtype=np.float64).copy()
@@ -326,7 +329,7 @@ def _integrate_adaptive(F, seeds, sign, max_len, R_min, R_max, bmin=0.0, max_ste
     P = [p.copy()]
     alive = F.inside(p)
     arc = np.zeros(n_seeds, dtype=np.float64)
-    ds_min = max(R_min / 60.0, R_max / 5000.0)
+    ds_min = R_min / 60.0
     ds_max = R_max / 60.0
 
     def f(q):
@@ -381,20 +384,16 @@ def trace_adaptive(F, seeds, R_min, R_max, max_len=None, bmin=0.0, fields=("Bmag
 
 
 def seeds_hierarchical(F, n_total, rng, core, R_min, R_max):
-    """Place seeds evenly across logarithmically spaced radial shells from R_max down to R_min,
-    weighted by magnetic flux |B.n| on each shell so line density follows field strength at
-    every scale (large cloud, mid core, and small inner disk)."""
-    n_shells = 5 if R_min < 0.25 * R_max else 2
-    radii = np.geomspace(0.75 * R_max, max(R_min * 0.6, R_max / 1000.0), n_shells)
+    """Seeds spread evenly over spheres of logarithmically spaced radii, from R_max (about the box centre)
+    down to R_min (about the core), about one sphere per factor 3.4. On each sphere the seeds follow the
+    magnetic flux |B.n|, so line density follows field strength at every scale."""
+    n_shells = max(2, 1 + int(round(np.log2(R_max / R_min) / 1.75)))
+    radii = np.geomspace(0.75 * R_max, 0.6 * R_min, n_shells)
     per_shell = max(8, int(np.ceil(n_total / n_shells)))
-    parts = []
-    for i, r in enumerate(radii):
-        c = np.zeros(3) if i == 0 else core
-        s_flux = seeds_flux_sphere(F, per_shell, float(r), rng, centre=c)
-        parts.append(s_flux)
+    parts = [seeds_flux_sphere(F, per_shell, float(r), rng, centre=_box(F)[0] if i == 0 else core)
+             for i, r in enumerate(radii)]
     seeds = np.vstack(parts)
-    inside = F.inside(seeds)
-    return seeds[inside]
+    return seeds[F.inside(seeds)]
 
 
 def _line_metadata(P_abs, bmag, core, R_min, R_max):
@@ -408,8 +407,8 @@ def _line_metadata(P_abs, bmag, core, R_min, R_max):
 
 
 def _seed_max_len(seeds, core, R_min, R_max):
-    """Per-seed integration length proportional to distance from core so inner disk/core lines
-    concentrate their 96 vertices at small scales while outer lines span the full domain."""
+    """Per-seed integration length proportional to distance from core so small lines
+    keep all their points at small scales while large ones span the whole box."""
     if not len(seeds):
         return np.zeros(0, dtype=np.float64)
     d = np.linalg.norm(seeds - core[None, :], axis=1)
@@ -435,6 +434,7 @@ def _dedupe_scale_aware(lines: LineData, core, R_min, sep_frac=0.08, keep_acc=No
 def trace_unified(F, n_lines=200, seed=1, npts=96, sep_frac=0.08):
     """Trace one unified global pool of field lines for a single snapshot (untracked)."""
     R_max, R_min = _domain_scales(F)
+    box_c, box_R = _box(F)
     core = F.densest()
     rng = np.random.default_rng(seed)
     seeds = seeds_hierarchical(F, int(n_lines * 1.8), rng, core, R_min, R_max)
@@ -450,11 +450,11 @@ def trace_unified(F, n_lines=200, seed=1, npts=96, sep_frac=0.08):
     return dict(
         time=F.time, core=core,
         sets=dict(unified=dict(
-            points=(P / R_max).astype(np.float32).reshape(-1, 3),
+            points=((P - box_c) / box_R).astype(np.float32).reshape(-1, 3),
             offsets=np.arange(len(P) + 1, dtype=np.int64) * npts,
             bmag=bmag.astype(np.float32).reshape(-1),
             r_scale=r_scale, logB=logB,
-            centre=np.zeros(3, dtype=np.float64), R=R_max,
+            centre=box_c, R=box_R,
         )),
     )
 
@@ -499,6 +499,7 @@ class UnifiedLineTracker:
         from scipy.spatial import cKDTree
         k = self.k
         R_max, R_min = _domain_scales(F)
+        box_c, box_R = _box(F)
         raw_core = F.densest()
         if self._core is None:
             self._core = raw_core.copy()
@@ -571,9 +572,9 @@ class UnifiedLineTracker:
         fr = dict(
             time=F.time, core=core,
             sets=dict(unified=dict(
-                ids=ids, points=(P / R_max).astype(np.float32), bmag=bmag.astype(np.float32),
+                ids=ids, points=((P - box_c) / box_R).astype(np.float32), bmag=bmag.astype(np.float32),
                 r_scale=r_scale, logB=logB,
-                centre=np.zeros(3, dtype=np.float64), R=R_max,
+                centre=box_c, R=box_R,
                 new=np.arange(len(ids)) >= survived,
             )),
         )

@@ -577,6 +577,7 @@ def field_lines(data, options, context):
     else:
         lines = trace_unified(F, n_lines=options["n_lines"], seed=options["seed"],
                               npts=options["points_per_line"])
+    lines["bounds"] = (F.lo, F.hi)          # the data box, for export.space
     if getattr(data, "lines", None) is None:
         data.lines = {}
     data.lines[options["as"]] = lines

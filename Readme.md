@@ -233,7 +233,8 @@ meshed and the faces a finer level covers are dropped.
 
 **`field_lines`**: magnetic field lines traced on the loaded `levels` grids (`loading.layout: "levels"`).
 One pool of `n_lines` lines covers every scale, from the whole box down to the finest AMR level around the
-densest cell, so there are no regions or radii to choose. Each line stores its scale (closest approach to the
+densest cell, so there are no regions or radii to choose. It works for any box (any size, shape or
+position) and for a single grid as well as for AMR. Each line stores its scale (closest approach to the
 densest cell), which the web page uses to show the lines that fit the current zoom.
 Tracked lines keep their ids: each seed moves with the gas velocity to the next snapshot and the line is
 traced again from there (field lines are frozen into the gas in ideal MHD). Every field named below must

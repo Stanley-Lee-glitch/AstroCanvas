@@ -538,7 +538,8 @@ def run(config: Union[str, dict], **overrides) -> dict:
                 if h5s:
                     last_f = max(h5s)
                     if last_f in snap_map:
-                        as_name = obj.get("lines", "field_lines")
+                        made = [s.get("as", "field_lines") for s in cfg["calculation"] if s.get("op") == "field_lines"]
+                        as_name = obj.get("lines") or (made[0] if made else "field_lines")
                         resume_lines[as_name] = dict(
                             frame_num=last_f, k=len(h5s),
                             frame_dict=read_frame(h5s[last_f]),
