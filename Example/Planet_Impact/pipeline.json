@@ -38,7 +38,7 @@
   ],
 
   "export": {
-    "output": {"dir": "Output", "formats": ["blender", "html"]},
+    "output": {"dir": "Output", "formats": ["blender", "html"], "html_every": 10},
     "objects": [
       {"type": "volume", "name": "Impact_gas", "grid": "gas", "fields": ["vapour", "spray", "logT"],
        "background": {"vapour": 0.0, "spray": 0.0, "logT": 3.0}},

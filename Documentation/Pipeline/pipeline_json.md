@@ -59,7 +59,7 @@ Planet Impact in full:
     {"op": "isosurface", "grid": "planet", "field": "condensed", "threshold": 1.0}
   ],
   "export": {
-    "output": {"dir": "Output", "formats": ["blender", "html"]},
+    "output": {"dir": "Output", "formats": ["blender", "html"], "html_every": 10},
     "objects": [
       {"type": "volume", "name": "Impact_gas", "grid": "gas", "fields": ["vapour"]},
       {"type": "surface", "name": "Impact_surface"},
@@ -188,6 +188,7 @@ ion fractions; Strömgren). Your own steps return `{name: array}` ([Plugins](Plu
 | `space` | none (code units) | `{"scale": s}`, `{"center": true}`, `{"fit": L}`, or a mix: `{"center": true, "fit": 1}` puts the box in [-0.5, 0.5] |
 | `output.dir` | `"Output"` | where files and `sequence.json` go |
 | `output.formats` | `["blender"]` | list from `["blender", "html"]`: `"blender"` writes `.vdb` (needs `openvdb`); `"html"` writes `.npz` (no `openvdb` needed) and builds `<output.dir>/Viewer/`; `["blender", "html"]` writes both in one run |
+| `output.html_every` | `1` | put only every N-th exported snapshot in the web page, starting from the first (`10`: every 10th), so a long run stays small. The Blender files always hold every snapshot |
 | `output.workers` | `1` | snapshots exported at once (one process each) |
 | `output.resume` | `false` | skip frames an earlier run already wrote |
 | `objects` | (needed) | one entry per object, below |

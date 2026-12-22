@@ -249,6 +249,7 @@ ion fractions; Strömgren) ([Plugins](Documentation/Pipeline/Plugins.md)).
 | `space` | none (code units) | `{"scale": s}`, `{"center": true}`, `{"fit": L}`, or a mix: `{"center": true, "fit": 1}` puts the box in [-0.5, 0.5] |
 | `output.dir` | `"Output"` | where files and `sequence.json` go |
 | `output.formats` | `["blender"]` | list from `["blender", "html"]`: `"blender"` writes `.vdb` (needs `openvdb`); `"html"` writes `.npz` (no `openvdb` needed) and builds `<output.dir>/Viewer/`; `["blender", "html"]` writes both in one run |
+| `output.html_every` | `1` | put only every N-th exported snapshot in the web page, starting from the first (`10`: every 10th), so a long run stays small. The Blender files always hold every snapshot |
 | `output.workers` | `1` | snapshots exported at once (one process each) |
 | `output.resume` | `false` | skip frames an earlier run already wrote |
 | `objects` | (needed) | one entry per object, below |
@@ -472,7 +473,7 @@ example with `python Tools/get_example_data.py all --viewer-only`:
 |---|---|
 | [`Example/Star_Formation/Viewer`](Example/Star_Formation/Viewer/index.html) | all shipped snapshots as an animation (play, scrub, blend between snapshots; downloads everything in the background), with animated magnetic field lines you can show or hide (*Show magnetic field lines* box, `B` key, `?bfield=0` or `1` in the URL, `"lines_visible"` in `view.json`) |
 | [`Example/Stromgren_Ionization_Front/Viewer`](Example/Stromgren_Ionization_Front/Viewer/index.html) | the four nitrogen ion shells with the `blender.json` glass-band colours |
-| [`Example/Planet_Impact/Viewer`](Example/Planet_Impact/Viewer/index.html) | surface mesh + vapour/spray volume + debris for 31 snapshots (every 10th, 0 to 5.8 h), time slider and Play |
+| [`Example/Planet_Impact/Viewer`](Example/Planet_Impact/Viewer/index.html) | surface mesh + vapour/spray volume + debris for 30 snapshots (every 10th), time slider and Play |
 
 Three ways to open a folder, none needs a server of ours:
 
@@ -492,7 +493,7 @@ You can also build or rebuild a viewer separately from an existing `Output/` fol
 ```bash
 python Viewer/make_viewer.py Example/Star_Formation/Output --out Example/Star_Formation/Viewer
 python Viewer/make_viewer.py Example/Stromgren_Ionization_Front/Output --out Example/Stromgren_Ionization_Front/Viewer
-python Viewer/make_viewer.py Example/Planet_Impact/Output --out Example/Planet_Impact/Viewer
+python Viewer/make_viewer.py Example/Planet_Impact/Output --out Example/Planet_Impact/Viewer --every 10
 python Viewer/make_viewer.py update Example/*/Viewer*   # put the newest viewer.html into built folders (data untouched)
 ```
 
