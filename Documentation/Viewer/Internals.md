@@ -8,12 +8,12 @@
 ```text
 pipeline Output/ ──make_viewer.py──►     <folder>/index.html   copy of Viewer/viewer.html (drawing code only)
                                                   data.json    what the data is (written by the builder)
-                                                  view.json    how it looks (edit and reload)
+                                                  blender.json how it looks (edit and reload)
                                                   data/        volumes as PNG mosaics, lines and meshes as JSON
 ```
 
-`viewer.html` holds no data and no settings. When it opens it reads `data.json` and `view.json` from
-its own folder (or from `?data=`), fills every missing `view.json` key with a default computed from the
+`viewer.html` holds no data and no settings. When it opens it reads `data.json` and `blender.json` from
+its own folder (or from `?data=`; a `view.json` of an older folder still works), fills every missing key with a default computed from the
 data, and draws. So the same page works for every dataset, and a newer page can be dropped into old
 folders with `make_viewer.py update`.
 
@@ -41,13 +41,14 @@ A single file of WebGL 2 code, in parts:
 
 | Part | Does |
 |---|---|
-| boot | reads `data.json` / `view.json` (or asks for the folder when opened from disk) and sets defaults |
+| boot | reads `data.json` / `blender.json` (or asks for the folder when opened from disk) and sets defaults |
 | download | fetches frames in the background with a progress bar; decodes PNG mosaics into 3D textures |
 | volume ray marcher | marches every AMR level in one pass, finest level wins; maps log value to the density band look (`bands`) |
 | glass shells | renders each shell and combines them with the `tone` settings, like Blender's composite |
 | impact | surface mesh, vapour/spray volume and debris points, coloured by temperature |
 | field lines | tubes per line set, coloured by log \|B\|; tracked lines move smoothly between snapshots |
 | camera | orbit, pan, zoom, fly; named views; auto camera that follows the time slider |
+| export | the page's state written into the loaded `blender.json` (`exportVolume`, `exportGlass`, `exportImpact`; plain functions, tested in node by `tests/test_viewer_look.py`) |
 | side panel | view presets, look sliders, histogram, band toggles, time slider |
 
 The look follows the Blender materials (same bands, colours and composite), but the lighting is
@@ -57,7 +58,7 @@ simpler than Cycles: no shadows or reflections.
 
 | Command | Builds |
 |---|---|
-| `make_viewer.py OUTPUT_DIR --out DIR` | the viewer of a pipeline output folder (`sequence.json` + one folder per export object); the look from `view.json` next to `OUTPUT_DIR` (or `--view`) |
+| `make_viewer.py OUTPUT_DIR --out DIR` | the viewer of a pipeline output folder (`sequence.json` + one folder per export object); the look from `blender.json` next to `OUTPUT_DIR` (or `--look`) |
 | `make_viewer.py update DIR ...` | copies the current `viewer.html` into built folders; data untouched |
 
 `--inline` writes one self-contained `index.html` (data embedded) that opens with a double-click; `--res` sets
@@ -69,7 +70,7 @@ The builder calculates nothing from the data. Everything comes from the pipeline
 |---|---|---|---|
 | volume, AMR `levels` | nested levels with density bands (Star Formation) | one `.vdb` per level, its box, `extra.core`, `extra.distribution` (bands), `field_ranges`, `camera_track` | each level resampled onto a cube around its box (box-averaged where coarser; outside the level's data, the coarser cube), 8 bits over the whole run's value range |
 | volume from a `bands` step | glass shells (Strömgren) | the shell fields and `extra.layers` (field, mode, level, width) | one 8-bit channel per shell |
-| volume + surface + particles | Planet Impact | `vapour`, `spray`, `logT` grids, the surface mesh with its `logT` / `melt` attributes, the debris | grids halved, vapour and spray as two channels (the page mixes them with `view.json` `impact`), temperatures in 8 bits over the gas cells' range |
+| volume + surface + particles | Planet Impact | `vapour`, `spray`, `logT` grids, the surface mesh with its `logT` / `melt` attributes, the debris | grids halved, vapour and spray as two channels (the page mixes them with `html.impact`), temperatures in 8 bits over the gas cells' range |
 | lines | field lines over a volume | `<name>/<name>_NNNN.h5` | points as int16 in units of each set's radius |
 
 Volumes are read with `openvdb` (`read_volume_arrays` in `backend/export/vdb.py`); without it, from the `.npz`
@@ -77,14 +78,14 @@ copies the pipeline writes when the volume object has `"npz": true`.
 
 **Field lines.** The pipeline calculates and tracks them (`field_lines` step, `lines` object; see
 [pipeline.json](../Pipeline/pipeline_json.md)). How many lines survived each gap is in `OUTPUT_DIR/sequence.json`
-(frame facts). `view.json` `lines` sets each set's name, ribbon `radius` and |B| colour range `bmin`/`bmax`
+(frame facts). `field_lines.sets` in `blender.json` sets the ribbon `radius` and |B| colour range `bmin`/`bmax`
 (default: 5th–99th percentile over all frames).
 
 **Auto camera.** The pipeline computes the track after the snapshot loop and writes it into `sequence.json`
 (`camera_track`: per frame the target and the fly-in progress 0..1; `backend/calculate/camera_path.py`). Its
 settings are automatic from the stored core peaks: the fly-in starts when the peak has made a quarter of its rise
 (`form_value`), lasts a third of the snapshots left (`zoom_snapshots`), and the path is smoothed over 1.5% of the run
-(`smooth_snapshots`). `view.json` `camera.auto` overrides any of them (the builder then computes the track again from
+(`smooth_snapshots`). The same keys in `blender.json` `camera` override any of them (the builder then computes the track again from
 the stored cores); the page turns progress into a distance between the views `camera.far` and `camera.near`.
 Blender's `"view": "track"` camera reads the same track, so the viewer and the render move the same way.
 

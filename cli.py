@@ -5,7 +5,7 @@ Command line:
                                   [--set export.output.dir=Out2 --set export.objects.0.res=128 --set calculation.3.res=128 ...]
     astrocanvas check pipeline.json
     astrocanvas plugins [pipeline.json]      (with a pipeline: its plugin files too)
-    astrocanvas inspect snapshot [--fields f1,f2] [--plot dist.png] [--json]
+    astrocanvas fields snapshot              (what is in a snapshot, to write pipeline.json)
 
 Without a pip install:  python <clone>/cli.py run pipeline.json
 """
@@ -67,20 +67,13 @@ def main(argv=None):
     c.add_argument("pipeline")
     pl = sub.add_parser("plugins", help="list the available plugins and their options")
     pl.add_argument("pipeline", nargs="?", help="also load this pipeline's plugin files")
-    ins = sub.add_parser("inspect", help="inspect a snapshot's fields, value distributions, and suggested thresholds")
-    ins.add_argument("snapshot", help="path to one simulation snapshot")
-    ins.add_argument("--fields", help="comma-separated field names (default: density)")
-    ins.add_argument("--vtype", default="gas", help="yt volume field type (default: gas)")
-    ins.add_argument("--ptype", default="gas", help="yt particle type (default: gas)")
-    ins.add_argument("--plot", metavar="PNG", help="save a histogram preview plot to this path")
-    ins.add_argument("--json", action="store_true", dest="as_json", help="print summary as JSON")
+    fl = sub.add_parser("fields", help="list what is in a snapshot: its fields, AMR levels or particle types")
+    fl.add_argument("snapshot", help="path to one simulation snapshot")
     a = ap.parse_args(argv)
 
-    if a.command == "inspect":
-        from .backend.inspect import inspect_snapshot, format_report
-        fields = [f.strip() for f in a.fields.split(",") if f.strip()] if a.fields else None
-        info = inspect_snapshot(a.snapshot, fields=fields, vtype=a.vtype, ptype=a.ptype, plot_path=a.plot)
-        print(json.dumps(info, indent=2) if a.as_json else format_report(info))
+    if a.command == "fields":
+        from .backend.load.fields import describe_snapshot
+        print(describe_snapshot(a.snapshot))
         return 0
 
     from .backend import pipeline

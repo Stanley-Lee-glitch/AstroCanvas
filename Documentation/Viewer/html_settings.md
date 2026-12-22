@@ -1,0 +1,82 @@
+# The web page: look and export
+
+The interactive viewer is one generic WebGL page (`Viewer/viewer.html`) that reads a data folder. Its look comes
+from `blender.json`, the file Blender reads too, so there is one place for bands and colours. Use the page to
+look at your data and set the look, then export a `blender.json` from it.
+
+```json
+{
+  "objects": {"density": {"type": "volume", "material": {"type": "amr_level_bands", "levels": [-1, 0.4, 2, 4.2]}}},
+  "html": {
+    "title": "Star formation",
+    "camera": {"fov": 35, "views": {"full": 165, "mid": 22, "inner": 2.6}}
+  }
+}
+```
+
+Every key is optional: a missing key gets an automatic default from the data. `blender.json` next to
+`pipeline.json` is copied next to the page's `index.html` when the page is built; edit the copy and reload to try
+something. (`data.json` there describes the data: rebuild it rather than edit it.)
+
+**What the page takes from the Blender settings**
+
+| Page | From `blender.json` |
+|---|---|
+| density bands | the `material` of the first `volume` object: `levels`, `count`, `width`, `cmap`, `cmap_range`, `cmap_start`, `amplitude {base, slope}`; a missing key is automatic from the data |
+| glass shells | the `glass_bands` object: `layers` (`color`, `gain`, `fade_faces`, `width`, `enabled`), `tone`, `fade` |
+| moving camera | `camera`: `views`, `direction`, `fov`, `far`, `near`, `keyframes`, and `form_value`, `zoom_snapshots`, `smooth_snapshots` (these three need a rebuild) |
+
+**The `html` block** (only for the page; Blender ignores it; where both say something, `html` wins)
+
+| Key | Default | Choices |
+|---|---|---|
+| `title`, `subtitle`, `note`, `description` | title from the data | texts shown on the page |
+| `theme` | `"night"` (`"ember"` for impacts) | page colours |
+| `camera.fov` | `35` (glass `30`, impact `25`) | vertical field of view in degrees |
+| `camera.direction` | `[1, 0.75, 0.6]` | the direction the camera looks from |
+| `camera.views` | e.g. `{"full", "mid", "inner"}` | named camera distances, one button each |
+| `camera.follow_views` | `["inner"]` when cores are stored | views that follow the collapsing core |
+| `camera.start` | none | the view the page opens on: `frame` (Blender frame), `target`, `distance`, `direction`. Written by the export |
+| `camera.elevation`, `azimuth`, `distance`, `target`, `zoom_limits` | `55`, `-90`, first view, `[0, 0, 0]`, from the box size | Planet Impact: starting camera, closest and farthest zoom |
+| `lines_visible` | the `field_lines` object's `enabled` | show the magnetic field lines at start (`?bfield=0` or `1` in the URL overrides it) |
+| `impact.t_range`, `impact.point_radius` | `[3.25, 4.1]`, `0.04` | log10 T range of the colours, debris point size |
+| `impact.vapour_density`, `impact.vapour_emission` | `[[2.9, 3], [5.8, 1.5]]`, `[[2.9, 12], [5.8, 3]]` | vapour opacity and glow over time, `[[hours, value], ...]`, linear in between |
+| `impact.spray_density` | `4` | how much denser spray looks than vapour |
+| `sliders` | none | page-only sliders (quality, fade radius, edge highlight, line width, ...). Written by the export |
+
+## Export to Blender
+
+**Export blender.json** (under **Render** on the page) saves a complete `blender.json` for what you see: the
+camera and snapshot, bands or shells with brightness, hidden ones left out, and everything else kept from the
+file the page loaded. Put it next to `pipeline.json`: Blender renders that view, and the page opens on it after
+the next build. With several snapshots, **Export blender.json (animation)** writes the moving camera over all
+snapshots instead.
+
+Three things have no Blender version, and the page says so when you export: edge highlight, the slice plane, and
+a moment between two snapshots (the nearest snapshot is used). Lighting stays simpler on the page than in
+Cycles, so Planet Impact is close rather than identical.
+
+## URL parameters
+
+| Parameter | Does |
+|---|---|
+| `?data=<folder>/` | open another data folder with the same page (e.g. `Viewer/viewer.html?data=../Example/Star_Formation/Viewer/`) |
+| `?bfield=0` / `?bfield=1` | hide or show the magnetic field lines at start (overrides `html.lines_visible`) |
+
+## Controls
+
+Drag to orbit, right-drag to pan, scroll to zoom, W A S D Q E to fly. Space plays an animation,
+`C` toggles the auto camera, `B` the field lines. The side panel has the view presets and sliders for
+the look; they change the page only, until you save them with **Export blender.json**.
+
+## Opening a viewer folder
+
+```bash
+cd Example/Star_Formation/Viewer && python -m http.server 8000   # any static web server
+```
+
+- On any static host (GitHub Pages) or in Jupyter: `IFrame("Viewer/index.html", "100%", 650)`.
+- Double-clicking `index.html` works too: browsers don't let a page opened from disk read the files
+  next to it, so the page asks you to pick the folder and reads it locally (nothing is uploaded).
+
+How the folder is built, and what `data.json` holds: [Viewer internals](Internals.md).

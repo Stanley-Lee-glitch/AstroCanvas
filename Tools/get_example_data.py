@@ -24,7 +24,9 @@ import argparse
 import fnmatch
 import hashlib
 import json
+import math
 import os
+import re
 import shutil
 import sys
 import time
@@ -97,23 +99,44 @@ def download_viewer(viewer, root):
                 os.remove(leftover)
 
 
-def refresh_viewer(viewer, root):
+def refresh_viewer(viewer, root, snapshots=()):
     """Bring a downloaded viewer up to date with this clone: index.html is the generic
-    Viewer/viewer.html (the same page for every dataset), and Example/<name>/view.json, when
-    the repository has one, replaces the zip's view.json (the look and camera). So a fix to
-    the page or the look reaches the viewers with a git pull, without repacking the zip."""
+    Viewer/viewer.html (the same page for every dataset), and the look is Example/<name>/blender.json.
+    So a fix to the page or the look reaches the viewers with a git pull, without repacking the zip.
+
+    Zips packed before the look moved into blender.json hold a view.json instead: its field-line
+    colour ranges go into data.json and it is removed. They also lack the Blender frame of each
+    snapshot, which the page needs to export a blender.json; it is counted from ``snapshots``,
+    the example's files (those in Data/ are the snapshots)."""
     folder = os.path.join(root, viewer["path"])
-    if not os.path.isdir(folder):
+    data_path, old_look = os.path.join(folder, "data.json"), os.path.join(folder, "view.json")
+    if not os.path.isfile(data_path):       # nothing there, or a self-contained (inline) page
         return []
-    done = []
-    page, index = os.path.join(REPO, "Viewer", "viewer.html"), os.path.join(folder, "index.html")
-    if os.path.isfile(page) and os.path.isfile(os.path.join(folder, "data.json")):   # not a self-contained (inline) page
-        shutil.copyfile(page, index)
-        done.append("index.html")
-    look = os.path.join(REPO, viewer["unzip_to"], "view.json")
+    done = ["index.html"]
+    shutil.copyfile(os.path.join(REPO, "Viewer", "viewer.html"), os.path.join(folder, "index.html"))
+    with open(data_path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    before = json.dumps(data)
+    numbers = sorted(int(m.group(1)) for m in (re.search(r"(\d+)\.[^.]+$", s) for s in snapshots if "/Data/" in s) if m)
+    step = math.gcd(*(b - a for a, b in zip(numbers, numbers[1:]))) or 1
+    for fr in data.get("frames", []):
+        m = re.search(r"snapshot (\d+)", fr.get("label", ""))
+        if "frame" not in fr and m and int(m.group(1)) in numbers:
+            fr["frame"] = (int(m.group(1)) - numbers[0]) // step      # as the pipeline numbers its frames
+    look = os.path.join(REPO, viewer["unzip_to"], "blender.json")
     if os.path.isfile(look):
-        shutil.copyfile(look, os.path.join(folder, "view.json"))
-        done.append("view.json")
+        if os.path.isfile(old_look):
+            with open(old_look, encoding="utf-8") as fh:
+                old = {s.get("id"): s for s in json.load(fh).get("lines", [])}
+            for s in data.get("lines", []):
+                s.update({k: v for k, v in old.get(s.get("id"), {}).items() if k not in s})
+            os.remove(old_look)
+        shutil.copyfile(look, os.path.join(folder, "blender.json"))
+        done.append("blender.json")
+    if json.dumps(data) != before:
+        with open(data_path, "w", encoding="utf-8") as fh:
+            json.dump(data, fh)
+        done.append("data.json")
     return done
 
 
@@ -278,7 +301,7 @@ def main(argv=None):
         for n in names:
             viewer, _ = selected(n)
             if viewer and have_viewer(viewer, args.dest):
-                refresh_viewer(viewer, args.dest)
+                refresh_viewer(viewer, args.dest, [f["path"] for f in examples[n]["files"]])
 
     need = sum(size for _, size, _ in todo)
     if not todo:

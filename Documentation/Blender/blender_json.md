@@ -1,6 +1,6 @@
-# `blender.json`: the Blender scene
+# `blender.json`: the look
 
-The Blender scene of each example is set by `blender.json` and built by one shared script, so there is no Blender code to write.
+The Blender scene of each example is set by `blender.json` and built by one shared script, so there is no Blender code to write. The web page reads the same file, plus its own `html` block: see [the web page](../Viewer/html_settings.md), which can also export a `blender.json` for the view on screen.
 
 `blender_scene.py` is one script for every example. Run it headless from the example folder:
 
@@ -40,7 +40,7 @@ in the order they are listed, after the camera.
 
 | `type` | Keys |
 |---|---|
-| `look_at` | `location`, `look_at`, `lens` |
+| `look_at` | `location`, `look_at`, `lens` or `fov` (vertical, degrees) |
 | `orbit` | `target`, `dist`, `elev` (degrees above the xy plane), `az` (degrees from +x), `lens` |
 | `views` | `views` (`name: [distance, [fade r0, r1]]`), `view` (one of them, or `track`), `direction`; for `track` (core-tracking camera along `Output/sequence.json` `camera_track`, which the pipeline computes with settings chosen from the data): `far`, `near`, and `form_value`, `zoom_snapshots`, `smooth_snapshots` to override the automatic settings |
 
@@ -52,7 +52,7 @@ All take `clip_start`, `clip_end`. A `views` camera also sets the fade sphere th
 |---|---|---|
 | `volume` | the VDB sequence in `Output/` (one object per AMR level for level exports) | `material` |
 | `mesh_sequence` | per-frame meshes from `Output/<object>/<object>_NNNN.h5` | `object`: the name of a surface or particles object in pipeline.json's `export.objects` (default: this object's name), `material`, `fragments` (`particle_fragments` options plus their own `material`) |
-| `glass_bands` | the VDB sequence as glass-like shells (`glass_bands.py`) | `layers` (per field: `color`, `gain`, `fade_faces`), `tone`, `live`, `fade`, `absorption`, `samples`, `render` (`none` / `live` / `composite`), `reuse_layers`, `render_dir`, `prefix` |
+| `glass_bands` | the VDB sequence as glass-like shells (`glass_bands.py`) | `layers` (per field: `color`, `gain`, `fade_faces`, `width`, `enabled`), `tone`, `live`, `fade`, `absorption`, `samples`, `render` (`none` / `live` / `composite`), `reuse_layers`, `render_dir`, `prefix` |
 | `field_lines` | the magnetic field lines of a pipeline `lines` object, as glowing tubes | `object` (default `B_lines`), `sets` (list, or `{set: {radius, bmin, bmax}}` for the look), `frames_per_snapshot`, `scale`, `strength`, `radius_scale`, `resolution` |
 
 Every object takes `"enabled": false` to leave it out.
@@ -61,7 +61,7 @@ Every object takes `"enabled": false` to leave it out.
 
 | `type` | Look | Keys |
 |---|---|---|
-| `amr_level_bands` | Gaussian bands in log density across AMR levels. Bands are automatic from the data in the sidecars (or `emission_bands` in pipeline.json); override with `levels`, `count`, `width`, `cmap`, `cmap_range`, `amplitude` (`{"base", "slope"}`) | `fade` (`[r0, r1]` or `"camera"`), `absorption`, `blend`, `object` (export object to take the bands from) |
+| `amr_level_bands` | Gaussian bands in log density across AMR levels. Bands are automatic from the data in the sidecars (or `emission_bands` in pipeline.json); override with `levels`, `count`, `width`, `cmap`, `cmap_range`, `cmap_start` (where on the colour map the range begins, default `0.15`; the web page `0`), `amplitude` (`{"base", "slope"}`) | `fade` (`[r0, r1]` or `"camera"`), `absorption`, `blend`, `object` (export object to take the bands from) |
 | `glow_gas` | emitting volume, coloured by a palette | `densities` (`{grid: weight}`), `glow`, `color`, `attribute`, `log10`, `palette` |
 | `glow_surface` | Principled surface coloured and glowing by a palette | `attribute`, `log10`, `palette`, `melt` (attribute: solid → melt), `solid_glow`, `melt_glow`, `rough_solid`, `rough_melt`, or without `melt`: `roughness`, `glow`; `specular`, `speckle_scale` |
 
@@ -71,7 +71,7 @@ Every object takes `"enabled": false` to leave it out.
 
 `engine`, `device` (GPU falls back to CPU), `samples`, `denoise`, `volume_bounces`, `max_bounces`,
 `transparent_max_bounces`, `volume_step_rate`, `volume_max_steps` (Blender 5: also switches on
-biased ray marching), `view_transform`, `look`, `resolution`, `resolution_percentage`, `filepath`.
+biased ray marching), `view_transform`, `look`, `exposure` (stops), `resolution`, `resolution_percentage`, `filepath`.
 
 ## Adding a type
 

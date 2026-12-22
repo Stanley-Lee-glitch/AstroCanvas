@@ -1,6 +1,6 @@
 # Examples
 
-Each folder in `Example/` is a complete project: its three JSON files, a notebook that walks through
+Each folder in `Example/` is a complete project: its two JSON files, a notebook that walks through
 it, a `.blend` that runs the shared Blender script, and a `run.sh` that does everything in one (Slurm)
 job. Download the data first with `python Tools/get_example_data.py <name>` (see
 [Getting started](Getting_started.md#4-get-example-data)).
@@ -60,8 +60,8 @@ hand-tuned log-density bands (0.09 dex wide, turbo colours), blended across AMR 
 `levels` for the automatic ones. Set `objects.field_lines.enabled` to `true` to add the magnetic field
 lines from `Output/B_lines/` as glowing tubes (`field_lines.sets` can set their tube radius and colour range).
 
-**`view.json`** sets the same bands and camera views for the browser, plus the field-line sets and
-whether they show at start.
+The web page uses the same bands; the `html` block of `blender.json` adds its title, view buttons and whether
+the field lines show at start.
 
 The shipped data is every 5th snapshot, so frame *N* is snapshot 5*N*.
 

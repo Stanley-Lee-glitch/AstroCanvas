@@ -121,5 +121,5 @@ python -m pytest tests
 
 ## Next
 
-- [Examples](Examples.md): what each of the three examples shows and how its three files fit together.
+- [Examples](Examples.md): what each of the three examples shows and how its files fit together.
 - [pipeline.json](Pipeline/pipeline_json.md): point AstroCanvas at your own snapshots.

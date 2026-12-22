@@ -523,8 +523,7 @@ def test_bands_isosurface_volume_particles_check_validations(tmp_path):
     assert any("hot" in p and "loading.fields" in p for p in probs)
 
 
-def test_isosurface_auto_threshold_and_inspect(tmp_path, snapshots):
-    from astrocanvas.backend.inspect import inspect_snapshot, format_report
+def test_isosurface_auto_threshold(tmp_path, snapshots):
     snapshots("amr", numbers=(0, 1))
     cfg = _cfg(tmp_path, loading={"type": "volume", "layout": "levels"},
                calculation=[{"op": "isosurface", "field": "density", "as": "auto_shell"}],
@@ -547,8 +546,10 @@ def test_isosurface_auto_threshold_and_inspect(tmp_path, snapshots):
         assert r_par["exports"][0]["facts"]["Obj"]["threshold"] == f0["threshold"]
         assert r_par["exports"][1]["facts"]["Obj"]["threshold"] == f0["threshold"]
 
-    plot = tmp_path / "dist.png"
-    info = inspect_snapshot(str(tmp_path / "Data" / "snap_0000.hdf5"), plot_path=str(plot))
-    assert info["kind"] == "volume" and info["fields"][0]["field"] == "density"
-    assert info["fields"][0]["suggested_isosurface_threshold"] > 0
-    assert plot.exists() and "suggested isosurface threshold" in format_report(info)
+
+def test_fields_command_lists_a_snapshot(tmp_path, snapshots, capsys):
+    from astrocanvas import cli
+    snapshots("amr", numbers=(0,))
+    assert cli.main(["fields", str(tmp_path / "Data" / "snap_0000.hdf5")]) == 0
+    out = capsys.readouterr().out
+    assert "AMR:" in out and "density" in out

@@ -4,7 +4,7 @@ Automatic camera path for a collapsing core (pure Python, no Blender, no numpy).
 The pipeline computes the track once for a whole run (camera_track, after the snapshot loop)
 and writes it into sequence.json as "camera_track"; Blender and the WebGL viewer read it
 (read_camera_track), so both move the camera the same way. Its settings are automatic from the
-data (auto_track_settings); blender.json / view.json can override any of them.
+data (auto_track_settings); blender.json can override any of them.
 
 * before the core forms, the camera looks at `home` from the `far` distance (the whole cloud);
 * once the peak value first reaches `form_value`, it eases onto the core over `zoom_frames`
@@ -130,7 +130,7 @@ def auto_track_settings(cores: dict, snapshot_step: float = 1.0) -> dict:
 def camera_track(cores: dict, snapshot_step: float = 1.0, override: dict = None) -> dict:
     """
     The camera track of a sequence: settings automatic from the data (auto_track_settings), any of
-    them replaced by ``override`` (blender.json / view.json). Returns
+    them replaced by ``override`` (blender.json camera). Returns
       {"form_value", "zoom_snapshots", "smooth_snapshots", "auto": [keys chosen automatically],
        "formed_frame": first frame at or above form_value (None if never),
        "frames": {frame: {"target": [x, y, z], "progress": p}}}
@@ -174,7 +174,7 @@ def read_camera_track(folder: str, override: dict = None) -> dict:
     """
     The camera track of a pipeline output (folder with sequence.json, or the file itself): the one the
     pipeline wrote ("camera_track"), or, when ``override`` changes a setting (form_value, zoom_snapshots,
-    smooth_snapshots, e.g. from blender.json or view.json), the track computed again with it. Frames
+    smooth_snapshots, e.g. from blender.json), the track computed again with it. Frames
     are ints. {} when the sequence has no core positions (no AMR "levels" volume).
     """
     import json

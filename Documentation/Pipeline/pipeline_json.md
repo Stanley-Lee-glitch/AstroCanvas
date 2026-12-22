@@ -13,8 +13,8 @@ astrocanvas.run("pipeline.json")           # the same from Python
 astrocanvas.run("pipeline.json", snapshot={"frames": {"start": 0, "end": 4}})   # with overrides on top
 ```
 
-The file says **what to compute**. How it looks (colours, camera, lights) is set on the Blender side or
-in the viewer's `view.json`, so changing the look never re-runs the backend.
+The file says **what to compute**. How it looks (colours, camera, lights) is set in
+`blender.json`, for Blender and the web page alike, so changing the look never re-runs the backend.
 
 ## Sections
 
@@ -215,7 +215,7 @@ never compute new arrays. With particle data, a volume takes a `grid` from a `de
 | | `npz` | `false` | also write each `.vdb`'s arrays as `.npz` next to it, so the web viewer can be built where `openvdb` is not installed |
 | | `split` | `"levels"` when `loading.layout` is `"levels"`, else `"single"` | AMR: `"single"` (all blocks in one file) or `"levels"` (one file per level, which Blender blends) |
 | | `core_field` | first field | `split: "levels"`: field whose peak is stored as the core (for the tracking camera) |
-| | `emission_bands` | automatic | optional. Every volume sidecar stores `extra.distribution` of the written field (min, max, percentiles, a 64-bin histogram), and Blender and the web viewer pick shader band levels from it: 10 levels evenly over 10–90% of [lowest 1st percentile, highest max] of the whole sequence, width 0.12 × the level spacing, turbo colours over levels ± 0.3, amplitude `0.003 × 10^(0.55 × (level − lowest level))`. Give any of `levels`, `count`, `width`, `cmap`, `cmap_range`, `amplitude {base, slope}` here to fix it for both; `blender.json` and `view.json` can still override each key. The result, with the finished band list (`bands`: level, width, amplitude, colour, which Blender only draws), is written to `sequence.json` under `emission_bands.<object>` |
+| | `emission_bands` | automatic | optional. Every volume sidecar stores `extra.distribution` of the written field (min, max, percentiles, a 64-bin histogram), and Blender and the web viewer pick shader band levels from it: 10 levels evenly over 10–90% of [lowest 1st percentile, highest max] of the whole sequence, width 0.12 × the level spacing, turbo colours over levels ± 0.3, amplitude `0.003 × 10^(0.55 × (level − lowest level))`. Give any of `levels`, `count`, `width`, `cmap`, `cmap_range`, `amplitude {base, slope}` here to fix it for both; `blender.json` can still override each key. The result, with the finished band list (`bands`: level, width, amplitude, colour, which Blender only draws), is written to `sequence.json` under `emission_bands.<object>` |
 | `surface` → mesh `.h5` | `surface` | the only `isosurface` result | which `isosurface` step's mesh (its `as`). Meshes are not interpolated over missing snapshots |
 | `particles` → points `.h5` | `fields` | all loaded | values stored on each point |
 | | `where` | all | only particles where this boolean field is true |
@@ -264,7 +264,7 @@ astrocanvas run pipeline.json --set calculation.3.res=128          # override an
 astrocanvas run pipeline.json --set calculation.3.box.size=80     # list entries by position
 astrocanvas run pipeline.json --set export.output.dir=Output_test --quiet
 astrocanvas plugins [pipeline.json]                     # every plugin, its options and defaults
-astrocanvas inspect <snapshot> [--fields ...] [--plot out.png] [--json]  # inspect a snapshot's fields, ranges and distributions
+astrocanvas fields <snapshot>      # what is in a snapshot: fields, AMR levels or particle types
 ```
 
 ## What gets written

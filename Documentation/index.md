@@ -7,22 +7,21 @@ such as SWIFT and GIZMO), computes what you want to show, and writes volumes (`.
 
 [![Star Formation renders](assets/gallery/star_formation_blender_frames.jpg)](Gallery.md)
 
-## Three JSON files control everything
+## Two JSON files control everything
 
-You don't write code to run AstroCanvas. Each example is a folder with three settings files:
+You don't write code to run AstroCanvas. Each example is a folder with two settings files:
 
 ```text
 snapshots ──pipeline.json──► Output/ (.vdb, .h5, sequence.json) ──blender.json──► Blender renders
-                                     └──────────────────────────view.json────────► web viewer
+                                                                                └► web viewer
 ```
 
 | File | Controls | Run with | Guide |
 |---|---|---|---|
 | `pipeline.json` | the backend: which snapshots, which fields, what to compute and write | `astrocanvas run pipeline.json` | [pipeline.json](Pipeline/pipeline_json.md) |
-| `view.json` | the web viewer: title, colour bands, camera views | reload the viewer page | [view.json](Viewer/view_json.md) |
-| `blender.json` | the Blender scene: objects and materials, camera, lights, render | the shared `blender_scene.py` | [blender.json](Blender/blender_json.md) |
+| `blender.json` | the look, in Blender and on the web page: objects and materials, camera, lights, render | the shared `blender_scene.py`, or reload the page | [blender.json](Blender/blender_json.md), [web page](Viewer/html_settings.md) |
 
-The backend says **what** to compute; the two look files say **how it looks**. Changing a colour or a
+The backend says **what** to compute; `blender.json` says **how it looks**. Changing a colour or a
 camera never re-runs the backend.
 
 ## Where to start
