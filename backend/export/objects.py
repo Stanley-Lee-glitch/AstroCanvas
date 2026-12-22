@@ -47,12 +47,12 @@ def _to_world(points, bounds, space):
 # volume
 # ==================================================================
 
-BAND_KEYS = ("levels", "count", "width", "cmap", "cmap_range", "amplitude")
+BAND_KEYS = ("levels", "count", "width", "cmap", "cmap_range", "cmap_start", "amplitude")
 
 
 def emission_bands(spec):
     """Check the optional "emission_bands" of a volume export object: any of levels, count,
-    width, cmap, cmap_range, amplitude {base, slope}. Missing keys are filled in automatically
+    width, cmap, cmap_range, cmap_start, amplitude {base, slope}. Missing keys are filled in automatically
     from the data by backend.export.vdb.read_emission_bands, so none is needed."""
     if not isinstance(spec, dict):
         raise TypeError("give a dict with any of " + ", ".join(BAND_KEYS))

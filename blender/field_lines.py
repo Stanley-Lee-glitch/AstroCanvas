@@ -20,6 +20,8 @@ World units: the export.space rule of the pipeline run, stored in the files, so 
 import numpy as np
 import bpy
 
+from .material import _smooth_window_attr, set_band_object_properties
+
 # same colour map as the WebGL viewer's line shader (deep blue -> cyan -> warm yellow -> white)
 LINE_CMAP = ((0.0, (0.05, 0.15, 0.6)), (0.45, (0.2, 0.75, 0.9)), (0.8, (1.0, 0.85, 0.4)), (1.0, (1.0, 1.0, 1.0)))
 
@@ -28,8 +30,11 @@ def _srgb_to_linear(c):
     return tuple(x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c)
 
 
-def line_material(name="AstroCanvas Field Lines", strength=6.0, cmap=LINE_CMAP, alpha=1.0):
-    """Emission material coloured by the "bnorm" attribute (0..1, log |B| between the set's bmin and bmax)."""
+def line_material(name="AstroCanvas Field Lines", strength=6.0, cmap=LINE_CMAP, alpha=1.0, fade=False):
+    """Emission material coloured by the "bnorm" attribute (0..1, log |B| between the set's bmin and bmax).
+
+    alpha: opacity of a tube, counted once (its far side is left out). fade: also multiply it by the
+    object's spherical fade (av_fade_c, av_fade_r; material.set_band_object_properties)."""
     mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     mat.use_nodes = True
     nt = mat.node_tree
@@ -46,9 +51,18 @@ def line_material(name="AstroCanvas Field Lines", strength=6.0, cmap=LINE_CMAP, 
     emit = nt.nodes.new("ShaderNodeEmission"); emit.inputs["Strength"].default_value = strength
     nt.links.new(attr.outputs["Fac"], ramp.inputs["Fac"])
     nt.links.new(ramp.outputs["Color"], emit.inputs["Color"])
-    if alpha < 1.0:
+    if alpha < 1.0 or fade:
         tr = nt.nodes.new("ShaderNodeBsdfTransparent"); mix = nt.nodes.new("ShaderNodeMixShader")
-        mix.inputs["Fac"].default_value = alpha
+        geo = nt.nodes.new("ShaderNodeNewGeometry")
+        fac = _math(nt, "MULTIPLY", _math(nt, "SUBTRACT", 1.0, geo.outputs["Backfacing"]), float(alpha))
+        if fade:
+            centre, radii = (nt.nodes.new("ShaderNodeAttribute") for _ in range(2))
+            for n, prop in ((centre, "av_fade_c"), (radii, "av_fade_r")):
+                n.attribute_type = "OBJECT"; n.attribute_name = prop
+            dist = nt.nodes.new("ShaderNodeVectorMath"); dist.operation = "DISTANCE"
+            nt.links.new(geo.outputs["Position"], dist.inputs[0]); nt.links.new(centre.outputs["Vector"], dist.inputs[1])
+            fac = _math(nt, "MULTIPLY", fac, _smooth_window_attr(nt, dist.outputs["Value"], radii.outputs["Vector"]))
+        nt.links.new(fac, mix.inputs["Fac"])
         nt.links.new(tr.outputs[0], mix.inputs[1]); nt.links.new(emit.outputs[0], mix.inputs[2])
         nt.links.new(mix.outputs[0], out.inputs["Surface"])
     else:
@@ -201,9 +215,38 @@ def _node_group(name, keys, frame_start, frames_per_snapshot, radius, resolution
     return ng
 
 
+def _at_frame(value, frame):
+    """value, or the entry nearest to `frame` of {frame: value}."""
+    if not isinstance(value, dict):
+        return value
+    return value[min(value, key=lambda k: abs(float(k) - frame))]
+
+
+def _line_weights(s, world, k_world, r_bands=None, min_separation=0.0, density=1.0):
+    """How much of each line is shown in each snapshot (K, U), 0..1: the web page's scale window (soft
+    edges, in dex), spacing and density. Lines are taken in file order, as on the page."""
+    w = s["alive"].astype(np.float32)
+    ramp = lambda x, a, b: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
+    for j, key in enumerate(s["keys"]):
+        on = np.where(s["alive"][j])[0]
+        w[j, on[int(np.floor(len(on) * density + 1e-6)):]] = 0
+        if r_bands and "r_scale" in s:
+            x = np.log10(np.maximum(s["r_scale"][j] * k_world, 1e-30))
+            w[j] *= np.max([ramp(x, lo - 0.15, lo + 0.10) * (1 - ramp(x, hi - 0.10, hi + 0.15))
+                            for lo, hi in np.log10(np.maximum(_at_frame(r_bands, key), 1e-30))], axis=0)
+        gap = float(_at_frame(min_separation, key) or 0)
+        if gap > 0:
+            mid = world[j, on, world.shape[2] // 2]
+            for i in range(1, len(on)):
+                if np.min(np.sum((mid[:i] - mid[i]) ** 2, axis=1)) < gap ** 2:
+                    w[j, on[i]] = 0
+    return w
+
+
 def import_field_lines(output_dir, object_name="B_lines", sets=None, frame_start=0, frames_per_snapshot=1.0,
                        scale=None, radius_scale=1.0, resolution=6, strength=6.0, collection=None, name_prefix="BField",
-                       r_bands=None):
+                       r_bands=None, min_separation=0.0, density=1.0, colors=None, opacity=1.0, fade=None,
+                       fade_center=(0.0, 0.0, 0.0), frame_fade=None):
     """
     One animated tube object per line set of a pipeline output.
 
@@ -218,7 +261,15 @@ def import_field_lines(output_dir, object_name="B_lines", sets=None, frame_start
     scale               Blender units per code unit (default: the run's export.space, stored in the files)
     radius_scale        tube radius x
     r_bands             optional list of [r_lo, r_hi] scale intervals in world units; only lines whose
-                        r_scale in world units falls inside at least one interval are shown
+                        r_scale in world units falls inside at least one interval are shown (soft edges)
+    min_separation      hide lines whose middle is closer than this (world units) to an earlier line's
+                        (r_bands and min_separation may also be {frame: value}, for a moving camera)
+    density             fraction of the lines to show
+    colors              colour map over log |B|: [[position 0-1, [r, g, b]], ...] (sRGB)
+    strength, opacity   emission strength and opacity of the tubes
+    fade, fade_center   (r0, r1): lines fade out between these distances from fade_center
+    frame_fade          {frame: (centre, (r0, r1))}: a fade that follows the camera, as for the volumes
+    The web page's "Export blender.json" writes these so the lines look as on the page.
     Returns {set id: object}.
     """
     from ..backend.export.lines import read_lines, colour_range
@@ -229,15 +280,9 @@ def import_field_lines(output_dir, object_name="B_lines", sets=None, frame_start
         if sets and s["id"] not in sets and s["name"] not in sets:
             continue
         lk = look.get(s["id"], look.get(s["name"], {})) or {}
-        alive = s["alive"].copy()
         k_world = s["scale"] if scale is None else float(scale)
         world = (s["points"] + s["shift"][:, None, None, :]) * k_world
-        if r_bands and "r_scale" in s:
-            rs = s["r_scale"] * k_world
-            mask = np.zeros_like(alive, dtype=bool)
-            for lo_r, hi_r in r_bands:
-                mask |= (rs >= float(lo_r)) & (rs <= float(hi_r))
-            alive &= mask
+        shown = _line_weights(s, world, k_world, r_bands, min_separation, density)
         by_camera = "r_scale" in s                     # lines of every scale in one set; else radius is in units of R
         lo_d, hi_d = colour_range(s["bmag"][s["alive"]])
         s.update(bmin=lk.get("bmin", lo_d), bmax=lk.get("bmax", hi_d), radius=lk.get("radius", 0.0006 if by_camera else 0.003))
@@ -259,10 +304,13 @@ def import_field_lines(output_dir, object_name="B_lines", sets=None, frame_start
             a.data.foreach_set("vector", world[j].astype(np.float32).ravel())
             a = me.attributes.new(f"B_{j:03d}", "FLOAT", "POINT"); a.data.foreach_set("value", bnorm[j].ravel())
             a = me.attributes.new(f"A_{j:03d}", "FLOAT", "POINT")
-            a.data.foreach_set("value", np.repeat(alive[j].astype(np.float32), N))
+            a.data.foreach_set("value", np.repeat(shown[j], N))
         me.update()
         ob = bpy.data.objects.new(name, me); coll.objects.link(ob)
-        mat = line_material(f"{name} material", strength=strength)
+        mat = line_material(f"{name} material", strength=strength, cmap=colors or LINE_CMAP, alpha=opacity,
+                            fade=bool(fade or frame_fade))
+        for frame, (centre, radii) in (frame_fade or ({None: (fade_center, fade)} if fade else {})).items():
+            set_band_object_properties(ob, frame=frame, fade=radii, fade_center=tuple(centre))
         ob.data.materials.append(mat)
         ng = _node_group(f"{name} nodes", [float(k) for k in s["keys"]], frame_start, frames_per_snapshot,
                          s["radius"] * radius_scale * (1.0 if by_camera else s["R"] * k_world), resolution, 8, mat,

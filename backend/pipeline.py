@@ -4,8 +4,8 @@ Run a whole export from one settings file: ``pipeline.json``.
     astrocanvas run pipeline.json          # command line
     astrocanvas.run("pipeline.json")       # Python, same thing
 
-A pipeline says what to compute; how it looks (colours, camera) lives in Blender or
-view.json, so a look change never re-runs this. It has four sections, in the order
+A pipeline says what to compute; how it looks (colours, camera) lives in
+blender.json, so a look change never re-runs this. It has four sections, in the order
 the work happens, plus the plugin files it uses:
 
     plugins       Python files that register more steps (bare name = backend/plugin/<name>.py)
@@ -594,7 +594,7 @@ def run(config: Union[str, dict], **overrides) -> dict:
                 r[0], r[1] = min(r[0], lo), max(r[1], hi)
     static["field_ranges"] = ranges
     # camera track over the whole run, from the per-frame core positions (AMR "levels" volumes);
-    # its settings are automatic from the data, blender.json / view.json can override them
+    # its settings are automatic from the data, blender.json can override them
     from .snapshot_loop import build_manifest
     from .calculate.camera_path import camera_track, sequence_cores, snapshot_step
     m = build_manifest(out, result, static)
@@ -604,14 +604,14 @@ def run(config: Union[str, dict], **overrides) -> dict:
             _help="Where the camera looks per frame (target) and how far it has flown in from the whole view to the "
                   "core (progress 0..1). form_value: peak at which the core counts as formed; zoom_snapshots / "
                   "smooth_snapshots: length of the fly-in and of the path smoothing, in snapshots. All automatic "
-                  "from the data (listed in auto); blender.json camera / view.json camera.auto can override them.",
+                  "from the data (listed in auto); blender.json camera can override them.",
             **track)
     if len(ranges) == 1:
         only = next(iter(ranges.values()))
         if len(only) == 1:
             static["field"], static["field_range"] = next(iter(only.items()))
     # suggested emission bands of every volume object (automatic from the data, or as
-    # emission_bands fixed them); blender.json and view.json override them key by key
+    # emission_bands fixed them); blender.json overrides them key by key
     from .export.vdb import read_emission_bands
     bands = {}
     for o in objects:
@@ -632,7 +632,7 @@ def run(config: Union[str, dict], **overrides) -> dict:
         if v_every == 1 and cfg["export"]["output"].get("html_every", 1) > 1:
             v_every = cfg["export"]["output"]["html_every"]
         viewer_index = build_viewer(out, os.path.join(out, "Viewer"),
-                                    view_path=blender_path if os.path.exists(blender_path) else None,
+                                    look_path=blender_path if os.path.exists(blender_path) else None,
                                     res=vcfg.get("res"), every=v_every)
         result["viewer_path"] = str(viewer_index)
     result.update({"object_name": name, "field_ranges": ranges})

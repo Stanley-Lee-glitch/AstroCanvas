@@ -23,7 +23,7 @@ astrocanvas run pipeline.json --set calculation.3.res=128
 | `astrocanvas run pipeline.json [--start N] [--end M] [--workers K] [--resume] [--set KEY=VALUE ...] [--quiet]` | `pipeline.run(path, **overrides)` |
 | `astrocanvas check pipeline.json` | `pipeline.check(path)`, prints every problem |
 | `astrocanvas plugins [pipeline.json]` | `pipeline.available()` and each plugin's `options` |
-| `astrocanvas inspect <snapshot> [--fields ...] [--plot out.png] [--json]` | inspects a snapshot's fields, value ranges and distributions (optional plot or JSON output) |
+| `astrocanvas fields <snapshot>` | lists what is in a snapshot: its fields, AMR levels or particle types |
 
 `--set a.b=value` reads the value as JSON when it parses (numbers, `true`, lists), else as a string.
 `--set calculation.N.key=value` or `--set export.objects.N.key=value` edits a copy of that list, because

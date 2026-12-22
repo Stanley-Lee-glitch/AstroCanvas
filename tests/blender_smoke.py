@@ -228,6 +228,13 @@ def field_lines_checks(tmp):
     check(any(n.bl_idname == "ShaderNodeAttribute" and n.attribute_name == "bnorm" for n in mat.node_tree.nodes),
           "field lines: emission coloured by the bnorm attribute")
 
+    # the web page's look: line spacing, colours, opacity and fade
+    ob = field_lines.import_field_lines(d, "L", sets={"test": {"radius": 0.01}}, scale=100.0, name_prefix="Look", min_separation=9.0,
+                                        colors=[[0, [1, 0, 0]], [1, [1, 1, 1]]], opacity=0.5, fade=(1.0, 2.0), fade_center=(1.0, 0, 0))["test"]
+    check(xs_at(1)[:, 0].min() > 0, "field lines: a line closer than min_separation is hidden")
+    check(list(ob["av_fade_r"])[:2] == [1.0, 2.0] and any(n.bl_idname == "ShaderNodeMixShader" for n in ob.data.materials[0].node_tree.nodes),
+          "field lines: opacity and fade in the material")
+
     # without "scale" the lines follow the export.space rule stored in the files: world = (code + shift) * scale
     write_lines(os.path.join(d, "S", "S_0000.h5"), dict(frame([0], [0.0]), scale=5.0, shift=[-2.0, 0, 0]))
     ob = field_lines.import_field_lines(d, "S", sets={"test": {"radius": 0.01}}, name_prefix="Space")["test"]

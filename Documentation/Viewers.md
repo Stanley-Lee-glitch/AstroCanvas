@@ -7,7 +7,7 @@ snapshots, about 78 MB, in the background and shows its progress next to the tim
 
 | Viewer | What it shows |
 |---|---|
-| [Star Formation, animated](viewer/star-formation/index.html) | all shipped snapshots: play (Space), scrub, blend between snapshots; the **Auto camera** (on by default) frames the cloud, flies in as the core collapses and follows it; the Inner view follows the core too. **Magnetic field lines** (coloured by log \|B\|) can be shown or hidden with the *Magnetic field lines* box under the views or `B`; open it [with lines](viewer/star-formation/index.html?bfield=1) or [without](viewer/star-formation/index.html?bfield=0) |
+| [Star Formation, animated](viewer/star-formation/index.html) | all shipped snapshots: play (Space), scrub, blend between snapshots; the **Moving camera** (on by default) frames the cloud, flies in as the core collapses and follows it; the Inner view follows the core too. **Magnetic field lines** (coloured by log \|B\|) can be shown or hidden with the *Magnetic field lines* box under the views or `B`; open it [with lines](viewer/star-formation/index.html?bfield=1) or [without](viewer/star-formation/index.html?bfield=0) |
 | [Strömgren ionisation front](viewer/stromgren/index.html) | nitrogen ion shells with the `blender.json` glass-band colours; click a shell to hide it |
 | [Planet Impact](viewer/planet-impact/index.html) | condensed-material surface, vapour/spray volume and debris, coloured by temperature, 31 snapshots (0 to 5.8 h) with a time slider and Play |
 
@@ -16,20 +16,21 @@ Cycles: no shadows or reflections. Use the viewers to explore and tune, and Blen
 How to rebuild them from data: see the "Interactive viewer" section of the README and `Viewer/make_viewer.py`.
 
 All four are the **same generic page** (`Viewer/viewer.html`) pointed at different data folders. Each folder holds
-`data.json` (what the data is), `view.json` (title, colours, bands or shells, tone, camera; every key optional) and
-`data/`. Edit `view.json` and reload to change the look; a folder without `view.json` gets automatic defaults.
+`data.json` (what the data is), `blender.json` (the look, the same file Blender reads; every key optional) and `data/`. Edit
+`blender.json` and reload to change the look; a folder without it gets automatic defaults. **Export blender.json** on
+the page saves the view and settings on screen for Blender: see [the web page](Viewer/html_settings.md).
 
 ## Auto camera (Star Formation)
 
-With **Auto camera** on (the default; button or `C`), the camera position follows the time slider: the whole cloud
+With **Moving camera** on (the default; button or `C`), the camera position follows the time slider: the whole cloud
 while nothing has collapsed, then, once the core has formed (snapshot ~30), a slow fly-in onto the collapsing core,
 which it then follows. Orbiting keeps it on, so you can choose the angle; zooming, panning, flying or a view preset
-hands the camera to you, and **Auto camera** glides back onto the path.
+hands the camera to you, and **Moving camera** glides back onto the path.
 
 The path is the one the Blender example renders with `VIEW=track`: the pipeline computes it once per run and writes
 it into `Output/sequence.json` (`camera_track`), with settings chosen from the data (the fly-in starts when the peak
-density has made a quarter of its rise, and lasts a third of the snapshots left). `camera.auto` in `view.json`
-overrides them (rebuild with `make_viewer.py`).
+density has made a quarter of its rise, and lasts a third of the snapshots left). `form_value`, `zoom_snapshots`
+and `smooth_snapshots` in `blender.json` `camera` override them (rebuild with `make_viewer.py`).
 
 ## Interactive Slice & 3D Probe
 

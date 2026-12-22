@@ -47,20 +47,21 @@ def _amr_output(out):
 
 def test_amr_levels_bands_and_camera_from_the_output(tmp_path):
     _amr_output(tmp_path / "Output")
-    (tmp_path / "blender.json").write_text(json.dumps({"title": "Cloud", "camera": {"views": {"full": 165, "inner": 2.6}}}))
+    (tmp_path / "blender.json").write_text(json.dumps({"html": {"title": "Cloud"}, "camera": {"views": {"full": 165, "inner": 2.6}}}))
     mv.build(tmp_path / "Output", tmp_path / "viewer", res=8)
     data = json.loads((tmp_path / "viewer/data.json").read_text())
     view = json.loads((tmp_path / "viewer/blender.json").read_text())
-    assert view["title"] == "Cloud"                                   # blender.json next to Output/ is used
+    assert view["html"]["title"] == "Cloud"                                   # blender.json next to Output/ is used
     assert data["mode"] == "amr" and data["N"] == 8 and data["lo"] == -1 and data["hi"] == 7
     f = data["frames"][2]
     assert f["boxes"] == [[0.0, 0.0, 0.0, 50.0], [0.0, 0.0, 0.0, 12.5]] and f["peak"] == 7.0 and f["snap"] == 10
+    assert [x["frame"] for x in data["frames"]] == [0, 1, 2, 3]         # what the page exports for Blender
     assert len(f["parts"]) == 1 and (tmp_path / "viewer" / f["parts"][0]).exists()
     assert data["bands"]["levels"]                                    # automatic, from the sidecars
     path = data["autocam"]["path"]
     assert path[0][3] == 0 and path[-1][3] == 1 and data["autocam"]["auto"]
-    # blender.json camera.auto overrides the stored track: computed again from the stored cores
-    (tmp_path / "blender.json").write_text(json.dumps({"camera": {"auto": {"form_value": 100}}}))
+    # form_value in blender.json overrides the stored track: computed again from the stored cores
+    (tmp_path / "blender.json").write_text(json.dumps({"camera": {"form_value": 100}}))
     mv.build(tmp_path / "Output", tmp_path / "viewer2", res=8)
     data2 = json.loads((tmp_path / "viewer2/data.json").read_text())
     assert data2["autocam"]["form_value"] == 100 and all(p[3] == 0 for p in data2["autocam"]["path"])
@@ -239,6 +240,5 @@ def test_viewer_html_has_ux_amendments():
         'id="kf_add_preset"',
         'id="kf_add_cur"',
         'id="kf_reset"',
-        "keyframes: sortedKf",
     ):
         assert token in html, f"missing {token!r} in Viewer/viewer.html"

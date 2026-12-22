@@ -294,7 +294,7 @@ def auto_emission_bands(distributions, count: int = 10) -> dict:
             "amplitude": {"base": 0.003, "slope": 0.55}}
 
 
-def band_list(levels, width, amplitude, cmap, cmap_range) -> list:
+def band_list(levels, width, amplitude, cmap, cmap_range, cmap_start=0.15) -> list:
     """
     The finished bands that Blender and the web viewer draw, one dict per level:
     {level, width, amplitude, color [r, g, b]}.
@@ -302,7 +302,9 @@ def band_list(levels, width, amplitude, cmap, cmap_range) -> list:
     amplitude = base x 10^(slope x (level - lowest level)): denser gas sits in much smaller
     regions, so a band at a higher log density needs more emission per unit length to be seen
     next to the large, diffuse outer layers (slope 0.55 balanced Star Formation).
-    color = cmap at 0.15 + 0.85 x (level - cmap_range[0]) / (cmap_range[1] - cmap_range[0]).
+    color = cmap at s + (1 - s) x (level - cmap_range[0]) / (cmap_range[1] - cmap_range[0]), where
+    s = cmap_start: 0.15 leaves out the dark end of the map. The web page starts at 0 unless
+    blender.json says otherwise; its export writes cmap_start, so both then draw the same colours.
     """
     from ..calculate.colormaps import get_cmap
     cm = get_cmap(cmap)
@@ -310,15 +312,15 @@ def band_list(levels, width, amplitude, cmap, cmap_range) -> list:
     c0 = min(levels)
     return [{"level": float(c), "width": float(width),
              "amplitude": float(amplitude["base"] * 10 ** (amplitude["slope"] * (c - c0))),
-             "color": [round(v, 4) for v in cm(0.15 + 0.85 * (c - lo) / max(hi - lo, 1e-9))[:3]]}
+             "color": [round(v, 4) for v in cm(cmap_start + (1 - cmap_start) * (c - lo) / max(hi - lo, 1e-9))[:3]]}
             for c in levels]
 
 
 def read_emission_bands(folder: str, obj: Optional[str] = None, override: Optional[dict] = None) -> dict:
     """
     The emission bands Blender and the web viewer draw on a volume export, from its folder's
-    sidecars. Each key comes from, first to last: ``override`` (blender.json material /
-    view.json bands), the object's "emission_bands" in pipeline.json (extra.emission_bands),
+    sidecars. Each key comes from, first to last: ``override`` (the blender.json
+    material), the object's "emission_bands" in pipeline.json (extra.emission_bands),
     then the automatic rule (auto_emission_bands) over every frame's extra.distribution.
     ``obj`` picks one export object by name (default: the first volume). The result has the
     settings (levels, width, cmap, cmap_range, amplitude {base, slope}), "bands": the finished
@@ -355,7 +357,10 @@ def read_emission_bands(folder: str, obj: Optional[str] = None, override: Option
     out["amplitude"] = dict(auto.get("amplitude", {"base": 0.003, "slope": 0.55}), **given.get("amplitude", {}))
     out["levels"] = [float(x) for x in out["levels"]]
     out["cmap_range"] = given.get("cmap_range") or [min(out["levels"]) - 0.3, max(out["levels"]) + 0.3]
-    out["bands"] = band_list(out["levels"], out["width"], out["amplitude"], out["cmap"], out["cmap_range"])
+    out["bands"] = band_list(out["levels"], out["width"], out["amplitude"], out["cmap"], out["cmap_range"],
+                             given.get("cmap_start", 0.15))
+    if "cmap_start" in given:
+        out["cmap_start"] = given["cmap_start"]
     out["auto"] = auto_keys
     out["object"] = obj
     if dists:
