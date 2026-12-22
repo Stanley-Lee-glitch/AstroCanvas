@@ -93,18 +93,22 @@ Blender's Python is by default under `<blender_install>/<version>/python/bin/`
 
 ### Step 4: Get the example data (optional)
 
-Run the following from the root of the cloned repo:
+The examples are not in git: their settings, snapshots and web viewers live in the public
+[AstroCanvas data](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing) Google Drive
+folder. Run the following from the root of the cloned repo to put them into `Example/`:
 
 ```bash
-python Tools/get_example_data.py stromgren        # 90 MB: snapshot + precomputed VDB + viewer
-python Tools/get_example_data.py planet_impact    # 3.6 GB: 300 SPH snapshots + viewer
-python Tools/get_example_data.py star_formation   # 8.8 GB: 29 Athena++ snapshots + viewer
-python Tools/get_example_data.py all              # everything
-python Tools/get_example_data.py all --viewer-only   # only the three web viewers (97 MB)
-python Tools/get_example_data.py --list           # sizes, and what you already have
+python Tools/get_example_data.py --list               # all examples, their sizes, and what you already have
+python Tools/get_example_data.py sedov_blast          # 40 MB: four snapshots of a point explosion
+python Tools/get_example_data.py stromgren            # 90 MB
+python Tools/get_example_data.py planet_impact        # 3.6 GB: 300 SPH snapshots
+python Tools/get_example_data.py star_formation       # 8.8 GB: 29 Athena++ snapshots
+python Tools/get_example_data.py all --settings-only  # the JSON files, notebooks and scripts of every example
+python Tools/get_example_data.py all --viewer-only    # only the web viewers
 ```
 
-`--data-only` skips the viewer, `--only PATTERN` picks some snapshots.
+`--data-only` skips the viewer and `--only PATTERN` picks some snapshots (the settings always come along). Files you
+already have are skipped, and a settings file you changed is kept (`--reset-settings` puts the original back).
 
 ## Architecture: Two JSON files control everything
 
@@ -447,15 +451,17 @@ Cycles, so Planet Impact is close rather than identical.
 
 ## Quickstart
 
-There are runnable examples in the [`Example/`](Example/) folder. Each has a notebook that
+There are ten runnable examples; [download](#step-4-get-the-example-data-optional) one into `Example/` first. The three below have a notebook that
 walks through it, a `pipeline.json` (the backend, step 1: `astrocanvas run pipeline.json`)
-and a `blender.json` (the Blender scene, step 2: read by the shared `blender_scene.py`, no Blender code to write). Start with [`Star_Formation`](Example/Star_Formation/Star_Formation.ipynb).
+and a `blender.json` (the Blender scene, step 2: read by the shared `blender_scene.py`, no Blender code to write). Start with [`Star_Formation`](https://stanley-lee-glitch.github.io/AstroCanvas/Examples/#star-formation).
 
 | Example | Demonstrates | Needs |
 |---|---|---|
-| [`Star_Formation`](Example/Star_Formation/Star_Formation.ipynb) | AMR snapshots → one seamless VDB per AMR level (`layout="levels"`) → Gaussian-band volume render with a camera that follows the collapsing core | `astrocanvas` + `openvdb`, Star Formation data |
-| [`Stromgren_Ionization_Front`](Example/Stromgren_Ionization_Front/Stromgren_Ionization_Front.ipynb) | SPH snapshot → ion-fraction grids → band VDB → glass-band render (one shell per ion) | `astrocanvas` + `openvdb`, Stromgren data |
-| [`Planet_Impact`](Example/Planet_Impact/Planet_Impact.ipynb) | SPH snapshots → material state from ANEOS → gas VDB + surface mesh + debris fragments; all of the look in `blender.json` | `astrocanvas` + `openvdb` (snapshots downloaded separately) |
+| [`Star_Formation`](https://stanley-lee-glitch.github.io/AstroCanvas/Examples/#star-formation) | AMR snapshots → one seamless VDB per AMR level (`layout="levels"`) → Gaussian-band volume render with a camera that follows the collapsing core | `astrocanvas` + `openvdb`, Star Formation data |
+| [`Stromgren_Ionization_Front`](https://stanley-lee-glitch.github.io/AstroCanvas/Examples/#stromgren-ionisation-front) | SPH snapshot → ion-fraction grids → band VDB → glass-band render (one shell per ion) | `astrocanvas` + `openvdb`, Stromgren data |
+| [`Planet_Impact`](https://stanley-lee-glitch.github.io/AstroCanvas/Examples/#planet-impact) | SPH snapshots → material state from ANEOS → gas VDB + surface mesh + debris fragments; all of the look in `blender.json` | `astrocanvas` + `openvdb` (snapshots downloaded separately) |
+
+Seven smaller ones, made from public Enzo, FLASH, Athena and other datasets, are listed under [Examples](https://stanley-lee-glitch.github.io/AstroCanvas/Examples/).
 
 Each example also has an interactive browser viewer in `Viewer/`, see [Interactive viewer](#interactive-viewer-no-blender).
 
@@ -472,7 +478,7 @@ Or open the example's `.blend` in Blender (`Star_Formation.blend`, `Stromgren_Io
 it holds no data, only `blender_scene.py` in the Scripting tab, which reads `blender.json` next to the .blend. Run step 1 first so `Output/`
 exists (Strömgren ships its `Output/` precomputed, so it can skip step 1), then press **Run Script** (Star Formation: then F12 / Ctrl+F12 to render; Strömgren shows its glass
 bands live in the viewport, in Rendered mode with Eevee, and renders the final composite only with `objects.shells.render` set to `composite`). Edit `blender.json` and press Run Script again to change the look. The `.blend` keeps a copy of `blender_scene.py`: after editing it, run
-`python Example/build_example_blends.py` (needs `pip install bpy==4.2.0`) so the copy matches.
+`python Tools/build_example_blends.py` (needs `pip install bpy==4.2.0`) so the copy matches.
 `--check` only reports differences, and `tests/test_example_blends.py` runs it when `bpy` is installed.
 
 The shipped Star Formation data is every 5th snapshot, so frame *N* is snapshot 5*N*. The
@@ -496,13 +502,7 @@ Drag to orbit, scroll to zoom, W A S D Q E to fly. It ray-marches the same densi
 impact look as the Blender scripts, in real time, but with simpler lighting than Cycles (no shadows or reflections),
 so use it to explore and tune, and Blender for final frames. Open the examples online at
 **https://stanley-lee-glitch.github.io/AstroCanvas/Viewers/**, or download the viewer folders next to each
-example with `python Tools/get_example_data.py all --viewer-only`:
-
-| Viewer | What it shows |
-|---|---|
-| [`Example/Star_Formation/Viewer`](Example/Star_Formation/Viewer/index.html) | all shipped snapshots as an animation (play, scrub, blend between snapshots; downloads everything in the background), with animated magnetic field lines you can show or hide (*Show magnetic field lines* box, `B` key, `?bfield=0` or `1` in the URL, `html.lines_visible` in `blender.json`) |
-| [`Example/Stromgren_Ionization_Front/Viewer`](Example/Stromgren_Ionization_Front/Viewer/index.html) | the four nitrogen ion shells with the `blender.json` glass-band colours |
-| [`Example/Planet_Impact/Viewer`](Example/Planet_Impact/Viewer/index.html) | surface mesh + vapour/spray volume + debris for 30 snapshots (every 10th), time slider and Play |
+example with `python Tools/get_example_data.py all --viewer-only`.
 
 Three ways to open a folder, none needs a server of ours:
 
@@ -530,10 +530,8 @@ The builder calculates nothing itself: levels, bands, shells, field lines and th
 (`sequence.json` and the `.vdb` / `.npz` / `.vdb.json` / `.h5` files); it only resamples and packs them for the
 browser. The look comes from `blender.json` next to `pipeline.json` (or `Output/`), which is copied next to the page.
 
-The example viewers are not in git. After rebuilding one that should be published (the docs site downloads them
-from Drive when it builds), run `python Tools/get_example_data.py --pack-viewer star_formation` (or `stromgren`,
-`planet_impact`): it zips the folder into parts under 7 MB in `viewer_upload/` and prints what to upload to Drive
-and which ids, size and checksum to put in `Tools/example_data.json`.
+The example viewers are not in git; the docs site downloads them from Drive when it builds. To publish a new or rebuilt
+one, see [Adding an example](https://stanley-lee-glitch.github.io/AstroCanvas/Examples/#adding-an-example).
 
 `--inline` writes a single self-contained `index.html` instead (settings and data embedded), `--res` sets the size
 of the viewer's cubes. See the docstring of `make_viewer.py` for what each kind of output becomes.

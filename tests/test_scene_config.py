@@ -18,7 +18,7 @@ import json, os, runpy, sys
 runpy.run_path(os.path.join(sys.argv[1], "local_import.py"))
 from astrocanvas.blender import scene as sc
 for ex in sys.argv[2:]:
-    path = os.path.join(sys.argv[1], "Example", ex, "blender.json")
+    path = os.path.join(sys.argv[1], "tests", "examples", ex, "blender.json")
     cfg = sc.load_config(path, ["render.samples=3", "camera.lens=35"])
     assert cfg["render"]["samples"] == 3 and cfg["camera"]["lens"] == 35
     assert not any(k.startswith("_") for k in cfg if k != "_dir")
@@ -39,7 +39,7 @@ def _has_bpy():
 
 def test_example_settings_are_json():
     for ex in EXAMPLES:
-        with open(os.path.join(ROOT, "Example", ex, "blender.json")) as fh:
+        with open(os.path.join(ROOT, "tests", "examples", ex, "blender.json")) as fh:
             cfg = json.load(fh)
         assert "objects" in cfg and cfg["objects"], ex
 

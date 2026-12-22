@@ -258,6 +258,6 @@ def test_tracked_field_lines_need_every_snapshot():
 @pytest.mark.parametrize("example", ["Planet_Impact", "Star_Formation", "Stromgren_Ionization_Front"])
 def test_examples_write_out_the_blender_and_viewer_settings(example):
     import pathlib
-    exp = json.loads((pathlib.Path(__file__).parents[1] / "Example" / example / "pipeline.json").read_text())["export"]
+    exp = json.loads((pathlib.Path(__file__).parent / "examples" / example / "pipeline.json").read_text())["export"]
     assert set(exp["blender"]) == set(pipeline.BLENDER_DEFAULTS)
     assert set(exp["viewer"]) == set(pipeline.VIEWER_DEFAULTS) and exp["viewer"]["res"] is not None

@@ -15,7 +15,7 @@
 #   * `python blender_scene.py --describe` (with bpy installed) lists every type and option.
 #
 # The .blend files hold a copy of this file; after editing it run
-#   python Example/build_example_blends.py      (needs bpy, see that file)
+#   python Tools/build_example_blends.py        (needs bpy, see that file)
 import os
 import runpy
 import sys

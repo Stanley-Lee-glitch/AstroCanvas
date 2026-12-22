@@ -67,6 +67,16 @@ def test_amr_levels_bands_and_camera_from_the_output(tmp_path):
     assert data2["autocam"]["form_value"] == 100 and all(p[3] == 0 for p in data2["autocam"]["path"])
 
 
+def test_a_snapshot_without_a_core_uses_the_nearest_camera(tmp_path):
+    _amr_output(tmp_path / "Output")
+    seq = json.loads((tmp_path / "Output/sequence.json").read_text())
+    del seq["camera_track"]["frames"]["0"]                      # e.g. still uniform gas: no density peak
+    (tmp_path / "Output/sequence.json").write_text(json.dumps(seq))
+    mv.build(tmp_path / "Output", tmp_path / "viewer", res=8)
+    path = json.loads((tmp_path / "viewer/data.json").read_text())["autocam"]["path"]
+    assert len(path) == 4 and path[0] == path[1]
+
+
 def test_glass_shells_from_the_band_sidecar(tmp_path):
     out = tmp_path / "Output"
     a = np.linspace(0, 1, 16 ** 3, dtype=np.float32).reshape(16, 16, 16)
