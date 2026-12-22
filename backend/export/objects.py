@@ -168,9 +168,12 @@ class VolumeObject:
         split = o["split"] or ("levels" if getattr(grid, "layout", None) == "levels" else "single")
         units = {f: str(u) for f, u in (getattr(grid, "field_units", None) or {}).items()
                  if f in (fields or grid.field_units)}
+        formats = cfg["export"]["output"].get("formats", ["blender"])
+        vdb_file = "blender" in formats
         sidecars = write_volume(grid, os.path.join(cfg["export"]["output"]["dir"], name), frame=frame, fields=fields,
                                 log=log, space=cfg["export"]["space"], split=split,
-                                half_float=o["half_float"], npz=o["npz"], object_name=name,
+                                half_float=o["half_float"], npz=bool(o["npz"]) or not vdb_file,
+                                vdb_file=vdb_file, object_name=name,
                                 units=units, core_field=o["core_field"], background=background,
                                 extra=extra or None)
         ranges, core = {}, None

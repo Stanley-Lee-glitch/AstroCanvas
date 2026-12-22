@@ -127,6 +127,8 @@ def load_plugin_file(path: str) -> None:
 # Settings
 # ==================================================================
 
+EXPORT_FORMATS = ("blender", "html")
+
 DEFAULTS = {
     "plugins": [],
     "snapshot": {
@@ -138,7 +140,7 @@ DEFAULTS = {
     "calculation": [],
     "export": {
         "space": {},
-        "output": {"dir": "Output", "workers": 1, "resume": False},
+        "output": {"dir": "Output", "workers": 1, "resume": False, "formats": ["blender"]},
         "objects": [],
     },
 }
@@ -278,6 +280,15 @@ def check(config: Union[str, dict], raise_on_error: bool = False) -> List[str]:
         _unknown_keys(exp["output"], DEFAULTS["export"]["output"], "export.output", problems)
         if not isinstance(exp["output"].get("workers", 1), int) or exp["output"].get("workers", 1) < 1:
             problems.append("export.output.workers must be a whole number >= 1.")
+        formats = exp["output"].get("formats")
+        if not isinstance(formats, list) or not formats:
+            problems.append(f"export.output.formats must be a non-empty list from {list(EXPORT_FORMATS)}, not {formats!r}.")
+        else:
+            bad_fmt = [f for f in formats if not isinstance(f, str) or f not in EXPORT_FORMATS]
+            if bad_fmt:
+                problems.append(f"export.output.formats has unknown format(s) {bad_fmt}; use {list(EXPORT_FORMATS)}.")
+            elif len(set(formats)) != len(formats):
+                problems.append(f"export.output.formats has duplicate entries: {formats!r}.")
         _unknown_keys(exp["space"], ("scale", "center", "fit"), "export.space", problems)
         if exp["space"].get("fit") is not None and "scale" in exp["space"]:
             problems.append("export.space: give fit or scale, not both.")
@@ -306,6 +317,8 @@ def check(config: Union[str, dict], raise_on_error: bool = False) -> List[str]:
                 problems.append(f"calculation[{i}] {step.get('op')}: \"once\" must be true or false.")
         if not exp["objects"]:
             problems.append("\"export.objects\" is empty: say what to write, e.g. [{\"type\": \"volume\"}].")
+        elif isinstance(formats, list) and "html" in formats and not any(o.get("type") == "volume" for o in exp["objects"]):
+            problems.append("export.output.formats has \"html\", but the web viewer needs a \"volume\" object in export.objects.")
         names = set()
         for i, obj in enumerate(exp["objects"]):
             try:
@@ -475,6 +488,20 @@ def run(config: Union[str, dict], **overrides) -> dict:
     check(dict(cfg, _checked=True), raise_on_error=True)
     snap, out = cfg["snapshot"], output_dir(cfg)
     name = snap["name"]
+    formats = cfg["export"]["output"]["formats"]
+
+    if "blender" in formats and any(
+        getattr(get_plugin("object", obj["type"]), "kind", obj["type"]) == "volume"
+        for obj in cfg["export"]["objects"]
+    ):
+        try:
+            import openvdb  # noqa: F401
+        except ImportError:
+            raise ImportError(
+                "export.output.formats includes 'blender' with a volume object, which requires openvdb "
+                "(conda install -c conda-forge openvdb). For the web viewer only, set "
+                "\"formats\": [\"html\"] under export.output in pipeline.json."
+            ) from None
 
     context = {"output_dir": out, "name": name, "base_dir": cfg["_base"], "space": cfg["export"]["space"]}
     if cfg["export"]["output"]["resume"]:
@@ -510,7 +537,14 @@ def run(config: Union[str, dict], **overrides) -> dict:
         start_frame=snap["frames"]["start"], end_frame=snap["frames"]["end"],
         interpolate_missing=interpolate, max_interp_gap=snap["frames"]["max_gap"],
         patterns=snap["input"]["pattern"], manifest=static,
-        workers=cfg["export"]["output"]["workers"], resume=cfg["export"]["output"]["resume"])
+        workers=cfg["export"]["output"]["workers"], resume=cfg["export"]["output"]["resume"],
+        volume_format="vdb" if "blender" in formats else "npz")
+
+    if not result["exports"]:
+        raise RuntimeError(
+            f"No frames were written to {out} "
+            f"(failed: {result['failed_frames']}, unfilled: {result['unfilled_frames']})."
+        )
 
     # global value range of every written field, over all frames
     ranges: Dict[str, Dict[str, list]] = {}
@@ -551,6 +585,12 @@ def run(config: Union[str, dict], **overrides) -> dict:
     if bands:
         static["emission_bands"] = bands
     finish_manifest(out, result, static)
+    if "html" in formats:
+        from .export.viewer import build as build_viewer
+        view_path = os.path.join(cfg["_base"], "view.json")
+        viewer_index = build_viewer(out, os.path.join(out, "Viewer"),
+                                    view_path=view_path if os.path.exists(view_path) else None)
+        result["viewer_path"] = str(viewer_index)
     result.update({"object_name": name, "field_ranges": ranges})
     logger.info(f"Done: {len(result['exports'])} frame(s) in {out}"
                 + (f"; interpolated {result['interpolated_frames']}" if result["interpolated_frames"] else "")

@@ -25,13 +25,14 @@ description = "Turn astrophysical simulation data (AMR grids, SPH particles) int
 readme = "Readme.md"
 requires-python = ">=3.9"
 dependencies = [
-    "numpy>=1.23",
+    "numpy>=1.24,<2.4",
     "scipy>=1.10",
     "h5py>=3.8",
     "matplotlib>=3.7",
     "scikit-image>=0.21",
     "numba>=0.57",
     "yt>=4.2",
+    "pillow",
 ]
 classifiers = [
     "Programming Language :: Python :: 3",

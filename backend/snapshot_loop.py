@@ -327,13 +327,22 @@ def _load_and_write(load_fn, write_fn, path, frame_num):
     return record, getattr(data, "time", None)
 
 
-def _previous_records(output_dir: str) -> Dict[int, dict]:
+def _file_written(path: str, volume_format: str = "vdb") -> bool:
+    """True when an earlier run wrote this file in the format this run needs (a volume listed as
+    ``.vdb`` is an ``.npz`` in an HTML-only run)."""
+    if not path.endswith(".vdb"):
+        return os.path.exists(path)
+    from .export.vdb import volume_files
+    return volume_format in volume_files(path)
+
+
+def _previous_records(output_dir: str, volume_format: str = "vdb") -> Dict[int, dict]:
     """Frames of an earlier run of this export whose files all exist (for resume)."""
     old = read_sequence_manifest(output_dir)
     done = {}
     for rec in (old or {}).get("frames", []):
         files = [os.path.join(output_dir, f) for f in rec.get("files", [])]
-        if rec.get("interpolated") or not files or not all(os.path.exists(f) for f in files):
+        if rec.get("interpolated") or not files or not all(_file_written(f, volume_format) for f in files):
             continue
         done[int(rec["frame"])] = dict(rec, files=files)
     return done
@@ -358,6 +367,7 @@ def export_sequence(
     manifest: Optional[dict] = None,
     workers: int = 1,
     resume: bool = False,
+    volume_format: str = "vdb",
 ) -> Dict[str, object]:
     """
     Snapshot directory -> one written frame per snapshot.
@@ -374,6 +384,7 @@ def export_sequence(
                must then be picklable: top-level functions or functools.partial of them)
     resume   : skip frames an earlier run already wrote (listed in sequence.json and
                every file still there)
+    volume_format : "vdb" or "npz", the volume file ``resume`` needs a finished frame to have
 
     Frame numbers are positions in the sorted snapshot list (plus `start_frame`),
     so a missing snapshot keeps its frame. Missing snapshots and snapshots that fail
@@ -399,7 +410,7 @@ def export_sequence(
                 need |= {run[0] - 1, run[-1] + 1}
         return need
 
-    previous = _previous_records(output_dir) if resume else {}
+    previous = _previous_records(output_dir, volume_format) if resume else {}
     previous = {f: r for f, r in previous.items() if f in frames and frames[f][1] is not None}
     if previous:
         logger.info(f"Resuming: {len(previous)} frame(s) already written, skipped: {sorted(previous)}")

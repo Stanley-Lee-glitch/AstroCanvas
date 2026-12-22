@@ -462,7 +462,7 @@ def test_deposit_and_ridges_check_reject_missing_fields(tmp_path):
 def test_missing_volume_field_fails_fast_with_config_error(tmp_path, snapshots):
     from astrocanvas.backend.snapshot_loop import ConfigError
     snapshots("amr", numbers=(0,))
-    cfg = _cfg(tmp_path, loading={"type": "volume", "layout": "levels", "fields": ["density", "no_such_field"]},
+    cfg = _cfg(tmp_path, output={"formats": ["html"]}, loading={"type": "volume", "layout": "levels", "fields": ["density", "no_such_field"]},
                objects=[{"type": "volume", "fields": ["density"]}])
     with pytest.raises(ConfigError, match="no_such_field"):
         pipeline.run(cfg)

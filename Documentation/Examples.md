@@ -45,7 +45,7 @@ only `density` (as log10) to the per-level VDBs alongside the field lines:
       {"name": "Cloud", "radius": 0.25,  "centre": "origin", "seeds": 35, "dense_seeds": 0.3},
       {"name": "Core",  "radius": 0.03,  "centre": "core",   "seeds": 35, "dense_seeds": 0.3},
       {"name": "Disk",  "radius": 0.006, "centre": "core",   "seeds": 30, "dense_seeds": 0.5}]}],
-  "export":   {"space": {"scale": 100}, "output": {"dir": "Output"},
+  "export":   {"space": {"scale": 100}, "output": {"dir": "Output", "formats": ["blender", "html"]},
                "objects": [{"type": "volume", "name": "Star_Formation", "fields": ["density"], "log": true},
                            {"type": "lines", "name": "B_lines"}]}
 }

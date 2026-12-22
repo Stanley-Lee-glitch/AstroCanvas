@@ -34,7 +34,7 @@ which files  file -> data   steps, in order   one file per object per frame
 | `snapshot` | the name, which snapshot files, which frames | `{"name": "Impact", "input": {"dir": "Data", "pattern": "*.hdf5"}}` |
 | `loading` | the loader and its options | `{"type": "volume", "fields": ["density"], "layout": "levels"}` |
 | `calculation` | one ordered list of steps | `[{"op": "phase_fields"}, {"op": "impact_center", "once": true}, {"op": "deposit", ...}]` |
-| `export` | world units, where to write, and the objects | `{"space": {"scale": 100}, "output": {"dir": "Output"}, "objects": [...]}` |
+| `export` | world units, where to write, and the objects | `{"space": {"scale": 100}, "output": {"dir": "Output", "formats": ["blender", "html"]}, "objects": [...]}` |
 
 Paths are relative to the folder of `pipeline.json`. Everything that is not given has a default. Keys that
 start with `_` (`"_comment"`, `"_res"`, ...) are notes and are ignored.
@@ -59,7 +59,7 @@ Planet Impact in full:
     {"op": "isosurface", "grid": "planet", "field": "condensed", "threshold": 1.0}
   ],
   "export": {
-    "output": {"dir": "Output"},
+    "output": {"dir": "Output", "formats": ["blender", "html"]},
     "objects": [
       {"type": "volume", "name": "Impact_gas", "grid": "gas", "fields": ["vapour"]},
       {"type": "surface", "name": "Impact_surface"},
@@ -187,6 +187,7 @@ ion fractions; Strömgren). Your own steps return `{name: array}` ([Plugins](Plu
 |---|---|---|
 | `space` | none (code units) | `{"scale": s}`, `{"center": true}`, `{"fit": L}`, or a mix: `{"center": true, "fit": 1}` puts the box in [-0.5, 0.5] |
 | `output.dir` | `"Output"` | where files and `sequence.json` go |
+| `output.formats` | `["blender"]` | list from `["blender", "html"]`: `"blender"` writes `.vdb` (needs `openvdb`); `"html"` writes `.npz` (no `openvdb` needed) and builds `<output.dir>/Viewer/`; `["blender", "html"]` writes both in one run |
 | `output.workers` | `1` | snapshots exported at once (one process each) |
 | `output.resume` | `false` | skip frames an earlier run already wrote |
 | `objects` | (needed) | one entry per object, below |
@@ -233,9 +234,11 @@ true. Objects that can't be interpolated (particles) leave gaps empty.
 | `{"fit": L}` | scaled so the longest side of the box is L |
 | `{"center": true, "fit": 1}` | centred, in [-0.5, 0.5]: cameras and fades no longer depend on units |
 
-**Output** (`export.output`). `workers: N` exports N snapshots at once, one process each (memory grows with N).
-`resume: true` skips frames an earlier run already wrote (listed in `sequence.json`, every file still
-there), so a killed job can carry on.
+**Output** (`export.output`). `formats` controls what is written: `["blender"]` (default, `.vdb` files,
+needs `openvdb`), `["html"]` (`.npz` + `.vdb.json`, no `openvdb` needed, and builds `<output.dir>/Viewer/`),
+or `["blender", "html"]` (both in one run). `workers: N` exports N snapshots at once, one process each
+(memory grows with N). `resume: true` skips frames an earlier run already wrote (listed in `sequence.json`,
+every file still there), so a killed job can carry on.
 
 ## Check before you run
 
