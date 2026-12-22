@@ -33,7 +33,9 @@ def register(kind, name=None):
     return _register(kind, name)
 
 
-def view(ds, field=None, vtype="gas", ptype="gas", layout="auto", res=128, log=True, height=600, out=None):
+def view(ds, field=None, vtype="gas", ptype="gas", layout="auto", res=128, log=True, height=600, out=None,
+         center=None, size=None):
     """Interactive 3D WebGL viewer for a ``yt`` dataset in Jupyter or standalone HTML (no openvdb needed)."""
     from .backend.export.viewer import view as _view
-    return _view(ds, field=field, vtype=vtype, ptype=ptype, layout=layout, res=res, log=log, height=height, out=out)
+    return _view(ds, field=field, vtype=vtype, ptype=ptype, layout=layout, res=res, log=log, height=height, out=out,
+                 center=center, size=size)

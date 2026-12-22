@@ -67,7 +67,7 @@ ds = yt.load("DiskForm.hydro.00040.athdf")
 astrocanvas.view(ds, field="density", layout="levels", height=600)
 ```
 
-Pass `out="preview.html"` to write a self-contained HTML file instead of an inline notebook iframe.
+Pass `center=[x, y, z], size=L` to zoom into a sub-region (in simulation code units), or `out="preview.html"` to write a self-contained HTML file instead of an inline notebook iframe.
 
 ### Step 3: Set up Blender's Python
 

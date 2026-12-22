@@ -92,6 +92,13 @@ def test_inline_folder_embeds_everything(tmp_path):
     assert not (tmp_path / "data.json").exists()
 
 
+def _extract_inline_payload(html_text):
+    marker = "window.ASTROVIS_INLINE = "
+    start = html_text.index(marker) + len(marker)
+    end = html_text.index(";</script>", start)
+    return json.loads(html_text[start:end].replace("<\\/", "</"))
+
+
 def test_view_amr_dataset_without_openvdb(tmp_path, monkeypatch):
     yt = pytest.importorskip("yt")
     import astrocanvas
@@ -122,6 +129,21 @@ def test_view_amr_dataset_without_openvdb(tmp_path, monkeypatch):
     assert "window.ASTROVIS_INLINE" in page
     assert "data:image/png;base64," in page
 
+    # Verify space={"center": True, "fit": 100.0} centres and scales box to [-50, 50]
+    payload = _extract_inline_payload(page)
+    assert payload["data"]["half"] == pytest.approx(50.0)
+    assert payload["data"]["frames"][0]["boxes"][0] == pytest.approx([0.0, 0.0, 0.0, 50.0])
+
+    # Verify center/size region cropping on AMR
+    crop_html = tmp_path / "amr_crop.html"
+    astrocanvas.view(ds, field="density", layout="levels", res=4, center=[0.5, 0.5, 0.5], size=0.5, out=crop_html)
+    crop_payload = _extract_inline_payload(crop_html.read_text(encoding="utf-8"))
+    assert crop_payload["data"]["half"] == pytest.approx(50.0)
+    assert crop_payload["data"]["frames"][0]["boxes"][0] == pytest.approx([0.0, 0.0, 0.0, 50.0])
+
+    with pytest.raises(ValueError, match="size"):
+        astrocanvas.view(ds, field="density", center=[0.5, 0.5, 0.5])
+
     # Also test interactive return (IPython.display.HTML when available, else str)
     widget = astrocanvas.view(ds, field="density", layout="levels", res=8, height=500)
     raw = widget.html if hasattr(widget, "html") else widget
@@ -142,7 +164,7 @@ def test_view_particles_dataset_without_openvdb(tmp_path, monkeypatch):
         "particle_position_y": rng.uniform(0.1, 0.9, n),
         "particle_position_z": rng.uniform(0.1, 0.9, n),
         "particle_mass": np.full(n, 1.0 / n),
-        "smoothing_length": np.full(n, 0.15),
+        "smoothing_length": np.full(n, 0.05),
     }
     ds = yt.load_particles(pdata, bbox=np.array([[0.0, 1.0], [0.0, 1.0], [0.0, 1.0]]))
 
@@ -152,3 +174,18 @@ def test_view_particles_dataset_without_openvdb(tmp_path, monkeypatch):
     page = out_html.read_text(encoding="utf-8")
     assert "window.ASTROVIS_INLINE" in page
     assert "data:image/png;base64," in page
+    payload = _extract_inline_payload(page)
+    assert payload["data"]["half"] == pytest.approx(50.0)
+    assert payload["data"]["frames"][0]["boxes"][0] == pytest.approx([0.0, 0.0, 0.0, 50.0])
+
+    # Verify center/size region cropping on SPH (both explicit center and default mass-weighted center)
+    crop_html = tmp_path / "sph_crop.html"
+    astrocanvas.view(ds, field="density", ptype="io", res=16, center=[0.5, 0.5, 0.5], size=0.6, out=crop_html)
+    crop_payload = _extract_inline_payload(crop_html.read_text(encoding="utf-8"))
+    assert crop_payload["data"]["half"] == pytest.approx(50.0)
+    assert crop_payload["data"]["frames"][0]["boxes"][0] == pytest.approx([0.0, 0.0, 0.0, 50.0])
+
+    crop_default_html = tmp_path / "sph_crop_default.html"
+    astrocanvas.view(ds, field="density", ptype="io", res=16, size=0.6, out=crop_default_html)
+    crop_default_payload = _extract_inline_payload(crop_default_html.read_text(encoding="utf-8"))
+    assert crop_default_payload["data"]["half"] == pytest.approx(50.0)

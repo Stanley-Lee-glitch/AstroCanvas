@@ -107,6 +107,8 @@ ds = yt.load("DiskForm.hydro.00040.athdf")
 astrocanvas.view(ds, field="density", layout="levels", height=600)
 ```
 
+Pass `center=[x, y, z], size=L` to crop a sub-region in simulation code units, or `out="preview.html"` to save a standalone HTML file.
+
 ## 6. Tests
 
 The calculation, conversion and sequence layers have a test suite that needs neither `yt` data nor
