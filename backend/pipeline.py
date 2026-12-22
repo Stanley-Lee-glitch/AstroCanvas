@@ -606,6 +606,13 @@ def run(config: Union[str, dict], **overrides) -> dict:
                   "smooth_snapshots: length of the fly-in and of the path smoothing, in snapshots. All automatic "
                   "from the data (listed in auto); blender.json camera can override them.",
             **track)
+    from .calculate.auto_camera import sequence_auto_camera
+    auto = sequence_auto_camera(m)
+    if auto:
+        static["auto_camera"] = dict(
+            _help="Automatic camera: where to look per frame (target) and half the height of the view (view), chosen from "
+                  "the detail in the data. The web page and Blender use it unless blender.json camera sets views, far, near, "
+                  "keyframes or a fly-in (or track: \"core\").", **auto)
     if len(ranges) == 1:
         only = next(iter(ranges.values()))
         if len(only) == 1:

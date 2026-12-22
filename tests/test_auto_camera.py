@@ -1,7 +1,11 @@
 """Automatic focus and zoom (backend/calculate/auto_camera.py) on small made-up boxes."""
+import json
+
 import numpy as np
 
-from astrocanvas.backend.calculate.auto_camera import focus_ladder, focus_path
+from astrocanvas.backend.calculate.auto_camera import (camera_mode, focus_ladder, focus_path,
+                                                       sequence_auto_camera, volume_ladder)
+from astrocanvas.backend.load.volume_data import FieldHierarchy, GridBlock
 
 BOX = (np.zeros(3), np.ones(3))
 
@@ -61,3 +65,26 @@ def test_units_do_not_matter():
     big = [(dx * 1e3, [(le * 1e3, a * 1e-20) for le, a in b]) for dx, b in lv]
     p, q = focus_path({0: focus_ladder(lv, BOX)})[0], focus_path({0: focus_ladder(big, (BOX[0], BOX[1] * 1e3))})[0]
     assert np.isclose(q["view"], 1e3 * p["view"]) and np.allclose(q["target"], np.multiply(p["target"], 1e3))
+
+
+def test_mode_hand_settings_win():
+    assert camera_mode(None) == camera_mode({"type": "views", "direction": [1, 0, 0], "fov": 40}) == "auto"
+    assert camera_mode({"views": {"full": 165}}) == camera_mode({"form_value": 3}) == "core"
+    assert camera_mode({"views": {"full": 165}, "track": "auto"}) == "auto"
+    assert camera_mode({"keyframes": []}) == "auto"
+
+
+def test_loaded_data_in_exported_coordinates():
+    n, size = 96, 0.05
+    lo = np.array([0.7, 0.3, 0.6]) - size / 2
+    h = FieldHierarchy(unit={}, layout="levels", domain=BOX)
+    for lvl, a, le, w in ((0, np.ones((64,) * 3), np.zeros(3), 1.0), (5, _disc(None, size, n), lo, size)):
+        h.add_block(lvl, GridBlock(lvl, le, le + w, np.array(a.shape), {"density": a}), np.full(3, w / a.shape[0]))
+    ladder = volume_ladder(h, "density", scale=100.0, shift=-0.5)
+    json.dumps(ladder)
+    q = sequence_auto_camera({"frames": [{"frame": 0, "facts": {"Cloud": {"focus": ladder}}}]})["frames"][0]
+    assert np.allclose(q["target"], [20, -20, 10], atol=1) and 1.25 < q["view"] < 5
+    # one frame without a ladder (an old output resumed): no automatic camera rather than half of one
+    assert sequence_auto_camera({"frames": [{"frame": 0, "facts": {"Cloud": {"focus": ladder}}}, {"frame": 1}]}) == {}
+    empty = GridBlock(0, np.zeros(3), np.ones(3), np.array([32] * 3), {"density": np.zeros((32,) * 3)})
+    assert volume_ladder(empty, "density") is None

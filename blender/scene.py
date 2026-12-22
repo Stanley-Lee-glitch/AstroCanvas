@@ -184,6 +184,8 @@ def _camera_views(ctx, c):
     """Named views {name: [distance, [fade r0, r1]]} along `direction`; view "track" follows the
     collapsing core from view `far` to view `near`, along the track the pipeline wrote into sequence.json
     ("camera_track", automatic from the data); form_value / zoom_snapshots / smooth_snapshots here override it.
+    With no views, far, near, keyframes or fly-in setting (or with track "auto") the camera follows the
+    automatic one instead ("auto_camera" in sequence.json); `zoom` multiplies its distance (2 = twice as far).
     If `keyframes` is given, keyframes the camera along those explicit viewer-style keyframes instead
     (fade_ratio: fade radius / camera distance for keyframes that give a distance, default 0.3)."""
     from .camera import setup_core_tracking_camera, setup_keyframe_camera
@@ -194,13 +196,14 @@ def _camera_views(ctx, c):
         for k, v in raw_views.items()
     }
     direction = tuple(c.get("direction", (1.0, 0.75, 0.6)))
+    auto = _auto_camera(ctx, c)
     if c.get("keyframes"):
         set_camera((10.0, 0, 0), (0, 0, 0))
         try:
             tr = read_camera_track(ctx.output, {k: c[k] for k in TRACK_KEYS if k in c})
         except FileNotFoundError:
             tr = {}
-        cores = {f: t["target"] for f, t in (tr or {}).get("frames", {}).items()}
+        cores = {f: t["target"] for f, t in (auto or (tr or {}).get("frames", {})).items()}
         ctx.frame_fade = setup_keyframe_camera(c["keyframes"], views=views, cores=cores, direction=direction,
                                                fade_ratio=float(c.get("fade_ratio", 0.3)))
         first_f = min(ctx.frame_fade)
@@ -208,7 +211,19 @@ def _camera_views(ctx, c):
         _camera_clip(bpy.context.scene.camera, c)
         return
     view = c.get("view", "track")
+    if view == "track" and auto:
+        from ..backend.calculate.auto_camera import camera_distance
+        set_camera((10.0, 0, 0), (0, 0, 0))
+        _camera_clip(bpy.context.scene.camera, dict(c, fov=c.get("fov", 35)))
+        zoom = float(c.get("zoom", 1.0))
+        track = {f: {"center": t["target"], "progress": 0.0, "distance": zoom * camera_distance(t["view"], c.get("fov") or 35)}
+                 for f, t in auto.items()}
+        ctx.frame_fade = setup_core_tracking_camera(track, direction=direction, fade_ratio=float(c.get("fade_ratio", 0.3)))
+        ctx.fade = ctx.frame_fade[min(ctx.frame_fade)][1]
+        return
     if view == "track":
+        if not views:
+            raise ValueError("camera: no automatic camera in sequence.json (run the pipeline again), so camera.views is needed")
         far, near = views[c.get("far", "full")], views[c.get("near", "inner")]
         set_camera((far[0], 0, 0), (0, 0, 0))
         tr = read_camera_track(ctx.output, {k: c[k] for k in TRACK_KEYS if k in c})
@@ -225,6 +240,17 @@ def _camera_views(ctx, c):
         set_camera(tuple(cam), (0, 0, 0))
         bpy.context.scene.camera.data.clip_start = dist * 1e-3
     _camera_clip(bpy.context.scene.camera, c)
+
+
+def _auto_camera(ctx, c):
+    """{frame: {"target", "view"}} of the automatic camera, or {} when blender.json sets the camera by hand."""
+    from ..backend.calculate.auto_camera import camera_mode
+    path = os.path.join(ctx.output, "sequence.json")
+    if camera_mode(c) != "auto" or not os.path.exists(path):
+        return {}
+    with open(path) as fh:
+        frames = (json.load(fh).get("auto_camera") or {}).get("frames") or {}
+    return {int(f): t for f, t in frames.items()}
 
 
 def _camera_clip(cam, c):
@@ -579,7 +605,7 @@ def build_scene(cfg) -> Context:
     clear_scene()
     ctx = Context(cfg)
 
-    cam = cfg.get("camera")
+    cam = cfg.get("camera") or ({"type": "views"} if _auto_camera(ctx, {}) else None)
     if cam:
         kind = cam.get("type", "look_at")
         if kind not in CAMERAS:

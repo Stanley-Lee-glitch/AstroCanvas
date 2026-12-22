@@ -153,3 +153,42 @@ def test_views_camera_keyframes_in_blender():
     res = subprocess.run([sys.executable, "-c", CHECK_KEYFRAMES, ROOT], capture_output=True, text=True)
     assert res.returncode == 0, res.stdout + res.stderr
     assert "ok keyframes" in res.stdout
+
+
+CHECK_AUTO_CAMERA = CHECK_KEYFRAMES[:CHECK_KEYFRAMES.index("cfg = {")] + r"""
+import json, tempfile
+out = tempfile.mkdtemp()
+frames = {"0": {"target": [0, 0, 0], "view": 50.0}, "3": {"target": [5, 1, 2], "view": 1.0}}
+json.dump({"frames": [], "auto_camera": {"frames": frames}}, open(os.path.join(out, "sequence.json"), "w"))
+
+def pose(camera, frame):
+    cfg = {"_dir": out, "output": ".", "objects": {}}
+    if camera is not None:
+        cfg["camera"] = camera
+    ctx = sc.build_scene(cfg)
+    bpy.context.scene.frame_set(frame)
+    cam, t = bpy.context.scene.camera, bpy.data.objects.get("CoreTarget")
+    return cam, t, ctx
+
+tan = math.tan(math.radians(17.5))
+for camera in (None, {"type": "views"}, {"type": "views", "views": {"full": 165}, "track": "auto"}):
+    cam, t, ctx = pose(camera, 3)
+    assert tuple(round(v, 4) for v in t.location) == (5, 1, 2), tuple(t.location)
+    assert math.isclose((cam.location - t.location).length, 1 / tan, rel_tol=1e-4)
+    assert math.isclose(cam.data.lens, cam.data.sensor_height / (2 * tan), rel_tol=1e-4)
+    assert math.isclose(ctx.frame_fade[3][1][1], 0.3 / tan, rel_tol=1e-4)
+cam, t, _ = pose({"type": "views", "zoom": 2, "fov": 50}, 0)
+assert math.isclose(cam.location.length, 100 / math.tan(math.radians(25)), rel_tol=1e-4)
+cam, _, _ = pose({"type": "views", "view": "full", "views": {"full": 165}}, 3)       # by hand
+assert math.isclose(cam.location.length, 165, rel_tol=1e-4)
+print("ok auto camera")
+os._exit(0)
+"""
+
+
+def test_automatic_camera_in_blender():
+    if not _has_bpy():
+        pytest.skip("bpy is not installed")
+    res = subprocess.run([sys.executable, "-c", CHECK_AUTO_CAMERA, ROOT], capture_output=True, text=True)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "ok auto camera" in res.stdout

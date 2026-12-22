@@ -20,7 +20,16 @@ All four are the **same generic page** (`Viewer/viewer.html`) pointed at differe
 `blender.json` and reload to change the look; a folder without it gets automatic defaults. **Export blender.json** on
 the page saves the view and settings on screen for Blender: see [the web page](Viewer/html_settings.md).
 
-## Auto camera (Star Formation)
+## Automatic camera
+
+When `blender.json` sets no camera distances, **Moving camera** follows the automatic camera: for every snapshot the
+pipeline chose a centre and a distance that show the most structure, and one smooth path through the run
+([how it works](Blender/Animation_setup.md#automatic-camera)). The view buttons are then **Full** (whole box), **Close** (the
+closest point of the path) and, when these are far apart, **Mid**. `"camera": {"zoom": 2}` stands twice as far away.
+Setting `views`, `far`, `near`, `keyframes`, `form_value`, `zoom_snapshots` or `smooth_snapshots` replaces it with your
+own camera, as in the Star Formation example below. Glass-shell and Planet Impact pages keep their own cameras.
+
+## Hand-set moving camera (Star Formation)
 
 With **Moving camera** on (the default; button or `C`), the camera position follows the time slider: the whole cloud
 while nothing has collapsed, then, once the core has formed (snapshot ~30), a slow fly-in onto the collapsing core,

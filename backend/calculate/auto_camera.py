@@ -14,8 +14,12 @@ Two steps, so snapshots can be processed one by one (or in parallel):
    good, and a price for every zoom, so the camera moves only when it pays off over the run. The
    result is smoothed in time.
 
-Not used by the pipeline yet. Nothing here knows about a simulation code, a unit or an object type.
+The pipeline stores each snapshot's ladder in sequence.json (facts, "focus") and the finished path
+as "auto_camera"; the web page and Blender follow it unless blender.json sets the camera by hand
+(camera_mode). Nothing here knows about a simulation code, a unit or an object type.
 """
+
+import math
 
 import numpy as np
 from scipy.ndimage import gaussian_filter
@@ -118,7 +122,7 @@ def _densest(levels):
     best = (-np.inf, None)
     for dx, blocks in levels:
         for le, a in blocks:
-            i = np.unravel_index(np.nanargmax(a), a.shape)
+            i = np.unravel_index(np.argmax(np.nan_to_num(a, nan=-np.inf)), a.shape)
             if a[i] > best[0]:
                 best = (a[i], le + (np.array(i) + 0.5) * dx)
     return best[1]
@@ -217,8 +221,68 @@ def focus_path(ladders, smooth=0.03):
                 "view": float(min(MARGIN * np.exp(x), 1.05 * l["half"]))} for f, c, x, l in zip(frames, tgt, r, L)}
 
 
-def hierarchy_ladder(data, field):
-    """focus_ladder of a loaded FieldHierarchy (any layout)."""
-    levels = [(np.asarray(l.cell_size, float) * np.ones(3), [(np.asarray(b.left_edge, float), b.fields[field]) for b in l.blocks if field in b.fields])
-              for _, l in sorted(data.levels.items())]
-    return focus_ladder(levels, data.domain, complete=data.layout == "levels")
+def volume_ladder(data, field, scale=1.0, shift=0.0):
+    """
+    focus_ladder of loaded data (a FieldHierarchy of any layout, or one GridBlock) in exported
+    coordinates, (x + shift) * scale. None when the field has nothing positive to look at.
+    """
+    if hasattr(data, "levels"):
+        levels = [(np.asarray(lv.cell_size, float) * np.ones(3),
+                   [(np.asarray(b.left_edge, float), b.fields[field]) for b in lv.blocks if field in b.fields])
+                  for _, lv in sorted(data.levels.items())]
+        complete = getattr(data, "layout", "blocks") == "levels"
+    else:
+        a, le = data.fields[field], np.asarray(data.left_edge, float)
+        levels, complete = [((np.asarray(data.right_edge, float) - le) / np.asarray(a.shape), [(le, a)])], True
+    levels = [lv for lv in levels if lv[1]]
+    if not levels or any(np.ndim(a) != 3 for _, b in levels for _, a in b):
+        return None
+    # the box of the data that is exported (a region, or the whole domain)
+    lo = np.min([le for _, b in levels for le, _ in b], axis=0)
+    hi = np.max([le + dx * a.shape for dx, b in levels for le, a in b], axis=0)
+    if getattr(data, "domain", None) is not None:           # blocks can stick out with ghost cells
+        lo, hi = np.maximum(lo, data.domain[0]), np.minimum(hi, data.domain[1])
+    if not max(np.nanmax(a) for _, b in levels for _, a in b) > 0:
+        return None
+    out = focus_ladder(levels, (lo, hi), complete)
+    num = lambda v: float(f"{v:.6g}")
+    return {"half": num(out["half"] * scale),
+            "chains": [{"radius": [num(r * scale) for r in c["radius"]],
+                        "center": [[num(v) for v in (np.asarray(p) + shift) * scale] for p in c["center"]],
+                        "detail": [round(v, 4) for v in c["detail"]]} for c in out["chains"]]}
+
+
+# ------------------------------------------------------------------
+# the camera of a whole run, in sequence.json
+# ------------------------------------------------------------------
+
+# blender.json camera keys that set the distances or the fly-in by hand
+HAND_KEYS = ("views", "far", "near", "keyframes", "form_value", "zoom_snapshots", "smooth_snapshots")
+
+
+def camera_mode(camera):
+    """"auto" or "core": blender.json camera "track", else "core" when a distance or fly-in is set by hand."""
+    camera = camera or {}
+    mode = camera.get("track") or ("core" if any(camera.get(k) for k in HAND_KEYS) else "auto")
+    if mode not in ("auto", "core"):
+        raise ValueError(f'camera track must be "auto" or "core", not {mode!r}')
+    return mode
+
+
+def sequence_auto_camera(manifest):
+    """The "auto_camera" entry of sequence.json, from the "focus" facts of its first volume. {} if a frame has none."""
+    ladders = {}
+    for rec in manifest.get("frames", []):
+        focus = next((f["focus"] for f in (rec.get("facts") or {}).values() if isinstance(f, dict) and f.get("focus")), None)
+        if focus is None:
+            return {}
+        ladders[int(rec["frame"])] = focus
+    if not ladders:
+        return {}
+    return {"frames": {f: {"target": [round(v, 6) for v in p["target"]], "view": float(f"{p['view']:.6g}")}
+                       for f, p in focus_path(ladders).items()}}
+
+
+def camera_distance(view, fov_deg):
+    """Distance at which half the picture's height shows `view`, for a vertical field of view."""
+    return view / math.tan(math.radians(fov_deg) / 2)

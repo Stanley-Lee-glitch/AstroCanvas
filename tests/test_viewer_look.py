@@ -158,3 +158,40 @@ def test_exported_band_colours_match_the_page(cmap):
     page = run("return X.map(TURBO);", X=x) if cmap == "turbo" else [[0.25 + 0.75 * v] * 3 for v in x]
     for b, p in zip(bands, page):
         assert b["color"] == pytest.approx(p, abs=0.13)       # the page draws turbo as a polynomial: 0.03 off on average, 0.13 at most
+
+
+AUTO_VOLUME = dict(VOLUME, autoview=[[0, 0, 0, 50], [5, 0, 0, 10], [6, 0, 0, 1]])
+TAN = 0.31529878887898                                               # tan(35 deg / 2)
+
+
+def test_automatic_camera_without_hand_settings():
+    M = compose(AUTO_VOLUME, {})
+    assert M["auto"] is True and M["autocam"]["path"][2] == pytest.approx([6, 0, 0, 1 / TAN])
+    assert list(M["views"]) == ["full", "mid", "close"] and M["coreViews"] == ["mid", "close"]
+    assert M["frames"][1]["core"] == [5, 0, 0]
+    padded = compose(dict(AUTO_VOLUME, half=800, autobox=50, autoview=[[0, 0, 0, 52.5]] * 3), {})
+    assert padded["views"] == {"full": 129}                          # the whole box is all there is to show
+    one = compose(dict(AUTO_VOLUME, frames=FRAMES[:1], autoview=[[1, 2, 3, 10]]), {})
+    assert one["pose"]["target"] == [1, 2, 3] and one["pose"]["distance"] == pytest.approx(10 / TAN)
+
+
+def test_hand_settings_win_over_the_automatic_camera():
+    M = compose(AUTO_VOLUME, look("Star_Formation"))
+    assert M["auto"] is False and M["views"] == {"full": 165, "mid": 22, "inner": 2.6}
+    assert M["autocam"]["path"][0][3] == pytest.approx(165) and M["frames"][1]["core"] == [1, 0, 0]
+    V = look("Star_Formation"); V["camera"]["track"] = "auto"
+    M = compose(AUTO_VOLUME, V)                                       # asked for: own buttons, automatic path
+    assert M["auto"] is True and M["views"]["inner"] == 2.6 and M["autocam"]["path"][2][3] == pytest.approx(1 / TAN)
+
+
+def test_automatic_camera_survives_the_export():
+    path = compose(AUTO_VOLUME, {})["autocam"]["path"]
+    out = export("Volume", AUTO_VOLUME, {}, dict(VOLUME_STATE, animation=True))      # at fov 40
+    c = out["camera"]
+    assert c["type"] == "views" and c["track"] == "auto" and "views" not in c and "far" not in c
+    again = compose(AUTO_VOLUME, out)
+    assert again["auto"] is True and again["fov"] == 40
+    assert [p[3] for p in again["autocam"]["path"]] == pytest.approx([p[3] for p in path], rel=1e-4)   # same distances
+    kf = [{"frame": 0, "view": "full"}, {"frame": 2, "view": "close"}]
+    c = export("Volume", AUTO_VOLUME, {}, dict(VOLUME_STATE, animation=True, keyframes=kf))["camera"]
+    assert c["track"] == "auto" and c["keyframes"][-1]["follow"] == "core" and "close" in c["views"]
