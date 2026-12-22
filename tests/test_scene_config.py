@@ -51,3 +51,53 @@ def test_example_settings_load():
     assert res.returncode == 0, res.stdout + res.stderr
     for ex in EXAMPLES:
         assert f"ok {ex}" in res.stdout
+
+
+CHECK_FOV = r"""
+import importlib.util, math, os, sys
+_root = sys.argv[1]
+_spec = importlib.util.spec_from_file_location(
+    "astrocanvas", os.path.join(_root, "__init__.py"), submodule_search_locations=[_root])
+_mod = importlib.util.module_from_spec(_spec)
+sys.modules["astrocanvas"] = _mod
+_spec.loader.exec_module(_mod)
+import bpy
+from astrocanvas.blender import scene as sc
+
+cfg = {
+    "_dir": sys.argv[1],
+    "camera": {
+        "type": "look_at",
+        "location": [10.0, 5.0, 3.0],
+        "target": [1.0, 2.0, 0.5],
+        "fov": 35.0,
+    },
+    "objects": {},
+}
+sc.build_scene(cfg)
+cam = bpy.context.scene.camera
+assert cam is not None
+assert cam.data.sensor_fit == "VERTICAL", cam.data.sensor_fit
+expected_lens = cam.data.sensor_height / (2.0 * math.tan(math.radians(35.0) / 2.0))
+assert math.isclose(cam.data.lens, expected_lens, rel_tol=1e-5), (cam.data.lens, expected_lens)
+assert math.isclose(cam.data.angle_y, math.radians(35.0), rel_tol=1e-4), (cam.data.angle_y, math.radians(35.0))
+print("ok fov")
+os._exit(0)
+"""
+
+
+def test_look_at_camera_fov_matches_vertical_webgl():
+    if not _has_bpy():
+        pytest.skip("bpy is not installed")
+    res = subprocess.run([sys.executable, "-c", CHECK_FOV, ROOT], capture_output=True, text=True)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "ok fov" in res.stdout
+
+
+def test_viewer_html_has_blender_export():
+    with open(os.path.join(ROOT, "Viewer", "viewer.html"), encoding="utf-8") as fh:
+        html = fh.read()
+    assert 'id="export_blender"' in html
+    assert 'id="copy_blender"' in html
+    assert "buildBlenderJson" in html
+    assert "Export blender.json" in html

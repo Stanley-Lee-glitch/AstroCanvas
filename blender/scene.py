@@ -165,8 +165,9 @@ def set_world(color=(0.0, 0.0, 0.0, 1.0), strength=0.0):
 # camera
 # --------------------------------------------------------------------------------------------
 def _camera_look_at(ctx, c):
-    """Fixed camera at `location` looking at `look_at`. Options: location, look_at, lens."""
-    cam = set_camera(tuple(c.get("location", (0, 0, 10))), tuple(c.get("look_at", (0, 0, 0))), c.get("lens", 50))
+    """Fixed camera at `location` looking at `look_at` (or `target`). Options: location, look_at, target, lens, fov."""
+    target = c.get("look_at", c.get("target", (0, 0, 0)))
+    cam = set_camera(tuple(c.get("location", (0, 0, 10))), tuple(target), c.get("lens", 50))
     _camera_clip(cam, c)
 
 
@@ -208,7 +209,10 @@ def _camera_views(ctx, c):
 
 
 def _camera_clip(cam, c):
-    if "lens" in c:
+    if "fov" in c and c["fov"] is not None:
+        from .camera import apply_vertical_fov
+        apply_vertical_fov(cam, c["fov"])
+    elif "lens" in c:
         cam.data.lens = c["lens"]
     if "clip_start" in c:
         cam.data.clip_start = c["clip_start"]
