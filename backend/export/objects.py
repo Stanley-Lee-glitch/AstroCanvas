@@ -189,6 +189,13 @@ class VolumeObject:
         facts = {"ranges": ranges}
         if core:
             facts["core"] = core
+        if not getattr(grid, "band_layers", None) and field:     # where a camera could look, for the automatic camera
+            from .vdb import data_bounds, space_transform
+            from ..calculate.auto_camera import volume_ladder
+            s, shift = space_transform(*data_bounds(grid), cfg["export"]["space"])
+            focus = volume_ladder(grid, field, s, shift)
+            if focus:
+                facts["focus"] = focus
         return {"files": [sc[:-len(".json")] for sc in sidecars], "facts": facts}
 
 

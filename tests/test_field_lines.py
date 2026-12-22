@@ -151,7 +151,7 @@ def test_level_field_advect_rotation_and_tracker():
     assert gap1["carried"] == len(fr0["sets"]["unified"]["ids"]) and gap1["survived"] > 0
 
 
-def test_line_tracker_max_jump_rejection_and_core_smoothing():
+def test_line_tracker_max_jump_rejection_and_core_follows_the_densest_cell():
     n = 16
     le, re, dims = [-0.5] * 3, [0.5] * 3, [n] * 3
     X, Y, Z = _cell_centres(le, re, dims)
@@ -165,15 +165,32 @@ def test_line_tracker_max_jump_rejection_and_core_smoothing():
     F0 = LevelField(_make_hierarchy([(0, le, re, dims, f0)], time=0.0), ("Bx", "By", "Bz"), ("vx", "vy", "vz"), "density")
     F1 = LevelField(_make_hierarchy([(0, le, re, dims, f1)], time=0.1), ("Bx", "By", "Bz"), ("vx", "vy", "vz"), "density")
 
-    tracker = UnifiedLineTracker(n_lines=24, npts=24, max_jump=0.15, core_smooth=0.35, log=lambda *_: None)
+    tracker = UnifiedLineTracker(n_lines=24, npts=24, max_jump=0.15, log=lambda *_: None)
     fr0, _ = tracker.step(F0)
     ids0 = set(fr0["sets"]["unified"]["ids"])
     fr1, gap1 = tracker.step(F1)
     assert gap1["jumped"] > 0
     # Rejected lines must not keep their old ids
     assert gap1["survived"] < len(ids0)
-    # Core centre should be smoothed between raw_core0 and raw_core1, not equal to raw_core1
-    assert np.allclose(fr1["core"], 0.65 * F0.densest() + 0.35 * F1.densest(), atol=1e-6)
+    # a centre that lags behind would put the smallest lines beside the core
+    assert np.allclose(fr1["core"], F1.densest())
+
+
+def test_smallest_scale_follows_the_finest_cells():
+    from backend.calculate.field_lines import _domain_scales
+    h, *_ = _general_box((0, 0, 0), (1, 1, 1), (64, 64, 64), levels=3)
+    F = LevelField(h, ("Bx", "By", "Bz"), None, "density")
+    assert _domain_scales(F) == (0.5, pytest.approx(8 / 64 / 16))
+
+
+def test_long_line_keeps_its_bend_close_to_the_core():
+    from backend.calculate.field_lines import _resample
+    x = np.linspace(-50, 50, 20001)
+    line = np.stack([x, np.full_like(x, 0.1), np.zeros_like(x)], 1)
+    near = lambda p: np.linalg.norm(np.diff(p, axis=0), axis=1)[np.abs(p[:-1, 0]).argmin()]
+    even, spaced = _resample(line, 96), _resample(line, 96, np.zeros(3), 0.1)
+    assert near(spaced) < 0.05 * near(even)
+    assert np.allclose(spaced[[0, -1]], line[[0, -1]]) and np.linalg.norm(np.diff(spaced, axis=0), axis=1).max() < 8 * near(even)
 
 
 def test_jump_check_is_relative_to_the_size_of_each_line():
