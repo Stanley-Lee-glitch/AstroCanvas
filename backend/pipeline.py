@@ -140,7 +140,7 @@ DEFAULTS = {
     "calculation": [],
     "export": {
         "space": {},
-        "output": {"dir": "Output", "workers": 1, "resume": False, "formats": ["blender"]},
+        "output": {"dir": "Output", "workers": 1, "resume": False, "formats": ["blender"], "html_every": 1},
         "objects": [],
     },
 }
@@ -289,6 +289,9 @@ def check(config: Union[str, dict], raise_on_error: bool = False) -> List[str]:
                 problems.append(f"export.output.formats has unknown format(s) {bad_fmt}; use {list(EXPORT_FORMATS)}.")
             elif len(set(formats)) != len(formats):
                 problems.append(f"export.output.formats has duplicate entries: {formats!r}.")
+        every = exp["output"].get("html_every")
+        if not isinstance(every, int) or isinstance(every, bool) or every < 1:
+            problems.append(f"export.output.html_every must be a whole number >= 1 (10: every 10th snapshot), not {every!r}.")
         _unknown_keys(exp["space"], ("scale", "center", "fit"), "export.space", problems)
         if exp["space"].get("fit") is not None and "scale" in exp["space"]:
             problems.append("export.space: give fit or scale, not both.")
@@ -589,7 +592,8 @@ def run(config: Union[str, dict], **overrides) -> dict:
         from .export.viewer import build as build_viewer
         view_path = os.path.join(cfg["_base"], "view.json")
         viewer_index = build_viewer(out, os.path.join(out, "Viewer"),
-                                    view_path=view_path if os.path.exists(view_path) else None)
+                                    view_path=view_path if os.path.exists(view_path) else None,
+                                    every=cfg["export"]["output"]["html_every"])
         result["viewer_path"] = str(viewer_index)
     result.update({"object_name": name, "field_ranges": ranges})
     logger.info(f"Done: {len(result['exports'])} frame(s) in {out}"

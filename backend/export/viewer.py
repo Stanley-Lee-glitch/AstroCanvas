@@ -340,8 +340,9 @@ def write_folder(out, data, view, inline=False):
     return out / "index.html"
 
 
-def build(out_dir, out, view_path=None, res=None, inline=False):
-    """Viewer folder `out` for the pipeline output `out_dir` (see the module docstring)."""
+def build(out_dir, out, view_path=None, res=None, inline=False, every=1):
+    """Viewer folder `out` for the pipeline output `out_dir` (see the module docstring), with every
+    `every`-th exported snapshot, starting from the first."""
     out_dir, out = str(out_dir), pathlib.Path(out)
     manifest = read_sequence_manifest(out_dir, required=True)
     view_path = view_path or os.path.join(os.path.dirname(os.path.abspath(out_dir)), "view.json")
@@ -359,6 +360,7 @@ def build(out_dir, out, view_path=None, res=None, inline=False):
     if not vols:
         raise SystemExit(f"{out_dir}: the viewer needs a volume export object")
     vol = vols[0]
+    manifest = dict(manifest, frames=[r for r in manifest["frames"] if object_files(r, vol)][::every])
     first = next(r for r in manifest["frames"] if object_files(r, vol))
     extra = read_vdb_metadata(os.path.join(out_dir, object_files(first, vol)[0]))["extra"]
     if by_type.get("surface") or by_type.get("particles"):
@@ -384,13 +386,16 @@ def main(argv=None):
     ap.add_argument("--out", help="viewer folder to write")
     ap.add_argument("--view", help="view.json with the look (default: view.json next to OUTPUT_DIR)")
     ap.add_argument("--res", type=int, help="cells per side of the viewer's cubes")
+    ap.add_argument("--every", type=int, default=1, help="only every N-th snapshot (default 1: all)")
     ap.add_argument("--inline", action="store_true", help="one self-contained index.html")
     a = ap.parse_args(argv)
+    if a.every < 1:
+        ap.error("--every must be 1 or more")
     if a.inputs[0] == "update":
         for d in a.inputs[1:]:
             print("updated", update_folder(d))
     else:
         if not a.out:
             ap.error("--out DIR is needed")
-        p = build(a.inputs[0], a.out, a.view, a.res, a.inline)
+        p = build(a.inputs[0], a.out, a.view, a.res, a.inline, a.every)
         print("wrote", p, os.path.getsize(p) / 1e6, "MB")

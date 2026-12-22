@@ -165,3 +165,15 @@ def test_check_html_needs_a_volume_object(tmp_path):
     assert any("needs a \"volume\" object" in p for p in pipeline.check(cfg))
     cfg["export"]["output"]["formats"] = ["blender"]
     assert pipeline.check(cfg) == []
+
+
+def test_html_every_keeps_every_nth_snapshot_in_the_page(tmp_path, amr_snapshots):
+    amr_snapshots(range(5))
+    cfg = _cfg(tmp_path, formats=["html"], extra_output={"html_every": 2})
+    res = pipeline.run(cfg)
+    assert len(res["exports"]) == 5                    # the output itself keeps every snapshot
+    data = json.loads((tmp_path / "Output" / "Viewer" / "data.json").read_text())
+    assert [f["snap"] for f in data["frames"]] == [0, 2, 4]
+    for bad in (0, 1.5, True, None):
+        cfg["export"]["output"]["html_every"] = bad
+        assert any("html_every" in p for p in pipeline.check(cfg))
