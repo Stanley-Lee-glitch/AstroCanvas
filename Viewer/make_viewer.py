@@ -189,7 +189,7 @@ def build_volume(out_dir, manifest, vol, lines, view, out, res, inline):
         files = sorted(object_files(rec, vol), key=lambda f: int((re.findall(r"_level_(\d+)", f) or ["0"])[0]))
         q, boxes, extra = amr_frame(out_dir, files, N, lo, hi)
         core = (rec.get("facts") or {}).get(vol, {}).get("core") or extra.get("core")
-        f = dict(boxes=boxes, snap=rec.get("snapshot_number"), label=frame_label(rec, f"{len(boxes)} levels"))
+        f = dict(frame=rec["frame"], boxes=boxes, snap=rec.get("snapshot_number"), label=frame_label(rec, f"{len(boxes)} levels"))
         if core:
             f.update(core=[round(float(x), 5) for x in core["position"]], peak=round(float(core["max"]), 3))
         store(out, f, f"f{i:03d}", pack(q, N), inline)
@@ -233,7 +233,7 @@ def build_glass(out_dir, manifest, vol, view, out, res, inline):
                                    level=l["level"], width=l["width"], range=rng))
         q = np.stack([zyx(quantise(downsample(arr[l["grid"]], f), 0, ly["range"])) for l, ly in zip(L, layers)])
         N = q.shape[1]
-        fr = dict(label=frame_label(rec)); store(out, fr, f"f{i:03d}", pack(q, N), inline); frames.append(fr)
+        fr = dict(frame=rec["frame"], label=frame_label(rec)); store(out, fr, f"f{i:03d}", pack(q, N), inline); frames.append(fr)
         half = max(abs(x) for x in meta["bounds"]["left_edge"] + meta["bounds"]["right_edge"])
     return dict(astrovis_viewer=2, renderer="volume", mode="glass", N=N, half=half, layers=layers, frames=frames)
 
@@ -278,7 +278,8 @@ def build_impact(out_dir, manifest, gas, surface, points, view, out, res, inline
             mesh.update(pts=b64(np.asarray(P.coordinates, np.float32)), pt=b64(logT.astype(np.float32)), np=len(P.coordinates))
         else:
             mesh.update(pts="", pt="", np=0)
-        fr = dict(label=f"{(rec.get('time') or 0) / 3600:.2f} h · snapshot {rec.get('snapshot_number')}",
+        fr = dict(frame=rec["frame"], snap=rec.get("snapshot_number"),
+                  label=f"{(rec.get('time') or 0) / 3600:.2f} h · snapshot {rec.get('snapshot_number')}",
                   hours=round((rec.get("time") or 0) / 3600, 4), tlo=round(tlo, 4), thi=round(thi, 4))
         store(out, fr, f"p{i:04d}", pack(vol, N), inline)
         if inline:

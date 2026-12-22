@@ -101,3 +101,25 @@ def test_viewer_html_has_blender_export():
     assert 'id="copy_blender"' in html
     assert "buildBlenderJson" in html
     assert "Export blender.json" in html
+    # Volume export: fade, fade_center, field_lines sets, world & render settings
+    assert "fade_center" in html
+    assert "out.objects.field_lines" in html
+    assert "sets[key]" in html
+    assert "volume_bounces" in html
+    assert "transparent_max_bounces" in html
+    assert "view_transform: 'AgX'" in html
+    # Frame number resolution (frame / key / snap / snapshot label)
+    assert "fobj.frame ?? fobj.key ?? fobj.snap" in html
+    # Glass (Stromgren) shells export
+    assert "type: 'glass_bands'" in html
+    assert "out.objects.shells" in html
+    # Impact export: gas, surface, debris, amber palette
+    assert "type: 'glow_gas'" in html
+    assert "type: 'glow_surface'" in html
+    assert "palette: 'amber'" in html
+
+
+def test_make_viewer_stores_frame_number():
+    with open(os.path.join(ROOT, "Viewer", "make_viewer.py"), encoding="utf-8") as fh:
+        src = fh.read()
+    assert src.count('frame=rec["frame"]') >= 3
