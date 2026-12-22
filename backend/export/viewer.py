@@ -39,16 +39,26 @@ asks for the folder, because browsers block reading files next to a local page. 
 self-contained index.html instead (double-click to open)."""
 import argparse
 import base64
+import html as _html
 import json
 import math
 import os
 import pathlib
 import re
+import tempfile
 
 import numpy as np
 from scipy import ndimage
 
-from .vdb import read_vdb_metadata, read_volume_arrays, read_emission_bands, read_sequence_manifest
+from .vdb import (
+    prepare_values,
+    read_emission_bands,
+    read_sequence_manifest,
+    read_vdb_metadata,
+    read_volume_arrays,
+    write_sequence_manifest,
+    write_volume,
+)
 from ..calculate.camera_path import read_camera_track
 
 VIEWER_HTML = pathlib.Path(__file__).resolve().parents[2] / "Viewer" / "viewer.html"
@@ -376,6 +386,120 @@ def update_folder(out):
     out = pathlib.Path(out)
     (out / "index.html").write_text(VIEWER_HTML.read_text())
     return out / "index.html"
+
+
+def _volume_distribution(vol_data, fname, log):
+    """Summary distribution (min, max, 1st percentile) of `fname` after optional log10."""
+    if hasattr(vol_data, "levels"):
+        arrays = [
+            prepare_values(b.fields[fname], log=log).ravel()
+            for lvl in vol_data.levels.values()
+            for b in lvl.blocks
+            if fname in b.fields
+        ]
+    else:
+        arrays = [prepare_values(vol_data.fields[fname], log=log).ravel()]
+    vals = np.concatenate(arrays) if len(arrays) > 1 else arrays[0]
+    lo, hi = float(vals.min()), float(vals.max())
+    return {
+        "field": fname,
+        "log": bool(log),
+        "min": lo,
+        "max": hi,
+        "percentiles": {"1": float(np.percentile(vals, 1))},
+    }
+
+
+def view(ds, field=None, vtype="gas", ptype="gas", layout="auto", res=128, log=True, height=600, out=None):
+    """
+    Build an interactive 3D WebGL viewer for a ``yt`` dataset in one line (no ``openvdb`` needed).
+
+    Auto-detects grid/AMR volume datasets vs SPH/particle datasets, writes a single frame as
+    ``.npz`` + ``.vdb.json`` into a temporary directory, and compiles a self-contained inline HTML
+    viewer.
+
+    Returns
+    -------
+    pathlib.Path
+        When ``out`` is given (the written HTML file path).
+    IPython.display.HTML
+        When ``out`` is None and ``IPython.display`` is available (an ``<iframe>`` with ``srcdoc``
+        and ``.html`` holding the raw self-contained HTML string).
+    str
+        Otherwise, the raw self-contained HTML string.
+    """
+    fname = field or "density"
+    is_sph = bool(getattr(ds, "_sph_ptypes", ())) or not hasattr(ds.index, "grids")
+    if is_sph:
+        from ..load.particle_data import load_particles
+        from ..calculate.sph_to_grid import sph_to_grid
+        pfields = None if fname == "density" else [fname]
+        pdata = load_particles(ds, ptype=ptype, fields=pfields)
+        vol_data = sph_to_grid(pdata, fields=[fname], res=res)
+    else:
+        from ..load.volume_data import load_volume
+        vol_data = load_volume(ds, vtype=vtype, fields=[fname], layout=layout)
+
+    dist = _volume_distribution(vol_data, fname, log)
+    lo, hi = dist["min"], dist["max"]
+    if not hi > lo:
+        hi = lo + 1.0
+    obj_name = re.sub(r"[^\w-]+", "_", str(getattr(ds, "basename", None) or "volume")).strip("_") or "volume"
+
+    with tempfile.TemporaryDirectory(prefix="astrocanvas_view_") as tmp:
+        data_dir = os.path.join(tmp, "Output")
+        viewer_dir = os.path.join(tmp, "Viewer")
+        sidecars = write_volume(
+            vol_data,
+            stream=os.path.join(data_dir, obj_name),
+            frame=0,
+            fields=[fname],
+            log=log,
+            vdb_file=False,
+            npz=True,
+            object_name=obj_name,
+            extra={"distribution": dist},
+        )
+        rel_files = [os.path.relpath(s[:-len(".json")], data_dir).replace("\\", "/") for s in sidecars]
+        t_val = getattr(ds, "current_time", 0.0)
+        try:
+            t_val = float(t_val.to_value()) if hasattr(t_val, "to_value") else float(t_val)
+        except Exception:
+            t_val = 0.0
+        manifest = {
+            "astrovis_sequence": 2,
+            "object_name": obj_name,
+            "objects": [{"name": obj_name, "type": "volume", "kind": "volume"}],
+            "field_ranges": {obj_name: {fname: [lo, hi]}},
+            "frames": [{
+                "frame": 0,
+                "snapshot_number": 0,
+                "time": t_val,
+                "files": rel_files,
+            }],
+        }
+        write_sequence_manifest(data_dir, manifest)
+        index_path = build(data_dir, viewer_dir, res=res, inline=True)
+        html_text = index_path.read_text(encoding="utf-8")
+
+    if out is not None:
+        out_path = pathlib.Path(out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(html_text, encoding="utf-8")
+        return out_path
+
+    try:
+        from IPython.display import HTML
+    except ImportError:
+        return html_text
+
+    iframe = (
+        f'<iframe srcdoc="{_html.escape(html_text, quote=True)}" '
+        f'style="width:100%;height:{int(height)}px;border:0"></iframe>'
+    )
+    widget = HTML(iframe)
+    widget.html = html_text
+    return widget
 
 
 def main(argv=None):

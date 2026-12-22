@@ -31,3 +31,9 @@ def register(kind, name=None):
     """Decorator for plugin functions: ``@register("op", "my_op")`` (see astrocanvas.backend.pipeline)."""
     from .backend.pipeline import register as _register
     return _register(kind, name)
+
+
+def view(ds, field=None, vtype="gas", ptype="gas", layout="auto", res=128, log=True, height=600, out=None):
+    """Interactive 3D WebGL viewer for a ``yt`` dataset in Jupyter or standalone HTML (no openvdb needed)."""
+    from .backend.export.viewer import view as _view
+    return _view(ds, field=field, vtype=vtype, ptype=ptype, layout=layout, res=res, log=log, height=height, out=out)

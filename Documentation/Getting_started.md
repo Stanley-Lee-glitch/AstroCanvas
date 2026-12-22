@@ -98,6 +98,15 @@ And open the web viewer, which needs no Blender:
 cd Viewer && python -m http.server 8000      # then open http://localhost:8000
 ```
 
+Or inspect any `yt` dataset directly in a Jupyter notebook in one line (no `pipeline.json`, `openvdb`, or Blender needed):
+
+```python
+import yt, astrocanvas
+
+ds = yt.load("DiskForm.hydro.00040.athdf")
+astrocanvas.view(ds, field="density", layout="levels", height=600)
+```
+
 ## 6. Tests
 
 The calculation, conversion and sequence layers have a test suite that needs neither `yt` data nor
