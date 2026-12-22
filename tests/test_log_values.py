@@ -51,7 +51,7 @@ def _page(tmp_path, arrays):
     """The page's data.json for one frame per array, exported in log."""
     from astrocanvas.backend import pipeline  # noqa: F401  (registers the volume object)
     from astrocanvas.backend.export.objects import VolumeObject
-    cfg = {"export": {"space": {"center": True, "fit": 100}, "output": {"dir": str(tmp_path / "Output"), "formats": ["html"]}}}
+    cfg = {"export": {"space": {"center": True, "fit": 100}, "viewer": {"enabled": True, "dir": str(tmp_path / "Viewer")}}}
     o = dict(VolumeObject.options, log=True)
     frames, ranges = [], []
     for i, a in enumerate(arrays):
