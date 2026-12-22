@@ -124,3 +124,44 @@ def test_zero_frames_written_raises_error(tmp_path, monkeypatch):
     monkeypatch.setattr(yt, "load", broken_load)
     with pytest.raises(RuntimeError, match="No frames were written"):
         pipeline.run(_cfg(tmp_path, formats=["html"]))
+
+
+def _viewer_data(folder):
+    return {f.name: f.read_bytes() for f in sorted((folder / "data").iterdir())}
+
+
+def test_resume_after_html_only_writes_the_vdb_files(tmp_path, amr_snapshots):
+    pytest.importorskip("openvdb")
+    amr_snapshots((0, 1))
+    pipeline.run(_cfg(tmp_path, formats=["html"]))
+    res = pipeline.run(_cfg(tmp_path, formats=["blender", "html"], extra_output={"resume": True}))
+    assert res["resumed_frames"] == []
+    for n in (0, 1):
+        assert (tmp_path / "Output" / "Cloud_level_0" / f"Cloud_level_0_{n:04d}.vdb").exists()
+    # now they are there, so a second resume has nothing to do
+    res = pipeline.run(_cfg(tmp_path, formats=["blender"], extra_output={"resume": True}))
+    assert res["resumed_frames"] == [0, 1]
+
+
+def test_html_only_rerun_ignores_old_vdb_files(tmp_path, amr_snapshots):
+    pytest.importorskip("openvdb")
+    amr_snapshots((0,))
+    pipeline.run(_cfg(tmp_path, formats=["blender", "html"]))
+    old = _viewer_data(tmp_path / "Output" / "Viewer")
+    changed = _cfg(tmp_path, formats=["html"])
+    changed["export"]["objects"][0]["log"] = False
+    pipeline.run(changed)
+    rerun = _viewer_data(tmp_path / "Output" / "Viewer")
+    changed["export"]["output"]["dir"] = str(tmp_path / "Clean")
+    pipeline.run(changed)
+    assert rerun == _viewer_data(tmp_path / "Clean" / "Viewer") != old
+
+
+def test_check_html_needs_a_volume_object(tmp_path):
+    (tmp_path / "Data").mkdir()
+    cfg = _cfg(tmp_path, formats=["html"])
+    cfg["calculation"] = [{"op": "isosurface", "field": "density", "threshold": 1.0}]
+    cfg["export"]["objects"] = [{"type": "surface"}]
+    assert any("needs a \"volume\" object" in p for p in pipeline.check(cfg))
+    cfg["export"]["output"]["formats"] = ["blender"]
+    assert pipeline.check(cfg) == []

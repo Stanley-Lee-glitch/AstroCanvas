@@ -171,6 +171,7 @@ def write_vdb(
     meta = {
         "astrovis_vdb": SCHEMA_VERSION,
         "vdb": os.path.basename(path),
+        "written": [k for k, on in (("vdb", vdb_file), ("npz", npz)) if on],
         "object_name": object_name,
         "grids": entries,
         "bounds": {"left_edge": lo.tolist(), "right_edge": hi.tolist()},
@@ -198,6 +199,20 @@ def read_vdb_metadata(vdb_path: str, required: bool = True) -> Optional[dict]:
     if meta.get("astrovis_vdb") != SCHEMA_VERSION:
         logger.warning(f"  Warning: {p} has schema version {meta.get('astrovis_vdb')}, expected {SCHEMA_VERSION}.")
     return meta
+
+
+def volume_files(vdb_path: str) -> List[str]:
+    """
+    Which of "vdb" and "npz" hold the current data of ``vdb_path``: the ones its sidecar says the
+    last export wrote and that still exist. A file left by an earlier run in the other format is
+    not listed, so nothing reads old data. Sidecars without "written" (older exports): what exists.
+    """
+    path = vdb_file_path(vdb_path)
+    meta = read_vdb_metadata(path, required=False)
+    if meta is None:
+        return []
+    files = {"vdb": path, "npz": path[:-len(".vdb")] + ".npz"}
+    return [k for k in meta.get("written", files) if os.path.exists(files[k])]
 
 
 # ------------------------------------------------------------------
@@ -544,8 +559,8 @@ def read_volume_arrays(vdb_path: str, names: Optional[List[str]] = None) -> Dict
     """
     {grid name: dense float32 array, indexed [x, y, z]} of a ``.vdb`` written by ``write_vdb``
     (its sidecar gives each grid's dims and background). Reads the ``.vdb`` with openvdb; where
-    openvdb is not installed, reads ``<name>.npz`` next to it instead (written with npz=True,
-    i.e. ``"npz": true`` on the volume object in pipeline.json). Vector grids are skipped.
+    openvdb is not installed or the last export wrote no ``.vdb``, reads ``<name>.npz`` next to it
+    (written by an HTML-only run, or with ``"npz": true`` on the volume object). Vector grids are skipped.
     """
     meta = read_vdb_metadata(vdb_path)
     want = [g for g in meta["grids"] if g.get("type") != "vec3" and (names is None or g["name"] in names)]
@@ -554,10 +569,13 @@ def read_volume_arrays(vdb_path: str, names: Optional[List[str]] = None) -> Dict
         import openvdb as vdb
     except ImportError:
         vdb = None
-    if vdb is None or not os.path.exists(vdb_file_path(vdb_path)):
-        if not os.path.exists(npz_path):
+    files = volume_files(vdb_path)
+    if not files:
+        raise FileNotFoundError(f"The data of {vdb_path} (.vdb or .npz) is missing: run the pipeline again.")
+    if vdb is None or "vdb" not in files:
+        if "npz" not in files:
             raise ImportError(f"Reading {vdb_path} needs openvdb (conda install -c conda-forge openvdb), or an .npz "
-                              f"copy: add \"npz\": true to the volume object in pipeline.json and run it again.")
+                              f"copy: run the pipeline again with \"formats\": [\"html\"] under export.output.")
         with np.load(npz_path) as z:
             return {g["name"]: z[g["name"]].astype(np.float32) for g in want}
     out = {}

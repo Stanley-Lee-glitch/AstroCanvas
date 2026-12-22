@@ -353,7 +353,7 @@ def build(out_dir, out, view_path=None, res=None, inline=False):
             f.unlink()
     (out / "data").mkdir(parents=True, exist_ok=True)
     by_type = {}
-    for o in manifest.get("objects") or manifest.get("layers") or []:     # "layers": sequence.json before PR 18
+    for o in manifest.get("objects") or []:
         by_type.setdefault(o["type"], []).append(o["name"])
     vols, lines = by_type.get("volume", []), by_type.get("lines", [None])[0]
     if not vols:

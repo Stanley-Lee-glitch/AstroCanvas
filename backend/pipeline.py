@@ -317,6 +317,8 @@ def check(config: Union[str, dict], raise_on_error: bool = False) -> List[str]:
                 problems.append(f"calculation[{i}] {step.get('op')}: \"once\" must be true or false.")
         if not exp["objects"]:
             problems.append("\"export.objects\" is empty: say what to write, e.g. [{\"type\": \"volume\"}].")
+        elif isinstance(formats, list) and "html" in formats and not any(o.get("type") == "volume" for o in exp["objects"]):
+            problems.append("export.output.formats has \"html\", but the web viewer needs a \"volume\" object in export.objects.")
         names = set()
         for i, obj in enumerate(exp["objects"]):
             try:
@@ -525,7 +527,8 @@ def run(config: Union[str, dict], **overrides) -> dict:
         start_frame=snap["frames"]["start"], end_frame=snap["frames"]["end"],
         interpolate_missing=interpolate, max_interp_gap=snap["frames"]["max_gap"],
         patterns=snap["input"]["pattern"], manifest=static,
-        workers=cfg["export"]["output"]["workers"], resume=cfg["export"]["output"]["resume"])
+        workers=cfg["export"]["output"]["workers"], resume=cfg["export"]["output"]["resume"],
+        volume_format="vdb" if "blender" in formats else "npz")
 
     if not result["exports"]:
         raise RuntimeError(
