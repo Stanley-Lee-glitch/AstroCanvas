@@ -14,7 +14,7 @@
 # Settings (environment variables):
 #   BLENDER        path to the Blender 4.2+ executable
 #   PYTHON         Python with yt + openvdb for the backend
-#   VIEW           camera.view of blender.json (track, or a fixed view: full, mid, inner, core)
+#   VIEW           camera.view of blender.json (track, or a fixed view: full, mid, inner)
 #   FORM_VALUE, ZOOM_SNAPSHOTS   override the automatic camera track (sequence.json camera_track)
 #   BLENDER_SET    more blender.json changes for this run, e.g. BLENDER_SET="objects.field_lines.enabled=true"
 #   SKIP_BACKEND=1 only render frames that are already in Output/
