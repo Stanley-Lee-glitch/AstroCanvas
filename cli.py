@@ -2,7 +2,7 @@
 Command line:
 
     astrocanvas run pipeline.json [--start N] [--end M] [--workers K] [--resume]
-                                  [--set export.output.dir=Out2 --set export.objects.0.res=128 --set calculation.3.res=128 ...]
+                                  [--set export.blender.dir=Out2 --set export.objects.0.res=128 --set calculation.3.res=128 ...]
     astrocanvas check pipeline.json
     astrocanvas plugins [pipeline.json]      (with a pipeline: its plugin files too)
     astrocanvas fields snapshot              (what is in a snapshot, to write pipeline.json)

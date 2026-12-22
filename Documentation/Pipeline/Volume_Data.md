@@ -18,7 +18,7 @@ See also the [Readme Quickstart](https://github.com/Stanley-Lee-glitch/AstroCanv
 {
   "snapshot": {"name": "Gas", "input": {"dir": "snapshots"}},
   "loading":  {"type": "volume", "vtype": "gas", "fields": ["density"], "layout": "auto"},
-  "export":   {"blender": {"dir": "exports"}, "objects": [{"type": "volume", "log": true}]}
+  "export":   {"blender": {"enabled": true, "dir": "exports"}, "objects": [{"type": "volume", "log": true}]}
 }
 ```
 ```python
@@ -37,7 +37,7 @@ reads this file instead of guessing from file names.
 makes the mesh and a `surface` object writes it (it can sit next to the `volume` object in the same pipeline):
 ```json
 "calculation": [{"op": "isosurface", "field": "density", "threshold": 1e-21}],
-"export": {"objects": [{"type": "surface"}]}
+"export": {"blender": {"enabled": true, "dir": "Output"}, "objects": [{"type": "surface"}]}
 ```
 > **Note:** on AMR data the surface is stitched together per block (or, with `layout="levels"`, per
 > level, dropping triangles inside the next finer level), and hasn't been validated across a wide range
@@ -48,7 +48,7 @@ What a run does:
 1. `export_sequence()` (in `backend/snapshot_loop.py`, see [Architecture](../Architecture.md#the-export-loop-export_sequence)) walks the snapshot list: it finds gaps in the
    numbering, loads each snapshot, and fills missing or failed snapshots (up to `frames.max_gap`
    in a row) by linear interpolation of their neighbours. Only those neighbours stay in memory.
-   With `output.workers` it exports several snapshots at once; with `output.resume` it skips
+   With `export.workers` it exports several snapshots at once; with `export.resume` it skips
    frames an earlier run finished.
 2. each snapshot is loaded by the `volume` loader (`yt.load()` + `load_volume()`)
 3. the `volume` layer calls `write_volume(..., frame=N)`: one file per level, `Output/<name>_level_<L>/<name>_level_<L>_NNNN.vdb`, each with its `.vdb.json` sidecar; `Output/sequence.json` lists every frame (see [Architecture](../Architecture.md#the-sequence-manifest-sequencejson))

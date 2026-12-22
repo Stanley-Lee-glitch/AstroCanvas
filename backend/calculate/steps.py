@@ -627,4 +627,5 @@ field_lines.options = {
     "as": "field_lines",     # name of the line data, for the "lines" export object
 }
 field_lines.validate = _field_lines_validate
+field_lines.needs_every_snapshot = lambda o: bool(o["track"])      # each snapshot continues the lines of the last
 register("op", "field_lines")(field_lines)

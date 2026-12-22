@@ -34,7 +34,7 @@ which files  file -> data   steps, in order   one file per object per frame
 | `snapshot` | the name, which snapshot files, which frames | `{"name": "Impact", "input": {"dir": "Data", "pattern": "*.hdf5"}}` |
 | `loading` | the loader and its options | `{"type": "volume", "fields": ["density"], "layout": "levels"}` |
 | `calculation` | one ordered list of steps | `[{"op": "phase_fields"}, {"op": "impact_center", "once": true}, {"op": "deposit", ...}]` |
-| `export` | world units, where to write, and the objects | `{"space": {"scale": 100}, "blender": {"dir": "Output"}, "viewer": {"dir": "Viewer"}, "objects": [...]}` |
+| `export` | world units, where to write, and the objects | `{"space": {"scale": 100}, "blender": {"enabled": true, "dir": "Output"}, "viewer": {"enabled": true, "dir": "Viewer", "res": 128, "every": 1}, "objects": [...]}` |
 
 Paths are relative to the folder of `pipeline.json`. Everything that is not given has a default. Keys that
 start with `_` (`"_comment"`, `"_res"`, ...) are notes and are ignored.
@@ -59,8 +59,8 @@ Planet Impact in full:
     {"op": "isosurface", "grid": "planet", "field": "condensed", "threshold": 1.0}
   ],
   "export": {
-    "blender": {"dir": "Output"},
-    "viewer": {"dir": "Viewer", "every": 10},
+    "blender": {"enabled": true, "dir": "Output"},
+    "viewer": {"enabled": true, "dir": "Viewer", "res": 192, "every": 10},
     "objects": [
       {"type": "volume", "name": "Impact_gas", "grid": "gas", "fields": ["vapour"]},
       {"type": "surface", "name": "Impact_surface"},
@@ -196,9 +196,34 @@ ion fractions; Strömgren). Your own steps return `{name: array}` ([Plugins](Plu
 | `space` | none (code units) | `{"scale": s}`, `{"center": true}`, `{"fit": L}`, or a mix: `{"center": true, "fit": 1}` puts the box in [-0.5, 0.5] |
 | `workers` | `1` | snapshots exported at once (one process each) |
 | `resume` | `false` | skip frames an earlier run already wrote |
-| `blender` | none | optional object `{"dir": "Output", "enabled": true}`: exports Blender assets (`.vdb`, `.h5`, `sequence.json`) to `blender.dir` (requires `openvdb` for volumes) |
-| `viewer` | none | optional object `{"dir": "Viewer", "res": null, "every": 1, "enabled": true}`: builds the standalone HTML viewer in `viewer.dir` (every N-th snapshot at resolution `res`); when `blender` is omitted or disabled, writes `.npz` instead of `.vdb` so `openvdb` is not needed. At least one of `blender` or `viewer` must be enabled |
+| `blender.enabled` | `true` | write the files Blender reads (`.vdb`, which needs `openvdb`, and `.h5`) |
+| `blender.dir` | `"Output"` | where they and `sequence.json` go |
+| `viewer.enabled` | `true` | build the web page |
+| `viewer.dir` | `"Viewer"` | the folder of the page |
+| `viewer.res` | automatic | cells per side of the volumes on the page. Automatic: 128 for AMR levels, the grid's own size up to 256 for glass shells, half the grid for Planet Impact |
+| `viewer.every` | `1` | show only every N-th snapshot, starting from the first (`10`: every 10th). Blender always gets every snapshot |
 | `objects` | (needed) | one entry per object, below |
+
+Write out a `blender` block, a `viewer` block or both; a block that is left out is off, and at least one must be on:
+
+```json
+"export": {
+  "blender": {"enabled": true, "dir": "Output"},
+  "viewer": {"enabled": true, "dir": "Viewer", "res": 128, "every": 1},
+  "objects": [{"type": "volume", "log": true}]
+}
+```
+
+With `blender` off, the run needs no `openvdb` and keeps its working files (`.npz`, `.h5`, `sequence.json`) in
+`<viewer.dir>_work`, so `Viewer/` holds only the page. The work folder is there for `resume` and `make_viewer.py`, and
+can be deleted. Such a run also computes only the snapshots the page shows, except when tracked field lines or
+the interpolation of missing snapshots need the others. Its colour range and automatic camera then come from those
+snapshots alone. So a quick review looks like this (use the position of your own `deposit` step; a volume without
+one has no `res` to lower):
+
+```bash
+astrocanvas run pipeline.json --set export.blender.enabled=false --set export.viewer.every=10 --set calculation.0.res=64
+```
 
 ### `export.objects`: the full object settings
 
@@ -242,11 +267,9 @@ true. Objects that can't be interpolated (particles) leave gaps empty.
 | `{"fit": L}` | scaled so the longest side of the box is L |
 | `{"center": true, "fit": 1}` | centred, in [-0.5, 0.5]: cameras and fades no longer depend on units |
 
-**Output** (`export.output`). `formats` controls what is written: `["blender"]` (default, `.vdb` files,
-needs `openvdb`), `["html"]` (`.npz` + `.vdb.json`, no `openvdb` needed, and builds `<output.dir>/Viewer/`),
-or `["blender", "html"]` (both in one run). `workers: N` exports N snapshots at once, one process each
-(memory grows with N). `resume: true` skips frames an earlier run already wrote (listed in `sequence.json`,
-every file still there), so a killed job can carry on.
+**Long runs.** `workers: N` exports N snapshots at once, one process each (memory grows with N). `resume: true`
+skips frames an earlier run already wrote (listed in `sequence.json`, every file still there), so a killed job can
+carry on.
 
 ## Check before you run
 
@@ -265,7 +288,7 @@ astrocanvas run pipeline.json --start 0 --end 4         # a few frames
 astrocanvas run pipeline.json --workers 4 --resume      # 4 processes, skip finished frames
 astrocanvas run pipeline.json --set calculation.3.res=128          # override any setting (dotted key = JSON value)
 astrocanvas run pipeline.json --set calculation.3.box.size=80     # list entries by position
-astrocanvas run pipeline.json --set export.output.dir=Output_test --quiet
+astrocanvas run pipeline.json --set export.blender.dir=Output_test --quiet
 astrocanvas plugins [pipeline.json]                     # every plugin, its options and defaults
 astrocanvas fields <snapshot>      # what is in a snapshot: fields, AMR levels or particle types
 ```

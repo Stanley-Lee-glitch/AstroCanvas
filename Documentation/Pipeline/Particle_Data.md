@@ -18,6 +18,7 @@ with the `particles` loader, a `deposit` step and one or more export objects (al
                   {"op": "isosurface", "grid": "gas", "field": "density", "threshold": 0.5}],
   "export": {
     "space": {"center": true, "fit": 1},
+    "blender": {"enabled": true, "dir": "Output"},
     "objects": [
       {"type": "volume", "grid": "gas", "fields": ["density"], "log": true},
       {"type": "surface"},
@@ -72,7 +73,8 @@ Glass bands (the Strömgren example): one thin shell per ion, rendered in Blende
     {"field": "NI_fraction",  "mode": "contour", "level": 0.5, "width": 0.02},
     {"field": "NII_fraction", "mode": "ridge",   "level": 0.9, "width": 0.04}]}
 ],
-"export": {"space": {"center": true, "fit": 1}, "objects": [{"type": "volume", "grid": "ions", "half_float": true}]}
+"export": {"space": {"center": true, "fit": 1}, "blender": {"enabled": true, "dir": "Output"},
+           "objects": [{"type": "volume", "grid": "ions", "half_float": true}]}
 ```
 
 Each band lights one thin shell of one field:

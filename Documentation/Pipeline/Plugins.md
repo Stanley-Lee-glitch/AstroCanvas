@@ -94,7 +94,8 @@ temperature.options = {"factor": 1.0}     # defaults; also the list of allowed k
   "loading": {"type": "particles", "fields": ["InternalEnergies"]},
   "calculation": [{"op": "temperature", "factor": 72.0},
                   {"op": "deposit", "field": "T"}],
-  "export": {"objects": [{"type": "volume", "grid": "grid", "fields": ["T"], "log": true}]}
+  "export": {"blender": {"enabled": true, "dir": "Output"},
+             "objects": [{"type": "volume", "grid": "grid", "fields": ["T"], "log": true}]}
 }
 ```
 
@@ -117,8 +118,11 @@ happens on them); `write` writes one file for one frame. An optional `validate(o
   `astrocanvas check` as a mistake, with the known keys beside it.
 - **Interpolation.** An object with `interpolable = False` (particles, or anything that is not a grid)
   switches gap filling off for the whole run, so missing snapshots stay missing.
-- **Parallel runs.** With `output.workers > 1` each snapshot runs in its own process, so a plugin must
+- **Parallel runs.** With `export.workers > 1` each snapshot runs in its own process, so a plugin must
   not keep state between frames except what a `"once"` step put in `context`.
+- **Skipped snapshots.** A viewer-only run with `export.viewer.every` above 1 computes only the snapshots the page
+  shows. A step that must see all of them in order says so with
+  `my_step.needs_every_snapshot = lambda options: True`.
 - **Names.** Registering a name that already exists replaces it, so a plugin file can override a built-in.
 
 ## A full example: Planet Impact
@@ -180,7 +184,7 @@ exist), builds the grids with `deposit`, and declares each object under `export.
     {"op": "isosurface", "grid": "planet", "field": "condensed", "threshold": 1.0,
      "attributes": {"logT": {"field": "logT", "inward": 1.5}, "melt": "melt", "vapour_fraction": "vapour_fraction"}}
   ],
-  "export": {"objects": [
+  "export": {"blender": {"enabled": true, "dir": "Output"}, "objects": [
     {"type": "volume", "name": "Impact_gas", "grid": "gas", "fields": ["vapour", "spray", "logT"],
      "background": {"vapour": 0.0, "spray": 0.0, "logT": 3.0}},
     {"type": "surface", "name": "Impact_surface"},
