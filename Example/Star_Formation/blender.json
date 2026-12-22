@@ -26,11 +26,6 @@
       "type": "field_lines",
       "enabled": false,
       "object": "B_lines",
-      "sets": {
-        "cloud": {"radius": 0.004},
-        "core": {"radius": 0.0028},
-        "disk": {"radius": 0.0028}
-      },
       "frames_per_snapshot": 1,
       "scale": 100.0,
       "strength": 6.0

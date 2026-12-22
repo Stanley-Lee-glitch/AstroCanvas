@@ -1,7 +1,7 @@
 import numpy as np
 
 from backend.calculate.field_lines import (
-    UniformField, LevelField, SphereView, LineTracker, trace, seeds_flux_sphere, dedupe, advect,
+    UniformField, LevelField, UnifiedLineTracker, trace_adaptive, advect,
 )
 from backend.load.volume_data import FieldHierarchy, GridBlock
 
@@ -36,22 +36,12 @@ def _cell_centres(le, re, dims):
 
 def test_trace_follows_uniform_field():
     F = _uniform_bz()
-    L = trace(F, np.array([[0.1, -0.05, 0.0]]), ds=0.01, max_len=0.8)
+    L = trace_adaptive(F, np.array([[0.1, -0.05, 0.0]]), 0.1, 0.5, max_len=0.8)
     assert L.n_lines == 1
     p = L.line(0)
     assert np.allclose(p[:, 0], 0.1, atol=1e-5) and np.allclose(p[:, 1], -0.05, atol=1e-5)
     assert p[:, 2].min() < -0.35 and p[:, 2].max() > 0.35
     assert np.allclose(L.fields["Bmag"], 2.0)
-
-
-def test_sphere_view_limits_and_dedupe():
-    V = SphereView(_uniform_bz(), (0, 0, 0), 0.3)
-    rng = np.random.default_rng(0)
-    s = seeds_flux_sphere(V, 20, 0.15, rng)
-    L = trace(V, s, ds=0.005, max_len=1.2)
-    assert np.linalg.norm(L.points, axis=1).max() <= 0.3 + 1e-6
-    D = dedupe(L, 0.05)
-    assert 0 < D.n_lines <= L.n_lines
 
 
 def _rotating(n=48, omega=2.0):
@@ -73,7 +63,7 @@ def test_advect_follows_rotation():
 def test_resample_keeps_seed_in_the_middle():
     from backend.calculate.field_lines import resample_lines
     F = _uniform_bz()
-    L = trace(F, np.array([[0.0, 0.0, 0.1]]), ds=0.01, max_len=0.6)
+    L = trace_adaptive(F, np.array([[0.0, 0.0, 0.1]]), 0.1, 0.5, max_len=0.6)
     R = resample_lines(L, 33)
     assert R.shape == (1, 33, 3)
     assert np.allclose(R[0, 16], [0.0, 0.0, 0.1], atol=1e-5)
@@ -88,7 +78,7 @@ def test_level_field_uniform_constant_and_trace():
     F = LevelField(h, ("Bx", "By", "Bz"), density="density")
     pts = np.array([[0.0, 0.0, 0.0], [0.2, -0.3, 0.1], [-0.45, 0.45, -0.45]])
     assert np.allclose(F.vec(pts), [0.0, 0.0, 2.0])
-    L = trace(F, np.array([[0.1, -0.05, 0.0]]), ds=0.01, max_len=0.8)
+    L = trace_adaptive(F, np.array([[0.1, -0.05, 0.0]]), 0.1, 0.5, max_len=0.8)
     assert L.n_lines == 1
     p = L.line(0)
     assert np.allclose(p[:, 0], 0.1, atol=1e-5) and np.allclose(p[:, 1], -0.05, atol=1e-5)
@@ -149,13 +139,13 @@ def test_level_field_advect_rotation_and_tracker():
     want = np.array([[0.0, 0.2, 0.1], [0.15, 0.0, -0.2]])
     assert np.allclose(p1, want, atol=2e-3)
 
-    # LineTracker stores a velocity-only snapshot in prev and tracks across steps cleanly
-    tracker = LineTracker([("Cloud", 0.3, "origin", 8, 0.25, 0.1)], steps_per_radius=40, npts=24, log=lambda *_: None)
+    # the tracker keeps a velocity-only snapshot in prev and tracks across steps cleanly
+    tracker = UnifiedLineTracker(n_lines=16, npts=24, log=lambda *_: None)
     fr0, gap0 = tracker.step(F0)
-    assert gap0 is None and len(fr0["sets"]["Cloud"]["ids"]) > 0
+    assert gap0 is None and len(fr0["sets"]["unified"]["ids"]) > 0
     assert tracker.prev.B == () and tracker.prev.rho is None and tracker.prev.V == ("vx", "vy", "vz")
     fr1, gap1 = tracker.step(F1)
-    assert gap1 is not None and gap1["sets"]["Cloud"]["survived"] > 0
+    assert gap1["carried"] == len(fr0["sets"]["unified"]["ids"]) and gap1["survived"] > 0
 
 
 def test_line_tracker_max_jump_rejection_and_core_smoothing():
@@ -172,55 +162,60 @@ def test_line_tracker_max_jump_rejection_and_core_smoothing():
     F0 = LevelField(_make_hierarchy([(0, le, re, dims, f0)], time=0.0), ("Bx", "By", "Bz"), ("vx", "vy", "vz"), "density")
     F1 = LevelField(_make_hierarchy([(0, le, re, dims, f1)], time=0.1), ("Bx", "By", "Bz"), ("vx", "vy", "vz"), "density")
 
-    tracker = LineTracker([("Cloud", 0.3, "origin", 8, 0.25, 0.1)], steps_per_radius=40, npts=24,
-                          max_jump=0.15, core_smooth=0.35, log=lambda *_: None)
+    tracker = UnifiedLineTracker(n_lines=24, npts=24, max_jump=0.15, core_smooth=0.35, log=lambda *_: None)
     fr0, _ = tracker.step(F0)
-    ids0 = set(fr0["sets"]["Cloud"]["ids"])
+    ids0 = set(fr0["sets"]["unified"]["ids"])
     fr1, gap1 = tracker.step(F1)
-    g = gap1["sets"]["Cloud"]
-    assert g["jumped"] > 0
+    assert gap1["jumped"] > 0
     # Rejected lines must not keep their old ids
-    assert g["survived"] < len(ids0)
+    assert gap1["survived"] < len(ids0)
     # Core centre should be smoothed between raw_core0 and raw_core1, not equal to raw_core1
     assert np.allclose(fr1["core"], 0.65 * F0.densest() + 0.35 * F1.densest(), atol=1e-6)
 
 
-def test_auto_line_sets_and_step_validation():
-    from backend.calculate.field_lines import auto_line_sets
+def test_jump_check_is_relative_to_the_size_of_each_line():
+    """A small line around the core that is swapped for another one is replaced, although it moved by
+    little compared with the box; the large lines around it did not change and all stay."""
+    n = 32
+    lv = []
+    for turned in (False, True):
+        specs = []
+        for L, half in enumerate((0.5, 0.05, 0.005)):
+            X, Y, Z = _cell_centres([-half] * 3, [half] * 3, [n] * 3)
+            z = np.zeros((n, n, n))
+            turn = np.exp(-(X**2 + Y**2 + Z**2) / 0.003**2) if turned else z
+            specs.append((L, [-half] * 3, [half] * 3, [n] * 3,
+                          {"Bx": 20 * turn, "By": z, "Bz": z + 1.0, "vx": z, "vy": z, "vz": z,
+                           "density": np.exp(-(X**2 + Y**2 + Z**2) / 1e-5)}))
+        lv.append(LevelField(_make_hierarchy(specs, time=0.1 * turned), ("Bx", "By", "Bz"), ("vx", "vy", "vz"), "density"))
+    tracker = UnifiedLineTracker(n_lines=60, npts=48, log=lambda *_: None)
+    d0 = tracker.step(lv[0])[0]["sets"]["unified"]
+    fr1, gap = tracker.step(lv[1])
+    kept = set(fr1["sets"]["unified"]["ids"][~fr1["sets"]["unified"]["new"]])
+    assert gap["jumped"] > 0
+    large = d0["ids"][d0["r_scale"] > 0.05]
+    assert len(large) and set(large) <= kept
+    assert all(d0["r_scale"][list(d0["ids"]).index(i)] < 0.05 for i in set(d0["ids"]) - kept)
+
+
+def test_field_lines_step():
     from backend.calculate.steps import field_lines
 
     n = 16
     z = np.zeros((n, n, n), np.float64)
     fields = {"Bx": z, "By": z, "Bz": z + 1.0, "vx": z, "vy": z, "vz": z, "density": z + 1.0}
 
-    # Uniform grid -> 1 scale centred on origin
-    h_uni = _make_hierarchy([(0, [-0.5] * 3, [0.5] * 3, [n] * 3, fields)], time=0.0)
-    F_uni = LevelField(h_uni, ("Bx", "By", "Bz"), ("vx", "vy", "vz"), "density")
-    s_uni = auto_line_sets(F_uni)
-    assert len(s_uni) == 1
-    assert s_uni[0]["name"] == "scale_0" and s_uni[0]["centre"] == "origin"
-    assert np.isclose(s_uni[0]["radius"], 0.25)
-
-    # Multi-level AMR -> multiple logarithmically spaced scales (origin outer, core inner)
     h_amr = _make_hierarchy([
         (0, [-0.5] * 3, [0.5] * 3, [n] * 3, fields),
         (1, [-0.1] * 3, [0.1] * 3, [n] * 3, fields),
         (2, [-0.01] * 3, [0.01] * 3, [n] * 3, fields),
     ], time=0.0)
-    F_amr = LevelField(h_amr, ("Bx", "By", "Bz"), ("vx", "vy", "vz"), "density")
-    s_amr = auto_line_sets(F_amr)
-    assert len(s_amr) >= 2
-    assert s_amr[0]["name"] == "scale_0" and s_amr[0]["centre"] == "origin"
-    assert all(s["centre"] == "core" for s in s_amr[1:])
-    radii = [s["radius"] for s in s_amr]
-    assert radii == sorted(radii, reverse=True)
 
-    # Validation accepts "auto" and step runs cleanly in unified mode
     cfg = {
         "loading": {"type": "volume", "layout": "levels", "fields": ["Bx", "By", "Bz", "vx", "vy", "vz", "density"]},
         "export": {"output": {"workers": 1, "resume": True}},
     }
-    opts = dict(field_lines.options, sets="auto", n_lines=24, points_per_line=16)
+    opts = dict(field_lines.options, n_lines=24, points_per_line=16)
     assert field_lines.validate(opts, cfg) == []
     ctx = {}
     field_lines(h_amr, opts, ctx)

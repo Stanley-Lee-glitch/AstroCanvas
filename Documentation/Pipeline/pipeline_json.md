@@ -160,7 +160,9 @@ meshed and the faces a finer level covers are dropped.
 | `as` | `"surface"` | name of the mesh, for a `surface` export object |
 
 **`field_lines`**: magnetic field lines traced on the loaded `levels` grids (`loading.layout: "levels"`).
-Lines are traced in *sets*, each a sphere of radius `radius` about the origin or the densest cell.
+One pool of `n_lines` lines covers every scale, from the whole box down to the finest AMR level around the
+densest cell, so there are no regions or radii to choose. Each line stores its scale (closest approach to the
+densest cell), which the web page uses to show the lines that fit the current zoom.
 Tracked lines keep their ids: each seed moves with the gas velocity to the next snapshot and the line is
 traced again from there (field lines are frozen into the gas in ideal MHD). Every field named below must
 be listed in `loading.fields`.
@@ -169,11 +171,13 @@ be listed in `loading.fields`.
 |---|---|---|
 | `magnetic_field` | auto-detected from loaded fields | 3 loaded fields for **B** (and \|B\| colour), e.g. `["magnetic_field_x", "magnetic_field_y", "magnetic_field_z"]` |
 | `velocity` | auto-detected from loaded fields | 3 loaded fields for gas velocity, needed when `track` is `true`, e.g. `["velocity_x", "velocity_y", "velocity_z"]` |
-| `density` | `"density"` | loaded field used to locate the core and place dense seeds |
-| `sets` | (needed) | `[{"name", "radius" (code units), "centre": "origin" or "core", "seeds" (35, on a sphere by magnetic flux), "dense_seeds" (0.3: extra seeds in dense gas, fraction of `seeds`), "min_separation" (0.1 × radius)}]` |
-| `track` | `true` | follow the same lines over time (needs `export.output.workers` 1 and no `resume`); `false`: new lines in every snapshot |
+| `density` | `"density"` | loaded field used to find the densest cell, which the small-scale lines are placed around |
+| `n_lines` | `200` | number of lines, shared by all scales |
+| `track` | `true` | follow the same lines over time (needs `export.output.workers` 1); `false`: new lines in every snapshot |
 | `points_per_line` | `96` | tracked lines: every line resampled to this many points, seed in the middle |
-| `steps_per_radius`, `track_separation`, `seed` | `150`, `0.3`, `1` | integration step = radius / this; an older line wins over a newer one closer than this × `min_separation`; random seed |
+| `max_jump` | `0.25` | tracked lines: a line that ends up further than this × its own size (a quarter of its length) from where the gas carried it is replaced by a new one |
+| `core_smooth` | `0.35` | tracked lines: how fast the centre follows the densest cell (1: at once) |
+| `seed` | `1` | random seed |
 | `as` | `"field_lines"` | name of the result, for a `lines` export object |
 
 Steps tied to one code or material are example plugins in `backend/plugin/`, named under
@@ -217,7 +221,7 @@ never compute new arrays. With particle data, a volume takes a `grid` from a `de
 | | `where` | all | only particles where this boolean field is true |
 | | `origin` | none | subtract this point from positions (`[x, y, z]` or `"context:key"`) |
 | | `box`, `kernel_scale` | all, `1.0` | only particles whose kernel reaches this region |
-| `lines` → lines `.h5` | `lines` | the only `field_lines` result | which `field_lines` step's lines (its `as`). One group per set: points (units of the set's R about its centre), offsets, \|B\|, line ids; `sequence.json` facts give per set the line count and, for tracked lines, the accuracy of each gap (lines carried over, left, merged, drift) |
+| `lines` → lines `.h5` | `lines` | the only `field_lines` result | which `field_lines` step's lines (its `as`). One group, `unified`: points (units of its R about its centre), offsets, \|B\|, line ids and scales; `sequence.json` facts give the line count and, for tracked lines, how many were carried over from the previous snapshot, survived and jumped |
 
 ### Notes
 

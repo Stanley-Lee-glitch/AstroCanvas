@@ -123,20 +123,20 @@ setup_volume_animation("Output", material=amr_level_band_material(bands, fade=(2
 
 ### ```import_field_lines(output_dir, object_name="B_lines", sets=None, frame_start=0, frames_per_snapshot=1.0, scale=100.0, radius_scale=1.0, resolution=6, strength=6.0, collection=None, name_prefix="BField") -> dict```
 
-One glowing tube object per line set (Cloud, Core, Disk) that the pipeline wrote (a `lines` object of `pipeline.json`: `Output/B_lines/B_lines_NNNN.h5`). Blender only draws them. Returns `{set id: object}`.
+One glowing tube object per line set that the pipeline wrote (the `field_lines` step writes one, `unified`) (a `lines` object of `pipeline.json`: `Output/B_lines/B_lines_NNNN.h5`). Blender only draws them. Returns `{set id: object}`.
 
 - **output_dir**, **object_name**: the pipeline's output folder and the `lines` object's name.
-- **sets**: set ids or names to import (default: all), or `{set id: {"radius", "bmin", "bmax"}}` to also set each set's look: tube radius in units of the set's R (default 0.003) and |B| colour range (default the 5th–99th percentile over all frames).
+- **sets**: set ids or names to import (default: all), or `{set id: {"radius", "bmin", "bmax"}}` to also set each set's look: tube radius as a fraction of the distance to the camera, so lines look equally thick at any zoom (default 0.0006), and |B| colour range (default the 5th–99th percentile over all frames).
 - **frame_start**, **frames_per_snapshot**: Blender frame of pipeline frame 0, and Blender frames between pipeline frames. The lines still move smoothly with 2, 4, ... frames per snapshot.
 - **scale**: Blender units per code unit (Star Formation: 100, so the box is -50..50).
 - **radius_scale**, **resolution**, **strength**: tube thickness factor, tube sides, emission strength.
 
 ### Methodology
 
-The pipeline's `field_lines` step follows the same lines through the snapshots (`backend/calculate/field_lines.LineTracker`): each line's seed point is carried with the gas velocity from one snapshot to the next (field lines are frozen into the gas in ideal MHD), the line is traced again from there, and every line is resampled to a fixed number of points with its seed in the middle. The importer turns that into one mesh of polylines per set that stores, for each snapshot k, the positions (`P_k`), the normalised log |B| (`B_k`) and whether the line exists (`A_k`). A Geometry Nodes modifier mixes them by the scene frame with hat weights between neighbouring snapshots, drops lines that do not exist, makes tubes whose radius follows "exists" (new lines grow in, ending lines shrink away) and passes |B| to an emission material (`bnorm` attribute, the viewer's blue-cyan-yellow-white map). Nothing runs in Python at render time, so command-line renders need nothing extra. Works in Blender 4.2 and 5.x.
+The pipeline's `field_lines` step follows the same lines through the snapshots (`backend/calculate/field_lines.UnifiedLineTracker`): each line's seed point is carried with the gas velocity from one snapshot to the next (field lines are frozen into the gas in ideal MHD), the line is traced again from there, and every line is resampled to a fixed number of points with its seed in the middle. The importer turns that into one mesh of polylines per set that stores, for each snapshot k, the positions (`P_k`), the normalised log |B| (`B_k`) and whether the line exists (`A_k`). A Geometry Nodes modifier mixes them by the scene frame with hat weights between neighbouring snapshots, drops lines that do not exist, makes tubes whose radius follows "exists" (new lines grow in, ending lines shrink away) and passes |B| to an emission material (`bnorm` attribute, the viewer's blue-cyan-yellow-white map). Nothing runs in Python at render time, so command-line renders need nothing extra. Works in Blender 4.2 and 5.x.
 
 ```python
-import_field_lines("Example/Star_Formation/Output", "B_lines", sets=["cloud", "core"], frames_per_snapshot=1)
+import_field_lines("Example/Star_Formation/Output", "B_lines", frames_per_snapshot=1)
 ```
 
 In `blender.json` this is an object of type `field_lines` (`objects.field_lines` in `Example/Star_Formation/blender.json`, off by default).

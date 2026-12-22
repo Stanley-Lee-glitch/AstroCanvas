@@ -4,14 +4,16 @@ pipeline's "lines" export object (lines made by the "field_lines" calculation st
 
 File layout
   attrs   time, core (densest cell, code units), units = "code"
-  /<set>  one group per line set (Cloud, Core, ...):
+  /<set>  one group per line set (the field_lines step writes one, "unified"):
           points (P, 3) float32  every line's points one after another, in units of R about the centre
           offsets (L + 1,) int64 line i = points[offsets[i]:offsets[i + 1]]
           bmag (P,) float32      |B| at each point (code units)
           ids (L,) int64         tracked lines: the same id is the same line in other frames
           new (L,) bool          tracked lines: the line first appears in this frame
-          attrs name, R (code units), centre (code units), and for tracked lines "gap": the accuracy of
-          the step from the previous frame as JSON (see backend.calculate.field_lines.gap_report)
+          r_scale (L,) float32   closest approach to the core (code units)
+          logB (L,) float32      log10 of the median |B| along the line
+          attrs name, R (code units), centre (code units), and for tracked lines "gap" as JSON: how many
+          lines were carried over from the previous frame, survived, and jumped (were replaced)
 
 read_lines() turns a whole sequence back into dense arrays for Blender (blender/field_lines.py) and
 the web viewer (Viewer/make_viewer.py).

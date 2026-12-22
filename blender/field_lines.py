@@ -5,7 +5,7 @@ Magnetic field lines in Blender: tubes that glow with |B| and move with the gas 
 
 reads the line sets the pipeline wrote (the "lines" object of pipeline.json, Output/B_lines/B_lines_NNNN.h5;
 the lines are calculated and tracked there, Blender only draws them) and makes one
-object per set (Cloud, Core, Disk). Each object is a mesh of polylines (one per line id, a fixed number
+object per set (the field_lines step writes one, "unified"). Each object is a mesh of polylines (one per line id, a fixed number
 of points) that stores, for every traced snapshot k, the point positions (attribute "P_k"), the
 normalised log |B| ("B_k") and whether the line exists then ("A_k"). A Geometry Nodes modifier blends
 them by the scene frame (hat weights between neighbouring snapshots, so the same line bends smoothly
@@ -127,7 +127,8 @@ def _set_smooth_keyframes(anim_data):
             kp.handle_right_type = "AUTO_CLAMPED"
 
 
-def _node_group(name, keys, frame_start, frames_per_snapshot, radius, resolution, taper_points, material):
+def _node_group(name, keys, frame_start, frames_per_snapshot, radius, resolution, taper_points, material,
+                camera_radius=False):
     ng = bpy.data.node_groups.get(name)
     if ng:
         bpy.data.node_groups.remove(ng)
@@ -176,6 +177,14 @@ def _node_group(name, keys, frame_start, frames_per_snapshot, radius, resolution
     taper = _math(ng, "MAXIMUM", _math(ng, "DIVIDE", e, float(taper_points)), 0.2)
     taper = _math(ng, "MINIMUM", taper, 1.0)
     rad = _math(ng, "MULTIPLY", _math(ng, "MULTIPLY", taper, _math(ng, "MINIMUM", al, 1.0, clamp=True)), float(radius))
+    if camera_radius:                                             # x distance to the camera: same thickness at any zoom
+        cam = ng.nodes.new("GeometryNodeInputActiveCamera")
+        info = ng.nodes.new("GeometryNodeObjectInfo"); info.transform_space = "RELATIVE"
+        ng.links.new(cam.outputs[0], info.inputs["Object"])
+        here = ng.nodes.new("GeometryNodeInputPosition")
+        dist = ng.nodes.new("ShaderNodeVectorMath"); dist.operation = "DISTANCE"
+        ng.links.new(here.outputs[0], dist.inputs[0]); ng.links.new(info.outputs["Location"], dist.inputs[1])
+        rad = _math(ng, "MULTIPLY", rad, dist.outputs["Value"])
     setr = ng.nodes.new("GeometryNodeSetCurveRadius")
     ng.links.new(m2c.outputs[0], setr.inputs["Curve"]); ng.links.new(rad, setr.inputs["Radius"])
     circ = ng.nodes.new("GeometryNodeCurvePrimitiveCircle")
@@ -200,8 +209,9 @@ def import_field_lines(output_dir, object_name="B_lines", sets=None, frame_start
 
     output_dir          the pipeline's output folder (with <object_name>/<object_name>_NNNN.h5)
     object_name         name of the "lines" object in pipeline.json
-    sets                sets to import (default all): a list of set ids or names, e.g. ["cloud", "core"], or
-                        {id: look} where look may set radius (tube radius, units of the set's R; default 0.003)
+    sets                sets to import (default all): a list of set ids or names, e.g. ["unified"], or
+                        {id: look} where look may set radius (tube radius as a fraction of the distance to the
+                        camera, so lines of every scale look equally thick at any zoom; default 0.0006)
                         and bmin / bmax (|B| colour range; default the 5th / 99th percentile over all frames)
     frame_start         Blender frame of pipeline frame 0
     frames_per_snapshot Blender frames between pipeline frames (2 = twice as slow, lines still move smoothly)
@@ -226,8 +236,9 @@ def import_field_lines(output_dir, object_name="B_lines", sets=None, frame_start
             for lo_r, hi_r in r_bands:
                 mask |= (rs >= float(lo_r)) & (rs <= float(hi_r))
             alive &= mask
+        by_camera = "r_scale" in s                     # lines of every scale in one set; else radius is in units of R
         lo_d, hi_d = colour_range(s["bmag"][s["alive"]])
-        s.update(bmin=lk.get("bmin", lo_d), bmax=lk.get("bmax", hi_d), radius=lk.get("radius", 0.003))
+        s.update(bmin=lk.get("bmin", lo_d), bmax=lk.get("bmax", hi_d), radius=lk.get("radius", 0.0006 if by_camera else 0.003))
         K, U, N, _ = s["points"].shape
         name = f"{name_prefix}_{s['name']}"
         old = bpy.data.objects.get(name)
@@ -252,7 +263,8 @@ def import_field_lines(output_dir, object_name="B_lines", sets=None, frame_start
         mat = line_material(f"{name} material", strength=strength)
         ob.data.materials.append(mat)
         ng = _node_group(f"{name} nodes", [float(k) for k in s["keys"]], frame_start, frames_per_snapshot,
-                         s["radius"] * s["R"] * scale * radius_scale, resolution, 8, mat)
+                         s["radius"] * radius_scale * (1.0 if by_camera else s["R"] * scale), resolution, 8, mat,
+                         camera_radius=by_camera)
         mod = ob.modifiers.new("Field lines", "NODES"); mod.node_group = ng
         ob["astrocanvas_lines"] = dict(output_dir=str(output_dir), object=object_name, set=s["id"], snapshots=K, lines=U, points_per_line=N)
         out[s["id"]] = ob

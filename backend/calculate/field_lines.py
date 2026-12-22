@@ -9,15 +9,13 @@ Samplers (anything with .vec(p), .scalar(name, p), .inside(p), .lo, .hi works)
   LevelField       a FieldHierarchy in the 'levels' layout (one complete uniform grid per AMR level).
                    Each point is sampled on the finest level that contains it with a full cell of
                    margin (trilinear, cell-centred); otherwise on the next coarser level.
-  SphereView       a sampler re-centred on a point and limited to a sphere (one "line set")
 
 Tracing and seeding
-  trace            RK4 along unit B in both directions, stops at the view edge / weak field / max length
-  seeds_flux_sphere  seeds on a sphere with probability |B.n| (line density follows field strength)
-  seeds_density    seeds with probability rho^power (lines where the gas is)
-  dedupe           drop lines that run along an already kept one
-  trace_line_sets  several sets of lines (each a sphere of radius R about a centre) in one snapshot
-  track_line_sets  the same sets followed through a sequence of snapshots
+  seeds_flux_sphere   seeds on a sphere with probability |B.n| (line density follows field strength)
+  seeds_hierarchical  such seeds on several spheres, from the whole box down to the finest AMR level
+  trace_adaptive      RK4 along unit B in both directions, with steps that follow the local cell size
+  trace_unified       one pool of lines over all scales in one snapshot
+  UnifiedLineTracker  the same pool followed through a sequence of snapshots
 
 Lines are stored as concatenated points + offsets (line i = points[offsets[i]:offsets[i+1]]).
 A fixed random seed per call keeps the seeds of consecutive snapshots close, so animated lines
@@ -128,7 +126,7 @@ class LevelField:
             self.lo, self.hi = coarsest["left"].copy(), coarsest["right"].copy()
 
     def _velocity_snapshot(self):
-        """Lightweight float32 copy holding only velocity, for LineTracker's previous frame."""
+        """Lightweight float32 copy holding only velocity, for UnifiedLineTracker's previous frame."""
         snap = LevelField.__new__(LevelField)
         snap.B, snap.V, snap.rho, snap.time = (), self.V, None, self.time
         snap.levels = list(self.levels)
@@ -218,78 +216,15 @@ class LevelField:
         return g["left"] + (ijk + 0.5) * g["dx"]
 
 
-class SphereView:
-    """Field re-centred on `centre`, limited to a sphere of radius R (coordinates relative to centre)."""
-
-    def __init__(self, F, centre, R):
-        self.F, self.c, self.R = F, np.asarray(centre, float), float(R)
-        self.lo, self.hi = -self.R, self.R
-
-    def vec(self, p):
-        return self.F.vec(p + self.c)
-
-    def scalar(self, name, p):
-        return self.F.scalar(name, p + self.c)
-
-    def inside(self, p):
-        return np.linalg.norm(p, axis=1) < self.R
-
-
 # ---------------------------------------------------------------------------
 # Tracing
 # ---------------------------------------------------------------------------
-
-def _integrate(F, seeds, ds, nmax, bmin):
-    P = [seeds.copy()]; alive = np.ones(len(seeds), bool); p = seeds.copy()
-
-    def f(q):
-        v = F.vec(q); m = np.linalg.norm(v, axis=1, keepdims=True)
-        return v / np.maximum(m, 1e-30), m[:, 0]
-
-    for _ in range(nmax):
-        k1, m = f(p); k2, _ = f(p + 0.5 * ds * k1); k3, _ = f(p + 0.5 * ds * k2); k4, _ = f(p + ds * k3)
-        q = p + ds / 6 * (k1 + 2 * k2 + 2 * k3 + k4)
-        alive &= F.inside(q) & (m > bmin)
-        p = np.where(alive[:, None], q, p)
-        P.append(p.copy())
-        if not alive.any():
-            break
-    P = np.stack(P, 1)
-    n = 1 + np.any(np.diff(P, axis=1) != 0, axis=2).sum(1)
-    return P, n
-
-
-def trace(F, seeds, ds=0.01, max_len=4.0, bmin=0.0, fields=("Bmag",), min_points=5) -> LineData:
-    """Trace from each seed forwards and backwards (RK4 on the unit field, step ds)."""
-    nmax = int(max_len / ds / 2)
-    Pf, nf = _integrate(F, seeds, +ds, nmax, bmin)
-    Pb, nb = _integrate(F, seeds, -ds, nmax, bmin)
-    pts, offs, ids, si = [], [0], [], []
-    for i in range(len(seeds)):
-        L = np.concatenate([Pb[i, :nb[i]][::-1], Pf[i, 1:nf[i]]])
-        if len(L) < min_points:
-            continue
-        pts.append(L); offs.append(offs[-1] + len(L)); ids.append(i); si.append(nb[i] - 1)
-    if not pts:
-        return LineData(np.zeros((0, 3), np.float32), np.zeros(1, np.int64), {n: np.zeros(0, np.float32) for n in fields},
-                        np.zeros(0, int), np.zeros(0, int))
-    pts = np.concatenate(pts).astype(np.float32)
-    out = {n: (np.linalg.norm(F.vec(pts), axis=1) if n == "Bmag" else F.scalar(n, pts)).astype(np.float32) for n in fields}
-    return LineData(pts, np.array(offs, np.int64), out, np.array(ids), np.array(si))
-
 
 def seeds_flux_sphere(F, n, radius, rng, oversample=40, centre=(0, 0, 0)):
     """Seeds on a sphere with probability |B.n|: the number of lines crossing it follows the flux."""
     u = rng.normal(size=(n * oversample, 3)); u /= np.linalg.norm(u, axis=1, keepdims=True)
     c = np.asarray(centre) + radius * u
     w = np.abs(np.sum(F.vec(c) * u, axis=1)) + 1e-30; w /= w.sum()
-    return c[rng.choice(len(c), n, replace=False, p=w)]
-
-
-def seeds_density(F, n, rng, extent, name="rho", power=0.5, oversample=60):
-    """Seeds in the cube [-extent, extent]^3 with probability rho^power."""
-    c = rng.uniform(-extent, extent, (n * oversample, 3))
-    w = np.maximum(F.scalar(name, c), 0) ** power + 1e-30; w /= w.sum()
     return c[rng.choice(len(c), n, replace=False, p=w)]
 
 
@@ -306,37 +241,6 @@ def subset(lines: LineData, idx) -> LineData:
     si = lines.seed_index[list(idx)] if lines.seed_index is not None else None
     return LineData(np.concatenate(pts), np.array(offs, np.int64), {k: np.concatenate(v) for k, v in f.items()},
                     lines.seed_ids[list(idx)], si)
-
-
-def dedupe(lines: LineData, min_sep) -> LineData:
-    """Keep long lines first; drop a line when most of it lies within min_sep of kept ones."""
-    from scipy.spatial import cKDTree
-    keep, acc = [], np.empty((0, 3))
-    for i in np.argsort(-np.diff(lines.offsets)):
-        L = lines.line(i)
-        if len(acc) and np.mean(cKDTree(acc).query(L[::3])[0] < min_sep) > 0.5:
-            continue
-        keep.append(i); acc = np.vstack([acc, L[::2]])
-    return subset(lines, sorted(keep))
-
-
-def trace_line_sets(F, sets, steps_per_radius=150, seed=1):
-    """Trace each set of `sets` on sampler `F` (e.g. a LevelField). A set is (name, radius R (code units),
-    centre "origin" or "core" (densest cell), flux seeds, extra seeds in dense gas (fraction of the flux seeds),
-    minimum line separation (x R)). Returns dict(time, core, sets={name: dict(points (units of R,
-    about centre), offsets, bmag, centre, R)})."""
-    density_name = getattr(F, "rho", "rho")
-    core = F.densest()
-    out = dict(time=F.time, core=core, sets={})
-    for name, R, where, ns, dfrac, sep in sets:
-        c = np.zeros(3) if where == "origin" else core
-        V = SphereView(F, c, R); rng = np.random.default_rng(seed)
-        s = np.vstack([seeds_flux_sphere(V, ns, 0.55 * R, rng),
-                       seeds_density(V, int(ns * dfrac), rng, 0.4 * R, name=density_name)])
-        L = dedupe(trace(V, s, ds=R / steps_per_radius, max_len=4 * R), sep * R)
-        out["sets"][name] = dict(points=(L.points / R).astype(np.float32), offsets=L.offsets,
-                                 bmag=L.fields["Bmag"], centre=c, R=R)
-    return out
 
 
 # ---------------------------------------------------------------------------
@@ -395,186 +299,8 @@ def resample_lines(lines: LineData, n=96):
     return out
 
 
-def _dedupe_ordered(lines: LineData, order, min_sep, keep_acc=None):
-    """Like dedupe but in a given order (older tracks first); keep_acc = points already claimed."""
-    from scipy.spatial import cKDTree
-    keep, acc = [], (np.empty((0, 3)) if keep_acc is None else keep_acc)
-    for i in order:
-        L = lines.line(i)
-        if len(acc) and np.mean(cKDTree(acc).query(L[::3])[0] < min_sep) > 0.5:
-            continue
-        keep.append(i); acc = np.vstack([acc, L[::2]])
-    return keep, acc
-
-
-class LineTracker:
-    """Follows line sets from snapshot to snapshot: call step(F) once per snapshot sampler, in time order.
-    step returns (frame, gap): frame as in track_line_sets, gap = accuracy of the step from the previous
-    snapshot (None for the first). The state kept between calls is the seeds and ids of the lines and a
-    lightweight float32 velocity copy of the previous frame."""
-
-    def __init__(self, sets, steps_per_radius=150, seed=1, npts=96, old_sep=0.3, max_jump=0.25,
-                 core_smooth=0.35, log=print):
-        self.sets = [tuple(x) for x in sets]
-        self.steps_per_radius, self.seed, self.npts, self.old_sep, self.log = steps_per_radius, seed, npts, old_sep, log
-        self.max_jump = max_jump
-        self.core_smooth = core_smooth
-        self.state = {name: dict(seeds=np.zeros((0, 3)), ids=np.zeros(0, int), resampled=np.zeros((0, npts, 3)))
-                      for name, *_ in self.sets}
-        self.next_id = {name: 0 for name, *_ in self.sets}
-        self.prev, self.k, self._core = None, 0, None
-
-    def restore_from_frame(self, frame_dict, prev_field, k=1):
-        """Restore tracker state from a previously exported HDF5 frame + its velocity sampler (for --resume)."""
-        self._core = np.asarray(frame_dict["core"], dtype=np.float64).copy()
-        self.prev = prev_field._velocity_snapshot() if hasattr(prev_field, "_velocity_snapshot") else prev_field
-        self.k = int(k)
-        for name, *_ in self.sets:
-            d = (frame_dict.get("sets") or {}).get(name)
-            if not d:
-                continue
-            ids = np.asarray(d.get("ids", []), dtype=int)
-            if not len(ids):
-                continue
-            pts = np.asarray(d["points"], dtype=np.float64).reshape(len(ids), self.npts, 3)
-            c = np.asarray(d["centre"], dtype=np.float64)
-            R = float(d["R"])
-            P_abs = pts * R + c
-            self.state[name] = dict(seeds=P_abs[:, self.npts // 2].copy(), ids=ids, resampled=P_abs, centre=c)
-            self.next_id[name] = int(ids.max()) + 1
-
-    def step(self, F, label=None):
-        from scipy.spatial import cKDTree
-        k = self.k
-        density_name = getattr(F, "rho", "rho")
-        raw_core = F.densest()
-        if self._core is None:
-            self._core = raw_core.copy()
-        else:
-            a = float(self.core_smooth)
-            self._core = (1.0 - a) * self._core + a * raw_core
-        core = self._core.copy()
-        fr = dict(time=F.time, core=core, sets={}); gap = {}
-        if self.prev is not None:
-            dt = F.time - self.prev.time
-        for si, (name, R, where, ns, dfrac, sep) in enumerate(self.sets):
-            st = self.state[name]
-            c = np.zeros(3) if where == "origin" else core
-            V = SphereView(F, c, R)
-            ds, max_len = R / self.steps_per_radius, 4 * R
-            old_ids, old_seeds = st["ids"], st["seeds"]
-            g = None
-            if self.prev is not None and len(old_ids):
-                # carry the seeds and (a few points of) the old lines with the gas
-                probe = st["resampled"][:, ::6]                                        # (L, m, 3) absolute
-                moved = advect(self.prev, F, np.vstack([old_seeds, probe.reshape(-1, 3)]), dt)
-                new_seeds = moved[:len(old_ids)]; probe1 = moved[len(old_ids):].reshape(probe.shape)
-                mid = 0.5 * (old_seeds + new_seeds)              # how much the velocity field itself changed over the gap
-                u0, u1 = self.prev.vel(mid), F.vel(mid)
-                disp = np.linalg.norm(new_seeds - old_seeds, axis=1)
-                g = dict(n=len(old_ids), disp_R=disp / R, disp_cells=disp / self.prev.cell_size(old_seeds),
-                         dv=np.linalg.norm(u1 - u0, axis=1) / np.maximum(0.5 * (np.linalg.norm(u0, axis=1)
-                                                                               + np.linalg.norm(u1, axis=1)), 1e-30),
-                         probe=probe1)
-            else:
-                new_seeds = old_seeds
-            inside = np.linalg.norm(new_seeds - c, axis=1) < 0.9 * R
-            if g is not None:
-                c0 = st.get("centre", c)
-                g["rel_R"] = np.linalg.norm((new_seeds - c) - (old_seeds - c0), axis=1) / R   # motion seen from the set's centre
-                g["left"] = int((~inside).sum())
-            ids, s_rel = old_ids[inside], new_seeds[inside] - c
-            Lold = trace(V, s_rel, ds=ds, max_len=max_len) if len(s_rel) else None
-            kept_ids, kept_pts, acc = [], [], None
-            fe, jumped = [], 0
-            if Lold is not None and Lold.n_lines:
-                lid = ids[Lold.seed_ids]
-                order = np.argsort(lid, kind="stable")                                  # oldest id first
-                keep, acc = _dedupe_ordered(Lold, order, self.old_sep * sep * R)
-                sub = subset(Lold, sorted(keep))
-                cand_ids = list(lid[sorted(keep)])
-                cand_pts = resample_lines(sub, self.npts)
-                if g is not None:
-                    # flux-freezing check & topological-jump rejection: drop lines that jumped > max_jump * R
-                    idx_old = {int(i): j for j, i in enumerate(old_ids)}
-                    ok = []
-                    for j, i in enumerate(cand_ids):
-                        tree = cKDTree(cand_pts[j] + c)
-                        dist_R = float(np.median(tree.query(g["probe"][idx_old[int(i)]])[0]) / R)
-                        if self.max_jump is not None and dist_R > self.max_jump:
-                            jumped += 1
-                            continue
-                        ok.append(j)
-                        fe.append(dist_R)
-                    if jumped:
-                        cand_ids = [cand_ids[j] for j in ok]
-                        cand_pts = cand_pts[ok] if ok else np.zeros((0, self.npts, 3))
-                        acc = np.vstack([cand_pts[j, ::2] for j in range(len(cand_ids))]) if cand_ids else None
-                if cand_ids:
-                    kept_ids += cand_ids
-                    kept_pts.append(cand_pts)
-            survived = len(kept_ids)
-            # top up with fresh seeds where lines are missing
-            target = ns + int(ns * dfrac)
-            if len(kept_ids) < target:
-                rng = np.random.default_rng(self.seed + 7919 * k + 31 * si)
-                s = np.vstack([seeds_flux_sphere(V, ns, 0.55 * R, rng),
-                               seeds_density(V, int(ns * dfrac), rng, 0.4 * R, name=density_name)])
-                Lnew = trace(V, s, ds=ds, max_len=max_len)
-                if Lnew.n_lines:
-                    order = np.argsort(-np.diff(Lnew.offsets))
-                    keep, _ = _dedupe_ordered(Lnew, order, sep * R, acc)
-                    keep = keep[:target - len(kept_ids)]
-                    if keep:
-                        sub = subset(Lnew, sorted(keep))
-                        n_new = len(keep)
-                        kept_ids += list(range(self.next_id[name], self.next_id[name] + n_new)); self.next_id[name] += n_new
-                        kept_pts.append(resample_lines(sub, self.npts))
-            P = np.concatenate(kept_pts) if kept_pts else np.zeros((0, self.npts, 3))
-            ids = np.array(kept_ids, int)
-            bmag = np.linalg.norm(V.vec(P.reshape(-1, 3)), axis=1).reshape(len(ids), self.npts) if len(ids) else np.zeros((0, self.npts))
-            if g is not None:
-                g.update(freeze_R=np.array(fe), survived=survived, jumped=jumped,
-                         short=int(inside.sum()) - (Lold.n_lines if Lold is not None else 0))
-                g.pop("probe")
-                gap[name] = g
-            st.update(seeds=P[:, self.npts // 2] + c, ids=ids, resampled=P + c, centre=c)
-            fr["sets"][name] = dict(ids=ids, points=(P / R).astype(np.float32), bmag=bmag.astype(np.float32),
-                                    centre=c, R=R, new=np.arange(len(ids)) >= survived)
-        gap = dict(t0=self.prev.time, t1=F.time, sets=gap) if self.prev is not None else None
-        tag = label if label is not None else f"t={F.time:.5g}"
-        self.log(f"tracked {tag}: " + ", ".join(f"{n} {len(d['ids'])} ({int(d['new'].sum())} new)" for n, d in fr["sets"].items()))
-        self.prev = F._velocity_snapshot() if hasattr(F, "_velocity_snapshot") else F
-        self.k += 1
-        return fr, gap
-
-
-def auto_line_sets(F, step_ratio=6.0, max_sets=5):
-    """Derive logarithmically spaced field-line sets automatically from a LevelField.
-    Outer radius R_max = 0.5 * domain_half_width (centred on 'origin'), stepping down by ~step_ratio
-    to R_min from the finest AMR level's half-width (centred on 'core')."""
-    domain_half = 0.5 * float(np.min(F.hi - F.lo))
-    R_max = 0.5 * domain_half
-    if not hasattr(F, "grids") or len(F.grids) <= 1:
-        radii = [R_max]
-    else:
-        g_fine = F.grids[0]
-        fine_half = 0.5 * float(np.min(g_fine["right"] - g_fine["left"]))
-        R_min = max(0.5 * fine_half, R_max / 1000.0)
-        if R_min >= R_max * 0.5:
-            radii = [R_max]
-        else:
-            n_scales = max(2, min(int(max_sets), int(round(np.log(R_max / R_min) / np.log(step_ratio))) + 1))
-            radii = [float(r) for r in np.geomspace(R_max, R_min, n_scales)]
-    return [
-        dict(name=f"scale_{i}", radius=float(R), centre=("origin" if i == 0 else "core"),
-             seeds=35, dense_seeds=0.3, min_separation=0.1)
-        for i, R in enumerate(radii)
-    ]
-
-
 # ---------------------------------------------------------------------------
-# Unified global field lines: one pool across all scales, no sphere clipping
+# Unified global field lines: one pool across all scales
 # ---------------------------------------------------------------------------
 
 def _domain_scales(F):
@@ -734,7 +460,9 @@ def trace_unified(F, n_lines=200, seed=1, npts=96, sep_frac=0.08):
 
 
 class UnifiedLineTracker:
-    """Follows one unified global pool of field lines across snapshots (no sphere clipping).
+    """Follows one unified global pool of field lines across snapshots.
+    step(F) returns (frame, gap): gap = lines carried over from the previous snapshot, survived, and jumped
+    (replaced because they ended up too far from where the gas carried them); None for the first snapshot.
     Each line carries per-line r_scale (closest approach to core) and logB (median log10|B|)
     so the viewer and Blender can filter by FOV and B-field bands interactively."""
 
@@ -790,7 +518,8 @@ class UnifiedLineTracker:
             new_seeds = old_seeds
         inside = F.inside(new_seeds) if len(new_seeds) else np.zeros(0, bool)
         ids_in, seeds_in = old_ids[inside], new_seeds[inside]
-        Lold = trace_adaptive(F, seeds_in, R_min, R_max, max_len=_seed_max_len(seeds_in, core, R_min, R_max)) if len(seeds_in) else None
+        len_in = _seed_max_len(seeds_in, core, R_min, R_max)
+        Lold = trace_adaptive(F, seeds_in, R_min, R_max, max_len=len_in) if len(seeds_in) else None
         kept_ids, kept_pts = [], []
         acc = None
         jumped = 0
@@ -803,7 +532,9 @@ class UnifiedLineTracker:
                 ok = []
                 for j, i in enumerate(cand_ids):
                     tree = cKDTree(cand_pts[j])
-                    dist_r = float(np.median(tree.query(probe1[idx_old[int(i)]])[0]) / R_max)
+                    # relative to the line's own size (its length is 4 of these), so small lines are checked too
+                    size = len_in[Lold.seed_ids[j]] / 4.0
+                    dist_r = float(np.median(tree.query(probe1[idx_old[int(i)]])[0]) / size)
                     if dist_r > self.max_jump:
                         jumped += 1
                         continue
@@ -848,46 +579,7 @@ class UnifiedLineTracker:
         )
         tag = label if label is not None else f"t={F.time:.5g}"
         self.log(f"tracked {tag}: unified {len(ids)} ({int(fr['sets']['unified']['new'].sum())} new, {jumped} jumped)")
+        gap = None if self.prev is None else dict(carried=len(old_ids), survived=survived, jumped=jumped)
         self.prev = F._velocity_snapshot() if hasattr(F, "_velocity_snapshot") else F
         self.k += 1
-        return fr, None
-
-
-def track_line_sets(samplers, sets, steps_per_radius=150, seed=1, npts=96, old_sep=0.3,
-                    max_jump=0.25, core_smooth=0.35, log=print):
-    """Follow the line sets `sets` (as in trace_line_sets) through the snapshot `samplers` (in time order).
-
-    Returns (frames, gaps):
-      frames[k] = dict(time, core, sets={name: dict(ids (L,), points (L, npts, 3) in units of R about centre,
-                       bmag (L, npts), centre, R, new (L,) bool = line first appears here)})
-      gaps[k]   = per set accuracy of the step samplers[k] -> samplers[k+1] (see gap_report)
-
-    A line keeps its id while its advected seed stays inside 0.9 R of its set's centre, its retraced line is
-    long enough, its flux-freezing jump does not exceed max_jump * R, and it does not run along an older line
-    (old lines win; separation old_sep x the set's minimum separation). Lines that end are replaced by new seeds."""
-    tracker = LineTracker(sets, steps_per_radius, seed, npts, old_sep, max_jump=max_jump,
-                          core_smooth=core_smooth, log=log)
-    frames, gaps = [], []
-    for F in samplers:
-        fr, gap = tracker.step(F)
-        frames.append(fr)
-        if gap is not None:
-            gaps.append(gap)
-    return frames, gaps
-
-
-def gap_report(gaps, names=None):
-    """Rows (t0, t1, set, lines carried, survived, left the set's sphere, too short, merged into an older line,
-    median seed displacement in R (absolute and seen from the set's centre) and in cells, median relative
-    change of the velocity field over the gap at the path's midpoint, median flux-freezing mismatch in R)."""
-    rows = []
-    for g in gaps:
-        for name, d in g["sets"].items():
-            if names and name not in names:
-                continue
-            med = lambda a: float(np.median(a)) if len(a) else float("nan")
-            rows.append(dict(t0=g["t0"], t1=g["t1"], set=name, carried=d["n"], survived=d["survived"],
-                             left=d["left"], short=d["short"], merged=d["n"] - d["left"] - d["short"] - d["survived"],
-                             disp_R=med(d["disp_R"]), rel_R=med(d["rel_R"]), disp_cells=med(d["disp_cells"]), dv=med(d["dv"]),
-                             freeze_R=med(d["freeze_R"])))
-    return rows
+        return fr, gap

@@ -28,8 +28,8 @@ written it. Its settings are environment variables listed at the top of each `ru
 `Example/Star_Formation/`: a collapsing, magnetised cloud from Athena++ with nested AMR levels.
 
 **`pipeline.json`** loads `density`, `magnetic_field_x/y/z` and `velocity_x/y/z` as one seamless grid per
-AMR level, traces the magnetic field lines on those level grids in three sets (Cloud around the origin,
-Core and Disk around the densest cell) tracked from snapshot to snapshot with the gas velocity, and writes
+AMR level, traces the magnetic field lines on those level grids, from the whole cloud down to the disk,
+tracked from snapshot to snapshot with the gas velocity, and writes
 only `density` (as log10) to the per-level VDBs alongside the field lines:
 
 ```json
@@ -41,10 +41,7 @@ only `density` (as log10) to the per-level VDBs alongside the field lines:
   "calculation": [{"op": "field_lines",
                    "magnetic_field": ["magnetic_field_x", "magnetic_field_y", "magnetic_field_z"],
                    "velocity": ["velocity_x", "velocity_y", "velocity_z"],
-                   "density": "density", "track": true, "sets": [
-      {"name": "Cloud", "radius": 0.25,  "centre": "origin", "seeds": 35, "dense_seeds": 0.3},
-      {"name": "Core",  "radius": 0.03,  "centre": "core",   "seeds": 35, "dense_seeds": 0.3},
-      {"name": "Disk",  "radius": 0.006, "centre": "core",   "seeds": 30, "dense_seeds": 0.5}]}],
+                   "density": "density", "track": true}],
   "export":   {"space": {"scale": 100}, "output": {"dir": "Output", "formats": ["blender", "html"]},
                "objects": [{"type": "volume", "name": "Star_Formation", "fields": ["density"], "log": true},
                            {"type": "lines", "name": "B_lines"}]}
@@ -61,7 +58,7 @@ histogram), from which Blender and the viewer pick their band levels automatical
 then follow the core, along the track the pipeline wrote into `Output/sequence.json`) and an `amr_level_bands` material with the ten
 hand-tuned log-density bands (0.09 dex wide, turbo colours), blended across AMR levels; leave out
 `levels` for the automatic ones. Set `objects.field_lines.enabled` to `true` to add the magnetic field
-lines from `Output/B_lines/` as glowing tubes (`field_lines.sets` only sets their tube radius and colour range).
+lines from `Output/B_lines/` as glowing tubes (`field_lines.sets` can set their tube radius and colour range).
 
 **`view.json`** sets the same bands and camera views for the browser, plus the field-line sets and
 whether they show at start.
