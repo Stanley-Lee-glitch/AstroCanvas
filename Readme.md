@@ -49,14 +49,14 @@ This installs `astrocanvas` and its dependencies (`numpy`, `scipy`, `h5py`, `mat
 
 `requirements.txt` lists the exact tested versions: `pip install -r requirements.txt -e .`.
 
-**VDB export (`openvdb`)** is needed for every volume render (any `volume` layer or `write_volume`).
+**VDB export (`openvdb`)** is needed for Blender volume exports (`"formats": ["blender"]`, the default).
 Install it with conda into the same environment:
 
 ```bash
 conda install -c conda-forge openvdb
 ```
 
-Without it, surface and particle (HDF5) exports still work.
+Without it, HTML-only runs (`"formats": ["html"]`), surface, and particle (HDF5) exports still work.
 
 ### Step 3: Set up Blender's Python
 
@@ -241,6 +241,7 @@ ion fractions; Strömgren) ([Plugins](Documentation/Pipeline/Plugins.md)).
 |---|---|---|
 | `space` | none (code units) | `{"scale": s}`, `{"center": true}`, `{"fit": L}`, or a mix: `{"center": true, "fit": 1}` puts the box in [-0.5, 0.5] |
 | `output.dir` | `"Output"` | where files and `sequence.json` go |
+| `output.formats` | `["blender"]` | list from `["blender", "html"]`: `"blender"` writes `.vdb` (needs `openvdb`); `"html"` writes `.npz` (no `openvdb` needed) and builds `<output.dir>/Viewer/`; `["blender", "html"]` writes both in one run |
 | `output.workers` | `1` | snapshots exported at once (one process each) |
 | `output.resume` | `false` | skip frames an earlier run already wrote |
 | `objects` | (needed) | one entry per object, below |
@@ -476,10 +477,9 @@ cd Example/Star_Formation/Viewer && python -m http.server 8000   # 1. any static
 3. Double-click `index.html`: browsers do not let a page opened from disk read the files next to it, so the page
    asks you to drop or pick the folder, and reads it locally (nothing is uploaded).
 
-A viewer is built from the pipeline's output, so run `astrocanvas run pipeline.json` first. The builder calculates
-nothing itself: levels, bands, shells, field lines and the camera track all come from `Output/` (`sequence.json`
-and the `.vdb` / `.vdb.json` / `.h5` files); it only resamples and packs them for the browser. The look comes from
-the example's `view.json`, which is copied next to the page:
+A viewer can be built automatically in one backend run by setting `"formats": ["html"]` (no `openvdb` needed) or
+`"formats": ["blender", "html"]` under `export.output` in `pipeline.json`, which writes `<output.dir>/Viewer/`.
+You can also build or rebuild a viewer separately from an existing `Output/` folder:
 
 ```bash
 python Viewer/make_viewer.py Example/Star_Formation/Output --out Example/Star_Formation/Viewer
@@ -488,8 +488,9 @@ python Viewer/make_viewer.py Example/Planet_Impact/Output --out Example/Planet_I
 python Viewer/make_viewer.py update Example/*/Viewer*   # put the newest viewer.html into built folders (data untouched)
 ```
 
-It reads the `.vdb` files with `openvdb`; where that is not installed, set `"npz": true` on the volume object in
-`pipeline.json` and it reads the `.npz` copies instead (then only `numpy scipy h5py pillow` are needed).
+The builder calculates nothing itself: levels, bands, shells, field lines and the camera track all come from `Output/`
+(`sequence.json` and the `.vdb` / `.npz` / `.vdb.json` / `.h5` files); it only resamples and packs them for the
+browser. The look comes from `view.json` next to `pipeline.json` (or `Output/`), which is copied next to the page.
 
 The example viewers are not in git. After rebuilding one that should be published (the docs site downloads them
 from Drive when it builds), run `python Tools/get_example_data.py --pack-viewer star_formation` (or `stromgren`,

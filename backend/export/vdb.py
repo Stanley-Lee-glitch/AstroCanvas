@@ -87,10 +87,15 @@ def write_vdb(
     extra: Optional[dict] = None,
     half_float: bool = False,
     npz: bool = False,
+    vdb_file: bool = True,
 ) -> str:
     """
     Write ``grids`` (entries from ``make_grid_entry``) into one VDB plus its JSON
     sidecar. Returns the sidecar path.
+
+    vdb_file : write the ``.vdb`` file (needs openvdb). When False (HTML-only export),
+               openvdb is not imported and ``npz`` is forced to True so the arrays are
+               saved as ``<name>.npz`` alongside the ``.vdb.json`` sidecar.
 
     npz : also write the same arrays as ``<name>.npz`` next to the ``.vdb``, so tools
           without openvdb (the web viewer builder) can read them (read_volume_arrays).
@@ -103,7 +108,10 @@ def write_vdb(
     so ``copyFromArray`` keeps every voxel. A background equal to the minimum drops
     the uniform ambient voxels and Blender then shows the box edge.
     """
-    import openvdb as vdb
+    if vdb_file:
+        import openvdb as vdb
+    else:
+        npz = True
 
     path = vdb_file_path(file_path)
     folder = os.path.dirname(os.path.abspath(path))
@@ -115,28 +123,28 @@ def write_vdb(
     for g in grids:
         a = g["data"]
         vector = a.ndim == 4 and a.shape[-1] == 3
-        if vector:
-            # Vec3 grid (e.g. a gradient): background (0, 0, 0), so only non-zero voxels are stored
-            bg = 0.0
-            grid = vdb.Vec3SGrid((0.0, 0.0, 0.0))
-        else:
-            bg = float(a.min()) - 1.0 if g.get("background") is None else float(g["background"])
-            grid = vdb.FloatGrid(bg)
-            grid.gridClass = vdb.GridClass.FOG_VOLUME
-        grid.name = g["name"]
+        bg = 0.0 if vector else (float(a.min()) - 1.0 if g.get("background") is None else float(g["background"]))
         dx = g["cell_size"]
-        m = np.diag([dx[0], dx[1], dx[2], 1.0])
-        # Blender (Cycles and Eevee) draws voxel i over [i, i+1] in index space, not
-        # centred on i as OpenVDB tools do. With the origin at the left edge, cell i
-        # lands on [left_edge + i*dx, left_edge + (i+1)*dx], i.e. where the data and the
-        # sidecar bounds say it is. Origin + dx/2 shifted every level by half of its own
-        # cell, so neighbouring AMR levels were off by a quarter coarse cell.
-        m[3, :3] = g["left_edge"]
-        grid.transform = vdb.createLinearTransform(m)
-        # pyopenvdb wants a tolerance of the grid's value type
-        grid.copyFromArray(a, tolerance=(0.0, 0.0, 0.0) if vector else 0)
-        grid.saveFloatAsHalf = bool(half_float)
-        vdb_grids.append(grid)
+        if vdb_file:
+            if vector:
+                # Vec3 grid (e.g. a gradient): background (0, 0, 0), so only non-zero voxels are stored
+                grid = vdb.Vec3SGrid((0.0, 0.0, 0.0))
+            else:
+                grid = vdb.FloatGrid(bg)
+                grid.gridClass = vdb.GridClass.FOG_VOLUME
+            grid.name = g["name"]
+            m = np.diag([dx[0], dx[1], dx[2], 1.0])
+            # Blender (Cycles and Eevee) draws voxel i over [i, i+1] in index space, not
+            # centred on i as OpenVDB tools do. With the origin at the left edge, cell i
+            # lands on [left_edge + i*dx, left_edge + (i+1)*dx], i.e. where the data and the
+            # sidecar bounds say it is. Origin + dx/2 shifted every level by half of its own
+            # cell, so neighbouring AMR levels were off by a quarter coarse cell.
+            m[3, :3] = g["left_edge"]
+            grid.transform = vdb.createLinearTransform(m)
+            # pyopenvdb wants a tolerance of the grid's value type
+            grid.copyFromArray(a, tolerance=(0.0, 0.0, 0.0) if vector else 0)
+            grid.saveFloatAsHalf = bool(half_float)
+            vdb_grids.append(grid)
 
         le = g["left_edge"]
         shape = a.shape[:3]
@@ -154,7 +162,8 @@ def write_vdb(
         if g.get("units"):
             entry["units"] = g["units"]
         entries.append(entry)
-    vdb.write(path, grids=vdb_grids)
+    if vdb_file:
+        vdb.write(path, grids=vdb_grids)
     if npz:
         np.savez_compressed(path[:-len(".vdb")] + ".npz", **{
             g["name"]: np.asarray(g["data"], np.float16 if half_float else np.float32) for g in grids})
@@ -440,6 +449,7 @@ def write_volume(
     split: Optional[str] = None,
     half_float: bool = False,
     npz: bool = False,
+    vdb_file: bool = True,
     object_name: Optional[str] = None,
     extra: Optional[dict] = None,
     background: Optional[Union[float, Dict[str, float]]] = None,
@@ -471,7 +481,7 @@ def write_volume(
         entries = _block_entries(data, names, s, shift, log, background, units=units)
         path = stream_file_path(stream, frame)
         logger.debug(f"  {path}: grids {names}, cell {entries[0]['cell_size'][0]:.4g}")
-        return [write_vdb(path, entries, object_name=name, scale=s, extra=info, half_float=half_float, npz=npz)]
+        return [write_vdb(path, entries, object_name=name, scale=s, extra=info, half_float=half_float, npz=npz, vdb_file=vdb_file)]
 
     # ---- AMR hierarchy
     hierarchy = data
@@ -496,7 +506,7 @@ def write_volume(
         info = {"layout": "hierarchy_single_file"}
         info.update(base_extra)
         return [write_vdb(stream_file_path(stream, frame), entries, object_name=name, scale=s, extra=info,
-                          half_float=half_float, npz=npz)]
+                          half_float=half_float, npz=npz, vdb_file=vdb_file)]
 
     # split "levels": one stream per level; each sidecar knows the next finer box and the core
     from ..calculate.field_ops import find_core
@@ -525,7 +535,7 @@ def write_volume(
             info.update(base_extra)
             entries = _block_entries(block, present, s, shift, log, background, units=units)
             paths.append(write_vdb(stream_file_path(f"{stream}_level_{level_id}", frame), entries, object_name=name,
-                                   scale=s, extra=info, half_float=half_float, npz=npz))
+                                   scale=s, extra=info, half_float=half_float, npz=npz, vdb_file=vdb_file))
     logger.debug(f"  wrote {len(paths)} VDB files for {name} (split={split})")
     return paths
 

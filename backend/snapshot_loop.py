@@ -327,13 +327,20 @@ def _load_and_write(load_fn, write_fn, path, frame_num):
     return record, getattr(data, "time", None)
 
 
+def _file_written(path: str) -> bool:
+    """True when an exported file exists (for HTML-only volume exports, .npz + .vdb.json replace .vdb)."""
+    if os.path.exists(path):
+        return True
+    return path.endswith(".vdb") and os.path.exists(path[:-4] + ".npz") and os.path.exists(path + ".json")
+
+
 def _previous_records(output_dir: str) -> Dict[int, dict]:
     """Frames of an earlier run of this export whose files all exist (for resume)."""
     old = read_sequence_manifest(output_dir)
     done = {}
     for rec in (old or {}).get("frames", []):
         files = [os.path.join(output_dir, f) for f in rec.get("files", [])]
-        if rec.get("interpolated") or not files or not all(os.path.exists(f) for f in files):
+        if rec.get("interpolated") or not files or not all(_file_written(f) for f in files):
             continue
         done[int(rec["frame"])] = dict(rec, files=files)
     return done
