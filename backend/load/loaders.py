@@ -22,7 +22,17 @@ def load_volume_snapshot(path, options, cfg, context):
     """AMR or uniform grid snapshot -> FieldHierarchy (with .time in code units)."""
     from .volume_data import load_volume
     ds = _yt_load(path, options)
-    hierarchy = load_volume(ds, vtype=options["vtype"], fields=options["fields"], levels=options["levels"],
+    vtype = options["vtype"]
+    fields = [options["fields"]] if isinstance(options["fields"], str) else list(options["fields"] or [])
+    known = set(ds.field_list) | set(ds.derived_field_list)
+    missing = [f for f in fields if (vtype, f) not in known]
+    if missing:
+        from ..snapshot_loop import ConfigError
+        avail = sorted(f for t, f in ds.field_list if t == vtype)
+        all_types = sorted({t for t, _ in ds.field_list})
+        raise ConfigError(f"loading.fields {missing} (vtype={vtype!r}) not in {os.path.basename(path)}; "
+                          f"on-disk fields for {vtype!r}: {avail} (field types in file: {all_types})")
+    hierarchy = load_volume(ds, vtype=vtype, fields=fields, levels=options["levels"],
                             object_name=cfg["snapshot"]["name"], layout=options["layout"])
     hierarchy.time = float(ds.current_time.to("code_time").value)
     return hierarchy

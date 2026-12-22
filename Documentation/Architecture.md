@@ -25,7 +25,7 @@ backend/
 │   ├── steps.py         the calculation steps pipeline.json names: deposit, ridges, bands, isosurface, field_lines
 │   ├── sph_to_grid.py   particles -> grid
 │   ├── field_ops.py     ridges, bands, surfaces, AMR helpers, particle crop, mesh merge
-│   ├── field_lines.py   BlockField (AMR blocks via yt), trace, seeding, tracked line sets
+│   ├── field_lines.py   LevelField (AMR level grids), trace, seeding, tracked line sets
 │   ├── camera_path.py   core-following camera path (Blender and the WebGL viewer)
 │   └── distribution.py  value distribution of a volume (sidecar extra.distribution, automatic bands)
 ├── export/            arrays -> files

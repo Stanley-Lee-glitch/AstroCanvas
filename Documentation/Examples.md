@@ -27,20 +27,26 @@ written it. Its settings are environment variables listed at the top of each `ru
 
 `Example/Star_Formation/`: a collapsing, magnetised cloud from Athena++ with nested AMR levels.
 
-**`pipeline.json`** reads `density` as one seamless grid per AMR level and writes it as log10, and
-traces the magnetic field lines in three sets (Cloud around the origin, Core and Disk around the densest
-cell), tracked from snapshot to snapshot with the gas velocity:
+**`pipeline.json`** loads `density`, `magnetic_field_x/y/z` and `velocity_x/y/z` as one seamless grid per
+AMR level, traces the magnetic field lines on those level grids in three sets (Cloud around the origin,
+Core and Disk around the densest cell) tracked from snapshot to snapshot with the gas velocity, and writes
+only `density` (as log10) to the per-level VDBs alongside the field lines:
 
 ```json
 {
   "snapshot": {"name": "Star_Formation", "input": {"dir": "Data", "pattern": "*.athdf"}},
-  "loading":  {"type": "volume", "fields": ["density"], "layout": "levels"},
-  "calculation": [{"op": "field_lines", "track": true, "sets": [
+  "loading":  {"type": "volume", "layout": "levels",
+               "fields": ["density", "magnetic_field_x", "magnetic_field_y", "magnetic_field_z",
+                          "velocity_x", "velocity_y", "velocity_z"]},
+  "calculation": [{"op": "field_lines",
+                   "magnetic_field": ["magnetic_field_x", "magnetic_field_y", "magnetic_field_z"],
+                   "velocity": ["velocity_x", "velocity_y", "velocity_z"],
+                   "density": "density", "track": true, "sets": [
       {"name": "Cloud", "radius": 0.25,  "centre": "origin", "seeds": 35, "dense_seeds": 0.3},
       {"name": "Core",  "radius": 0.03,  "centre": "core",   "seeds": 35, "dense_seeds": 0.3},
       {"name": "Disk",  "radius": 0.006, "centre": "core",   "seeds": 30, "dense_seeds": 0.5}]}],
   "export":   {"space": {"scale": 100}, "output": {"dir": "Output"},
-               "objects": [{"type": "volume", "name": "Star_Formation", "log": true},
+               "objects": [{"type": "volume", "name": "Star_Formation", "fields": ["density"], "log": true},
                            {"type": "lines", "name": "B_lines"}]}
 }
 ```

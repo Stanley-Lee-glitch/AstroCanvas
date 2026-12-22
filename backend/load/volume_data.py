@@ -48,6 +48,7 @@ class FieldHierarchy:
     # "levels": one complete uniform grid per refinement level, block_id == level
     #           (coarser levels are also filled where a finer level covers them)
     layout: str = "blocks"
+    domain: Optional[Tuple[np.ndarray, np.ndarray]] = None
 
     def add_block(self, level: int, block: GridBlock, cell_size):
         if level not in self.levels:
@@ -238,6 +239,8 @@ def _load_amr_volume(ds, vtype, field_names, field_callables, levels, region, ve
         },
         field_units=_resolve_field_units(ds, vtype, field_names, field_callables),
         object_name=object_name,
+        domain=(ds.domain_left_edge.to("code_length").value.astype(np.float64),
+                ds.domain_right_edge.to("code_length").value.astype(np.float64)),
     )
 
     logger.debug(f"{'-'*50}")
@@ -323,20 +326,20 @@ def _load_level_volume(ds, vtype, field_names, field_callables, levels=None, reg
     """
     from ..calculate.field_ops import fill_from_finer
 
+    boxes = _level_boxes(ds)
+    dx0 = (ds.domain_width / ds.domain_dimensions).to("code_length").value
+    r = int(ds.refine_by)
+    dle = ds.domain_left_edge.to("code_length").value.astype(np.float64)
+    dre = ds.domain_right_edge.to("code_length").value.astype(np.float64)
     hierarchy = FieldHierarchy(
         unit={"length": ds.length_unit, "mass": ds.mass_unit, "time": ds.time_unit},
         field_units=_resolve_field_units(ds, vtype, field_names, field_callables),
         object_name=object_name,
         layout="levels",
+        domain=(dle.copy(), dre.copy()),
     )
     logger.debug(f"{'-'*50}")
     logger.debug("Loading volume data as one grid per AMR level...")
-
-    boxes = _level_boxes(ds)
-    dx0 = (ds.domain_width / ds.domain_dimensions).to("code_length").value
-    r = int(ds.refine_by)
-    dle = ds.domain_left_edge.to("code_length").value
-    dre = ds.domain_right_edge.to("code_length").value
     # Some outputs (e.g. Athena++ with ghost zones) store blocks with ghost cells, so
     # blocks stick out of the domain. Count them in cells of the coarsest level present
     # (early snapshots can start at level 1) and trim every level box by as many of its
