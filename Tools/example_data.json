@@ -503,11 +503,11 @@
       "viewer": {
         "path": "Example/Cosmology/Viewer",
         "unzip_to": "Example/Cosmology",
-        "size": 12415298,
-        "sha256": "528cfa953ed14f7ab71bf6fcd736f512604c93a7c586ac6c3bb30ab850726fa0",
+        "size": 12415310,
+        "sha256": "318315c55eec7e7551c4c4bdaea5c6e6d0535a6298b2c86ed9bd724608ec8165",
         "parts": [
-          {"id": "16RFvAxkFSmnu3QocBw1K2quR7xM5ZXJ0", "size": 6800000},
-          {"id": "1cE2NgravBCTUucaVBXg72J4MYK8_lzAm", "size": 5615298}
+          {"id": "1F_WazOdKXyc4P1yBY-28-C2O0iWSHqpd", "size": 6800000},
+          {"id": "1-JQavcO0_lQa0fyH3j1pHiO8aS9SR71Q", "size": 5615310}
         ]
       },
       "output": {
@@ -541,10 +541,10 @@
       "viewer": {
         "path": "Example/Isolated_Galaxy/Viewer",
         "unzip_to": "Example/Isolated_Galaxy",
-        "size": 2560834,
-        "sha256": "cfaa8cb7e9ce42a350b6dc589d0e850efc61ab558791577ba251051a5d1a4e26",
+        "size": 2560843,
+        "sha256": "09c7a0737378f9516d5d6d7994f4024150cde91e43d775747f7710107dbb4de8",
         "parts": [
-          {"id": "1Z5X3LulvFFrRek4mGz2bOrzCcekyFkhw", "size": 2560834}
+          {"id": "15Aalw-tyrYnPk61cbhPBvPVcMJMD5Xrm", "size": 2560843}
         ]
       },
       "output": {
@@ -617,10 +617,10 @@
       "viewer": {
         "path": "Example/Two_Spheres/Viewer",
         "unzip_to": "Example/Two_Spheres",
-        "size": 144715,
-        "sha256": "f79a019f992fcbe9416c02f66191f9e915d7ab5e9546127ab308ac08f247375b",
+        "size": 144726,
+        "sha256": "33b9f741f1b35397e405f5a65637fd956b77e68991c01ab8624b056aecda9a6b",
         "parts": [
-          {"id": "1t3NIw8Smliy5GPlSu4Jj3PTe4DhiW-ql", "size": 144715}
+          {"id": "1VRgEDe4wI-9F1GU8PvoxJyXpaNOKtlXd", "size": 144726}
         ]
       },
       "output": {
