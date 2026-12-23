@@ -106,7 +106,10 @@ def test_stromgren_page_look():
 def test_planet_impact_page_look():
     """The page draws the Blender look: palette, glow, gas and lights of the same blender.json."""
     V = look("Planet_Impact")
+    late = compose(IMPACT, V)["frames"][-1]           # the example fades the vapour with time, on the page only
+    del V["html"]["impact"]["vapour_density"], V["html"]["impact"]["vapour_emission"]
     M = compose(IMPACT, V)
+    assert late["vap_d"] < M["frames"][-1]["vap_d"] and late["vap_e"] < M["frames"][-1]["vap_e"]
     L = M["look"]
     surf, gas = V["objects"]["surface"]["material"], V["objects"]["gas"]["material"]
     assert M["title"] == V["html"]["title"] and M["theme"] == "ember"
@@ -190,6 +193,11 @@ def test_export_impact():
     S = {"i": 1, "cam": CAM, "fov": 25, "sliders": {}, "animation": False, "expo": 0, "vd": 1, "ve": 1, "se": 1,
          "speckle": True, "gas": True, "surface": True, "debris": False}
     V = look("Planet_Impact")
+    # the vapour fades with time on the page, and the export is what the page shows
+    page, gas = compose(IMPACT, V)["frames"][1], export("Impact", IMPACT, V, S)["objects"]["gas"]["material"]
+    assert gas["densities"]["vapour"] == pytest.approx(page["vap_d"], rel=1e-3)
+    assert gas["densities"]["vapour"] * gas["glow"] == pytest.approx(page["vap_e"], rel=1e-3)
+    del V["html"]["impact"]["vapour_density"], V["html"]["impact"]["vapour_emission"]
     out = export("Impact", IMPACT, V, S)
     assert out["frames"] == {"start": 10, "end": 10} and set(out["objects"]) == set(V["objects"])
     assert [o["enabled"] for o in out["objects"].values() if o.get("fragments")] == [False]

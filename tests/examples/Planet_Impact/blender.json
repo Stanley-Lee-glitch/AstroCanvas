@@ -3,7 +3,7 @@
   "output": "Output",
   "palettes": {
     "amber": {
-      "range": [3.35, 4.15],
+      "range": [3.35, 4.25],
       "stops": [[0.0, [0.02, 0.004, 0.001]], [0.22, [0.32, 0.04, 0.006]], [0.45, [0.92, 0.22, 0.025]],
                 [0.68, [1.0, 0.52, 0.08]], [0.85, [1.0, 0.82, 0.42]], [1.0, [1.0, 0.98, 0.92]]],
       "_comment": "log10 T [K] -> dark charcoal/crimson crust ... incandescent gold/white magma"
@@ -13,7 +13,7 @@
   "objects": {
     "gas": {
       "type": "volume",
-      "material": {"type": "glow_gas", "name": "Impact_gas", "densities": {"vapour": 1.8, "spray": 3.0}, "glow": 3.2,
+      "material": {"type": "glow_gas", "name": "Impact_gas", "densities": {"vapour": 1.2, "spray": 2.0}, "glow": 2.0,
                    "color": [0.22, 0.07, 0.015], "attribute": "logT", "palette": "amber"}
     },
     "surface": {
@@ -57,10 +57,15 @@
     "_help": "Only for the web page (Blender ignores it).",
     "title": "Planet impact",
     "subtitle": "SWIFT + ANEOS · condensed surface, vapour and spray, debris · coloured by temperature",
-    "note": "Same colours, glow and lights as the Blender render: amber palette over log10 T 3.35–4.15, dark solid crust, bright melt with noise speckle, vapour and denser spray glowing by T², debris glowing by T.",
+    "note": "Same colours, glow and lights as the Blender render: amber palette over log10 T 3.35–4.25, dark solid crust, bright melt with noise speckle, vapour and denser spray glowing by T², debris glowing by T.",
     "description": "An interactive 3D viewer of a giant planetary impact simulation, drawn with WebGL in the browser. Orbit and zoom around a glowing molten planet surface mesh, a hot vapour and spray cloud coloured by temperature, and sparkling debris, and step between snapshots. Amber lava-like look, similar to a moon-forming impact animation.",
     "theme": "ember",
-    "impact": {"point_radius": 0.04, "_comment": "colours, glow, densities and lights are the ones above, for Blender and the page alike"},
+    "impact": {
+      "point_radius": 0.04,
+      "vapour_density": [[2.9, 2.0], [5.8, 1.0], [15.0, 0.45], [30.0, 0.3]],
+      "vapour_emission": [[2.9, 6.0], [5.8, 2.0], [15.0, 0.7], [30.0, 0.45]],
+      "_comment": "colours, glow, spray density and lights are the ones above, for Blender and the page alike; vapour_density / vapour_emission: [[hours, value], ...], only for the page, linear in time between, so the thick vapour of the late snapshots does not turn white"
+    },
     "camera": {
       "fov": 25.0,
       "views": {"Default": 90, "Close": 45, "Wide": 170},
