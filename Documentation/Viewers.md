@@ -13,8 +13,13 @@ In Star Formation, the *Magnetic field lines* box or `B` shows and hides the fie
 Strömgren viewer, click a shell to hide it. The examples made from public datasets come from the
 [yt project's sample data](https://yt-project.org/data/); each one names the simulation code that made it.
 
-The look matches the Blender scripts (same bands, colours and composite), but the lighting is simpler than
-Cycles: no shadows or reflections. Use the viewers to explore and tune, and Blender for final frames.
+The look comes from the same settings as the Blender scripts (bands, colours, composite), but the lighting is simpler
+than Cycles (no shadows or reflections) and the colour tone is Standard, while the example renders use AgX.
+Use the viewers to explore and tune, and Blender for final frames.
+
+Colours in the 3D view are a guide, not a measurement: glow, lighting and overlapping gas change brightness and mix
+colours, and anything brighter than the screen allows is clipped. To read a value, turn on the slice plane (volume
+viewers with density bands) and move the cursor over it.
 To run one yourself, [download the example](Examples.md); to add one, see [Adding an example](Examples.md#adding-an-example).
 
 They are all the **same generic page** (`Viewer/viewer.html`) pointed at different data folders. Each folder holds

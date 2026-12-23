@@ -445,6 +445,10 @@ The page reads the same `blender.json`, so bands and shells are set once.
 For Planet Impact, the palette, surface glow and roughness, debris glow, gas densities and `SUN` lights come from the
 Blender part of the same `blender.json`, so a change there changes both. `html.impact` is only for making the page differ.
 
+The page always draws with the Standard colour tone (plain sRGB), whatever `render.view_transform` says; that key is
+Blender's, and the examples set it to AgX for a more cinematic picture. An exported `blender.json` keeps Blender's
+tone, so its render has softer highlights and other colours than the page.
+
 **Export blender.json** (under **Render** on the page) saves a complete `blender.json` for what you see: the
 camera and snapshot, bands or shells with brightness, hidden ones left out, and everything else kept from the
 file the page loaded. Put it next to `pipeline.json`: Blender renders that view, and the page opens on it after

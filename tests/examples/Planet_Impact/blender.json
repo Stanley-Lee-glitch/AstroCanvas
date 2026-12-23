@@ -57,7 +57,7 @@
     "_help": "Only for the web page (Blender ignores it).",
     "title": "Planet impact",
     "subtitle": "SWIFT + ANEOS · condensed surface, vapour and spray, debris · coloured by temperature",
-    "note": "Same colours, glow and lights as the Blender render: amber palette over log10 T 3.35–4.25, dark solid crust, bright melt with noise speckle, vapour and denser spray glowing by T², debris glowing by T.",
+    "note": "Same palette, glow and lights as the Blender render, drawn with the plain Standard colour tone (Blender uses AgX): amber palette over log10 T 3.35–4.25, dark solid crust, bright melt with noise speckle, vapour and denser spray glowing by T², debris glowing by T.",
     "description": "An interactive 3D viewer of a giant planetary impact simulation, drawn with WebGL in the browser. Orbit and zoom around a glowing molten planet surface mesh, a hot vapour and spray cloud coloured by temperature, and sparkling debris, and step between snapshots. Amber lava-like look, similar to a moon-forming impact animation.",
     "theme": "ember",
     "impact": {

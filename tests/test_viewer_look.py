@@ -139,7 +139,7 @@ def test_export_this_view():
     mat = out["objects"]["density"]["material"]                    # the example's own object, no second one
     assert [o["type"] for o in out["objects"].values()] == ["volume", "field_lines"]
     assert mat["fade"] == [1.38, 3] and mat["fade_center"] == [1, 2, 3] and mat["cmap_start"] == 0
-    assert out["render"]["view_transform"] == "Standard" and out["render"]["resolution_percentage"] == 50
+    assert out["render"]["view_transform"] == "AgX" and out["render"]["resolution_percentage"] == 50
     assert out["html"]["title"] == "Star formation" and out["html"]["sliders"] == {"edge": 0.5}
 
 
@@ -208,6 +208,23 @@ def test_export_impact():
     surf, was = out["objects"]["surface"]["material"], V["objects"]["surface"]["material"]
     assert (surf["solid_glow"], surf["melt_glow"]) == (was["solid_glow"], was["melt_glow"])
     assert out["palettes"]["amber"]["range"] == V["palettes"]["amber"]["range"] and len(out["lights"]) == len(V["lights"])
+
+
+def test_export_keeps_blenders_colour_tone():
+    """The page draws Standard, Blender keeps the tone of its file: AgX unless it says otherwise."""
+    assert export("Volume", VOLUME, {}, VOLUME_STATE)["render"]["view_transform"] == "AgX"
+    V = {"render": {"view_transform": "Standard"}}
+    assert export("Volume", VOLUME, V, VOLUME_STATE)["render"]["view_transform"] == "Standard"
+    S = {"i": 1, "cam": CAM, "fov": 25, "sliders": {"expo": 0}, "animation": False, "expo": 0, "vd": 1, "ve": 1, "se": 1,
+         "speckle": True, "gas": True, "surface": True, "debris": True}
+    V = look("Planet_Impact")
+    render = export("Impact", IMPACT, V, S)["render"]
+    assert (render["view_transform"], render["look"], render["exposure"]) == ("AgX", "AgX - Punchy", 0)
+    # the exposure slider adds to the file's exposure, once: exporting the opened export again changes nothing
+    V["render"]["exposure"] = 0.5
+    S.update(expo=1, sliders={"expo": 1})
+    once = export("Impact", IMPACT, V, S)
+    assert once["render"]["exposure"] == 1.5 and export("Impact", IMPACT, once, S)["render"]["exposure"] == 1.5
 
 
 @pytest.mark.parametrize("cmap", ["turbo", "grey"])
