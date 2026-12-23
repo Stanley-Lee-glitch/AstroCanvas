@@ -138,19 +138,66 @@ def store(out, frame, name, blob, inline):
             p = f"data/{name}_{j}.png"; (out / p).write_bytes(png); frame["parts"].append(p)
 
 
+def join_blocks(blocks):
+    """[(array, left edge, cell size)] of one snapshot, any number per cell size -> one array per cell size,
+    coarse to fine, as [(array, left edge, cell size)]. Snapshots loaded with layout "blocks" have several
+    blocks per level and nothing under refined ones: a cell without a block takes the average of the finer
+    level, or else the value of the coarser level there."""
+    sizes = []
+    for _, _, dx in blocks:
+        if not any(math.isclose(dx, s, rel_tol=1e-6) for s in sizes):
+            sizes.append(dx)
+    if len(blocks) == len(sizes):
+        return sorted(blocks, key=lambda b: -b[2])
+    out, finer = [], None
+    for dx in sorted(sizes):                                   # finest first; a level's box also covers the finer ones
+        mine = [(A, le) for A, le, d in blocks if math.isclose(d, dx, rel_tol=1e-6)]
+        boxes = [(le, le + np.array(A.shape) * dx) for A, le in mine]
+        if finer:
+            boxes.append((finer[1], finer[1] + np.array(finer[0].shape) * finer[2]))
+        first = mine[0][1]
+        lo = first + np.floor((np.min([b[0] for b in boxes], axis=0) - first) / dx + 1e-3) * dx
+        n = np.ceil((np.max([b[1] for b in boxes], axis=0) - lo) / dx - 1e-3).astype(int)
+        full = np.full(n, np.nan, np.float32)
+        if finer:                                              # average of the finer cells in each cell
+            A, le, d = finer
+            at = [np.floor((le[k] + (np.arange(A.shape[k]) + 0.5) * d - lo[k]) / dx).astype(int) for k in range(3)]
+            ok = np.isfinite(A)
+            idx = np.ravel_multi_index(np.meshgrid(*at, indexing="ij"), n)[ok]
+            count = np.bincount(idx, minlength=full.size)
+            total = np.bincount(idx, weights=A[ok], minlength=full.size)
+            has = count > 0
+            full.ravel()[has] = total[has] / count[has]
+        for A, le in mine:
+            i = np.round((le - lo) / dx).astype(int)
+            full[tuple(slice(i[k], i[k] + A.shape[k]) for k in range(3))] = A
+        finer = (full, lo, dx)
+        out.insert(0, finer)
+    for (coarse, cle, cdx), (A, le, dx) in zip([out[0]] + out, out):
+        hole = ~np.isfinite(A)
+        if hole.any():
+            if A is coarse:                                    # nothing coarser: the nearest value
+                A[hole] = A[tuple(ndimage.distance_transform_edt(hole, return_distances=False, return_indices=True))][hole]
+            else:
+                A[hole] = sample(coarse, cle, cdx, le + (np.argwhere(hole) + 0.5) * dx)
+    return out
+
+
 def amr_frame(out_dir, files, N, lo, hi):
-    """The levels of one frame (one .vdb per level, coarse to fine) -> uint8 [levels, N, N, N] cubes and
-    their boxes [cx, cy, cz, half]. Each level is resampled onto a cube around its box (box-averaged
-    when the cube is coarser); cube cells outside the level's data take the coarser cube's values."""
-    levels = []
+    """The levels of one frame (one .vdb per level, or one .vdb with every block) -> uint8 [levels, N, N, N]
+    cubes, coarse to fine, their boxes [cx, cy, cz, half], and the box of the data [[x, y, z], [x, y, z]].
+    Each level is resampled onto a cube around its box (box-averaged when the cube is coarser); cube cells
+    outside the level's data take the coarser cube's values. The coarsest cube has nothing to take there: it
+    repeats its edge values, and the page draws nothing outside the data box."""
+    blocks = []
     for f in files:
         meta = read_vdb_metadata(os.path.join(out_dir, f))
-        g = meta["grids"][0]
-        A = read_volume_arrays(os.path.join(out_dir, f), [g["name"]])[g["name"]]
-        levels.append((meta["extra"].get("level", 0), A, np.array(g["left_edge"]), float(g["cell_size"][0]), meta["extra"]))
-    levels.sort(key=lambda t: t[0])
+        grids = [g for g in meta["grids"] if g["field"] == meta["grids"][0]["field"]]
+        arrays = read_volume_arrays(os.path.join(out_dir, f), [g["name"] for g in grids])
+        blocks += [(arrays[g["name"]], np.array(g["left_edge"]), float(g["cell_size"][0])) for g in grids]
+    levels = join_blocks(blocks)
     cubes = []
-    for _, A, le, dx, _ in levels:
+    for A, le, dx in levels:
         ext = np.array(A.shape) * dx
         c = le + ext / 2; h = max(ext.max() / 2, N / 2 * dx); dxc = 2 * h / N
         t = (np.arange(N) + 0.5) * dxc - h
@@ -165,7 +212,9 @@ def amr_frame(out_dir, files, N, lo, hi):
         cubes.append(dict(c=c, h=h, dx=dxc, G=G))
     q = np.stack([zyx(quantise(cu["G"], lo, hi)) for cu in cubes])
     boxes = [[*(round(float(x), 5) for x in cu["c"]), round(float(cu["h"]), 5)] for cu in cubes]
-    return q, boxes, levels[0][4]
+    A, le, dx = levels[0]
+    data_box = [[round(float(x), 5) for x in e] for e in (le, le + np.array(A.shape) * dx)]
+    return q, boxes, data_box, meta["extra"]
 
 
 def sig(x, n=5):
@@ -253,9 +302,9 @@ def build_volume(out_dir, manifest, vol, lines, view, out, res, inline):
     frames, index = [], {}
     for i, rec in enumerate(recs):
         files = sorted(object_files(rec, vol), key=lambda f: int((re.findall(r"_level_(\d+)", f) or ["0"])[0]))
-        q, boxes, extra = amr_frame(out_dir, files, N, lo, hi)
+        q, boxes, data_box, extra = amr_frame(out_dir, files, N, lo, hi)
         core = (rec.get("facts") or {}).get(vol, {}).get("core") or extra.get("core")
-        f = dict(frame=rec["frame"], boxes=boxes, snap=rec.get("snapshot_number"), label=frame_label(rec, f"{len(boxes)} levels"))
+        f = dict(frame=rec["frame"], boxes=boxes, box=data_box, snap=rec.get("snapshot_number"), label=frame_label(rec, f"{len(boxes)} levels"))
         if core:
             f.update(core=[round(float(x), 5) for x in core["position"]], peak=round(float(core["max"]), 3))
         store(out, f, f"f{i:03d}", pack(q, N), inline)
@@ -264,7 +313,7 @@ def build_volume(out_dir, manifest, vol, lines, view, out, res, inline):
     first_meta = read_vdb_metadata(os.path.join(out_dir, object_files(recs[0], vol)[0]))
     g0 = first_meta["grids"][0]
     data = dict(astrovis_viewer=2, renderer="volume", mode="amr", N=N, maxLevels=max(len(f["boxes"]) for f in frames),
-                half=frames[0]["boxes"][0][3], lo=lo, hi=hi, log=bool(g0.get("log", False)), frames=frames,
+                half=max(abs(x) for f in frames for e in f["box"] for x in e), lo=lo, hi=hi, log=bool(g0.get("log", False)), frames=frames,
                 start=len(frames) - 1 if len(frames) > 1 else 0, bands=bands)
     if g0.get("units"):
         data["units"] = g0["units"]
@@ -282,8 +331,6 @@ def build_volume(out_dir, manifest, vol, lines, view, out, res, inline):
     auto = {int(f): c for f, c in ((manifest.get("auto_camera") or {}).get("frames") or {}).items()}
     if all(r["frame"] in auto for r in recs):
         data["autoview"] = [auto[r["frame"]]["target"] + [auto[r["frame"]]["view"]] for r in recs]
-        # half of the real data box: "half" above is the drawn cube, which is wider when the grid is coarser than res
-        data["autobox"] = max(r["facts"][vol]["focus"]["half"] for r in recs)
     if lines:
         data["lines"], defaults = line_sets(out_dir, manifest, lines, index)
         given = {v.get("id"): v for v in view.get("lines", [])}

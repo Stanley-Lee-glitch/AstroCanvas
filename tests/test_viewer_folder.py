@@ -252,3 +252,54 @@ def test_viewer_html_has_ux_amendments():
         'id="kf_reset"',
     ):
         assert token in html, f"missing {token!r} in Viewer/viewer.html"
+
+
+def _volume_output(out, files):
+    """An output folder with one snapshot of a volume: {file name: (grids, level or None)}."""
+    lo, hi = np.inf, -np.inf
+    for name, (grids, level) in files.items():
+        lo = min([lo] + [float(g[0].min()) for g in grids.values()]); hi = max([hi] + [float(g[0].max()) for g in grids.values()])
+        dist = dict(field="density", log=True, min=lo, max=hi, percentiles={"1": lo})
+        _grid(out / name, grids, dict(distribution=dist, **({} if level is None else {"level": level})), ([-50.0] * 3, [50.0] * 3))
+    (out / "sequence.json").write_text(json.dumps(dict(
+        astrovis_sequence=2, frames=[dict(frame=0, files=list(files))], object_name="Box",
+        objects=[dict(name="Box", type="volume", kind="volume")], field_ranges={"Box": {"density": [lo, hi]}})))
+
+
+def test_the_data_box_is_not_the_drawn_cube(tmp_path):
+    """A grid coarser than the page's cube, or not a cube, is drawn in a wider cube: the page gets the real box."""
+    a = np.random.default_rng(1).uniform(0, 3, (8, 4, 4)).astype(np.float32)
+    _volume_output(tmp_path / "Output", {"Box/Box_0000.vdb": ({"density": (a, [-50.0, -25.0, -25.0], 12.5, {})}, 0)})
+    mv.build(tmp_path / "Output", tmp_path / "viewer", res=16)
+    data = json.loads((tmp_path / "viewer/data.json").read_text())
+    assert data["frames"][0]["boxes"][0][3] == 100                    # 16 cells of the grid's size
+    assert data["frames"][0]["box"] == [[-50.0, -25.0, -25.0], [50.0, 25.0, 25.0]] and data["half"] == 50
+
+
+def _block(lo, n, d):
+    x, y, z = np.meshgrid(*[l + (np.arange(n) + 0.5) * d for l in lo], indexing="ij")
+    return (x + 2 * y - z).astype(np.float32), np.array(lo, float), d
+
+
+def test_every_block_of_a_snapshot_is_shown(tmp_path):
+    """layout "blocks" writes many blocks in one file; the page used to show only the first one."""
+    from astrocanvas.backend.export.viewer import join_blocks
+    corners = [(x, y, z) for x in (-8, 0) for y in (-8, 0) for z in (-8, 0)]
+    coarse = [_block(c, 4, 2.0) for c in corners if c != (0, 0, 0)]   # the last eighth is refined
+    fine = [_block((x, y, z), 4, 1.0) for x in (0, 4) for y in (0, 4) for z in (0, 4)]
+    levels = join_blocks(fine + coarse)
+    assert [d for _, _, d in levels] == [2.0, 1.0]
+    for A, le, d in levels:
+        assert A.shape == (8, 8, 8)
+        np.testing.assert_allclose(A, _block(le, 8, d)[0], atol=1e-5)
+    # two refined corners: the cells between them come from the coarser level
+    part = join_blocks([_block(c, 4, 2.0) for c in corners] + [_block((-8, -8, -8), 4, 1.0), _block((4, 4, 4), 4, 1.0)])[1]
+    assert part[0].shape == (16, 16, 16)
+    np.testing.assert_allclose(part[0][1:-1, 1:-1, 1:-1], _block((-8, -8, -8), 16, 1.0)[0][1:-1, 1:-1, 1:-1], atol=1e-4)
+
+    grids = {f"Box_l0_b{i}": (*_block(c, 4, 2.0)[:2], 2.0, dict(field="density")) for i, c in enumerate(corners)}
+    grids = {k: (a, le.tolist(), d, kw) for k, (a, le, d, kw) in grids.items()}
+    _volume_output(tmp_path / "Output", {"Box/Box_0000.vdb": (grids, None)})
+    mv.build(tmp_path / "Output", tmp_path / "viewer", res=8)
+    f = json.loads((tmp_path / "viewer/data.json").read_text())["frames"][0]
+    assert f["boxes"] == [[0.0, 0.0, 0.0, 8.0]] and f["box"] == [[-8.0] * 3, [8.0] * 3]
