@@ -17,7 +17,7 @@ The look comes from the same settings as the Blender scripts (bands, colours, co
 than Cycles (no shadows or reflections) and the colour tone is Standard, while the example renders use AgX.
 Use the viewers to explore and tune, and Blender for final frames.
 
-Colours in the 3D view are a guide, not a measurement: glow, lighting and overlapping gas change brightness and mix
+Density bands are drawn in the colours of their legend. Still, colours in the 3D view are a guide, not a measurement: glow, lighting and overlapping gas change brightness and mix
 colours, and anything brighter than the screen allows is clipped. To read a value, turn on the slice plane (volume
 viewers with density bands) and move the cursor over it.
 To run one yourself, [download the example](Examples.md); to add one, see [Adding an example](Examples.md#adding-an-example).

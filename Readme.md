@@ -447,7 +447,8 @@ Blender part of the same `blender.json`, so a change there changes both. `html.i
 
 The page always draws with the Standard colour tone (plain sRGB), whatever `render.view_transform` says; that key is
 Blender's, and the examples set it to AgX for a more cinematic picture. An exported `blender.json` keeps Blender's
-tone, so its render has softer highlights and other colours than the page.
+tone, so its render has softer highlights and other colours than the page. Density bands are also paler
+in Blender, which uses the colour map's values as light; the page shows them as in the legend.
 
 **Export blender.json** (under **Render** on the page) saves a complete `blender.json` for what you see: the
 camera and snapshot, bands or shells with brightness, hidden ones left out, and everything else kept from the
