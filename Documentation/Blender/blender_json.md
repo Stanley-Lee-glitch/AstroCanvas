@@ -5,7 +5,7 @@ The Blender scene of each example is set by `blender.json` and built by one shar
 `blender_scene.py` is one script for every example. Run it headless from the example folder:
 
 ```bash
-blender -b --factory-startup --python ../../blender_scene.py -o "//Blender_Plot/frame_" -a -- blender.json
+blender -b --factory-startup --python ../../blender_scene.py -o "//Images/frame_" -a -- blender.json
 blender -b --factory-startup --python ../../blender_scene.py -f 20 -- blender.json --set camera.view=mid --set render.samples=16
 ```
 

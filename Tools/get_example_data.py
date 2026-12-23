@@ -10,9 +10,10 @@ from the root of your clone:
     python Tools/get_example_data.py all --viewer-only  # only the web viewers
 
 Each example is a folder Example/<Name>/ with its settings (pipeline.json, blender.json, notebook,
-.blend, run.sh), its snapshots (Data/, sometimes Output/) and its web viewer (Viewer/, stored in
-Drive as a zip, split in parts under 7 MB). Snapshots of public datasets made by other people are
-downloaded from their original site, not from Drive ("archive" in the list).
+.blend, run.sh) and four folders, the same in Drive, after a download and after a run: Data/ (snapshots),
+Output/ (backend output for Blender), Viewer/ (web page) and Images/ (pictures and renders). In Drive,
+Viewer/ and most Output/ folders hold a zip, split in parts under 7 MB. Snapshots of public datasets
+made by other people are downloaded from their original site, not from Drive ("archive" in the list).
 
 Only the Python standard library is needed. Files already in place are skipped, so an interrupted
 download can simply be run again, and a settings file you changed is never overwritten
@@ -243,7 +244,7 @@ def pack(what, name, examples, root, out_dir):
     print(f"Wrote {len(parts)} part(s) of {zpath} ({human(os.path.getsize(zpath))}):")
     for pname, size in parts:
         print(f"  {pname}  ({human(size)})")
-    print(f"\nUpload the parts to the {name} folder in Drive (subfolder {what.capitalize()}_zip_parts), share them like the")
+    print(f"\nUpload the parts to the {what.capitalize()} folder of {name} in Drive, share them like the")
     print(f"rest of the folder, and set examples.{name}.{what} in {os.path.relpath(MANIFEST, root)} to:")
     print(f'  "size": {os.path.getsize(zpath)}, "sha256": "{digest.hexdigest()}",')
     print('  "parts": [' + ", ".join(f'{{"id": "<Drive id of {p}>", "size": {n}}}' for p, n in parts) + "]")

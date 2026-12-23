@@ -50,7 +50,8 @@
     "view_transform": "AgX",
     "look": "AgX - Punchy",
     "resolution": [1920, 1080],
-    "resolution_percentage": 50
+    "resolution_percentage": 50,
+    "filepath": "Images/frame_"
   },
   "html": {
     "_help": "Only for the web page (Blender ignores it).",

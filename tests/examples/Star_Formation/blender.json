@@ -43,7 +43,7 @@
     "volume_max_steps": 1024,
     "view_transform": "AgX",
     "resolution_percentage": 50,
-    "filepath": "Blender_Plot/frame_"
+    "filepath": "Images/frame_"
   },
   "html": {
     "_help": "Only for the web page (Blender ignores it). Bands, shells and tone come from the objects above, so both draw the same.",

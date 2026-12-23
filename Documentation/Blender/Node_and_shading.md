@@ -74,7 +74,7 @@ set_camera((1.05, -1.45, 0.9), (0, 0, 0), lens=50)
 frames = setup_volume_animation("Output")
 for frame in sorted(frames):
     bpy.context.scene.frame_set(frame)
-    render_glass_bands(f"Render/Stromgren_{frame:04d}.png", tone=dict(face_keep=0.57))
+    render_glass_bands(f"Images/Stromgren_{frame:04d}.png", tone=dict(face_keep=0.57))
 ```
 
 ### ```setup_live_composite_view(objects=None, layers=None, fade=(0.42, 0.5), tone=None, live=None, viewport=True, ...) -> dict```

@@ -9,6 +9,17 @@ python Tools/get_example_data.py sedov_blast          # one example, ready to ru
 python Tools/get_example_data.py all --settings-only  # only the settings, notebooks and scripts of all of them
 ```
 
+Every example has the same four folders, in Drive, after a download and after a run:
+
+| Folder | Holds |
+|---|---|
+| `Data/` | the snapshots (public datasets come from their own site) |
+| `Output/` | what the backend writes for Blender |
+| `Viewer/` | the web page |
+| `Images/` | example pictures, and your Blender renders |
+
+In Drive, `Viewer/` and most `Output/` folders hold a zip; the command above unpacks it.
+
 (More options in [Getting started](Getting_started.md#4-get-example-data).) See them all running in the
 [interactive viewers](Viewers.md).
 
@@ -49,7 +60,7 @@ Every example runs the same two steps:
 ```bash
 cd Example/<name>
 astrocanvas run pipeline.json                                              # 1. backend -> Output/
-blender -b --factory-startup --python ../../blender_scene.py -a -- blender.json   # 2. render
+blender -b --factory-startup --python ../../blender_scene.py -a -- blender.json   # 2. render -> Images/
 ```
 
 For the three full examples, `bash run.sh` (`sbatch run.sh` on a cluster) does both and renders each frame as soon as the backend has
@@ -129,7 +140,7 @@ thin **bands**, one shell per ion, in a box centred and scaled to [-0.5, 0.5]:
 
 **`blender.json`** has one `glass_bands` object: each ion shell is rendered on its own and the shells
 are composited with the colours, gains and `tone` you set. `"render": "none"` (the default in the
-`.blend`) shows a live look in the viewport; `"composite"` renders the final images to `Render/`.
+`.blend`) shows a live look in the viewport; `"composite"` renders the final images to `Images/`.
 After changing only colours, `--set objects.shells.reuse_layers=true` redoes the composite in seconds.
 
 `Output/` ships precomputed, so you can render without running the backend.
@@ -172,12 +183,13 @@ copies match. `--check` only reports differences.
 ## Adding an example
 
 1. Make `Example/<Name>/` with `pipeline.json`, `blender.json` and a short `README.md`, and run it with both
-   `export.blender` and `export.viewer` enabled. Add a `preview.jpg` (640 pixels wide) to its `Viewer/`.
+   `export.blender` and `export.viewer` enabled. Add a `preview.jpg` (640 pixels wide) to its `Viewer/`
+   and at least one picture to `Images/`.
 2. Add an entry to `Tools/example_data.json`: `title`, `description` and `credit` (the text on the
    [viewers page](Viewers.md)), and the `viewer` and `output` folders. Snapshots that are published elsewhere go under
    `archive` (address, size, sha256), so they are downloaded from their own site.
 3. `python Tools/get_example_data.py --pack-viewer <name>` and `--pack-output <name>` zip the two folders and print what
-   to upload to Drive and what to write in the entry. List each settings file under `files` with `"settings": true`.
+   to upload to Drive and what to write in the entry. List each settings file and picture under `files` with `"settings": true`.
 
 The website needs nothing else: its build downloads every viewer in the list and adds it to the viewers page. The whole
 site has to stay under 1 GB, the limit of GitHub Pages.

@@ -566,7 +566,7 @@ def add_lights(lights):
 def apply_render(ctx, r):
     """Render settings. Keys: engine, device, samples, denoise, volume_bounces, max_bounces,
     transparent_max_bounces, volume_step_rate, volume_max_steps, view_transform, look, exposure (stops),
-    resolution [x, y], resolution_percentage, filepath (relative to blender.json)."""
+    resolution [x, y], resolution_percentage, filepath (relative to blender.json, default "Images/frame_")."""
     from .compat import set_volume_steps
     sc = bpy.context.scene
     if "engine" in r:
@@ -593,6 +593,8 @@ def apply_render(ctx, r):
         sc.render.resolution_percentage = int(r["resolution_percentage"])
     if "filepath" in r:
         sc.render.filepath = ctx.path(r["filepath"])
+    elif sc.render.filepath.rstrip("/\\") in ("", "/tmp"):      # Blender's own default: nobody chose a place
+        sc.render.filepath = ctx.path("Images/frame_")
 
 
 # --------------------------------------------------------------------------------------------
@@ -643,7 +645,7 @@ def render_frames(ctx):
     from .glass_bands import render_glass_bands, _visible_volume_objects
     mode = _glass_mode(ctx)
     sc = bpy.context.scene
-    render_dir = ctx.path(g.get("render_dir", "Render"))
+    render_dir = ctx.path(g.get("render_dir", "Images"))
     prefix = g.get("prefix", g["name"])
     if mode == "live":
         sc.render.image_settings.file_format = "PNG"

@@ -77,7 +77,7 @@ Every importer reads `Output/sequence.json` and each file's `.vdb.json` sidecar 
 5. Add lights, set the world, apply the render settings (GPU falls back to CPU).
 
 `render_frames(ctx)` then renders only what `glass_bands` asks for: `"live"` renders the Eevee look per
-frame, `"composite"` renders each shell and composites them into `Render/<prefix>_NNNN.png`
+frame, `"composite"` renders each shell and composites them into `Images/<prefix>_NNNN.png`
 (`reuse_layers` redoes only the composite). Other scenes are rendered by Blender's own `-f` / `-a`.
 
 ## Adding a type
