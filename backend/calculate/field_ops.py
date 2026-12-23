@@ -437,7 +437,8 @@ def crop_particles(p, box, kernel_scale=1.0, mask=None):
             return p
         return SPHParticleData(coordinates=p.coordinates, smoothing_lengths=h, masses=p.masses,
                                densities=p.densities, fields=p.fields, time=p.time, units=p.units,
-                               left_edge=p.left_edge, right_edge=p.right_edge)
+                               left_edge=p.left_edge, right_edge=p.right_edge,
+                               kernel_gamma=p.kernel_gamma)
     center = np.asarray(box.get("center", [0.0, 0.0, 0.0]), dtype=np.float64)
     half = float(box["size"]) / 2.0
     x = np.asarray(p.coordinates) - center
@@ -446,7 +447,8 @@ def crop_particles(p, box, kernel_scale=1.0, mask=None):
         keep &= np.asarray(mask, dtype=bool)
     return SPHParticleData(coordinates=x[keep], smoothing_lengths=h[keep], masses=np.asarray(p.masses)[keep],
                            densities=np.asarray(p.densities)[keep], time=p.time, units=p.units,
-                           fields=p.fields.filter(keep), left_edge=np.full(3, -half), right_edge=np.full(3, half))
+                           fields=p.fields.filter(keep), left_edge=np.full(3, -half), right_edge=np.full(3, half),
+                           kernel_gamma=p.kernel_gamma)
 
 
 def merge_surfaces(surfaces):

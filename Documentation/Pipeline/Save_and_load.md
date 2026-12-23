@@ -14,7 +14,7 @@ The HDF5 format of the `surface` and `particles` export objects: it saves/loads 
         ...
 ```
 
-- **Particles** (`SPHParticleData`): datasets `coordinates`, `masses`, `densities`, `smoothing_lengths`, `fields/*`; attrs `time`, `units` (JSON), `left_edge`, `right_edge`.
+- **Particles** (`SPHParticleData`): datasets `coordinates`, `masses`, `densities`, `smoothing_lengths`, `fields/*`; attrs `time`, `units` (JSON), `left_edge`, `right_edge`, `kernel_gamma` (files without it are read with SWIFT's value).
 - **Surface** (`SurfaceData`): datasets `vertices`, `faces`, optional `normals`, `fields/*` (per-vertex attributes).
 
 ## Main Function: Save and Load

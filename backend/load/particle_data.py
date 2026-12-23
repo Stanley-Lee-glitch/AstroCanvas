@@ -18,6 +18,24 @@ STANDARD_FIELDS = {
     "densities": ("density", "code_mass/code_length**3"),
 }
 
+# Kernel radius (where the kernel reaches zero) / smoothing length. SWIFT stores a smoothing
+# length that is shorter than the radius: 1.936492 for the Wendland-C2 kernel used here
+# (Dehnen & Aly 2012).
+SWIFT_KERNEL_GAMMA = 1.936492
+
+# yt dataset types whose smoothing length is not the kernel radius. AREPO has none on disk: yt
+# gives 2 x the cell radius, which holds only ~8 cells and makes this kernel lumpy (density 1.8x
+# too high at the cells); 1.936 x that holds ~58 and gives the density of the snapshot.
+_KERNEL_GAMMA = {"swift": SWIFT_KERNEL_GAMMA, "arepo_hdf5": SWIFT_KERNEL_GAMMA}
+
+
+def kernel_gamma_of(ds):
+    """
+    Kernel radius / smoothing length for the code that wrote the yt dataset ``ds``: 1 unless
+    listed above, because GADGET, GIZMO, Tipsy, ... give the full radius themselves.
+    """
+    return _KERNEL_GAMMA.get(getattr(ds, "dataset_type", None), 1.0)
+
 
 def resolve_ptype(ds, ptype):
     """`ptype`, with "gas" meaning the dataset's SPH particle type (PartType0, io, ...)."""
@@ -79,6 +97,7 @@ class SPHParticleData:
     units: Dict[str, object] = field(default_factory=dict)
     left_edge: np.ndarray = None
     right_edge: np.ndarray = None
+    kernel_gamma: float = SWIFT_KERNEL_GAMMA    # kernel radius / smoothing length (see kernel_gamma_of)
 
     @property
     def N(self) -> int:
@@ -124,7 +143,8 @@ class SPHParticleData:
             time=self.time,
             units=self.units,
             left_edge=self.left_edge,
-            right_edge=self.right_edge
+            right_edge=self.right_edge,
+            kernel_gamma=self.kernel_gamma
         )
     
     
@@ -267,5 +287,6 @@ def load_particles(ds,
         time=ds.current_time.v, 
         units=unit_dict,
         left_edge=left_edge,
-        right_edge=right_edge
+        right_edge=right_edge,
+        kernel_gamma=kernel_gamma_of(ds)
     )

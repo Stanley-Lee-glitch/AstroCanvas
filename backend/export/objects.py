@@ -285,7 +285,8 @@ class ParticlesObject:
             c = np.asarray(from_context(o["origin"], context), dtype=np.float64)
             p = SPHParticleData(coordinates=np.asarray(p.coordinates) - c, smoothing_lengths=p.smoothing_lengths,
                                 masses=p.masses, densities=p.densities, fields=p.fields, time=p.time, units=p.units,
-                                left_edge=np.asarray(p.left_edge) - c, right_edge=np.asarray(p.right_edge) - c)
+                                left_edge=np.asarray(p.left_edge) - c, right_edge=np.asarray(p.right_edge) - c,
+                                kernel_gamma=p.kernel_gamma)
         p = crop_particles(p, box_from_context(o["box"], context), o["kernel_scale"])
         if o["fields"] is not None:
             p.fields = type(p.fields)(data={f: p.fields[f] for f in o["fields"]})
@@ -297,7 +298,7 @@ class ParticlesObject:
         out = SPHParticleData(coordinates=_to_world(p.coordinates, bounds, cfg["export"]["space"]),
                               smoothing_lengths=p.smoothing_lengths, masses=p.masses, densities=p.densities,
                               fields=p.fields, time=p.time, units=p.units,
-                              left_edge=p.left_edge, right_edge=p.right_edge)
+                              left_edge=p.left_edge, right_edge=p.right_edge, kernel_gamma=p.kernel_gamma)
         path = _file_path(cfg, name, frame)
         _save_object(path, name, out)
         return {"files": [path], "facts": {"count": int(p.N)}}
