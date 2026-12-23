@@ -1130,11 +1130,12 @@ function drawLines(w, h){
 
 // ---------- band emission table (FS_AMR emit) + slice colormap LUT ----------
 const lutTex = GLASS ? null : gl.createTexture(), cmapTex = GLASS ? null : gl.createTexture(); let lutKey = '';
+// ^2.2: the shader ends with ^(1/2.2), so a band on its own has the hue of its legend swatch
 function bandLUT(){
   const B = META.bands, wd = val('width'), sh = val('shift'), sp = val('spacing'), sl = val('slope');
   const eff = effectiveLevels(), c0 = eff.length ? Math.min(...eff) : 0;
   const key = [on.join(), $('cmap')?.value, wd, sh, sp, sl, baseCenters.join(',')].join('|'); if (key === lutKey) return; lutKey = key;
-  const bands = []; eff.forEach((c, i) => { if (on[i]) bands.push([c, bandColour(c), B.base * 10**(sl*(c - c0))]); });
+  const bands = []; eff.forEach((c, i) => { if (on[i]) bands.push([c, bandColour(c).map(v => v**2.2), B.base * 10**(sl*(c - c0))]); });
   const d = new Float32Array(LUTN*4);
   for (let k = 0; k < LUTN; k++){ const v = META.lo + (META.hi - META.lo)*k/(LUTN - 1);
     for (const [c, col, amp] of bands){ const x = (v - c)/wd; if (x*x > 80) continue; const e = amp*Math.exp(-0.5*x*x);
