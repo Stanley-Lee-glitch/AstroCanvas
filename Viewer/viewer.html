@@ -1827,23 +1827,30 @@ function viewProj(b, aspect, tanf){ const near = Math.max(0.01, cam.dist*0.01), 
 // ---------- data ----------
 const N = META.N, F = META.frames;
 const b64 = (s, T) => { const b = Uint8Array.from(atob(s), c => c.charCodeAt(0)); return new T(b.buffer); };
-async function decodePart(src){
-  const r = await IO.fetch(src); if (!r.ok) throw new Error(src + ' HTTP ' + r.status); const blob = await r.blob();
+// Two stages. The files of every snapshot are downloaded and kept as they are (compressed, ~1 MB each); decoded volumes
+// are large (3 N^3 bytes, 21 MB at N = 192), so only those around the shown snapshot are kept, within DECODED_MB.
+const DECODED_MB = 600, KEEP = Math.min(F.length, Math.max(6, Math.floor(DECODED_MB * 1e6 / (3*N*N*N))));
+function download(i){
+  const f = F[i];
+  return f.files ||= Promise.all([...f.parts.map(async src => { const r = await IO.fetch(src); if (!r.ok) throw new Error(src + ' HTTP ' + r.status); return r.blob(); }),
+    f.mesh.startsWith('{') ? JSON.parse(f.mesh) : IO.json(f.mesh)])
+    .then(files => { f.got = true; nReady++; return files; }, e => { f.files = null; f.failed = true; throw e; }); }
+async function decodePart(blob){
   const bmp = await createImageBitmap(blob, {colorSpaceConversion: 'none', premultiplyAlpha: 'none'});
   const c = new OffscreenCanvas(bmp.width, bmp.height), x = c.getContext('2d', {willReadFrequently: true});
-  x.drawImage(bmp, 0, 0); return x.getImageData(0, 0, bmp.width, bmp.height); }
-async function loadFrame(i){
-  const f = F[i]; if (f.ready) return f.ready;
-  return f.ready = (async () => {
-    const NN = N*N, planar = new Uint8Array(f.planes*NN), C = f.cols;
-    (await Promise.all(f.parts.map(decodePart))).forEach((im, j) => { const d = im.data, W = im.width;
-      for (let s = 0; s < f.per && j*f.per + s < f.planes; s++){ const ox = (s % C)*N, oy = (s / C | 0)*N, base = (j*f.per + s)*NN;
-        for (let y = 0; y < N; y++){ let q = ((oy + y)*W + ox)*4, o = base + y*N; for (let xx = 0; xx < N; xx++, q += 4) planar[o + xx] = d[q]; } } });
-    const rg = new Uint8Array(N*NN*3); for (let c = 0; c < 3; c++){ const src = planar.subarray(c*N*NN); for (let k = 0; k < N*NN; k++) rg[k*3 + c] = src[k]; }
-    const m = f.mesh.startsWith('{') ? JSON.parse(f.mesh) : await IO.json(f.mesh);
+  x.drawImage(bmp, 0, 0); bmp.close(); return x.getImageData(0, 0, c.width, c.height); }
+function loadFrame(i){
+  const f = F[i];
+  return f.ready ||= (async () => {
+    const files = await download(i), m = files[files.length - 1], NN = N*N, C = f.cols, rg = new Uint8Array(3*N*NN);
+    for (let j = 0; j < f.parts.length; j++){               // one image at a time, so the page stays responsive
+      const im = await decodePart(files[j]), d = new Uint32Array(im.data.buffer), W = im.width;
+      for (let s = 0; s < f.per && j*f.per + s < f.planes; s++){ const p = j*f.per + s, ox = (s % C)*N, oy = (s / C | 0)*N;
+        let o = (p % N)*NN*3 + (p / N | 0);                 // planes: N of channel 0, then N of channel 1, then N of channel 2
+        for (let y = 0; y < N; y++){ let q = (oy + y)*W + ox; for (let xx = 0; xx < N; xx++, q++, o += 3) rg[o] = d[q] & 255; } } }
     return {rg, m: {v: b64(m.v, Float32Array), n: b64(m.n, Int8Array), t: b64(m.t, Float32Array), mt: b64(m.m, Float32Array),
       f: b64(m.f, m.big ? Uint32Array : Uint16Array), big: m.big, nf: m.nf, pts: b64(m.pts, Float32Array), pt: b64(m.pt, Float32Array), np: m.np}};
-  })(); }
+  })().catch(e => { f.ready = null; f.failed = true; throw e; }); }
 const volTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_3D, volTex);
 for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D, p, gl.LINEAR);
 for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, p, gl.CLAMP_TO_EDGE);
@@ -1856,7 +1863,7 @@ async function show(i){
   want = i; $('tslider').value = i; $('tlabel').textContent = F[i].label;
   $('load') && ($('load').textContent = 'Loading ' + F[i].label + '…');
   prefetch(i);
-  const d = await loadFrame(i); if (want !== i || cur === i) return; cur = i;
+  const d = await loadFrame(i); if (want !== i || cur === i) return; cur = i; $('tslider').dataset.shown = i;
   gl.bindTexture(gl.TEXTURE_3D, volTex); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGB8, N, N, N, 0, gl.RGB, gl.UNSIGNED_BYTE, d.rg);
   bufs.forEach(b => gl.deleteBuffer(b)); bufs = [];
@@ -1869,12 +1876,17 @@ async function show(i){
   bb = {lo, size: hi.map((h,k) => Math.max(1e-3, h - lo[k]))};
   geo = m; req();
 }
-// background download: nearest snapshots first, a few at a time; counts what is ready
-let inflight = 0, nReady = 0;
+// background work, nearest snapshots first: decode the ones to come (a few behind too, wrapping round as Play does) and drop
+// the others, then download the rest; counts what is downloaded. A failed snapshot is only tried again when it is shown
+let inflight = 0, nReady = 0, decoding = false;
 function prefetch(c){
-  const order = F.map((_, k) => k).filter(k => !F[k].ready).sort((a, b) => Math.abs(a - c) - Math.abs(b - c) || b - a);
+  const n = F.length, back = KEEP < n ? Math.min(3, KEEP >> 2) : 0, near = Array.from({length: KEEP}, (_, k) => (c - back + k + n) % n);
+  if (KEEP < n){ const keep = new Set(near); F.forEach((f, k) => { if (f.ready && !keep.has(k)) f.ready = null; }); }
+  const next = near.slice(back).concat(near.slice(0, back)).find(k => F[k].got && !F[k].ready && !F[k].failed);
+  if (!decoding && next !== undefined){ decoding = true; loadFrame(next).catch(() => {}).finally(() => { decoding = false; prefetch(want < 0 ? c : want); }); }
+  const order = F.map((_, k) => k).filter(k => !F[k].files && !F[k].failed).sort((a, b) => Math.abs(a - c) - Math.abs(b - c) || b - a);
   while (inflight < 3 && order.length){ const k = order.shift(); inflight++;
-    loadFrame(k).then(() => { nReady++; $('tload').textContent = nReady < F.length ? `${nReady}/${F.length} loaded` : 'all loaded'; })
+    download(k).then(() => { $('tload').textContent = nReady < n ? `${nReady}/${n} loaded` : 'all loaded'; }, () => {})
       .finally(() => { inflight--; prefetch(want < 0 ? c : want); }); } }
 $('time').innerHTML = `<button id="tplay" aria-label="Play">▶ Play</button><input id="tslider" type="range" min="0" max="${F.length-1}" step="1" value="0" aria-label="Snapshot"><span id="tlabel"></span><span id="tload"></span>`;
 $('tslider').addEventListener('input', e => show(+e.target.value));

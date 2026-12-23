@@ -7,7 +7,7 @@
 //          -c:v libx264 -preset slow -crf 26 -movflags +faststart -an out.mp4
 //
 // mode:   stromgren  one full turn around the shells (240 frames)
-//         impact     every snapshot, 5 frames each, with a slow orbit (30 x 5 + 30 frames)
+//         impact     every snapshot, 5 frames each, with a slow orbit and a hold on the last one (30 frames)
 //         star       all snapshots blended in steps of 1/8, Auto camera on (225 frames); [first last]
 //                    picks a frame range, so several processes can share the work (software WebGL is slow)
 // width:  canvas width in pixels (default 1280; height is 16:9)
@@ -47,7 +47,8 @@ fs.mkdirSync(out, {recursive: true});
     const nF = await p.evaluate(() => +document.getElementById('tslider').max + 1);
     await p.mouse.move(cx, cy); await p.mouse.down();
     for (let i = 0; i < nF; i++){
-      await slider('tslider', i); await p.waitForTimeout(250);
+      await slider('tslider', i);
+      await p.waitForFunction(i => document.getElementById('tslider').dataset.shown === String(i), i, {timeout: 60000});   // decoded on demand
       for (let k = 0; k < 5; k++){ await shot(); await drag(1.2); }
     }
     for (let k = 0; k < 30; k++){ await shot(); await drag(1.2); }   // hold the last snapshot
