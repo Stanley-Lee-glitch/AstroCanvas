@@ -135,9 +135,9 @@ hierarchy = load_volume(ds, fields=["density"], region=box)
 1. **`"blocks"`** — reads blocks straight from `ds.index.grids`, one `GridBlock` per simulation
    block. Used by `"auto"` when `analyze_grid_structure` finds no overlapping grids.
 2. **`"levels"`** — one complete uniform grid per refinement level (`block_id` = level). Used by
-   `"auto"` when grids overlap (e.g. Athena++ outputs written with ghost zones).
-   - Each level's box is the bounding box of all its blocks, trimmed by the ghost cells that stick
-     out of the domain, and filled with `ds.covering_grid` at that level's resolution.
+   `"auto"` when grids overlap (e.g. Enzo and FLASH, which keep coarse grids under refined ones).
+   - Each level's box is the bounding box of all its blocks, filled with `ds.covering_grid` at that
+     level's resolution.
    - Cells that only a finer level covers are filled with the average of the finer cells
      (`field_ops.fill_from_finer`), finest level first, so every level grid is complete.
    - In Blender, `amr_level_band_material` blends each level into the next finer one with a smooth
@@ -150,6 +150,10 @@ hierarchy = load_volume(ds, fields=["density"], region=box)
 `write_volume` writes a `"levels"` hierarchy as `<stream>_level_<L>.vdb`; each
 sidecar's `extra` holds `level`, `coarsest`, `child_bounds` (the next finer box) and `core` (densest
 gas, `field_ops.find_core`), all in world units.
+
+Athena++ files written with ghost zones (copies of the neighbouring cells around every block) are
+read without them (`backend/load/athena_ghosts.py`), so their blocks do not overlap and every cell
+keeps the simulation's own value.
 
 ## Accessing the Data
 
