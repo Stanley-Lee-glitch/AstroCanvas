@@ -101,7 +101,7 @@ The full multi-level AMR volume.
 | Attribute | Type | Meaning |
 |---|---|---|
 | `unit` | `dict` | Length/mass/time units |
-| `field_units` | `dict` | Per-field units |
+| `field_units` | `dict` | Unit of each field's values as loaded: yt's code units (e.g. `code_mass/code_length**3`), `"derived"` for a callable |
 | `levels` | `dict[int, GridLevel]` | All levels, keyed by level index |
 | `layout` | `str` | `"blocks"` or `"levels"` (see below) |
 

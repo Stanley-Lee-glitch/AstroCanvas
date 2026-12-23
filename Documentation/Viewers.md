@@ -49,4 +49,4 @@ Volume viewers include a **Slice & Probe** section in the side panel. Enable **S
 `X`, `Y`, or `Z` plane through the finest available AMR level (or uniform grid) using the active colour map, with
 controls for slice position, opacity, and **Slice only** (to hide the 3D volume). Moving the cursor or clicking over
 the active slice displays a live readout of the 3D world coordinates `(x, y, z)`, AMR level, and physical field value
-(showing both `log10` and `10^v` when the field is stored in log space, plus its physical units from the sidecar).
+(showing both `log10` and `10^v` when the field is stored in log space, plus the unit of the values from the sidecar, usually the simulation's code units).
