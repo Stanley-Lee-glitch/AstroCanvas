@@ -7,7 +7,7 @@ SPH kernel and scatter implementation adapted from swiftsimio
 import os
 import numpy as np
 from numba import jit, prange, get_num_threads
-from ..load.particle_data import SPHParticleData
+from ..load.particle_data import SPHParticleData, SWIFT_KERNEL_GAMMA
 from ..load.volume_data import GridBlock
 from typing import Union, List
 
@@ -19,8 +19,9 @@ logger = logging.getLogger("astrocanvas")
 # Numba/OpenMP threadpool deadlocks after fork().
 _INIT_PID = os.getpid()
 
-# Taken from Dehnen & Aly 2012
-kernel_gamma = 1.936492
+# scatter() takes smoothing lengths as SWIFT defines them: kernel radius = kernel_gamma * h
+# (Dehnen & Aly 2012). sph_to_grid converts those of other codes.
+kernel_gamma = SWIFT_KERNEL_GAMMA
 kernel_constant = 21.0 * 0.31830988618379067154 / 2.0
 
 
@@ -447,7 +448,8 @@ def scatter(
         Array of masses (or otherwise weights) of the particles.
 
     h : np.ndarray[np.float32]
-        Array of smoothing lengths of the particles.
+        Array of smoothing lengths of the particles, as SWIFT defines them: each
+        kernel ends at ``kernel_gamma * h``.
 
     res : int
         The number of voxels along one axis, i.e. this returns a cube
@@ -501,6 +503,8 @@ def sph_to_grid(
     intensive : True  -> field = sum m f / rho W / sum m / rho W (a kernel-weighted
                          average, for temperatures, fractions, ...)
                 False -> field = sum f W (a per-volume deposit of an extensive field)
+    Each kernel ends at particle_data.kernel_gamma * smoothing length (1.936 for SWIFT and
+    AREPO, 1 for codes that store the full radius, such as GADGET and GIZMO).
     center    : place the grid centre at the origin instead of at the domain centre.
     """
     if isinstance(fields, str):
@@ -527,7 +531,9 @@ def sph_to_grid(
     x = np.ascontiguousarray(rel[:, 0])
     y = np.ascontiguousarray(rel[:, 1])
     z = np.ascontiguousarray(rel[:, 2])
-    h = (np.asarray(particle_data.smoothing_lengths, dtype=np.float64) / side).astype(np.float32)
+    # scatter multiplies h by its own kernel_gamma: undo that for codes with another ratio
+    to_scatter = particle_data.kernel_gamma / kernel_gamma
+    h = (np.asarray(particle_data.smoothing_lengths, dtype=np.float64) * to_scatter / side).astype(np.float32)
     outside = np.any((rel < 0.0) | (rel > 1.0), axis=1).sum()
     if outside:
         logger.warning(f"  {outside} particles lie outside the domain and are only partly deposited.")

@@ -107,6 +107,7 @@ The main container, returned by `load_particles()`.
 | `time` | `float` | Snapshot time |
 | `units` | `dict` | Length/mass/time unit info |
 | `left_edge`, `right_edge` | `(3,) np.ndarray` | Domain bounds |
+| `kernel_gamma` | `float` | Kernel radius / smoothing length. `load_particles` sets 1.936492 for SWIFT, whose smoothing length is shorter than the kernel radius, 1.936492 for AREPO, where yt makes a length up from the cell volume, and 1 for every other code (GADGET, GIZMO, Tipsy, ...), where yt gives the full radius. If you build an `SPHParticleData` yourself the default is SWIFT's; pass `kernel_gamma=1` if your lengths are the full radius. |
 
 ### `SPHFields`
 Thin wrapper around `dict[str, np.ndarray]`, held by `SPHParticleData.fields`. Supports both `fields["name"]` and `fields.name` access, `in` membership checks, and `.filter(mask)` (used internally — see `SPHParticleData.filter` below).
@@ -193,7 +194,7 @@ If you want to deposit SPH particle data onto a uniform grid to use the volume p
 | `intensive` | `True` | `True` for intensive quantities (temperature, ion fractions, velocity): the SPH volume-weighted average, sum(m f / rho W) / sum(m / rho W). `False` for extensive quantities: sum(f W), a per-volume deposit. |
 | `center` | `True` | Puts the grid centre at the origin instead of at the domain centre. |
 
-`density` is always the SPH mass density, sum(m W), in the dataset's mass / length³ units. The grid is a cube of side equal to the longest side of the domain, starting at the domain's left edge, so voxels are cubes and kernels stay round; a non-cubic domain gets empty space on its short sides.
+`density` is always the SPH mass density, sum(m W), in the dataset's mass / length³ units. The grid is a cube of side equal to the longest side of the domain, starting at the domain's left edge, so voxels are cubes and kernels stay round (each kernel ends at `kernel_gamma` x its smoothing length); a non-cubic domain gets empty space on its short sides.
 
 ```python
 grid = sph_to_grid(particles, fields=["temperature"], res=256)

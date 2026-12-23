@@ -1,6 +1,6 @@
 ## Save/load SPHParticleData and SurfaceData to/from HDF5 files (volumes go to VDB: export/vdb.py).
 
-from ..load.particle_data import SPHParticleData, SPHFields
+from ..load.particle_data import SPHParticleData, SPHFields, SWIFT_KERNEL_GAMMA
 import json
 
 import numpy as np
@@ -141,6 +141,7 @@ def save(file_path, data, mode="w", compression="gzip", compression_opts=4):
                     _create_dataset(frame_group, "densities", item.densities, ds_kwargs)
                     _create_dataset(frame_group, "smoothing_lengths", item.smoothing_lengths, ds_kwargs)
                     frame_group.attrs["time"] = float(item.time)
+                    frame_group.attrs["kernel_gamma"] = float(item.kernel_gamma)
                     _dict_to_attr(frame_group, "units", item.units)
    
                     frame_group.attrs["left_edge"] = np.array(item.left_edge, dtype=np.float64)
@@ -220,7 +221,9 @@ def load(file_path, object_names=None):
                         fields=SPHFields(data=_read_fields(frame_group)),
                         units=_attr_to_dict(frame_group, "units"),
                         left_edge=np.array(frame_group.attrs["left_edge"].tolist(), dtype=np.float64),
-                        right_edge=np.array(frame_group.attrs["right_edge"].tolist(), dtype=np.float64)
+                        right_edge=np.array(frame_group.attrs["right_edge"].tolist(), dtype=np.float64),
+                        # files written before kernel_gamma was stored: the SWIFT value, as then
+                        kernel_gamma=float(frame_group.attrs.get("kernel_gamma", SWIFT_KERNEL_GAMMA))
                     )
                     frames_out.append(particle_data)
 
