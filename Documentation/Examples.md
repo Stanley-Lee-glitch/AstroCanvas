@@ -147,7 +147,8 @@ After changing only colours, `--set objects.shells.reuse_layers=true` redoes the
 
 ## Planet Impact
 
-`Example/Planet_Impact/`: a giant impact between planets, 0 to 5.8 hours.
+`Example/Planet_Impact/`: a giant impact between planets. The 300 snapshots to download cover 0 to 5.8 hours;
+the web viewer was made from the complete run, 1001 snapshots up to 19.4 hours.
 
 **`pipeline.json`** shows how far plugins go. It loads SWIFT particles, runs the
 `phase_fields` step of an example plugin (`backend/plugin/aneos_phase.py`: temperature, phase, melt and vapour fractions from ANEOS tables, downloaded into
@@ -164,7 +165,7 @@ material (`surface`) and the debris particles (`particles`).
 **`blender.json`** puts the gas in a `glow_gas` volume, the surface on a `glow_surface` mesh (rough
 dark crust, glossy glowing melt) and the debris as fragments with rocky or molten surfaces, all coloured by one `amber`
 temperature palette and lit by two suns. The web page uses the same palette, glow, densities and lights, and shows every
-10th snapshot (`export.viewer.every`).
+10th snapshot (`export.viewer.every`): 101 on the website, 30 if you run the downloaded snapshots.
 
 The plugin is explained line by line in [Plugins](Pipeline/Plugins.md#a-full-example-planet-impact).
 

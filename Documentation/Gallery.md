@@ -59,7 +59,7 @@ spray as a volume, debris as points. Cold rock is dark brown, hot melt orange, t
   <source src="../assets/gallery/planet_impact.mp4" type="video/mp4">
   Your browser cannot play this video: <a href="../assets/gallery/planet_impact.mp4">download it (MP4)</a>.
 </video>
-*Viewer: all 30 snapshots on the page with a slow orbit.*
+*Viewer: the first 5.6 hours with a slow orbit. The [web viewer](Viewers.md) goes on to 19.4 hours.*
 
 ![The impactor hits the planet and throws out a hot vapour plume](assets/gallery/planet_impact_early.jpg)
 *Viewer: first contact, the impactor smears across the planet and a vapour plume forms.*

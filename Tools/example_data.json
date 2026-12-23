@@ -153,16 +153,26 @@
     },
     "planet_impact": {
       "title": "Planet Impact",
-      "description": "A giant impact between two planets, from SWIFT, 0 to 5.8 hours. Molten and solid surface, vapour, spray and debris, coloured by temperature.",
+      "description": "A giant impact between two planets, from SWIFT, 0 to 19.4 hours (101 of 1001 snapshots). Molten and solid surface, vapour, spray and debris, coloured by temperature.",
       "viewer": {
         "path": "Example/Planet_Impact/Viewer",
         "unzip_to": "Example/Planet_Impact",
-        "size": 18580441,
-        "sha256": "f86633b5e523bf88932564c2bc1443a669677ff67afd98e9163ac6a2ecaf3ce0",
+        "size": 84072885,
+        "sha256": "c563164068d1b20bd24ea3088b4920eb1385aff5d0cf20b02fa4f6a15fe03315",
         "parts": [
-          {"id": "1M9fYsf1rDZj8lfFV7-cxSAmxY61wBAId", "size": 6800000},
-          {"id": "1Zc8sYw--0jvlJ1ZLqHCXvNt-YsdfFQzw", "size": 6800000},
-          {"id": "1v2kvwynfltqGDxDhI4cMk4Fsy87JN_uK", "size": 4980441}
+          {"id": "1Rw78yhGx38x_vlrfXB6pm2EmehMbaaSY", "size": 6800000},
+          {"id": "1nzFEXW2WfR-z-Dsro4r6dzMmNVeMzYQv", "size": 6800000},
+          {"id": "1kgdL79uFtGcOWO4Vb6Bgt87KqR6XCdZS", "size": 6800000},
+          {"id": "1JN7XpP5gfPsZbIbZ2g7qpMVYjGEVoVxg", "size": 6800000},
+          {"id": "1nqKsvX19d1DETQCYzsWFp90q2VO6PR0s", "size": 6800000},
+          {"id": "13PvPS9Z32YtJObPJFAhNTzRf-Ho-uChX", "size": 6800000},
+          {"id": "1voJG7JOr7wUREOkJOW2cOYaF5_HYYAd4", "size": 6800000},
+          {"id": "1H2U2YzjYulrnr23Jpriex9yUYJ3fSDWS", "size": 6800000},
+          {"id": "1v1P3SP6zoPO-GYyNKxp81t33DyZ9bZSo", "size": 6800000},
+          {"id": "1GjKuZMOmImUSBEGkzq78TlmGErvUHD2k", "size": 6800000},
+          {"id": "1sN83eGAHijonUpfjv7GVBD-PvAlKLGti", "size": 6800000},
+          {"id": "1QT32qDkhTa6gppQmTdEZZo5B_pKEHBHa", "size": 6800000},
+          {"id": "1RWkJ-MENj3IKPQ65qRnfGXIEfwFmBY-o", "size": 2472885}
         ]
       },
       "files": [
