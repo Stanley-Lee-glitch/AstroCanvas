@@ -80,3 +80,15 @@ def test_docs_have_the_marker_and_the_list_is_complete():
         settings = {f["path"][len(folder):] for f in ex["files"] if f.get("settings")}
         assert {"pipeline.json", "blender.json"} <= settings, name
         assert bool(ex.get("archive")) == bool(ex.get("credit")), name      # other people's data: say whose
+        # the same four folders in Drive, after a download and after a run
+        assert any(p.startswith("Data/") for p in settings) or ex.get("archive") or any("/Data/" in p for p in paths), name
+        assert ex["viewer"]["path"] == folder + "Viewer", name
+        assert (ex.get("output") or {}).get("path") == folder + "Output" or any(p.startswith(folder + "Output/") for p in paths), name
+        assert any(p.startswith("Images/") for p in settings), name
+
+
+def test_example_renders_go_to_images():
+    for name, key in (("Star_Formation", "filepath"), ("Planet_Impact", "filepath"), ("Stromgren_Ionization_Front", "render_dir")):
+        cfg = json.loads((ROOT / "tests" / "examples" / name / "blender.json").read_text(encoding="utf-8"))
+        where = cfg["render"].get(key) if key == "filepath" else cfg["objects"]["shells"][key]
+        assert where in ("Images", "Images/frame_"), name

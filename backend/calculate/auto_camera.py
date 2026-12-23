@@ -22,7 +22,6 @@ as "auto_camera"; the web page and Blender follow it unless blender.json sets th
 import math
 
 import numpy as np
-from scipy.ndimage import gaussian_filter
 
 N = 64                 # samples across a view
 SHRINK = 0.75          # radius ratio of neighbouring rungs
@@ -84,6 +83,7 @@ class _Sampler:
 
 def view_detail(rho):
     """Detail of a sphere of values (N^3, nan outside the data): see the module docstring."""
+    from scipy.ndimage import gaussian_filter      # here, not at the top: Blender reads the camera from this file and has no scipy
     ok = _ball & np.isfinite(rho)
     v = np.where(ok, np.maximum(np.nan_to_num(rho), 0.0), 0.0)
     scores = []

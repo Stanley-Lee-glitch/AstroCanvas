@@ -74,11 +74,11 @@
         {"path": "Example/Star_Formation/Images/bfield_tracked_viewer_cloud.jpg", "id": "1JGV8MYbTp79gWtRo9rLKpGQGvH7dek9I", "size": 75653, "settings": true},
         {"path": "Example/Star_Formation/Images/bfield_tracked_viewer_disk.jpg", "id": "1VRPHAwzDoqj4MU6H-OWEsYwqtNl3XoJL", "size": 116254, "settings": true},
         {"path": "Example/Star_Formation/Images/star_formation_frames.png", "id": "12C7YWm76H8QzhKVhqmg1i7N6m6TZ-zYS", "size": 752770, "settings": true},
-        {"path": "Example/Star_Formation/Star_Formation.blend", "id": "1PQRSL0KL5_fTPlFs7u0WXEqTQ-LilsGJ", "size": 80155, "settings": true},
-        {"path": "Example/Star_Formation/Star_Formation.ipynb", "id": "188CCNnOXXlyEsqdd2azGoEZJsYGChboM", "size": 27720, "settings": true},
-        {"path": "Example/Star_Formation/blender.json", "id": "1vR9KJspB1G7bgi6_x26LW2kvDB1Xa-LT", "size": 3052, "settings": true},
+        {"path": "Example/Star_Formation/Star_Formation.blend", "id": "1VYbnfK1wZblEaLfvNTfPxh1vzGbiWtPV", "size": 85491, "settings": true},
+        {"path": "Example/Star_Formation/Star_Formation.ipynb", "id": "13MH3TafgUOZo_V-gFXKrY0gnIBrOgZ4X", "size": 27690, "settings": true},
+        {"path": "Example/Star_Formation/blender.json", "id": "1MK5h3pwDMeYjGoZcmVkLS26WGqa4OVl1", "size": 3046, "settings": true},
         {"path": "Example/Star_Formation/pipeline.json", "id": "1Q9IHQqphNYbdBcYeZvotUKHvJaVJ4JrY", "size": 2421, "settings": true},
-        {"path": "Example/Star_Formation/run.sh", "id": "1Cikr1xbbW55Ygd-eiPu1T09zIWJDPUKh", "size": 3955, "settings": true},
+        {"path": "Example/Star_Formation/run.sh", "id": "1Hm6dY8H1qwR1Tjls2Jiux2sPiLHWbJUj", "size": 3907, "settings": true},
         {"path": "Example/Star_Formation/Data/DiskForm.hydro.00000.athdf", "id": "1F79l3dfDauTr1c9VFijG4hidmG3iCphR", "size": 222628946},
         {"path": "Example/Star_Formation/Data/DiskForm.hydro.00005.athdf", "id": "1Ter-MUUQqkvI1TlfyiNrADosqFTFaCZF", "size": 111807087},
         {"path": "Example/Star_Formation/Data/DiskForm.hydro.00010.athdf", "id": "13cR8Q3e4Didfo1m6rRzeMWpmwBJqNXIQ", "size": 111905719},
@@ -139,14 +139,14 @@
       },
       "files": [
         {"path": "Example/Stromgren_Ionization_Front/Data/README.md", "id": "1_HW3hAA9zjryj6lZ-H_8R9C65mHkb3vh", "size": 500, "settings": true},
-        {"path": "Example/Stromgren_Ionization_Front/Images/stromgren_0000.png", "id": "1NUEdncj61tCUUnf-KBGZFfrHFOeh59yk", "size": 368771, "settings": true},
+        {"path": "Example/Stromgren_Ionization_Front/Images/stromgren_example.png", "id": "1NUEdncj61tCUUnf-KBGZFfrHFOeh59yk", "size": 368771, "settings": true},
         {"path": "Example/Stromgren_Ionization_Front/Output/Stromgren/Stromgren_0000.vdb.json", "id": "1J24_ea2BbDcLGSXdMIsk908zQNrQVyIp", "size": 5279, "settings": true},
         {"path": "Example/Stromgren_Ionization_Front/Output/sequence.json", "id": "1niaW2M8Q6n5QnFCdSPDMmHH-vqUhJEds", "size": 4831, "settings": true},
-        {"path": "Example/Stromgren_Ionization_Front/Stromgren_Ionization_Front.blend", "id": "1Pn2vkYZCvRMkt0l2vmySjlma_BjOO2p8", "size": 80890, "settings": true},
-        {"path": "Example/Stromgren_Ionization_Front/Stromgren_Ionization_Front.ipynb", "id": "10V9IwvnjD9SFhNfTRbQMwuv0KsPz2Be9", "size": 28227, "settings": true},
-        {"path": "Example/Stromgren_Ionization_Front/blender.json", "id": "1m2z7NgLYtKTRxeg6ojnZzpRVfiL1SVjW", "size": 3583, "settings": true},
+        {"path": "Example/Stromgren_Ionization_Front/Stromgren_Ionization_Front.blend", "id": "14OqMf8h1v3t8XS5Bp4FS37k1Kq4TBdup", "size": 86164, "settings": true},
+        {"path": "Example/Stromgren_Ionization_Front/Stromgren_Ionization_Front.ipynb", "id": "1rXiu3zniSvwYjX208EIg6JfVWSuFX8pt", "size": 28230, "settings": true},
+        {"path": "Example/Stromgren_Ionization_Front/blender.json", "id": "1sFhHZYokI4OBrXBOtK92FCDa0446cqrh", "size": 3583, "settings": true},
         {"path": "Example/Stromgren_Ionization_Front/pipeline.json", "id": "1FpUrhBwgvtV7CYYoomZcO0t1j8L0V6kN", "size": 2377, "settings": true},
-        {"path": "Example/Stromgren_Ionization_Front/run.sh", "id": "1HQmH0G8jXkcsbfFx7FZLW6sQaxtDXret", "size": 3380, "settings": true},
+        {"path": "Example/Stromgren_Ionization_Front/run.sh", "id": "1Nxn6tnmPviNGC5N_Eo9XeiiWJj3iDkSD", "size": 3380, "settings": true},
         {"path": "Example/Stromgren_Ionization_Front/Output/Stromgren/Stromgren_0000.vdb", "id": "1iMRM7LBsIbOmlw5PEnh7EYuHIKQLl07u", "size": 60201079},
         {"path": "Example/Stromgren_Ionization_Front/Data/output_7bin_HHeZdust_real_0060.hdf5", "id": "1D63KXhjEpS4lA1Fix500AKJur574HmzP", "size": 27693266}
       ]
@@ -167,12 +167,13 @@
       },
       "files": [
         {"path": "Example/Planet_Impact/Data/demo_impact_n50.xmf", "id": "1tf4phYp9CpgsD-7fpwwhOV0MU8NLBSOe", "size": 996337, "settings": true},
-        {"path": "Example/Planet_Impact/Planet_Impact.blend", "id": "183cB8TcinBlUoy3amShYgcjU3brjqTPH", "size": 80926, "settings": true},
-        {"path": "Example/Planet_Impact/Planet_Impact.ipynb", "id": "1XFgyS5KYoG9Bs5Dkr3Ry5CcHyRFAAnWX", "size": 17360, "settings": true},
-        {"path": "Example/Planet_Impact/blender.json", "id": "1v3US42fYfhOGO1lm8nu9nE8VOAx4BD3-", "size": 4171, "settings": true},
+        {"path": "Example/Planet_Impact/Images/planet_impact_example.png", "id": "1n-f8diuL6XdxCFcnLQqb97rcNYCgm0fy", "size": 451353, "settings": true},
+        {"path": "Example/Planet_Impact/Planet_Impact.blend", "id": "1xYL6RWMXy-0XbE6eoV2zULkrpadGFQbu", "size": 86108, "settings": true},
+        {"path": "Example/Planet_Impact/Planet_Impact.ipynb", "id": "1EI2Mvg8b8AR50LaM4NzySbsN9J1qafmj", "size": 17348, "settings": true},
+        {"path": "Example/Planet_Impact/blender.json", "id": "1HOkhswDt65YrulTLvcyb3kuBEibomIul", "size": 4204, "settings": true},
         {"path": "Example/Planet_Impact/pipeline.json", "id": "1cfSgh3r2b5VbCD-z6EmTVUeoM9DqG7aM", "size": 3027, "settings": true},
         {"path": "Example/Planet_Impact/planet_impact.py", "id": "1n6X6tRxcw7yl746C_k_iv02HN9gJerJU", "size": 5022, "settings": true},
-        {"path": "Example/Planet_Impact/run.sh", "id": "1m7knieXEkAnc8sbCkIt6KP_qE95GLLjr", "size": 3963, "settings": true},
+        {"path": "Example/Planet_Impact/run.sh", "id": "1wwIOhK7PkB37hJ7FlbIWvRgB9aYEIsGw", "size": 3915, "settings": true},
         {"path": "Example/Planet_Impact/Data/demo_impact_n50_0000.hdf5", "id": "1hYm5_n1H9ZuvpHrXDwJrng7TZ2DFYbxm", "size": 12892623},
         {"path": "Example/Planet_Impact/Data/demo_impact_n50_0001.hdf5", "id": "1DlPpyoowbsqUrQiAYP7u7uGCCOANqUzD", "size": 12892646},
         {"path": "Example/Planet_Impact/Data/demo_impact_n50_0002.hdf5", "id": "1b6f45ZAWiB4qLQMPL7zj5whV4mvGmR1K", "size": 12892588},
@@ -520,9 +521,10 @@
         ]
       },
       "files": [
-        {"path": "Example/Cosmology/README.md", "id": "1hGYzaRr-KW_818YTTglWqzwqifRabLqn", "size": 1295, "settings": true},
+        {"path": "Example/Cosmology/README.md", "id": "1DtO6ODaZzdykS0LcEhBNxoSfFYqNxhLQ", "size": 1370, "settings": true},
+        {"path": "Example/Cosmology/Images/preview.jpg", "id": "1U95wBODQ0pJfuvTgX6900xZGevZSfQL8", "size": 17693, "settings": true},
         {"path": "Example/Cosmology/pipeline.json", "id": "1331bZbz9X2YL4NBmqv7tQ-g8Yiko2YqI", "size": 951, "settings": true},
-        {"path": "Example/Cosmology/blender.json", "id": "1XOodby0kqxx4iww6jZkc5GBYS0AiSYHI", "size": 927, "settings": true},
+        {"path": "Example/Cosmology/blender.json", "id": "1gRHFYMoqQa_NOauivJSXN79puzpEwFsS", "size": 921, "settings": true},
         {"path": "Example/Cosmology/Data/README.md", "id": "1DUvPXw8iSn7ivA1EC4hQSKCiiYcANjEK", "size": 336, "settings": true}
       ]
     },
@@ -559,9 +561,10 @@
         ]
       },
       "files": [
-        {"path": "Example/Isolated_Galaxy/README.md", "id": "1CkRMK20KkGmGctLd4fl8VBOX0kYMWsVW", "size": 1259, "settings": true},
+        {"path": "Example/Isolated_Galaxy/README.md", "id": "1ujLb3B9KI7F1d17Hwh8EmoYidSW5NHY-", "size": 1334, "settings": true},
+        {"path": "Example/Isolated_Galaxy/Images/preview.jpg", "id": "1oS9U8Mc0-RSuaiIOQyEK0dQkJP_dOm5g", "size": 15871, "settings": true},
         {"path": "Example/Isolated_Galaxy/pipeline.json", "id": "1qY7P-jveWkROzXsy564PD_i6ZpdSichZ", "size": 820, "settings": true},
-        {"path": "Example/Isolated_Galaxy/blender.json", "id": "1oCLjWgFc1_USHbrQ7BV6RcTrgT7qvWDD", "size": 1038, "settings": true},
+        {"path": "Example/Isolated_Galaxy/blender.json", "id": "1yLVdLOTImQDBuNYs0umduf3gRcsYXeZI", "size": 1032, "settings": true},
         {"path": "Example/Isolated_Galaxy/Data/README.md", "id": "1G2gEA9ePPWoyGuUS7BN9bkaCKgHvzB24", "size": 332, "settings": true}
       ]
     },
@@ -596,9 +599,10 @@
         ]
       },
       "files": [
-        {"path": "Example/Gas_Sloshing/README.md", "id": "15WlGBHyCEYoBeYGbNRCkeCP8MeQa2Jw7", "size": 1299, "settings": true},
+        {"path": "Example/Gas_Sloshing/README.md", "id": "1RdTyB-XYYL89e-aWVRSKhO5t9oshsZwg", "size": 1374, "settings": true},
+        {"path": "Example/Gas_Sloshing/Images/preview.jpg", "id": "155CmadlebP5Uco6QRUq9TWlWE0IW0CXH", "size": 13658, "settings": true},
         {"path": "Example/Gas_Sloshing/pipeline.json", "id": "1ZgTcNqFrh3IgqGSpogG3wx8ITZFfPqFr", "size": 848, "settings": true},
-        {"path": "Example/Gas_Sloshing/blender.json", "id": "1QPfYhEt0dxPSAWBf10uIv0FmZptDXYwi", "size": 931, "settings": true},
+        {"path": "Example/Gas_Sloshing/blender.json", "id": "1osZ45BfX2q2GyGGveZT5mIQrRGFCtlOg", "size": 925, "settings": true},
         {"path": "Example/Gas_Sloshing/Data/README.md", "id": "1ybGAanjKjzxVGDPRtdAawxzaYds23FmV", "size": 336, "settings": true}
       ]
     },
@@ -633,9 +637,10 @@
         ]
       },
       "files": [
-        {"path": "Example/Two_Spheres/README.md", "id": "1UxmjNilA_V8Z9jgxh5yRc52fICdNaaZI", "size": 1282, "settings": true},
+        {"path": "Example/Two_Spheres/README.md", "id": "1Gnp_PGsTs_YMYQ0flhEsfjAjCSOK0BGk", "size": 1357, "settings": true},
+        {"path": "Example/Two_Spheres/Images/preview.jpg", "id": "1LWSjleXRIf7r4v0Ak14xTUD6E5rIOfqP", "size": 8389, "settings": true},
         {"path": "Example/Two_Spheres/pipeline.json", "id": "10axzeuYAxNIVkfI7XtljuhtOPbczcFBi", "size": 811, "settings": true},
-        {"path": "Example/Two_Spheres/blender.json", "id": "1aNHLmngyVxfhK39-oFkCmLgOvdPRQVWL", "size": 905, "settings": true},
+        {"path": "Example/Two_Spheres/blender.json", "id": "1KN_51e4QIEqeQQCOXEujcvnEmgSXLZKt", "size": 899, "settings": true},
         {"path": "Example/Two_Spheres/Data/README.md", "id": "15VptJiUC41IGugHMct1wLhILXtOC1QGl", "size": 346, "settings": true}
       ]
     },
@@ -670,9 +675,10 @@
         ]
       },
       "files": [
-        {"path": "Example/Turbulent_Box/README.md", "id": "1eeos2N2VkJOr4-wRCiE3FApcxVt75hNz", "size": 1262, "settings": true},
+        {"path": "Example/Turbulent_Box/README.md", "id": "1txKd8pT_UID8UhZMbHd68-Ww1gopTH-t", "size": 1337, "settings": true},
+        {"path": "Example/Turbulent_Box/Images/preview.jpg", "id": "1GvnGqaoSJZFm3lwGnfgxd1SdJxoaCI6X", "size": 22512, "settings": true},
         {"path": "Example/Turbulent_Box/pipeline.json", "id": "1OcU-iBAdktFB4faEteQjeKivlR_vts9g", "size": 799, "settings": true},
-        {"path": "Example/Turbulent_Box/blender.json", "id": "1Wfd62WZkIIeFTkTpgG_EsayAbuH547Gz", "size": 899, "settings": true},
+        {"path": "Example/Turbulent_Box/blender.json", "id": "1a3x-nghPhn0LxeAt4AguIxWx0Du1qchB", "size": 893, "settings": true},
         {"path": "Example/Turbulent_Box/Data/README.md", "id": "1JzsNIyoTmCPoKsK0BTXBiZ3qpQuiWVJ1", "size": 330, "settings": true}
       ]
     },
@@ -707,9 +713,10 @@
         ]
       },
       "files": [
-        {"path": "Example/Shock_Cloud/README.md", "id": "1hdZJj-je4DL6PLoXMgrwA7GxFK1_wQgC", "size": 1260, "settings": true},
+        {"path": "Example/Shock_Cloud/README.md", "id": "1CutXAKINny3ZlGy8XFIUsprCmnNGs4ID", "size": 1335, "settings": true},
+        {"path": "Example/Shock_Cloud/Images/preview.jpg", "id": "1KcZB-4IqKjOXShbGoJWMrRsFfFAaigAd", "size": 13242, "settings": true},
         {"path": "Example/Shock_Cloud/pipeline.json", "id": "1Seg2ibWAi4hgJjL9yAdTCCuOGn6FdcL6", "size": 834, "settings": true},
-        {"path": "Example/Shock_Cloud/blender.json", "id": "1R0ZiLEJs3ILNOlVA7PRWbAoKJX4H7iVt", "size": 913, "settings": true},
+        {"path": "Example/Shock_Cloud/blender.json", "id": "10SOgqJCRtDygUQwNyhlXc_WGSIxIRroa", "size": 907, "settings": true},
         {"path": "Example/Shock_Cloud/Data/README.md", "id": "1HD2vU_kknIhQvUApeMbhXzBqSCcb3bq5", "size": 322, "settings": true}
       ]
     },
@@ -744,9 +751,10 @@
         ]
       },
       "files": [
-        {"path": "Example/Sedov_Blast/README.md", "id": "1fCWt7naj4nS345Yk0Ug3L3k1bRI90m4K", "size": 1303, "settings": true},
+        {"path": "Example/Sedov_Blast/README.md", "id": "1q8ChtVIBl-18NfPkafS9JcXgqYH5yBsr", "size": 1378, "settings": true},
+        {"path": "Example/Sedov_Blast/Images/preview.jpg", "id": "1vfvv53ergydrFU0u2y0X4q0l0FeDRDkB", "size": 13671, "settings": true},
         {"path": "Example/Sedov_Blast/pipeline.json", "id": "1F-PUvOGCGGikyZrOsKRusuVcyvlSupw7", "size": 808, "settings": true},
-        {"path": "Example/Sedov_Blast/blender.json", "id": "1Ow0IAKRj5kI8OHHCOchLCwZkJl_3f9tP", "size": 959, "settings": true},
+        {"path": "Example/Sedov_Blast/blender.json", "id": "1c8ouGh7mZh6NHH0Zbz8jBSZoMW7guYTa", "size": 953, "settings": true},
         {"path": "Example/Sedov_Blast/Data/README.md", "id": "1Sm1c9IG2VFeffcqZ6O_3L89RScDOakqM", "size": 315, "settings": true}
       ]
     }

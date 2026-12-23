@@ -7,7 +7,7 @@
 #   * open the example's .blend (this script is in its Scripting tab) and press Run Script. It
 #     reads blender.json next to the .blend. Then render (F12 for one frame, Ctrl+F12 for all);
 #   * headless, from the example folder:
-#       blender -b --factory-startup --python ../../blender_scene.py -o "//Blender_Plot/frame_" -a -- blender.json
+#       blender -b --factory-startup --python ../../blender_scene.py -o "//Images/frame_" -a -- blender.json
 #     Blender's own options (-o, -f, -s, -e, -a) go BEFORE "--": Blender ignores everything after it.
 #     Everything after "--" is for this script: the settings file (default: blender.json in the
 #     current folder) and any number of --set key=value to change one setting for this run, e.g.

@@ -155,7 +155,7 @@ file next to `pipeline.json`. Its `frames` go up to the last snapshot on the pag
 
 ```bash
 astrocanvas run pipeline.json
-blender -b --factory-startup --python <clone>/blender_scene.py -o "//Blender_Plot/frame_" -a -- blender.json
+blender -b --factory-startup --python <clone>/blender_scene.py -o "//Images/frame_" -a -- blender.json
 ```
 
 Blender now shows what the page showed. From here on, changing the look never needs a new `run`.

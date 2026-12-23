@@ -12,7 +12,7 @@ backend/export/vdb.write_volume):
 
     setup_volume_animation("Output")                 # one VDB per frame, as usual
     bpy.context.scene.frame_set(60)
-    render_glass_bands("Render/run_0060.png")        # layers come from the VDB's .vdb.json
+    render_glass_bands("Images/run_0060.png")        # layers come from the VDB's .vdb.json
 
 By default every volume object visible at the current frame is rendered.
 The scene camera is used as-is. The scene is switched to Cycles with the Standard

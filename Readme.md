@@ -345,7 +345,7 @@ to write. Run it headless from the example folder, or open the example's `.blend
 **Run Script** (it reads `blender.json` next to the `.blend`; edit and run again, no rebuild):
 
 ```bash
-blender -b --factory-startup --python ../../blender_scene.py -o "//Blender_Plot/frame_" -a -- blender.json
+blender -b --factory-startup --python ../../blender_scene.py -o "//Images/frame_" -a -- blender.json
 blender -b --factory-startup --python ../../blender_scene.py -f 20 -- blender.json --set camera.view=mid --set render.samples=16
 ```
 
@@ -488,7 +488,7 @@ Running an example from the command line looks like this (Star Formation shown):
 cd Example/Star_Formation
 astrocanvas run pipeline.json               # writes Output/Star_Formation_level_<L>/*_NNNN.vdb + Output/sequence.json
                                             # (without pip install: python ../../cli.py run pipeline.json)
-blender -b --factory-startup -E CYCLES --python ../../blender_scene.py -o "//Blender_Plot/frame_" -s 0 -e 28 -a -- blender.json
+blender -b --factory-startup -E CYCLES --python ../../blender_scene.py -o "//Images/frame_" -s 0 -e 28 -a -- blender.json
 ```
 
 Or open the example's `.blend` in Blender (`Star_Formation.blend`, `Stromgren_Ionization_Front.blend`, `Planet_Impact.blend`):

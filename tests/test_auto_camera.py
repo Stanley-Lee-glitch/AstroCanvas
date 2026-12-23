@@ -1,5 +1,8 @@
 """Automatic focus and zoom (backend/calculate/auto_camera.py) on small made-up boxes."""
 import json
+import pathlib
+import subprocess
+import sys
 
 import numpy as np
 
@@ -88,3 +91,15 @@ def test_loaded_data_in_exported_coordinates():
     assert sequence_auto_camera({"frames": [{"frame": 0, "facts": {"Cloud": {"focus": ladder}}}, {"frame": 1}]}) == {}
     empty = GridBlock(0, np.zeros(3), np.ones(3), np.array([32] * 3), {"density": np.zeros((32,) * 3)})
     assert volume_ladder(empty, "density") is None
+
+
+def test_blender_can_import_it_without_scipy():
+    """Blender ships numpy but not scipy, and blender/scene.py reads the camera through this module."""
+    code = ("import sys, importlib.util; sys.modules['scipy'] = None; "
+            f"spec = importlib.util.spec_from_file_location('auto_camera', {auto_camera_file()!r}); "
+            "m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); assert m.camera_mode({}) == 'auto'")
+    subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def auto_camera_file():
+    return str(pathlib.Path(__file__).resolve().parents[1] / "backend" / "calculate" / "auto_camera.py")
