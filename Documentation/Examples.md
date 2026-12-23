@@ -164,8 +164,9 @@ material (`surface`) and the debris particles (`particles`).
 
 **`blender.json`** puts the gas in a `glow_gas` volume, the surface on a `glow_surface` mesh (rough
 dark crust, glossy glowing melt) and the debris as fragments with rocky or molten surfaces, all coloured by one `amber`
-temperature palette and lit by two suns. The web page uses the same palette, glow, densities and lights, and shows every
-10th snapshot (`export.viewer.every`): 101 on the website, 30 if you run the downloaded snapshots.
+temperature palette and lit by two suns. The web page uses the same palette, glow, densities and lights; only
+`html.impact` fades the vapour with time, for the page alone. It shows every 10th snapshot (`export.viewer.every`), 30 if you
+run the downloaded snapshots. The website shows every 4th of the complete run, 251 in all.
 
 The plugin is explained line by line in [Plugins](Pipeline/Plugins.md#a-full-example-planet-impact).
 
