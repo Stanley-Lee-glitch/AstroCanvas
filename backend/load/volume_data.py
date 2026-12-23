@@ -340,19 +340,11 @@ def _load_level_volume(ds, vtype, field_names, field_callables, levels=None, reg
     )
     logger.debug(f"{'-'*50}")
     logger.debug("Loading volume data as one grid per AMR level...")
-    # Some outputs (e.g. Athena++ with ghost zones) store blocks with ghost cells, so
-    # blocks stick out of the domain. Count them in cells of the coarsest level present
-    # (early snapshots can start at level 1) and trim every level box by as many of its
-    # own cells.
-    lmin = min(boxes)
-    n_ghost = np.maximum(np.round((dle - boxes[lmin][0]) / (dx0 / r ** lmin)), 0).astype(int)
-    if n_ghost.any():
-        logger.debug(f"  Blocks include {n_ghost} ghost cells per side; trimming them.")
     bbox = _region_bbox(region)
     for L in list(boxes):
         dxl = dx0 / r ** L
         le, re = boxes[L]
-        le, re = np.maximum(le + n_ghost * dxl, dle), np.minimum(re - n_ghost * dxl, dre)
+        le, re = np.maximum(le, dle), np.minimum(re, dre)
         if bbox is not None:
             # snap the region to whole level cells so levels stay aligned
             le = np.maximum(le, dle + np.floor((bbox[0] - dle) / dxl) * dxl)

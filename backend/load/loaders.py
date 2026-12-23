@@ -14,6 +14,7 @@ from ..pipeline import register, _derived_getters
 
 def _yt_load(path, options):
     import yt
+    from . import athena_ghosts  # noqa: F401  (yt reads Athena++ files without their ghost cells)
     yt.set_log_level(40)
     return yt.load(path, **(options.get("yt") or {}))
 

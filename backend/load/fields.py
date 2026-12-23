@@ -11,9 +11,8 @@ from .volume_data import FieldHierarchy
 
 def describe_snapshot(path: str) -> str:
     """The type, time, box, AMR levels or particle types, and every field on disk of one snapshot, as text."""
-    import yt
-    yt.set_log_level(40)
-    ds = yt.load(path)
+    from .loaders import _yt_load
+    ds = _yt_load(path, {})
     lo, hi = (e.to("code_length").value.tolist() for e in (ds.domain_left_edge, ds.domain_right_edge))
     lines = [f"Snapshot: {path}",
              f"  type:   {getattr(ds, 'dataset_type', type(ds).__name__)}, t = {float(ds.current_time.to('code_time').value):g} (code units)",
