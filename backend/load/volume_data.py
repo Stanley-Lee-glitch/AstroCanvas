@@ -221,11 +221,21 @@ def _cross_level_overlaps(grids, chunk: int = 512) -> List[Tuple[int, int, int]]
     return pairs
 
 
-def _resolve_field_units(ds, vtype, field_names, field_callables):
-    """Real yt fields get their unit from ds.field_info; callables have no registered unit."""
-    units = {f: str(ds.field_info[(vtype, f)].units) for f in field_names}
-    units.update({name: "derived" for name in field_callables})
-    return units
+def _read_fields(source, vtype, field_names, field_callables, field_units):
+    """
+    {name: array} of one yt grid, in code units. `field_units` gets the unit each array is really in:
+    ds.field_info names the unit yt shows by default (g/cm**3 for Enzo), not the one read here.
+    """
+    data = {}
+    for f in field_names:
+        values = source[(vtype, f)].in_base("code")
+        data[f] = values.v
+        unit = str(values.units)
+        field_units[f] = "" if unit == "dimensionless" else unit
+    for name, fn in field_callables.items():
+        data[name] = fn(source)
+        field_units[name] = "derived"          # a callable has no registered unit
+    return data
 
 
 def _load_amr_volume(ds, vtype, field_names, field_callables, levels, region, verbose=False, object_name=None) -> "FieldHierarchy":
@@ -237,7 +247,6 @@ def _load_amr_volume(ds, vtype, field_names, field_callables, levels, region, ve
             "mass": ds.mass_unit,
             "time": ds.time_unit,
         },
-        field_units=_resolve_field_units(ds, vtype, field_names, field_callables),
         object_name=object_name,
         domain=(ds.domain_left_edge.to("code_length").value.astype(np.float64),
                 ds.domain_right_edge.to("code_length").value.astype(np.float64)),
@@ -246,7 +255,6 @@ def _load_amr_volume(ds, vtype, field_names, field_callables, levels, region, ve
     logger.debug(f"{'-'*50}")
     logger.debug(f"Loading volume data directly...")
     logger.debug(f"  Unit: length={ds.length_unit}, mass={ds.mass_unit}, time={ds.time_unit}")
-    logger.debug(f"  Field units: {hierarchy.field_units}")
 
     for grid in ds.index.grids:
         level = int(grid.Level)
@@ -266,9 +274,7 @@ def _load_amr_volume(ds, vtype, field_names, field_callables, levels, region, ve
         right_edge = np.array([float(d) for d in data_source.RightEdge.to_value()])
         cell_size = np.array([float(d) for d in data_source.dds.to("code_length").value])
 
-        field_dict = {f: data_source[(vtype, f)].in_base("code").v for f in field_names}
-        for name, fn in field_callables.items():
-            field_dict[name] = fn(data_source)
+        field_dict = _read_fields(data_source, vtype, field_names, field_callables, hierarchy.field_units)
 
         block = GridBlock(
             block_id=grid.id,
@@ -283,6 +289,7 @@ def _load_amr_volume(ds, vtype, field_names, field_callables, levels, region, ve
             logger.debug(f"  Added Block {grid.id} at Level {level}: Left Edge: {left_edge}, Right Edge: {right_edge}, Dims: {dims}")
 
     logger.debug(f"{'='*50}")
+    logger.debug(f"  Field units: {hierarchy.field_units}")
     logger.debug(f"Finished loading volume dataset {ds}.")
     return hierarchy
 
@@ -333,7 +340,6 @@ def _load_level_volume(ds, vtype, field_names, field_callables, levels=None, reg
     dre = ds.domain_right_edge.to("code_length").value.astype(np.float64)
     hierarchy = FieldHierarchy(
         unit={"length": ds.length_unit, "mass": ds.mass_unit, "time": ds.time_unit},
-        field_units=_resolve_field_units(ds, vtype, field_names, field_callables),
         object_name=object_name,
         layout="levels",
         domain=(dle.copy(), dre.copy()),
@@ -368,9 +374,8 @@ def _load_level_volume(ds, vtype, field_names, field_callables, levels=None, reg
         dx = dx0 / r ** L
         dims = np.round((re - le) / dx).astype(int)
         grid = ds.covering_grid(level=L, left_edge=le, dims=dims)
-        data = {f: grid[(vtype, f)].in_base("code").v.copy() for f in field_names}
-        for name, fn in field_callables.items():
-            data[name] = np.array(fn(grid), copy=True)
+        data = {f: np.array(a, copy=True) for f, a in
+                _read_fields(grid, vtype, field_names, field_callables, hierarchy.field_units).items()}
         if finer is not None:
             for name in data:
                 data[name] = fill_from_finer(data[name], le, dx, finer.fields[name], finer.left_edge, r)
@@ -383,5 +388,6 @@ def _load_level_volume(ds, vtype, field_names, field_callables, levels=None, reg
 
     hierarchy.levels = dict(sorted(hierarchy.levels.items()))
     logger.debug(f"  Levels: {list(hierarchy.levels)}")
+    logger.debug(f"  Field units: {hierarchy.field_units}")
     logger.debug(f"{'='*50}")
     return hierarchy
