@@ -180,7 +180,8 @@ material (`surface`) and the debris particles (`particles`).
 dark crust, glossy glowing melt) and the debris as fragments with rocky or molten surfaces, all coloured by one `amber`
 temperature palette and lit by two suns. The web page uses the same palette, glow, densities and lights; only
 `html.impact` fades the vapour with time, for the page alone. It shows every 10th snapshot (`export.viewer.every`), 30 if you
-run the downloaded snapshots. The website shows every 4th of the complete run, 251 in all.
+run the downloaded snapshots. The website shows all 1001 of the complete run:
+the page reads them from [Zenodo](https://doi.org/10.5281/zenodo.25596479), so it needs an internet connection, also after a download.
 
 The plugin is explained line by line in [Plugins](Pipeline/Plugins.md#a-full-example-planet-impact).
 
