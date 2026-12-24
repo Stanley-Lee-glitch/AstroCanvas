@@ -10,8 +10,13 @@ theme:
 
 docs_dir: Documentation
 
+hooks:
+  - Tools/docs_viewers.py
+
 nav:
   - Home: index.md
+  - Viewers:                    # Tools/docs_viewers.py adds one entry per example viewer
+      - All viewers: Viewers.md
   - Getting started: Getting_started.md
   - Examples: Examples.md
   - Pipeline (pipeline.json):
@@ -25,7 +30,6 @@ nav:
   - Web page:
       - Look and export: Viewer/html_settings.md
       - Internals: Viewer/Internals.md
-      - Open the viewers: Viewers.md
   - Blender (blender.json):
       - blender.json: Blender/blender_json.md
       - Internals: Blender/Internals.md
