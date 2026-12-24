@@ -148,7 +148,8 @@ Built-in steps:
 Field names `bands` puts on the grid: one shell field per band, `f` for a contour band and `f_ridge` for a
 ridge band (e.g. `NII_fraction_ridge`). The volume object writes them; list them in its `fields` to make them visible.
 
-**`isosurface`**: a triangle mesh where a grid field equals `threshold` (marching cubes), for a
+**`isosurface`**: a triangle mesh where a grid field equals `threshold` (marching cubes,
+[Lewiner et al. 2003](../References.md#lewiner-2003)), for a
 `surface` export object. Normals point outward (from high values to low). On AMR grids every level is
 meshed and the faces a finer level covers are dropped.
 

@@ -35,7 +35,7 @@ collapsing core (**Moving camera** on the page, `"view": "track"` in `blender.js
 
 ## Strömgren ionisation front
 
-SWIFT/CHIMES SPH snapshot 0060: shells of nitrogen ions around an ionising source, rendered as coloured glass bands
+SWIFT/CHIMES SPH snapshot 0060 ([what to cite](References.md#example-data)): shells of nitrogen ions around an ionising source, rendered as coloured glass bands
 (`blender.json`).
 
 <video controls muted loop playsinline preload="metadata" width="100%" poster="../assets/gallery/stromgren_turntable_poster.jpg">
@@ -52,7 +52,7 @@ SWIFT/CHIMES SPH snapshot 0060: shells of nitrogen ions around an ionising sourc
 
 ## Planet Impact
 
-SWIFT SPH giant impact with ANEOS material states, 0 to 5.6 hours: condensed material as a surface, vapour and
+SWIFT SPH giant impact with ANEOS material states ([what to cite](References.md#example-data)), 0 to 5.6 hours: condensed material as a surface, vapour and
 spray as a volume, debris as points. Cold rock is dark brown, hot melt orange, the hottest vapour nearly white.
 
 <video controls muted loop playsinline preload="metadata" width="100%" poster="../assets/gallery/planet_impact_poster.jpg">

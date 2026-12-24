@@ -92,17 +92,12 @@ vapour dome) and cached as `table.npz`.
 | SWIFT MatID | Material | Source |
 |---|---|---|
 | 400 | forsterite (mantle) | [ststewart/aneos-forsterite-2019](https://github.com/ststewart/aneos-forsterite-2019), version 1.0.0, [doi:10.5281/zenodo.3478631](https://doi.org/10.5281/zenodo.3478631) |
-| 401 | iron (not used by the demo run) | [ststewart/aneos-iron-2020](https://github.com/ststewart/aneos-iron-2020) |
+| 401 | iron (not used by the demo run) | [ststewart/aneos-iron-2020](https://github.com/ststewart/aneos-iron-2020), version SLVTv0.2G1, [doi:10.5281/zenodo.3866507](https://doi.org/10.5281/zenodo.3866507) |
 | 402 | Fe85Si15 (core) | [ststewart/aneos-Fe85Si15-2020](https://github.com/ststewart/aneos-Fe85Si15-2020), version SLVTv0.2G1, [doi:10.5281/zenodo.3866550](https://doi.org/10.5281/zenodo.3866550) |
 
-Please cite the tables when you use these states:
-
-- Stewart, S. T., et al. (2020). The shock physics of giant impacts: Key requirements for the
-  equations of state. *AIP Conference Proceedings* (SCCM19).
-  [arXiv:1910.04687](https://arxiv.org/abs/1910.04687). ANEOS forsterite:
-  [doi:10.5281/zenodo.3478631](https://doi.org/10.5281/zenodo.3478631).
-- Stewart, S. T. (2020). Equation of State Model Fe85Si15-ANEOS: Development and documentation
-  (Version SLVTv0.2G1). Zenodo. [doi:10.5281/zenodo.3866550](https://doi.org/10.5281/zenodo.3866550).
+Please cite the tables when you use these states: [Stewart et al. 2020](../References.md#stewart-2020) for the ANEOS
+revision, plus the table of each material: [forsterite](../References.md#stewart-2019-forsterite),
+[Fe85Si15](../References.md#stewart-2020-fe85si15) and, if your run uses it, [iron](../References.md#stewart-2020-iron).
 
 ## 5. Limits
 

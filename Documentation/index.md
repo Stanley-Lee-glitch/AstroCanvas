@@ -1,7 +1,7 @@
 # AstroCanvas
 
 **AstroCanvas turns astrophysical simulation snapshots into ray-traced Blender renders and interactive
-3D web viewers.** It reads any snapshot `yt` can read (AMR grids such as Athena++ and Enzo, SPH particles
+3D web viewers.** It reads any snapshot [`yt`](References.md#turk-2011) can read (AMR grids such as Athena++ and Enzo, SPH particles
 such as SWIFT and GIZMO), computes what you want to show, and writes volumes (`.vdb`), meshes and points
 (`.h5`) that Blender and the browser viewer both read.
 
@@ -31,6 +31,8 @@ camera never re-runs the backend.
 - **Just looking:** open the [interactive viewers](Viewers.md) in your browser, or browse the [Gallery](Gallery.md).
 - **Your own data:** copy the closest [example](Examples.md), then edit its `pipeline.json`. If the
   built-in steps are not enough, write a [plugin](Pipeline/Plugins.md).
+- **Using it in a paper or talk:** [References](References.md) lists what to cite for AstroCanvas, the example data, the
+  simulation codes and the methods.
 - **How it works inside:** each JSON file has an internals page
   ([pipeline](Pipeline/Internals.md), [viewer](Viewer/Internals.md), [Blender](Blender/Internals.md)), and
   [Architecture](Architecture.md) shows how the layers fit together.

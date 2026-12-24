@@ -202,9 +202,10 @@ grid = sph_to_grid(particles, fields=["temperature"], res=256)
 
 ### Methodology: `scatter` / `kernel`
 
-The core rasterization is adapted from [`swiftsimio`](https://github.com/SWIFTSIM/swiftsimio)'s scatter implementation:
+The core rasterization is adapted from the scatter implementation of [`swiftsimio`](https://github.com/SWIFTSIM/swiftsimio)
+([Borrow & Borrisov 2020](../References.md#borrow-2020)):
 
-- **[`kernel(r, H)`](https://github.com/SWIFTSIM/swiftsimio/blob/master/swiftsimio/visualisation/slice_backends/sph.py)** — the Wendland-C2 smoothing kernel (Dehnen & Aly 2012), evaluated as a function of distance `r` and smoothing width `H`.
+- **[`kernel(r, H)`](https://github.com/SWIFTSIM/swiftsimio/blob/master/swiftsimio/visualisation/slice_backends/sph.py)** — the Wendland-C2 smoothing kernel ([Dehnen & Aly 2012](../References.md#dehnen-2012)), evaluated as a function of distance `r` and smoothing width `H`.
 - **[`scatter(x, y, z, m, h, res, box_x=0, box_y=0, box_z=0)`](https://github.com/SWIFTSIM/swiftsimio/blob/master/swiftsimio/visualisation/volume_render_backends/scatter.py)** — for each particle, deposits its weighted contribution (`m`) into every voxel within its kernel's compact support, using the SPH kernel as the deposit weight. Positions and smoothing lengths are first normalized to `[0,1]` for deposition, and the resulting grid is rescaled back to its original physical size.
 
 ## Chemistry Species Helper for SWIFT

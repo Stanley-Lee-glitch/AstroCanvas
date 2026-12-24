@@ -11,7 +11,8 @@ In animated viewers, Space plays and the slider scrubs. **Moving camera** (`C`) 
 In Star Formation, the *Magnetic field lines* box or `B` shows and hides the field lines; open it
 [with lines](viewer/star-formation/index.html?bfield=1) or [without](viewer/star-formation/index.html?bfield=0). In the
 Strömgren viewer, click a shell to hide it. The examples made from public datasets come from the
-[yt project's sample data](https://yt-project.org/data/); each one names the simulation code that made it.
+[yt project's sample data](https://yt-project.org/data/); each one names the simulation code that made it,
+and [References](References.md#example-data) says what to cite.
 
 The look comes from the same settings as the Blender scripts (bands, colours, composite), but the lighting is simpler
 than Cycles (no shadows or reflections) and the colour tone is Standard, while the example renders use AgX.

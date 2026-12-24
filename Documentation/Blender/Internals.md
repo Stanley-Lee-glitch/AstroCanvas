@@ -52,7 +52,7 @@ built so far.
 
 | Type | Calls | Documented in |
 |---|---|---|
-| camera `look_at`, `orbit` | `set_camera` (top of `scene.py`) | [Objects and scene](Object_and_scene.md#scene-basics-blenderscenepy) |
+| camera `look_at`, `orbit` | `set_camera` (top of `scene.py`) | [Objects and scene](Object_and_scene.md#scene-basics-astrocanvasblenderscenepy) |
 | camera `views` (`"view": "track"`) | `read_camera_track` (`astrocanvas/backend/calculate/camera_path.py`, the track the pipeline wrote into `sequence.json`), `setup_core_tracking_camera` | [Animation setup](Animation_setup.md) |
 | camera `views` with `keyframes` | `setup_keyframe_camera` (`astrocanvas/blender/camera.py`) | [blender.json](blender_json.md#camera-keyframes) |
 | camera `views` without distances | `sequence.json` `auto_camera`, `camera_mode` and `camera_distance` (`astrocanvas/backend/calculate/auto_camera.py`), `setup_core_tracking_camera` | [Animation setup](Animation_setup.md#automatic-camera) |

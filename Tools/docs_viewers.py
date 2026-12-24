@@ -28,7 +28,7 @@ hide:
 
 # {title}
 
-{description}{credit} <a href="{src}" target="_blank">Open full page</a>
+{description}{credit} <a href="{src}" target="_blank">Open full page</a> · [What to cite](../References.md#example-data)
 
 <iframe class="viewer-frame" src="{src}" title="{title} viewer" allow="fullscreen" allowfullscreen></iframe>
 """

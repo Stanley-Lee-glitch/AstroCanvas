@@ -50,6 +50,8 @@ our Drive folder. The Drive folder has the backend output of one snapshot and th
 | `isolated_galaxy` | a disc galaxy and the gas around it, 1 snapshot | Enzo | 322 MB |
 | `cosmology` | the cosmic web forming, 47 snapshots | Enzo | 453 MB |
 
+If you show one of these in your own work, cite the data and the code: [what to cite for each example](References.md#example-data).
+
 The camera is automatic in all of them: `blender.json` sets none. To frame one differently, see
 [the camera settings](Blender/blender_json.md#camera).
 
@@ -69,7 +71,8 @@ written it. Its settings are environment variables listed at the top of each `ru
 
 ## Star Formation
 
-`Example/Star_Formation/`: a collapsing, magnetised cloud from Athena++ with nested AMR levels.
+`Example/Star_Formation/`: a collapsing, magnetised cloud with nested AMR levels, from the
+simulations of [Tu et al. 2024](References.md#tu-2024) with Athena++ ([Stone et al. 2020](References.md#stone-2020)).
 
 **`pipeline.json`** loads `density`, `magnetic_field_x/y/z` and `velocity_x/y/z` as one seamless grid per
 AMR level, traces the magnetic field lines on those level grids, from the whole cloud down to the disk,
@@ -102,7 +105,7 @@ histogram), from which Blender and the viewer pick their band levels automatical
 
 **`blender.json`** uses a `views` camera with `"view": "track"` (frame the cloud, fly in once the core forms,
 then follow the core, along the track the pipeline wrote into `Output/sequence.json`) and an `amr_level_bands` material with the ten
-hand-tuned log-density bands (0.09 dex wide, turbo colours), blended across AMR levels; leave out
+hand-tuned log-density bands (0.09 dex wide, [turbo](References.md#mikhailov-2019) colours), blended across AMR levels; leave out
 `levels` for the automatic ones. Set `objects.field_lines.enabled` to `true` to add the magnetic field
 lines from `Output/B_lines/` as glowing tubes (`field_lines.sets` can set their tube radius and colour range).
 
@@ -114,7 +117,9 @@ The shipped data is every 5th snapshot, so frame *N* is snapshot 5*N*.
 ## Strömgren ionisation front
 
 `Example/Stromgren_Ionization_Front/`: an ionisation front expanding into gas, with nitrogen ions from
-CHIMES chemistry.
+CHIMES chemistry ([Richings et al. 2014a](References.md#richings-2014a), [b](References.md#richings-2014b)). The snapshot
+is from T. K. Chan and couples radiation and chemistry in SWIFT ([Schaller et al. 2024](References.md#schaller-2024);
+SPARCS, [Chan et al. 2026](References.md#chan-2026)).
 
 **`pipeline.json`** loads the SPH particles with the `species_fraction` derived field (example plugin `astrocanvas/backend/plugin/swift_chimes_species.py`) (`NI_fraction`,
 `NII_fraction`, ...), deposits them on a 256³ grid, finds their ridges, and writes four
@@ -151,11 +156,16 @@ After changing only colours, `--set objects.shells.reuse_layers=true` redoes the
 
 ## Planet Impact
 
-`Example/Planet_Impact/`: a giant impact between planets. The 300 snapshots to download cover 0 to 5.8 hours;
+`Example/Planet_Impact/`: a giant impact between planets, the example that comes with SWIFT
+([Schaller et al. 2024](References.md#schaller-2024); planetary SPH: [Kegerreis et al. 2019](References.md#kegerreis-2019)).
+It is the Moon-forming impact of [Kegerreis et al. 2022](References.md#kegerreis-2022), the paper behind
+[NASA's Moon origin simulation](https://www.nasa.gov/feature/ames/lunar-origins-simulations), with about 118,000 particles
+instead of their 10 to 100 million: a Mars-sized body (0.13 Earth masses) hits the young Earth (0.89) at 45° and at the
+mutual escape speed. The 300 snapshots to download cover 0 to 5.8 hours;
 the web viewer was made from the complete run, 1001 snapshots up to 19.4 hours.
 
 **`pipeline.json`** shows how far plugins go. It loads SWIFT particles, runs the
-`phase_fields` step of an example plugin (`astrocanvas/backend/plugin/aneos_phase.py`: temperature, phase, melt and vapour fractions from ANEOS tables, downloaded into
+`phase_fields` step of an example plugin (`astrocanvas/backend/plugin/aneos_phase.py`: temperature, phase, melt and vapour fractions from [ANEOS tables](Pipeline/Planetary_EoS.md#4-aneos-tables), downloaded into
 `Data/EoS/` on the first run). Its own plugin file `planet_impact.py` only calculates:
 
 - a step run once (`"once": true`), `impact_center`, that fixes one box on the target body at the first snapshot;
@@ -192,7 +202,7 @@ copies match. `--check` only reports differences.
    `export.blender` and `export.viewer` enabled. Add a `preview.jpg` (640 pixels wide) to its `Viewer/`
    and at least one picture to `Images/`.
 2. Add an entry to `Tools/example_data.json`: `title`, `description` and `credit` (the menu entry and text on the
-   [viewers page](Viewers.md)), and the `viewer` and `output` folders. Snapshots that are published elsewhere go under
+   [viewers page](Viewers.md)), a row in the [table of what to cite](References.md#example-data), and the `viewer` and `output` folders. Snapshots that are published elsewhere go under
    `archive` (address, size, sha256), so they are downloaded from their own site.
 3. `python Tools/get_example_data.py --pack-viewer <name>` and `--pack-output <name>` zip the two folders and print what
    to upload to Drive and what to write in the entry. List each settings file and picture under `files` with `"settings": true`.
