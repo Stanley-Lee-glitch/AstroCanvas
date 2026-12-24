@@ -222,6 +222,15 @@ def test_glass_shell_mode_level_and_width():
     assert l["mode"] == "ridge" and l["forms"]["ridge"]["level"] == 0.9
 
 
+def test_glass_shell_colour_is_exported():
+    S = {"i": 0, "cam": CAM, "fov": 30, "sliders": {}, "animation": False, "on": [True] * 4,
+         "thickness": 1, "gain": 0, "soft": 0.45, "face": 0.57}
+    V = look("Stromgren_Ionization_Front")
+    V["objects"]["shells"] = run("const M = compose(D, V); M.layers[1].color = [1, 0.5, 0]; return exportGlass(V, M, S).objects.shells;", D=GLASS, V=V, S=S)
+    l = compose(GLASS, V)["layers"]
+    assert l[1]["color"] == [1, 0.5, 0] and l[0]["color"] == [0.25, 0.95, 0.95]
+
+
 def test_export_impact():
     S = {"i": 1, "cam": CAM, "fov": 25, "sliders": {}, "animation": False, "expo": 0, "vd": 1, "ve": 1, "se": 1,
          "speckle": True, "gas": True, "surface": True, "debris": False}
