@@ -71,8 +71,8 @@ written it. Its settings are environment variables listed at the top of each `ru
 
 ## Star Formation
 
-`Example/Star_Formation/`: a collapsing, magnetised cloud from Athena++
-([Stone et al. 2020](References.md#stone-2020)) with nested AMR levels.
+`Example/Star_Formation/`: a collapsing, magnetised cloud with nested AMR levels, from the
+simulations of [Tu et al. 2024](References.md#tu-2024) with Athena++ ([Stone et al. 2020](References.md#stone-2020)).
 
 **`pipeline.json`** loads `density`, `magnetic_field_x/y/z` and `velocity_x/y/z` as one seamless grid per
 AMR level, traces the magnetic field lines on those level grids, from the whole cloud down to the disk,
@@ -117,8 +117,8 @@ The shipped data is every 5th snapshot, so frame *N* is snapshot 5*N*.
 ## Strömgren ionisation front
 
 `Example/Stromgren_Ionization_Front/`: an ionisation front expanding into gas, with nitrogen ions from
-CHIMES chemistry ([Richings et al. 2014a](References.md#richings-2014a), [b](References.md#richings-2014b)). The run
-couples radiation and chemistry in SWIFT ([Schaller et al. 2024](References.md#schaller-2024);
+CHIMES chemistry ([Richings et al. 2014a](References.md#richings-2014a), [b](References.md#richings-2014b)). The snapshot
+is from T. K. Chan and couples radiation and chemistry in SWIFT ([Schaller et al. 2024](References.md#schaller-2024);
 SPARCS, [Chan et al. 2026](References.md#chan-2026)).
 
 **`pipeline.json`** loads the SPH particles with the `species_fraction` derived field (example plugin `backend/plugin/swift_chimes_species.py`) (`NI_fraction`,

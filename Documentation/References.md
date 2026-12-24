@@ -19,8 +19,8 @@ What to cite when you show one of the [examples](Examples.md) or [viewers](Viewe
 
 | Example | Data | Simulation code and physics |
 |---|---|---|
-| Star Formation | [AstroCanvas data](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing) | Athena++: [Stone et al. 2020](#stone-2020) |
-| Strömgren ionisation front | [AstroCanvas data](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing) | SWIFT: [Schaller et al. 2024](#schaller-2024); SPHENIX hydrodynamics: [Borrow et al. 2022](#borrow-2022); radiation: [Chan et al. 2021](#chan-2021); CHIMES chemistry: [Richings et al. 2014a](#richings-2014a), [2014b](#richings-2014b); the two together (SPARCS): [Chan et al. 2026](#chan-2026) |
+| Star Formation | simulation of [Tu et al. 2024](#tu-2024), in [AstroCanvas data](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing) | Athena++: [Stone et al. 2020](#stone-2020); its self-gravity: [Tomida & Stone 2023](#tomida-2023) |
+| Strömgren ionisation front | snapshot from T. K. Chan, [Chan et al. 2026](#chan-2026), in [AstroCanvas data](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing) | SWIFT: [Schaller et al. 2024](#schaller-2024); SPHENIX hydrodynamics: [Borrow et al. 2022](#borrow-2022); radiation: [Chan et al. 2021](#chan-2021); CHIMES chemistry: [Richings et al. 2014a](#richings-2014a), [2014b](#richings-2014b); the two together (SPARCS): [Chan et al. 2026](#chan-2026) |
 | Planet Impact | [AstroCanvas data](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing) | SWIFT: [Schaller et al. 2024](#schaller-2024); planetary SPH: [Kegerreis et al. 2019](#kegerreis-2019); ANEOS materials: [Stewart et al. 2020](#stewart-2020), [2019](#stewart-2019-forsterite), [Stewart 2020a](#stewart-2020-fe85si15) |
 | Cosmological structure | yt sample data, [`enzo_tiny_cosmology`](https://yt-project.org/data/enzo_tiny_cosmology.tar.gz) | Enzo: [Bryan et al. 2014](#bryan-2014), [Brummel-Smith et al. 2019](#brummel-smith-2019) |
 | Isolated galaxy | yt sample data, [`IsolatedGalaxy`](https://yt-project.org/data/IsolatedGalaxy.tar.gz) | Enzo: [Bryan et al. 2014](#bryan-2014), [Brummel-Smith et al. 2019](#brummel-smith-2019) |
@@ -52,6 +52,10 @@ Your own data: cite the simulation code that made it and the paper of the run, b
 
 ## Reference list
 
+### Simulations shown
+
+- <a id="tu-2024"></a>Tu Y., Li Z.-Y., Lam K. H., Tomida K. & Hsu C.-Y. (2024). Protostellar discs fed by dense collapsing gravomagneto sheetlets. *Monthly Notices of the Royal Astronomical Society*, 527(4), 10131–10150. [doi:10.1093/mnras/stad3843](https://doi.org/10.1093/mnras/stad3843)
+
 ### Simulation codes
 
 - <a id="borrow-2022"></a>Borrow J., Schaller M., Bower R. G. & Schaye J. (2022). Sphenix: smoothed particle hydrodynamics for the next generation of galaxy formation simulations. *Monthly Notices of the Royal Astronomical Society*, 511(2), 2367–2389. [doi:10.1093/mnras/stab3166](https://doi.org/10.1093/mnras/stab3166)
@@ -67,6 +71,7 @@ Your own data: cite the simulation code that made it and the paper of the run, b
 - <a id="schaller-2024"></a>Schaller M., Borrow J., Draper P. W., et al. (2024). Swift: a modern highly parallel gravity and smoothed particle hydrodynamics solver for astrophysical and cosmological applications. *Monthly Notices of the Royal Astronomical Society*, 530(2), 2378–2419. [doi:10.1093/mnras/stae922](https://doi.org/10.1093/mnras/stae922)
 - <a id="stone-2008"></a>Stone J. M., Gardiner T. A., Teuben P., Hawley J. F. & Simon J. B. (2008). Athena: A New Code for Astrophysical MHD. *The Astrophysical Journal Supplement Series*, 178(1), 137–177. [doi:10.1086/588755](https://doi.org/10.1086/588755)
 - <a id="stone-2020"></a>Stone J. M., Tomida K., White C. J. & Felker K. G. (2020). The Athena++ Adaptive Mesh Refinement Framework: Design and Magnetohydrodynamic Solvers. *The Astrophysical Journal Supplement Series*, 249(1), 4. [doi:10.3847/1538-4365/ab929b](https://doi.org/10.3847/1538-4365/ab929b)
+- <a id="tomida-2023"></a>Tomida K. & Stone J. M. (2023). The Athena++ Adaptive Mesh Refinement Framework: Multigrid Solvers for Self-gravity. *The Astrophysical Journal Supplement Series*, 266(1), 7. [doi:10.3847/1538-4365/acc2c0](https://doi.org/10.3847/1538-4365/acc2c0)
 
 ### Material tables
 
