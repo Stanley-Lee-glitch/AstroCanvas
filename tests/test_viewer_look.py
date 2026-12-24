@@ -310,3 +310,21 @@ def test_hand_set_views_keep_their_full():
     assert compose(GLASS, {})["fitFull"] is False
     out = export("Volume", AUTO_VOLUME, {}, dict(VOLUME_STATE, fadeRadii=[30, 37.5]))
     assert next(iter(out["objects"].values()))["material"]["fade"] == [30, 37.5]     # Blender fades like the page
+
+
+def test_failed_downloads_are_tried_again():
+    """A 503 or a dropped connection is tried again; a file that is not there, or never comes, is not waited for forever."""
+    page = (ROOT / "Viewer" / "viewer.html").read_text(encoding="utf-8")
+    io = page[page.index("const IO = {"):page.index("// Snapshots packed into a few large files")]
+    body = """let FILES = null, PACKS = null, BASE = '', calls = 0, replies;
+const location = {protocol: 'https:'}, setTimeout = f => queueMicrotask(f);
+const fetch = async () => { const r = replies[Math.min(calls++, replies.length - 1)]; if (r === 'drop') throw new TypeError('dropped');
+  return new Response(r === 200 ? '{"a": 1}' : r === 'bad' ? '<' : '', {status: r === 'bad' ? 200 : r}); };
+""" + io + """
+(async () => { const out = [];
+  for (replies of [[503, 'drop', 200], [404], [503], ['bad']]){ calls = 0;
+    out.push([await IO.json('x').then(d => d.a, e => e.message.startsWith('x HTTP') ? e.message : 'error'), calls]); }
+  console.log(JSON.stringify(out)); })();"""
+    res = subprocess.run([NODE, "-"], input=body, capture_output=True, text=True, encoding="utf-8")
+    assert res.returncode == 0, res.stderr
+    assert json.loads(res.stdout) == [[1, 3], ["x HTTP 404", 1], ["x HTTP 503", 5], ["error", 1]]
