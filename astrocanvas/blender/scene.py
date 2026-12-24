@@ -490,9 +490,21 @@ def object_field_lines(ctx, o, name):
     return lines
 
 
+def _glass_layer(layer, style):
+    """A layer of the sidecar with its look. "mode" can pick the other form ("contour" or "ridge") that a
+    "bands" step with both_modes stored; its level and width then start from that form's."""
+    mode, other = style.get("mode", layer.get("mode", "contour")), layer.get("other")
+    if mode != layer.get("mode", "contour"):
+        if not other or other["mode"] != mode:
+            raise SystemExit(f"{layer['field']}: this output has no {mode!r} form; run the pipeline with "
+                             f"\"both_modes\": true in the \"bands\" step (ridge also needs a \"ridges\" step)")
+        layer = dict(layer, **other)
+    return dict(layer, **style)
+
+
 def object_glass_bands(ctx, o, name):
     """Glass-like shells (glass_bands.py) on the VDB sequence: per-layer look by field, tone and
-    live viewport look. Options: layers {field: {color, gain, fade_faces, width, enabled}},
+    live viewport look. Options: layers {field: {color, gain, fade_faces, mode, level, width, enabled}},
     tone, live, fade [r0, r1], absorption, samples, render ("none" | "live" | "composite"),
     reuse_layers, render_dir, prefix."""
     from .volume import setup_volume_animation
@@ -501,7 +513,7 @@ def object_glass_bands(ctx, o, name):
     first = min(frames)
     bpy.context.scene.frame_set(first)
     style = o.get("layers", {})
-    layers = [dict(layer, **style.get(layer["field"], {})) for layer in load_layers(None, _visible_volume_objects())]
+    layers = [_glass_layer(layer, style.get(layer["field"], {})) for layer in load_layers(None, _visible_volume_objects())]
     layers = [layer for layer in layers if layer.get("enabled", True)]
     if not layers:
         raise SystemExit(f"{name}: every layer has \"enabled\": false, so there is nothing to draw")

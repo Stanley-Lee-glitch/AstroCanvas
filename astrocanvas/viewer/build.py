@@ -332,28 +332,41 @@ def build_volume(out_dir, manifest, vol, lines, view, out, res, inline):
     return data
 
 
+def shell_range(form, top):
+    """Upper end of the 8-bit scale of a shell field (it starts at 0): a bit above the level of a ridge
+    form, else the data's maximum (at most 1 for a fraction)."""
+    if form.get("mode") == "ridge":
+        return round(min(top, max(1.0, 1.5 * form["level"])), 4)
+    return round((min(1.0, top) if form["level"] <= 1 else top) or 1.0, 4)
+
+
 def build_glass(out_dir, manifest, vol, out, res, inline):
-    """Glass shells: one channel per band of the "bands" step, from the sidecar's layer list."""
+    """Glass shells: one channel per band of the "bands" step, from the sidecar's layer list, then one per
+    "other" form (both_modes), which the page downloads only when that shell is switched to it."""
     recs = [r for r in manifest["frames"] if object_files(r, vol)]
     frames, layers = [], None
     for i, rec in enumerate(recs):
         path = os.path.join(out_dir, object_files(rec, vol)[0])
         meta = read_vdb_metadata(path); L = meta["extra"]["layers"]
         grids = {g["name"]: g for g in meta["grids"]}
-        arr = read_volume_arrays(path, [l["grid"] for l in L])
+        arr = read_volume_arrays(path, list({g for l in L for g in (l["grid"], l.get("other", l)["grid"])}))
         n = grids[L[0]["grid"]]["dims"][0]; f = max(1, n // res) if res else max(1, n // 256)
         if layers is None:
-            layers = []
-            for l in L:   # 8-bit range of each shell field: a bit above its level, never beyond the data
-                top = grids[l["grid"]]["range"][1]
-                rng = round(min(top, max(1.0, 1.5 * l["level"])) if l.get("mode") == "ridge" else min(1.0, top) or 1.0, 4)
+            layers, channels = [], []                          # channels: (grid, range), the page's order
+            for l in L:
+                rng = shell_range(l, grids[l["grid"]]["range"][1])
                 ion = l["field"].split("_")[0]
                 ly = dict(field=l["field"], label=re.sub(r"^([A-Z][a-z]?)([IVX]+)$", r"\1 \2", ion),
-                          level=l["level"], width=l["width"], range=rng, log=bool(grids[l["grid"]].get("log", False)))
+                          mode=l.get("mode", "contour"), level=l["level"], width=l["width"], range=rng, log=bool(grids[l["grid"]].get("log", False)))
                 if grids[l["grid"]].get("units"):
                     ly["units"] = grids[l["grid"]]["units"]
-                layers.append(ly)
-        q = np.stack([zyx(quantise(downsample(arr[l["grid"]], f), 0, ly["range"])) for l, ly in zip(L, layers)])
+                layers.append(ly); channels.append((l["grid"], rng))
+            for l, ly in zip(L, layers):
+                if "other" in l:
+                    o = l["other"]; rng = shell_range(o, grids[o["grid"]]["range"][1])
+                    ly["other"] = dict(mode=o["mode"], level=o["level"], width=o["width"], range=rng, channel=len(channels))
+                    channels.append((o["grid"], rng))
+        q = np.stack([zyx(quantise(downsample(arr[g], f), 0, rng)) for g, rng in channels])
         N = q.shape[1]
         fr = dict(frame=rec["frame"], label=frame_label(rec)); store(out, fr, f"f{i:03d}", pack(q, N), inline); frames.append(fr)
         half = max(abs(x) for x in meta["bounds"]["left_edge"] + meta["bounds"]["right_edge"])

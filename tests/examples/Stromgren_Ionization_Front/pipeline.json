@@ -17,9 +17,10 @@
   "calculation": [
     {"op": "deposit", "grid": "ions", "field": ["NI_fraction", "NII_fraction", "NIII_fraction", "NIV_fraction"], "res": 256,
      "_res": "256 takes about 1 min per snapshot"},
-    {"op": "ridges", "grid": "ions", "field": ["NII_fraction", "NIII_fraction"],
-     "_comment": "adds NII_fraction_ridge and NIII_fraction_ridge: each fraction / the height of its nearest ridge"},
-    {"op": "bands", "grid": "ions",
+    {"op": "ridges", "grid": "ions", "field": ["NI_fraction", "NII_fraction", "NIII_fraction", "NIV_fraction"],
+     "_comment": "adds <field>_ridge: each fraction / the height of its nearest ridge"},
+    {"op": "bands", "grid": "ions", "both_modes": true,
+     "_both_modes": "keeps every ion as contour and as ridge, so the web page can switch each shell; mode below is what it starts with",
      "_bands": "each band lights one thin shell of one ion. contour: shell where the fraction == level. ridge: shell where <field>_ridge (from the ridges step) == level, i.e. at that fraction of the nearest ridge's height. width: shell thickness. Outside -> in: NI rim (the front), NII shell, NIII body, NIV core",
      "bands": [
        {"field": "NI_fraction",   "mode": "contour", "level": 0.5, "width": 0.02},
@@ -35,9 +36,8 @@
     "viewer": {"enabled": true, "dir": "Viewer", "res": 256, "every": 1},
     "objects": [
       {"type": "volume", "grid": "ions", "half_float": true,
-       "fields": ["NI_fraction", "NII_fraction_ridge", "NIII_fraction_ridge", "NIV_fraction"],
-       "_fields": "the shells made by bands (contour: the field itself; ridge: <field>_ridge)",
-       "_half_float": "16-bit floats (126 -> 47 MB, same render)"}
+       "_fields": "without fields, every form made by bands is written (contour: the field itself; ridge: <field>_ridge)",
+       "_half_float": "16-bit floats, about a third of the size, same render"}
     ]
   }
 }
