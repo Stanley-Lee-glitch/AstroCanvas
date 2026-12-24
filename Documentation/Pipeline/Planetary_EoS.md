@@ -3,7 +3,7 @@
 The [Planet Impact example](../Examples.md#planet-impact)
 draws each SPH particle according to its **material state**. The state is not stored in the
 snapshot (SWIFT writes density and internal energy, but no temperature, and its `Entropies`
-field is zero), so `add_phase_fields` (`backend/plugin/aneos_phase.py`) recomputes it from the same
+field is zero), so `add_phase_fields` (`astrocanvas/backend/plugin/aneos_phase.py`) recomputes it from the same
 ANEOS tables the simulation used. This page explains how a particle is classified, and which
 visual effect each state becomes.
 

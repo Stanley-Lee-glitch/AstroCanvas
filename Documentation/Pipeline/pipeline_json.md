@@ -30,7 +30,7 @@ which files  file -> data   steps, in order   one file per object per frame
 
 | Section | What it says | Example |
 |---|---|---|
-| `plugins` | Python files that add steps (a bare name is a file in `backend/plugin/`) | `["aneos_phase", "planet_impact.py"]` |
+| `plugins` | Python files that add steps (a bare name is a file in `astrocanvas/backend/plugin/`) | `["aneos_phase", "planet_impact.py"]` |
 | `snapshot` | the name, which snapshot files, which frames | `{"name": "Impact", "input": {"dir": "Data", "pattern": "*.hdf5"}}` |
 | `loading` | the loader and its options | `{"type": "volume", "fields": ["density"], "layout": "levels"}` |
 | `calculation` | one ordered list of steps | `[{"op": "phase_fields"}, {"op": "impact_center", "once": true}, {"op": "deposit", ...}]` |
@@ -185,7 +185,7 @@ be listed in `loading.fields`.
 | `seed` | `1` | random seed |
 | `as` | `"field_lines"` | name of the result, for a `lines` export object |
 
-Steps tied to one code or material are example plugins in `backend/plugin/`, named under
+Steps tied to one code or material are example plugins in `astrocanvas/backend/plugin/`, named under
 `"plugins"` by file name: `"aneos_phase"` (step `phase_fields`: ANEOS temperature, phase, melt and
 vapour fractions; Planet Impact) and `"swift_chimes_species"` (derived `species_fraction`: SWIFT/CHIMES
 ion fractions; Strömgren). Your own steps return `{name: array}` ([Plugins](Plugins.md)).

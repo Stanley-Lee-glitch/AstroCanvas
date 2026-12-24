@@ -1,6 +1,6 @@
 # Setting up Animation
 
-*Covers `blender/mesh.py`, `blender/volume.py`, and `blender/camera.py`.*
+*Covers `astrocanvas/blender/mesh.py`, `astrocanvas/blender/volume.py`, and `astrocanvas/blender/camera.py`.*
 
 Once backend data has been exported, the `blender/` modules turn it into animated Blender objects.
 
@@ -62,7 +62,7 @@ with keyframes. The first sidecar is stored on the object as `astrovis_meta` (re
 ```python
 from astrocanvas.blender.volume import setup_volume_animation
 from astrocanvas.blender.material import amr_level_band_material
-from astrocanvas.backend.export.vdb import read_emission_bands
+from astrocanvas.backend.export.bands import read_emission_bands
 
 # AMR levels exported by a pipeline with loading.layout "levels": the backend's band list,
 # drawn per level and blended into its neighbours using the level boxes from the sidecars
@@ -76,7 +76,7 @@ frames = setup_volume_animation("Output", material=amr_level_band_material(bands
 
 ## Automatic camera
 
-`backend/calculate/auto_camera.py` chooses where to look and how close, for any volume, with no settings:
+`astrocanvas/backend/calculate/auto_camera.py` chooses where to look and how close, for any volume, with no settings:
 
 1. **Per snapshot** (`volume_ladder`, stored as the frame fact `focus`): spheres shrinking onto the mass
    ([Power et al. 2003](../References.md#power-2003)), and spheres growing
@@ -97,7 +97,7 @@ grids stay wide; set `zoom` or `views` there. Glass-shell volumes do not get an 
 For AMR level exports (a `volume` object on data loaded with `layout: "levels"`), each level sidecar stores the
 position of the densest gas (`extra["core"]`, from `field_ops.find_core`). After the snapshot loop the pipeline turns
 those positions into one camera track for the whole run and writes it into `sequence.json` (`camera_track`, from
-`backend/calculate/camera_path.py`; plain Python, no Blender): the camera starts on the whole cloud and flies in to
+`astrocanvas/backend/calculate/camera_path.py`; plain Python, no Blender): the camera starts on the whole cloud and flies in to
 follow the core once it forms. Its settings are chosen from the data; the web page's **Moving camera** reads the same
 track, so both move the same way.
 
@@ -126,7 +126,7 @@ from astrocanvas.backend.calculate.camera_path import read_camera_track
 from astrocanvas.blender.camera import setup_core_tracking_camera
 from astrocanvas.blender.volume import setup_volume_animation
 from astrocanvas.blender.material import amr_level_band_material
-from astrocanvas.backend.export.vdb import read_emission_bands
+from astrocanvas.backend.export.bands import read_emission_bands
 
 set_camera((165, 0, 0), (0, 0, 0))
 track = {f: {"center": t["target"], "progress": t["progress"]} for f, t in read_camera_track("Output")["frames"].items()}
@@ -154,7 +154,7 @@ One glowing tube object per line set that the pipeline wrote with a `lines` obje
 
 ### Methodology
 
-The pipeline's `field_lines` step follows the same lines through the snapshots (`backend/calculate/field_lines.UnifiedLineTracker`): each line's seed point is carried with the gas velocity from one snapshot to the next (field lines are frozen into the gas in ideal MHD), the line is traced again from there, and every line is resampled to a fixed number of points with its seed in the middle. The importer turns that into one mesh of polylines per set that stores, for each snapshot k, the positions (`P_k`), the normalised log |B| (`B_k`) and whether the line exists (`A_k`). A Geometry Nodes modifier mixes them by the scene frame with hat weights between neighbouring snapshots, drops lines that do not exist, makes tubes whose radius follows "exists" (new lines grow in, ending lines shrink away) and passes |B| to an emission material (`bnorm` attribute, the viewer's blue-cyan-yellow-white map). Nothing runs in Python at render time, so command-line renders need nothing extra. Works in Blender 4.2 and 5.x.
+The pipeline's `field_lines` step follows the same lines through the snapshots (`astrocanvas/backend/calculate/field_lines.UnifiedLineTracker`): each line's seed point is carried with the gas velocity from one snapshot to the next (field lines are frozen into the gas in ideal MHD), the line is traced again from there, and every line is resampled to a fixed number of points with its seed in the middle. The importer turns that into one mesh of polylines per set that stores, for each snapshot k, the positions (`P_k`), the normalised log |B| (`B_k`) and whether the line exists (`A_k`). A Geometry Nodes modifier mixes them by the scene frame with hat weights between neighbouring snapshots, drops lines that do not exist, makes tubes whose radius follows "exists" (new lines grow in, ending lines shrink away) and passes |B| to an emission material (`bnorm` attribute, the viewer's blue-cyan-yellow-white map). Nothing runs in Python at render time, so command-line renders need nothing extra. Works in Blender 4.2 and 5.x.
 
 ```python
 import_field_lines("Output", "B_lines", frames_per_snapshot=1)

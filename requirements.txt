@@ -1,7 +1,7 @@
 # Core dependencies for AstroCanvas
 
 # NOTE: This does NOT include `openvdb`. That package is only needed if you
-# plan to use the VDB volume-export functions in backend.py 
+# plan to write VDB files for Blender (astrocanvas/backend/export/vdb.py).
  
 numpy==2.2.5
 h5py==3.13.0

@@ -23,7 +23,7 @@ colours, and anything brighter than the screen allows is clipped. To read a valu
 viewers with density bands) and move the cursor over it.
 To run one yourself, [download the example](Examples.md); to add one, see [Adding an example](Examples.md#adding-an-example).
 
-They are all the **same generic page** (`Viewer/viewer.html`) pointed at different data folders. Each folder holds
+They are all the **same generic page** (`astrocanvas/viewer/viewer.html`) pointed at different data folders. Each folder holds
 `data.json` (what the data is), `blender.json` (the look, the same file Blender reads; every key optional) and `data/`. Edit
 `blender.json` and reload to change the look; a folder without it gets automatic defaults. **Export blender.json** on
 the page saves the view and settings on screen for Blender: see [the web page](Viewer/html_settings.md).

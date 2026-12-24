@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 from astrocanvas.backend.load import loaders
-from astrocanvas.backend.snapshot_loop import ConfigError
+from astrocanvas.backend.settings import ConfigError
 
 
 class _FakeQuantity:

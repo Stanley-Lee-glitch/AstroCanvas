@@ -21,7 +21,7 @@ The viewers are stored in Drive as `<Example>_Viewer.zip`, split into parts unde
 (the most the Google Drive connector uploads at once); the script joins the parts,
 checks the sha256 and unzips into `Example/<Example>/Viewer/`.
 After unzipping (and on every later run) the page `index.html` is replaced by this clone's
-`Viewer/viewer.html`, and `Example/<Example>/blender.json`, when it is there, becomes its look. A fix to the
+`astrocanvas/viewer/viewer.html`, and `Example/<Example>/blender.json`, when it is there, becomes its look. A fix to the
 viewer page therefore reaches the downloaded viewers and the docs site with a `git pull`; new data or a new
 look needs a repacked zip.
 

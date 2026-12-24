@@ -54,13 +54,8 @@ def test_example_settings_load():
 
 
 CHECK_FOV = r"""
-import importlib.util, math, os, sys
-_root = sys.argv[1]
-_spec = importlib.util.spec_from_file_location(
-    "astrocanvas", os.path.join(_root, "__init__.py"), submodule_search_locations=[_root])
-_mod = importlib.util.module_from_spec(_spec)
-sys.modules["astrocanvas"] = _mod
-_spec.loader.exec_module(_mod)
+import math, os, sys
+sys.path.insert(0, sys.argv[1])
 import bpy
 from astrocanvas.blender import scene as sc
 
@@ -95,20 +90,15 @@ def test_look_at_camera_fov_matches_vertical_webgl():
 
 
 def test_viewer_html_has_blender_export():      # what it writes: test_viewer_look.py
-    with open(os.path.join(ROOT, "Viewer", "viewer.html"), encoding="utf-8") as fh:
+    with open(os.path.join(ROOT, "astrocanvas", "viewer", "viewer.html"), encoding="utf-8") as fh:
         html = fh.read()
     for token in ('id="export_blender"', 'id="export_anim"', 'id="copy_blender"', 'id="export_note"', "Export blender.json"):
         assert token in html, token
 
 
 CHECK_KEYFRAMES = r"""
-import importlib.util, math, os, sys
-_root = sys.argv[1]
-_spec = importlib.util.spec_from_file_location(
-    "astrocanvas", os.path.join(_root, "__init__.py"), submodule_search_locations=[_root])
-_mod = importlib.util.module_from_spec(_spec)
-sys.modules["astrocanvas"] = _mod
-_spec.loader.exec_module(_mod)
+import math, os, sys
+sys.path.insert(0, sys.argv[1])
 import bpy
 from astrocanvas.blender import scene as sc
 

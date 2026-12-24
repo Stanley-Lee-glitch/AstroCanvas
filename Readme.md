@@ -49,6 +49,9 @@ This installs `astrocanvas` and its dependencies (`numpy`, `scipy`, `h5py`, `mat
 
 `requirements.txt` lists the exact tested versions: `pip install -r requirements.txt -e .`.
 
+If you installed AstroCanvas before the package moved into its own `astrocanvas/` folder (December 2026), run
+`pip install -e .` once more after `git pull`.
+
 **VDB export (`openvdb`)** is needed for Blender volume exports (`export.blender` in `pipeline.json`).
 Install it with conda into the same environment:
 
@@ -149,7 +152,7 @@ steps naming unloaded fields.
 
 Only `export.objects` and one of `export.blender` / `export.viewer` are needed. Keys starting with `_` (`"_comment"`) are notes and are ignored. Paths
 are relative to the folder of `pipeline.json`. `"plugins"` lists Python files that add steps (a bare
-name is a file in `backend/plugin/`).
+name is a file in `astrocanvas/backend/plugin/`).
 
 **`snapshot`**
 
@@ -261,7 +264,7 @@ be listed in `loading.fields`.
 | `seed` | `1` | random seed |
 | `as` | `"field_lines"` | name of the result, for a `lines` export object |
 
-Steps tied to one code or material are example plugins in `backend/plugin/`, named under
+Steps tied to one code or material are example plugins in `astrocanvas/backend/plugin/`, named under
 `"plugins"` by file name: `"aneos_phase"` (step `phase_fields`: ANEOS temperature, phase, melt and
 vapour fractions; Planet Impact) and `"swift_chimes_species"` (derived `species_fraction`: SWIFT/CHIMES
 ion fractions; Strömgren) ([Plugins](Documentation/Pipeline/Plugins.md)).
@@ -509,13 +512,13 @@ The shipped Star Formation data is every 5th snapshot, so frame *N* is snapshot 
 
 ## Interactive viewer (no Blender)
 
-[`Viewer/viewer.html`](Viewer/viewer.html) is **one generic WebGL page for every dataset**. It holds only drawing code
+[`astrocanvas/viewer/viewer.html`](astrocanvas/viewer/viewer.html) is **one generic WebGL page for every dataset**. It holds only drawing code
 (ray-marched volumes and nested AMR levels, glass-band shells, surface meshes, points, field lines) and reads
 everything else from a data folder, so the same page works for any data AstroCanvas exports:
 
 | File in the folder | What it holds |
 |---|---|
-| `index.html` | a copy of `Viewer/viewer.html` (the page reads the folder it sits in) |
+| `index.html` | a copy of `astrocanvas/viewer/viewer.html` (the page reads the folder it sits in) |
 | `data.json` | what the data is: frames, AMR boxes, value ranges, file names. Written by the builder; rebuild rather than edit |
 | `blender.json` | how it looks (a copy of the example's `blender.json`). Edit and reload; every key is optional and has an automatic default, so a folder without it still shows a sensible picture |
 | `data/` | volumes as PNG mosaics, field lines and meshes as JSON |
@@ -556,7 +559,7 @@ The example viewers are not in git; the docs site downloads them from Drive when
 one, see [Adding an example](https://stanley-lee-glitch.github.io/AstroCanvas/Examples/#adding-an-example).
 
 `--inline` writes a single self-contained `index.html` instead (settings and data embedded), `--res` sets the size
-of the viewer's cubes. See the docstring of `make_viewer.py` for what each kind of output becomes.
+of the viewer's cubes. `python Viewer/make_viewer.py --help` says what each kind of output becomes.
 
 The field lines are calculated by the pipeline (`field_lines` step and `lines` object in
 `Example/Star_Formation/pipeline.json`), *tracked*: each line's seed is carried with the gas velocity from

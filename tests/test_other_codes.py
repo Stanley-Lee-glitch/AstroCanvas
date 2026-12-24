@@ -8,7 +8,7 @@ import pytest
 
 from astrocanvas.backend.load.particle_data import load_particles
 from astrocanvas.backend.load.volume_data import (
-    FieldHierarchy, GridBlock, _cross_level_overlaps,
+    _cross_level_overlaps,
 )
 
 

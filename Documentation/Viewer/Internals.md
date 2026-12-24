@@ -1,12 +1,12 @@
 # Viewer internals
 
-*How the web viewer is built and drawn: `Viewer/viewer.html`, `Viewer/make_viewer.py` and
+*How the web viewer is built and drawn: `astrocanvas/viewer/viewer.html`, `astrocanvas/viewer/build.py` (run by `Viewer/make_viewer.py`) and
 `Tools/record_viewer.js`.*
 
 ## One page, many data folders
 
 ```text
-pipeline Output/ ──make_viewer.py──►     <folder>/index.html   copy of Viewer/viewer.html (drawing code only)
+pipeline Output/ ──make_viewer.py──►     <folder>/index.html   copy of viewer.html (drawing code only)
                                                   data.json    what the data is (written by the builder)
                                                   blender.json how it looks (edit and reload)
                                                   data/        volumes as PNG mosaics, lines and meshes as JSON
@@ -32,7 +32,7 @@ Written by the builder; rebuild rather than edit.
 | line sets | the field-line sets and which frames they cover |
 
 Volumes are stored as **grayscale PNG mosaics**: each 3D grid is cut into slices that are tiled into
-images of at most 4 megapixels (`make_viewer.pack`). PNG compresses these better than gzip and every
+images of at most 4 megapixels (`build.pack`). PNG compresses these better than gzip and every
 static host serves it.
 
 ## `viewer.html`
@@ -74,7 +74,7 @@ The builder calculates nothing from the data. Everything comes from the pipeline
 | volume + surface + particles | Planet Impact | `vapour`, `spray`, `logT` grids, the surface mesh with its `logT` / `melt` attributes, the debris | grids halved, vapour and spray as two channels (the page mixes them with `html.impact`), temperatures in 8 bits over the gas cells' range |
 | lines | field lines over a volume | `<name>/<name>_NNNN.h5` | points as int16 in units of each set's radius |
 
-Volumes are read with `openvdb` (`read_volume_arrays` in `backend/export/vdb.py`); without it, from the `.npz`
+Volumes are read with `openvdb` (`read_volume_arrays` in `astrocanvas/backend/export/vdb.py`); without it, from the `.npz`
 copies the pipeline writes in a viewer-only run or when the volume object has `"npz": true`.
 
 **Data box.** A cube has `res` cells per side, so it is wider than the simulation box when the coarsest grid has fewer
@@ -89,10 +89,10 @@ draws, slices, probes and counts (histogram) only inside it. `half` is half of i
 **Automatic camera.** `sequence.json` `auto_camera` becomes `autoview` in `data.json` (per snapshot `[x, y, z, view]`).
 The page uses it unless `blender.json` sets the camera by hand
 ([rule](../Blender/blender_json.md#camera)). `close_views` holds the Mid and Inner balls: `radius` and one centre per snapshot
-(`backend/export/close_views.py`). **Full** is calculated in the page.
+(`astrocanvas/viewer/close_views.py`). **Full** is calculated in the page.
 
 **Hand-set moving camera.** The pipeline computes the track after the snapshot loop and writes it into `sequence.json`
-(`camera_track`: per frame the target and the fly-in progress 0..1; `backend/calculate/camera_path.py`). Its
+(`camera_track`: per frame the target and the fly-in progress 0..1; `astrocanvas/backend/calculate/camera_path.py`). Its
 settings are automatic from the stored core peaks: the fly-in starts when the peak has made a quarter of its rise
 (`form_value`), lasts a third of the snapshots left (`zoom_snapshots`), and the path is smoothed over 1.5% of the run
 (`smooth_snapshots`). The same keys in `blender.json` `camera` override any of them (the builder then computes the track again from

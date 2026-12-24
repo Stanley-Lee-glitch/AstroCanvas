@@ -87,7 +87,7 @@ def publish(record, packed, out):
     for fn in SMALL:
         if os.path.isfile(os.path.join(packed, fn)):
             shutil.copyfile(os.path.join(packed, fn), os.path.join(out, fn))
-    shutil.copyfile(os.path.join(REPO, "Viewer", "viewer.html"), os.path.join(out, "index.html"))
+    shutil.copyfile(os.path.join(REPO, "astrocanvas", "viewer", "viewer.html"), os.path.join(out, "index.html"))
     print(f"Wrote the page to {out}; it reads the snapshots from https://zenodo.org/records/{record}")
 
 

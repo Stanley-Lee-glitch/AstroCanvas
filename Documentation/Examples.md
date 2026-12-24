@@ -121,7 +121,7 @@ CHIMES chemistry ([Richings et al. 2014a](References.md#richings-2014a), [b](Ref
 is from T. K. Chan and couples radiation and chemistry in SWIFT ([Schaller et al. 2024](References.md#schaller-2024);
 SPARCS, [Chan et al. 2026](References.md#chan-2026)).
 
-**`pipeline.json`** loads the SPH particles with the `species_fraction` derived field (example plugin `backend/plugin/swift_chimes_species.py`) (`NI_fraction`,
+**`pipeline.json`** loads the SPH particles with the `species_fraction` derived field (example plugin `astrocanvas/backend/plugin/swift_chimes_species.py`) (`NI_fraction`,
 `NII_fraction`, ...), deposits them on a 256³ grid, finds the ridges of NII and NIII, and writes four
 thin **bands**, one shell per ion, in a box centred and scaled to [-0.5, 0.5]:
 
@@ -161,7 +161,7 @@ mutual escape speed. The 300 snapshots to download cover 0 to 5.8 hours;
 the web viewer was made from the complete run, 1001 snapshots up to 19.4 hours.
 
 **`pipeline.json`** shows how far plugins go. It loads SWIFT particles, runs the
-`phase_fields` step of an example plugin (`backend/plugin/aneos_phase.py`: temperature, phase, melt and vapour fractions from [ANEOS tables](Pipeline/Planetary_EoS.md#4-aneos-tables), downloaded into
+`phase_fields` step of an example plugin (`astrocanvas/backend/plugin/aneos_phase.py`: temperature, phase, melt and vapour fractions from [ANEOS tables](Pipeline/Planetary_EoS.md#4-aneos-tables), downloaded into
 `Data/EoS/` on the first run). Its own plugin file `planet_impact.py` only calculates:
 
 - a step run once (`"once": true`), `impact_center`, that fixes one box on the target body at the first snapshot;

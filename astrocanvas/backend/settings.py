@@ -1,0 +1,286 @@
+"""
+pipeline.json -> complete settings: the defaults, reading the file, and ``check`` (every problem
+before anything runs). backend/pipeline.py describes the sections of the file and runs them.
+"""
+
+import copy
+import importlib.util
+import json
+import os
+from typing import List, Optional, Union
+
+from .registry import get_plugin
+
+
+class ConfigError(ValueError):
+    """A settings mistake that fails every snapshot the same way: stop the run instead of
+    marking each frame as failed."""
+
+
+BLENDER_DEFAULTS = {"enabled": True, "dir": "Output"}
+VIEWER_DEFAULTS = {"enabled": True, "dir": "Viewer", "res": None, "every": 1}
+DEFAULTS = {
+    "plugins": [],
+    "snapshot": {
+        "name": None,             # default: the folder that holds pipeline.json's output folder
+        "input": {"dir": "Data", "pattern": None},
+        "frames": {"start": None, "end": None, "interpolate": True, "max_gap": 3},
+    },
+    "loading": {"type": "volume"},
+    "calculation": [],
+    "export": {
+        "space": {},
+        "workers": 1,
+        "resume": False,
+        "blender": None,
+        "viewer": None,
+        "objects": [],
+    },
+}
+SECTION_KEYS = {"snapshot": ("name", "input", "frames"),
+                "export": ("space", "workers", "resume", "blender", "viewer", "objects")}
+
+
+def _merge(defaults: dict, given: dict) -> dict:
+    out = copy.deepcopy(defaults)
+    for k, v in (given or {}).items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _merge(out[k], v)
+        else:
+            out[k] = copy.deepcopy(v)
+    return out
+
+
+def load_config(config: Union[str, dict], overrides: Optional[dict] = None) -> dict:
+    """
+    pipeline.json (path) or a dict -> complete settings: defaults filled in, relative
+    paths made absolute (relative to the json file's folder, or the current folder for
+    a dict), plugin files imported. ``overrides`` is merged on top (same shape).
+    """
+    if isinstance(config, (str, os.PathLike)):
+        path = os.path.abspath(config)
+        with open(path) as fh:
+            given = json.load(fh)
+        base = os.path.dirname(path)
+    else:
+        given, base = dict(config), os.getcwd()
+    cfg = _merge(DEFAULTS, given)
+    if overrides:
+        cfg = _merge(cfg, overrides)
+    absolute = lambda p: p if p is None or os.path.isabs(p) else os.path.normpath(os.path.join(base, p))
+    snap, exp = cfg["snapshot"], cfg["export"]
+    snap["input"]["dir"] = absolute(snap["input"]["dir"])
+    if isinstance(exp.get("blender"), dict):
+        exp["blender"] = _merge(BLENDER_DEFAULTS, exp["blender"])
+        exp["blender"]["dir"] = absolute(exp["blender"]["dir"])
+    if isinstance(exp.get("viewer"), dict):
+        exp["viewer"] = _merge(VIEWER_DEFAULTS, exp["viewer"])
+        exp["viewer"]["dir"] = absolute(exp["viewer"]["dir"])
+    cfg["plugins"] = [_plugin_path(p, absolute) for p in cfg["plugins"]]
+    cfg["_base"] = base
+    if snap["name"] is None:
+        snap["name"] = os.path.basename(os.path.dirname(output_dir(cfg).rstrip(os.sep))) or "Object"
+    _ensure_plugins(cfg)
+    return cfg
+
+
+PLUGIN_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "plugin")
+
+
+def _plugin_path(p: str, absolute) -> str:
+    """A plugin file path (relative to pipeline.json), or the bare name of a file in backend/plugin/."""
+    bundled = os.path.join(PLUGIN_DIR, p if p.endswith(".py") else p + ".py")
+    if os.sep not in p and "/" not in p and not os.path.exists(absolute(p)) and os.path.exists(bundled):
+        return bundled
+    return absolute(p)
+
+
+def load_plugin_file(path: str) -> None:
+    """Import a plugin file (it registers its functions when imported)."""
+    name = "astrocanvas_plugin_" + os.path.splitext(os.path.basename(path))[0]
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+
+_loaded_plugin_files = set()
+
+
+def _ensure_plugins(cfg: dict) -> None:
+    """Import the pipeline's plugin files once per process (worker processes too)."""
+    for p in cfg.get("plugins", []):
+        if p not in _loaded_plugin_files:
+            load_plugin_file(p)
+            _loaded_plugin_files.add(p)
+
+
+def blender_enabled(cfg: dict) -> bool:
+    b = cfg["export"].get("blender")
+    return isinstance(b, dict) and bool(b.get("enabled", True))
+
+
+def viewer_enabled(cfg: dict) -> bool:
+    v = cfg["export"].get("viewer")
+    return isinstance(v, dict) and bool(v.get("enabled", True))
+
+
+def output_dir(cfg: dict) -> str:
+    """Where the objects and sequence.json are written: ``blender.dir``, or for a viewer-only run
+    ``<viewer.dir>_work``, so the viewer folder holds nothing but the page and an earlier Blender
+    export is left alone."""
+    if blender_enabled(cfg):
+        return cfg["export"]["blender"]["dir"]
+    if viewer_enabled(cfg):
+        return cfg["export"]["viewer"]["dir"].rstrip("/" + os.sep) + "_work"
+    return os.path.join(cfg.get("_base", os.getcwd()), "Output")
+
+
+def object_name(cfg: dict, i: int, obj: dict) -> str:
+    """The object's "name", or the pipeline's name (one object), or <name>_<type><i>."""
+    if obj.get("name"):
+        return obj["name"]
+    name = cfg["snapshot"]["name"]
+    return name if len(cfg["export"]["objects"]) == 1 else f"{name}_{obj.get('type')}{i}"
+
+
+STEP_KEYS = ("type", "name", "op", "once")
+
+
+def _options(plugin, given: dict, where: str, problems: List[str]) -> dict:
+    """Plugin defaults + given options; unknown keys are reported."""
+    defaults = getattr(plugin, "options", {}) or {}
+    given = {k: v for k, v in given.items() if not str(k).startswith("_")}   # "_comment" etc.
+    unknown = set(given) - set(defaults) - set(STEP_KEYS)
+    if unknown:
+        problems.append(f"{where}: unknown option(s) {sorted(unknown)}; known: {sorted(defaults)}")
+    out = copy.deepcopy(defaults)
+    out.update({k: v for k, v in given.items() if k not in STEP_KEYS})
+    return out
+
+
+def _unknown_keys(node: dict, known, where: str, problems: List[str]) -> None:
+    bad = {k for k in node if not str(k).startswith("_")} - set(known)
+    if bad:
+        problems.append(f"{where}: unknown option(s) {sorted(bad)}; known: {sorted(known)}")
+
+
+GRID_RULE = ("particles reach a grid only through a \"deposit\" step under calculation; "
+             "give this the \"grid\" that step makes.")
+
+
+def _grid_missing(cfg: dict, opts: dict) -> bool:
+    """A step or object that works on a grid, with no "grid", on particle data."""
+    return cfg["loading"].get("type") == "particles" and "grid" in opts and not opts["grid"]
+
+
+def check(config: Union[str, dict], raise_on_error: bool = False) -> List[str]:
+    """
+    Every problem in a pipeline, as plain sentences (empty list = fine to run).
+    Checks section names, plugin names, plugin options, frame numbers, the space rule,
+    object names and whether the input folder has snapshots.
+    """
+    problems: List[str] = []
+    try:
+        cfg = config if isinstance(config, dict) and "_checked" in config else load_config(config)
+    except Exception as e:     # unreadable json, missing plugin file
+        problems.append(f"Could not read the pipeline: {e}")
+        cfg = None
+    if cfg is not None:
+        _unknown_keys(cfg, DEFAULTS, "pipeline.json", problems)
+        for sec in ("snapshot", "loading", "export"):
+            if not isinstance(cfg[sec], dict):
+                problems.append(f"\"{sec}\" must be an object {{...}}.")
+        if not isinstance(cfg["calculation"], list):
+            problems.append("\"calculation\" must be a list of steps [{\"op\": ...}, ...].")
+            cfg["calculation"] = []
+        snap, exp = cfg["snapshot"], cfg["export"]
+        _unknown_keys(snap, SECTION_KEYS["snapshot"], "snapshot", problems)
+        _unknown_keys(exp, SECTION_KEYS["export"], "export", problems)
+        _unknown_keys(snap["frames"], DEFAULTS["snapshot"]["frames"], "snapshot.frames", problems)
+        for k in ("start", "end"):
+            v = snap["frames"].get(k)
+            if v is not None and (not isinstance(v, int) or v < 0):
+                problems.append(f"snapshot.frames.{k} must be a frame number >= 0 or null, not {v!r}.")
+        workers = exp.get("workers", 1)
+        if not isinstance(workers, int) or isinstance(workers, bool) or workers < 1:
+            problems.append("export.workers must be a whole number >= 1.")
+        if not isinstance(exp.get("resume", False), bool):
+            problems.append("export.resume must be true or false.")
+        bcfg = exp.get("blender")
+        if bcfg is not None:
+            if not isinstance(bcfg, dict):
+                problems.append("export.blender must be an object {\"enabled\": ..., \"dir\": ...}.")
+            else:
+                _unknown_keys(bcfg, BLENDER_DEFAULTS, "export.blender", problems)
+                if not isinstance(bcfg.get("enabled", True), bool):
+                    problems.append("export.blender.enabled must be true or false.")
+        vcfg = exp.get("viewer")
+        if vcfg is not None:
+            if not isinstance(vcfg, dict):
+                problems.append("export.viewer must be an object {\"enabled\": ..., \"dir\": ..., \"res\": ..., \"every\": ...}.")
+            else:
+                _unknown_keys(vcfg, VIEWER_DEFAULTS, "export.viewer", problems)
+                if not isinstance(vcfg.get("enabled", True), bool):
+                    problems.append("export.viewer.enabled must be true or false.")
+                vr = vcfg.get("res")
+                if vr is not None and (not isinstance(vr, int) or isinstance(vr, bool) or vr < 8):
+                    problems.append(f"export.viewer.res must be a whole number >= 8 or null, not {vr!r}.")
+                ve = vcfg.get("every", 1)
+                if not isinstance(ve, int) or isinstance(ve, bool) or ve < 1:
+                    problems.append(f"export.viewer.every must be a whole number >= 1, not {ve!r}.")
+        b_on, v_on = blender_enabled(cfg), viewer_enabled(cfg)
+        if not b_on and not v_on:
+            problems.append("export: enable at least one of \"blender\" or \"viewer\", e.g. "
+                            "\"blender\": {\"enabled\": true, \"dir\": \"Output\"}.")
+        _unknown_keys(exp["space"], ("scale", "center", "fit"), "export.space", problems)
+        if exp["space"].get("fit") is not None and "scale" in exp["space"]:
+            problems.append("export.space: give fit or scale, not both.")
+
+        try:
+            loader = get_plugin("loader", cfg["loading"].get("type"))
+            _options(loader, cfg["loading"], "loading", problems)
+            for d in cfg["loading"].get("derived", []) or []:
+                try:
+                    _options(get_plugin("derived", d.get("type")), d, f"loading.derived {d.get('type')}", problems)
+                except KeyError as e:
+                    problems.append(str(e.args[0]))
+        except KeyError as e:
+            problems.append(str(e.args[0]))
+        for i, step in enumerate(cfg["calculation"]):
+            try:
+                op = get_plugin("op", step.get("op"))
+                opts = _options(op, step, f"calculation[{i}] {step.get('op')}", problems)
+                if getattr(op, "validate", None):
+                    problems += [f"calculation[{i}] {step.get('op')}: {p}" for p in op.validate(opts, cfg)]
+                if _grid_missing(cfg, opts):
+                    problems.append(f"calculation[{i}] {step.get('op')}: {GRID_RULE}")
+            except KeyError as e:
+                problems.append(str(e.args[0]))
+            if not isinstance(step.get("once", False), bool):
+                problems.append(f"calculation[{i}] {step.get('op')}: \"once\" must be true or false.")
+        if not exp["objects"]:
+            problems.append("\"export.objects\" is empty: say what to write, e.g. [{\"type\": \"volume\"}].")
+        elif v_on and not any(o.get("type") == "volume" for o in exp["objects"]):
+            problems.append("export.viewer is enabled, but the web viewer needs a \"volume\" object in export.objects.")
+        names = set()
+        for i, obj in enumerate(exp["objects"]):
+            try:
+                plugin = get_plugin("object", obj.get("type"))
+            except KeyError as e:
+                problems.append(str(e.args[0]))
+                continue
+            name = object_name(cfg, i, obj)
+            if name in names:
+                problems.append(f"export.objects: two objects are named {name!r}; give each a \"name\".")
+            names.add(name)
+            opts = _options(plugin, obj, f"export.objects[{i}] {obj.get('type')} {name!r}", problems)
+            validate = getattr(plugin, "validate", None)
+            if validate:
+                problems += [f"export.objects[{i}] {name!r}: {p}" for p in validate(opts, cfg)]
+            if _grid_missing(cfg, opts):
+                problems.append(f"export.objects[{i}] {name!r}: {GRID_RULE}")
+        if snap["input"]["dir"] and not os.path.isdir(snap["input"]["dir"]):
+            problems.append(f"snapshot.input.dir {snap['input']['dir']} does not exist.")
+    if problems and raise_on_error:
+        raise ValueError("The pipeline has problems:\n  - " + "\n  - ".join(problems))
+    return problems
