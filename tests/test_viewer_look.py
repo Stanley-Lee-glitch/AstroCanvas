@@ -1,5 +1,5 @@
 """The look of the web page and the blender.json it exports: compose() and the export functions of
-Viewer/viewer.html, run in node on the examples' blender.json."""
+astrocanvas/viewer/viewer.html, run in node on the examples' blender.json."""
 import json
 import math
 import pathlib
@@ -27,7 +27,7 @@ VOLUME_STATE = {"i": 1, "cam": CAM, "fov": 40, "sliders": {"edge": 0.5}, "animat
 
 
 def run(body, **values):
-    html = (ROOT / "Viewer" / "viewer.html").read_text(encoding="utf-8")
+    html = (ROOT / "astrocanvas" / "viewer" / "viewer.html").read_text(encoding="utf-8")
     js = html[html.index("const TURBO"):html.index("function saveJson")]
     head = "const Q = new URLSearchParams('');\n" + "".join(f"const {k} = {json.dumps(v)};\n" for k, v in values.items())
     res = subprocess.run([NODE, "-"], input=f"{head}{js}\nconsole.log(JSON.stringify((() => {{ {body} }})()));",
@@ -243,7 +243,7 @@ def test_export_keeps_blenders_colour_tone():
 @pytest.mark.parametrize("cmap", ["turbo", "grey"])
 def test_exported_band_colours_match_the_page(cmap):
     """With the exported cmap_start, Blender's band colours are the page's."""
-    from astrocanvas.backend.export.vdb import band_list
+    from astrocanvas.backend.export.bands import band_list
     S = dict(VOLUME_STATE, cmap=cmap)
     mat = export("Volume", VOLUME, {}, S)["objects"]["volume"]["material"]
     bands = band_list(mat["levels"], mat["width"], mat["amplitude"], mat["cmap"], mat["cmap_range"], mat["cmap_start"])
@@ -257,7 +257,7 @@ def test_exported_band_colours_match_the_page(cmap):
 def test_scale_window_rises_until_enough_lines_show():
     """The automatic window of the field lines keeps its width where it holds a fifth of the lines, and otherwise
     reaches further out, at most to the edge of the view. Lines too close to an earlier one do not count."""
-    html = (ROOT / "Viewer" / "viewer.html").read_text(encoding="utf-8")
+    html = (ROOT / "astrocanvas" / "viewer" / "viewer.html").read_text(encoding="utf-8")
     js = html[html.index("const B_FILL"):html.index("function bScaleWindow(")]
     logs = [-1] * 4 + [-0.5] * 2 + [0.1] * 2 + [0.4] * 2 + [2] * 10          # 20 lines: a fifth is 4
     head = 'const val = () => 0.06, bLineRef = {frames: {0: "all free", 1: "four crowded", 2: "ten crowded"}};'

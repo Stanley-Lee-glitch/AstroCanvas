@@ -1,18 +1,9 @@
 """
-Tests for the calculation, conversion and sequence layers (no yt, no Blender).
+Shared setup of the tests (no Blender; most need no yt):  python -m pytest tests
 
-The repository folder is the `astrocanvas` package; it is registered under that name
-here, so the tests run from any checkout folder:  python -m pytest tests
+Makes `import astrocanvas` use this clone, whatever folder the tests run from.
 """
-import importlib.util
 import os
 import sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-if "astrocanvas" not in sys.modules:
-    spec = importlib.util.spec_from_file_location(
-        "astrocanvas", os.path.join(ROOT, "__init__.py"), submodule_search_locations=[ROOT])
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["astrocanvas"] = module
-    spec.loader.exec_module(module)
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

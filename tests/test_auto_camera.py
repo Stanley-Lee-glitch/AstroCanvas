@@ -102,4 +102,4 @@ def test_blender_can_import_it_without_scipy():
 
 
 def auto_camera_file():
-    return str(pathlib.Path(__file__).resolve().parents[1] / "backend" / "calculate" / "auto_camera.py")
+    return str(pathlib.Path(__file__).resolve().parents[1] / "astrocanvas" / "backend" / "calculate" / "auto_camera.py")

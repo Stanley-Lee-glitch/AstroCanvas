@@ -1,7 +1,7 @@
 # Blender internals
 
 *How `blender.json` becomes a scene: `blender_scene.py` (top of the clone) and
-`blender/scene.py`, and which lower-level functions each type calls.*
+`astrocanvas/blender/scene.py`, and which lower-level functions each type calls.*
 
 ## From the command to the scene
 
@@ -22,9 +22,9 @@ Run from inside a `.blend` (Run Script), `blender_scene.py` finds the clone two 
 
 A thin wrapper of about 70 lines and the same file for every example; the `.blend` files hold a copy
 in their Scripting tab (`Tools/build_example_blends.py` refreshes the copies). It only finds the
-clone, parses `[settings file] [--set key=value ...] [--describe]`, and calls `blender/scene.py`.
+clone, parses `[settings file] [--set key=value ...] [--describe]`, and calls `astrocanvas/blender/scene.py`.
 
-## `blender/scene.py`
+## `astrocanvas/blender/scene.py`
 
 ### Reading the settings
 
@@ -53,15 +53,15 @@ built so far.
 | Type | Calls | Documented in |
 |---|---|---|
 | camera `look_at`, `orbit` | `set_camera` (top of `scene.py`) | [Objects and scene](Object_and_scene.md#scene-basics-blenderscenepy) |
-| camera `views` (`"view": "track"`) | `read_camera_track` (`backend/calculate/camera_path.py`, the track the pipeline wrote into `sequence.json`), `setup_core_tracking_camera` | [Animation setup](Animation_setup.md) |
-| camera `views` with `keyframes` | `setup_keyframe_camera` (`blender/camera.py`) | [blender.json](blender_json.md#camera-keyframes) |
-| camera `views` without distances | `sequence.json` `auto_camera`, `camera_mode` and `camera_distance` (`backend/calculate/auto_camera.py`), `setup_core_tracking_camera` | [Animation setup](Animation_setup.md#automatic-camera) |
+| camera `views` (`"view": "track"`) | `read_camera_track` (`astrocanvas/backend/calculate/camera_path.py`, the track the pipeline wrote into `sequence.json`), `setup_core_tracking_camera` | [Animation setup](Animation_setup.md) |
+| camera `views` with `keyframes` | `setup_keyframe_camera` (`astrocanvas/blender/camera.py`) | [blender.json](blender_json.md#camera-keyframes) |
+| camera `views` without distances | `sequence.json` `auto_camera`, `camera_mode` and `camera_distance` (`astrocanvas/backend/calculate/auto_camera.py`), `setup_core_tracking_camera` | [Animation setup](Animation_setup.md#automatic-camera) |
 | object `volume` | `setup_volume_animation` on `Output/` (one object per AMR level) | [Animation setup](Animation_setup.md) |
 | object `mesh_sequence` | reads the `.h5` series listed in `sequence.json`, then `setup_mesh_animation`; debris `fragments` via `particle_fragments` (Geometry Nodes) | [Animation setup](Animation_setup.md), [Nodes and shading](Node_and_shading.md#debris-fragments) |
 | object `glass_bands` | `setup_volume_animation`, then the live viewport look or `render_glass_bands` (final composite) | [Nodes and shading](Node_and_shading.md#glass-bands) |
 | object `field_lines` | `import_field_lines` from the pipeline's `lines` files | [Animation setup](Animation_setup.md) |
 | material `amr_level_bands` | `read_emission_bands` (backend: the finished band list), then `amr_level_band_material` draws it | [Nodes and shading](Node_and_shading.md#band-materials) |
-| material `glow_gas`, `glow_surface` | node trees built in `blender/scene.py` from a palette (colour ramp over a log attribute) | [blender.json](blender_json.md#materials) |
+| material `glow_gas`, `glow_surface` | node trees built in `astrocanvas/blender/scene.py` from a palette (colour ramp over a log attribute) | [blender.json](blender_json.md#materials) |
 | `lights`, `world`, `render` | `add_lights`, `set_world`, `apply_render` | [Objects and scene](Object_and_scene.md) |
 
 Every importer reads `Output/sequence.json` and each file's `.vdb.json` sidecar (stored on the object as
@@ -82,7 +82,7 @@ frame, `"composite"` renders each shell and composites them into `Images/<prefix
 
 ## Adding a type
 
-A new look that needs code is one function added to `blender/scene.py` and to its registry:
+A new look that needs code is one function added to `astrocanvas/blender/scene.py` and to its registry:
 
 ```python
 def material_my_glow(ctx, m, name):

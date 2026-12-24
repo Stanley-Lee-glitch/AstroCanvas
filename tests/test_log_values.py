@@ -4,9 +4,10 @@ import json
 import numpy as np
 import pytest
 
+from astrocanvas.backend.export.manifest import write_sequence_manifest
 from astrocanvas.backend.export.vdb import (EMPTY_LOG, log_floor, prepare_values, read_vdb_metadata,
-                                            read_volume_arrays, write_sequence_manifest, write_volume)
-from astrocanvas.backend.export.viewer import build
+                                            read_volume_arrays, write_volume)
+from astrocanvas.viewer.build import build
 from astrocanvas.backend.load.volume_data import FieldHierarchy, GridBlock, GridLevel
 
 
