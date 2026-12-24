@@ -1,20 +1,27 @@
 # `blender.json`: the look
 
-The Blender scene of each example is set by `blender.json` and built by one shared script, so there is no Blender code to write. The web page reads the same file, plus its own `html` block: see [the web page](../Viewer/html_settings.md), which can also export a `blender.json` for the view on screen.
+The Blender scene of each example is set by `blender.json` and built by one shared script (`astrocanvas/blender/blender_scene.py`), so there is no Blender code to write. The web page reads the same file, plus its own `html` block: see [the web page](../Viewer/html_settings.md), which can also export a `blender.json` for the view on screen.
 
-`blender_scene.py` is one script for every example. Run it headless from the example folder:
+Run it from the example folder:
 
 ```bash
-blender -b --factory-startup --python ../../blender_scene.py -o "//Images/frame_" -a -- blender.json
-blender -b --factory-startup --python ../../blender_scene.py -f 20 -- blender.json --set camera.view=mid --set render.samples=16
+astrocanvas render blender.json                                                      # every frame -> Images/
+astrocanvas render blender.json --frames 20 --set camera.view=mid --set render.samples=16   # one frame, with other settings
+astrocanvas render --open blender.json                                               # the scene in Blender's window
 ```
 
-Blender's own options (`-o`, `-f`, `-a`, ...) go before `--` (Blender ignores everything after it);
-the settings file and `--set` go after it. Or open the example's `.blend` (the script is in its Scripting tab) and press **Run Script**: it
+It looks for Blender on the PATH, in the usual install folder and in the `BLENDER` variable; or give `--blender PATH`. `--out PATH` puts the pictures
+somewhere else. Or open the example's `.blend` (the script is in its Scripting tab) and press **Run Script**: it
 reads `blender.json` next to the `.blend`. Edit `blender.json` and run again; the `.blend` does not
 need rebuilding. `--set key.sub=value` changes one setting for one run (values are read as JSON,
 list items by index; e.g. `--set frames.start=0 --set frames.end=10` to import only those frames).
-`python blender_scene.py --describe` (with `bpy` installed) lists every type below with its options.
+`astrocanvas render --describe` lists every type below with its options.
+
+For other Blender options, start Blender yourself; its options go before `--`:
+
+```bash
+blender -b --factory-startup <Blender options> --python <astrocanvas folder>/blender/blender_scene.py -- blender.json --render
+```
 
 ## Layout
 

@@ -1,5 +1,5 @@
 {
-  "_help": "Blender look of Planet Impact, read by ../../blender_scene.py (also inside Planet_Impact.blend). Gas as a volume, the condensed planet surface as a mesh, the debris as molten fragments. States come from the ANEOS tables (see pipeline.json): solid crust = rough, dark, faint glow (melt 0); melt = glossy, bright amber glow (melt 1); vapour = glowing gas coloured by T; spray = faint haze; debris = fragments in the same amber palette.",
+  "_help": "Blender look of Planet Impact, read by `astrocanvas render` (and by the script inside Planet_Impact.blend). Gas as a volume, the condensed planet surface as a mesh, the debris as molten fragments. States come from the ANEOS tables (see pipeline.json): solid crust = rough, dark, faint glow (melt 0); melt = glossy, bright amber glow (melt 1); vapour = glowing gas coloured by T; spray = faint haze; debris = fragments in the same amber palette.",
   "output": "Output",
   "palettes": {
     "amber": {

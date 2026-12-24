@@ -98,7 +98,7 @@ def setup_core_tracking_camera(
         frame_fade[f] = (tuple(center), fade)
 
     # Eevee's volumetric range can't be keyframed, so set it from a frame-change
-    # handler (active for renders started from this script, e.g. blender -b --python ... -a).
+    # handler (active for renders started from this script, e.g. `astrocanvas render`).
     _EEVEE_RANGE.clear(); _EEVEE_RANGE.update(eevee_range)
     handlers = bpy.app.handlers.frame_change_pre
     if _set_eevee_range not in handlers:

@@ -1,5 +1,5 @@
 {
-  "_comment": "Star Formation: Athena++ AMR snapshots -> one seamless VDB sequence per AMR level. Run: astrocanvas run pipeline.json (or python ../../cli.py run pipeline.json). Render with blender_scene.py and blender.json.",
+  "_comment": "Star Formation: Athena++ AMR snapshots -> one seamless VDB sequence per AMR level. Run: astrocanvas run pipeline.json (or python ../../cli.py run pipeline.json). Render: astrocanvas render blender.json.",
 
   "snapshot": {
     "name": "Star_Formation",

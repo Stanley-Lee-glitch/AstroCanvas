@@ -1,7 +1,7 @@
 """Build (or check) the light .blend file of each example.
 
-Each example ships a small .blend with no data in it, only the shared blender_scene.py (top of
-the clone) as a text block in the Scripting tab. A user who has the example folder and its
+Each example ships a small .blend with no data in it, only the shared blender_scene.py (in
+astrocanvas/blender/) as a text block in the Scripting tab. A user who has the example folder and its
 Output/ opens the .blend and presses Run Script: it builds the scene from blender.json next to
 the .blend. Changing blender.json needs no rebuild.
 
@@ -15,7 +15,7 @@ It needs Blender's Python module (pip install bpy==4.2.0, Python 3.11) or runs i
 The Example/ folder comes from Google Drive (python Tools/get_example_data.py all --settings-only);
 upload rebuilt .blend files there again. Build with the oldest Blender the examples support (4.2), so 4.2 can open the files.
 
-The text block is also linked to ../../blender_scene.py (relative path), so when the two
+The text block is also linked to ../../astrocanvas/blender/blender_scene.py (relative path), so when the two
 differ Blender shows a "modified outside" warning in the Text Editor with a Reload button.
 tests/test_example_blends.py runs the --check when bpy is installed.
 """
@@ -27,7 +27,7 @@ import bpy
 EXAMPLE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Example")
 
 # example folder -> (.blend name, script path relative to the example folder)
-SCRIPT = os.path.join("..", "..", "blender_scene.py")
+SCRIPT = os.path.join("..", "..", "astrocanvas", "blender", "blender_scene.py")
 EXAMPLES = {
     "Star_Formation": ("Star_Formation.blend", SCRIPT),
     "Stromgren_Ionization_Front": ("Stromgren_Ionization_Front.blend", SCRIPT),
@@ -77,7 +77,7 @@ def build(folder, blend, script):
     blend_path = os.path.join(EXAMPLE, folder, blend)
 
     bpy.ops.wm.read_factory_settings(use_empty=True)   # no cube/light/camera; the script builds the scene
-    # Linked to ../../blender_scene.py (saved as a relative path), so Blender flags differences.
+    # Linked to ../../astrocanvas/blender/blender_scene.py (saved as a relative path), so Blender flags differences.
     # The .blend still stores the full text, so it also works when the .py is not next to it.
     text = bpy.data.texts.load(script_path, internal=False)
     text.from_string(_read(script_path))   # LF line endings, as Blender uses them

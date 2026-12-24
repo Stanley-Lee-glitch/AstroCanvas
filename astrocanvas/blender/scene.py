@@ -6,9 +6,9 @@ Each example has two JSON files:
     blender.json    how Output/ looks: objects and materials, camera, lights, render. The web page reads it
                     too, plus an "html" block (titles, view buttons, ...) that Blender ignores
 
-blender.json is read by one shared script, blender_scene.py at the top of the clone:
+blender.json is read by one shared script, blender_scene.py next to this file:
 
-    blender -b --factory-startup --python <clone>/blender_scene.py [-o ... -a] -- blender.json [--set key=value ...]
+    astrocanvas render blender.json [--frames 0:28] [--set key=value ...]
 
 or open the example's .blend (blender_scene.py is in its Scripting tab) and press Run Script.
 
@@ -28,7 +28,7 @@ Layout of blender.json (every block optional except "objects"):
     }
 
 Keys starting with "_" are comments.
-`python blender_scene.py --describe` (or describe() here) lists every type and its options.
+`astrocanvas render --describe` (or describe() here) lists every type and its options.
 """
 import copy
 import json
@@ -717,29 +717,60 @@ def build_scene(cfg) -> Context:
     return ctx
 
 
-def render_frames(ctx):
-    """Renders that blender.json asks for itself (glass_bands "render": "live" / "composite").
-    Ordinary animations render with Blender's own -f / -a after the script."""
+def frame_range(spec):
+    """(first, last) of "20" or "0:28"."""
+    first, _, last = str(spec).partition(":")
+    try:
+        first, last = int(first), int(last or first)
+    except ValueError:
+        raise ValueError(f"frames {spec!r}: write one frame (20) or a range (0:28)") from None
+    if last < first:
+        raise ValueError(f"frames {spec!r}: the last frame is before the first")
+    return first, last
+
+
+def render_frames(ctx, render=False, frames=None, out=None):
+    """Render the frames to files. With ``render``: every frame, or those in ``frames`` ("20" or "0:28").
+    Without it: only what blender.json asks for itself (glass_bands "render": "live" / "composite").
+    ``out``: start of the file names, instead of the settings' own place."""
     g = ctx.glass
-    if g is None:
+    if g is None or (render and _glass_mode(ctx) == "none"):
+        if render:
+            sc = bpy.context.scene
+            first, last = frame_range(frames) if frames else (sc.frame_start, sc.frame_end)
+            if first < sc.frame_start or last > sc.frame_end:
+                raise ValueError(f"frames {first}..{last}: the scene has {sc.frame_start}..{sc.frame_end}")
+            sc.frame_start, sc.frame_end = first, last
+            if out:
+                sc.render.filepath = out
+            bpy.ops.render.render(animation=True)
         return
     from .glass_bands import render_glass_bands, _visible_volume_objects
     mode = _glass_mode(ctx)
     sc = bpy.context.scene
     render_dir = ctx.path(g.get("render_dir", "Images"))
     prefix = g.get("prefix", g["name"])
+    todo = sorted(g["frames"])
+    if frames:
+        first, last = frame_range(frames)
+        todo = [f for f in todo if first <= f <= last]
+        if not todo:
+            raise ValueError(f"frames {first}..{last}: the scene has {sorted(g['frames'])}")
+
+    def file_name(frame, end=""):
+        return f"{out}{frame:04d}.png" if out else os.path.abspath(os.path.join(render_dir, f"{prefix}_{frame:04d}{end}.png"))
     if mode == "live":
         sc.render.image_settings.file_format = "PNG"
         sc.render.image_settings.color_depth = "8"
-        for frame in sorted(g["frames"]):
+        for frame in todo:
             sc.frame_set(frame)
-            sc.render.filepath = os.path.abspath(os.path.join(render_dir, f"{prefix}_{frame:04d}_live.png"))
+            sc.render.filepath = file_name(frame, "_live")
             bpy.ops.render.render(write_still=True)
     elif mode == "composite":
-        for frame in sorted(g["frames"]):
+        for frame in todo:
             sc.frame_set(frame)
             render_glass_bands(
-                os.path.abspath(os.path.join(render_dir, f"{prefix}_{frame:04d}.png")),
+                file_name(frame),
                 layers=g["layer_list"], objects=_visible_volume_objects(), samples=g.get("samples", 8),
                 absorption=g.get("absorption", 0.0), fade=tuple(g.get("fade", (0.42, 0.5))),
                 tone=g.get("tone", {}), reuse_layer_images=bool(g.get("reuse_layers", False)))

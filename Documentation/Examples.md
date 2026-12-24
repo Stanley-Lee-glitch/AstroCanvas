@@ -61,8 +61,8 @@ Every example runs the same two steps:
 
 ```bash
 cd Example/<name>
-astrocanvas run pipeline.json                                              # 1. backend -> Output/
-blender -b --factory-startup --python ../../blender_scene.py -a -- blender.json   # 2. render -> Images/
+astrocanvas run pipeline.json       # 1. backend -> Output/
+astrocanvas render blender.json     # 2. render -> Images/
 ```
 
 For the three full examples, `bash run.sh` (`sbatch run.sh` on a cluster) does both and renders each frame as soon as the backend has
@@ -143,7 +143,7 @@ thin **bands**, one shell per ion, in a box centred and scaled to [-0.5, 0.5]:
 }
 ```
 
-On the web page each ion has its own level and width, and with `"both_modes": true` a switch between
+On the web page each ion has its own colour, level and width, and with `"both_modes": true` a switch between
 contour and ridge. Ridge suits ions that peak inside a layer (NII, NIII). NI and NIV fill whole regions
 instead, so their ridges come out in pieces and contour shows them better.
 
@@ -192,7 +192,7 @@ viewer in its last cell.
 
 ## Rebuilding the `.blend` files
 
-Each `.blend` holds no data, only a copy of `blender_scene.py` in its Scripting tab. After editing
+Each `.blend` holds no data, only a copy of `astrocanvas/blender/blender_scene.py` in its Scripting tab. After editing
 `blender_scene.py`, run `python Tools/build_example_blends.py` (needs `pip install bpy==4.2.0`) so the
 copies match. `--check` only reports differences.
 

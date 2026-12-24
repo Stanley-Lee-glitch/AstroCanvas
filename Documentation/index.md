@@ -19,7 +19,7 @@ snapshots ──pipeline.json──► Output/ (.vdb, .h5, sequence.json) ──
 | File | Controls | Run with | Guide |
 |---|---|---|---|
 | `pipeline.json` | the backend: which snapshots, which fields, what to compute and write | `astrocanvas run pipeline.json` | [pipeline.json](Pipeline/pipeline_json.md) |
-| `blender.json` | the look, in Blender and on the web page: objects and materials, camera, lights, render | the shared `blender_scene.py`, or reload the page | [blender.json](Blender/blender_json.md), [web page](Viewer/html_settings.md) |
+| `blender.json` | the look, in Blender and on the web page: objects and materials, camera, lights, render | `astrocanvas render`, or reload the page | [blender.json](Blender/blender_json.md), [web page](Viewer/html_settings.md) |
 
 The backend says **what** to compute; `blender.json` says **how it looks**. Changing a colour or a
 camera never re-runs the backend.
@@ -31,7 +31,7 @@ camera never re-runs the backend.
 - **Just looking:** open the [interactive viewers](Viewers.md) in your browser, or browse the [Gallery](Gallery.md).
 - **Your own data:** copy the closest [example](Examples.md), then edit its `pipeline.json`. If the
   built-in steps are not enough, write a [plugin](Pipeline/Plugins.md).
-- **Using it in a paper or talk:** [References](References.md) lists what to cite for AstroCanvas, the example data, the
+- **Using it in a paper or talk:** [References](References.md) lists what to cite for the example data, the
   simulation codes and the methods.
 - **How it works inside:** each JSON file has an internals page
   ([pipeline](Pipeline/Internals.md), [viewer](Viewer/Internals.md), [Blender](Blender/Internals.md)), and

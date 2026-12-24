@@ -4,7 +4,7 @@
 
 Small building blocks that the `blender.json` builders use: resolving objects by name, assigning materials,
 adding Geometry Nodes modifiers, clearing the scene, placing the camera and setting the background.
-Normally `blender_scene.py` calls them for you; lights and render settings are plain `blender.json` keys
+Normally `astrocanvas render` calls them for you; lights and render settings are plain `blender.json` keys
 (`lights`, `render`, see [blender.json](blender_json.md)).
 
 ## Controlling the Objects
