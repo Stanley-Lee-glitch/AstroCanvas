@@ -136,10 +136,11 @@
       "viewer": {
         "path": "Example/Stromgren_Ionization_Front/Viewer",
         "unzip_to": "Example/Stromgren_Ionization_Front",
-        "size": 6751287,
-        "sha256": "65be930b6471be5047929eea710afec6c947210d3df74da3519ce19b633e6a0e",
+        "size": 12871400,
+        "sha256": "0f1b0aaf69ac2697ef1e3fa507adf852d52e97f9602f065a92840029e28353d3",
         "parts": [
-          {"id": "1FotISNPHxqRzvqs9N9EcU92kmAUtI-Zk", "size": 6751287}
+          {"id": "1wIm2a5O8bKe6Yt1K_IrSQQM2tei1fDl3", "size": 6800000},
+          {"id": "10bSGVpuDA3FVUoKrE5ssEpcMTAtk3s2l", "size": 6071400}
         ]
       },
       "files": [
@@ -150,7 +151,7 @@
         {"path": "Example/Stromgren_Ionization_Front/Stromgren_Ionization_Front.blend", "id": "14OqMf8h1v3t8XS5Bp4FS37k1Kq4TBdup", "size": 86164, "settings": true},
         {"path": "Example/Stromgren_Ionization_Front/Stromgren_Ionization_Front.ipynb", "id": "1rXiu3zniSvwYjX208EIg6JfVWSuFX8pt", "size": 28230, "settings": true},
         {"path": "Example/Stromgren_Ionization_Front/blender.json", "id": "1sFhHZYokI4OBrXBOtK92FCDa0446cqrh", "size": 3583, "settings": true},
-        {"path": "Example/Stromgren_Ionization_Front/pipeline.json", "id": "1FpUrhBwgvtV7CYYoomZcO0t1j8L0V6kN", "size": 2377, "settings": true},
+        {"path": "Example/Stromgren_Ionization_Front/pipeline.json", "id": "1nqWvYYdjyz4-CZxr8NO7ZbgJnXDKCt64", "size": 2480, "settings": true},
         {"path": "Example/Stromgren_Ionization_Front/run.sh", "id": "1Nxn6tnmPviNGC5N_Eo9XeiiWJj3iDkSD", "size": 3380, "settings": true},
         {"path": "Example/Stromgren_Ionization_Front/Output/Stromgren/Stromgren_0000.vdb", "id": "1iMRM7LBsIbOmlw5PEnh7EYuHIKQLl07u", "size": 60201079},
         {"path": "Example/Stromgren_Ionization_Front/Data/output_7bin_HHeZdust_real_0060.hdf5", "id": "1D63KXhjEpS4lA1Fix500AKJur574HmzP", "size": 27693266}
