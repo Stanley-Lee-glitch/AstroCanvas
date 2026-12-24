@@ -31,7 +31,7 @@ camera never re-runs the backend.
 - **Just looking:** open the [interactive viewers](Viewers.md) in your browser, or browse the [Gallery](Gallery.md).
 - **Your own data:** copy the closest [example](Examples.md), then edit its `pipeline.json`. If the
   built-in steps are not enough, write a [plugin](Pipeline/Plugins.md).
-- **Using it in a paper or talk:** [References](References.md) lists what to cite for AstroCanvas, the example data, the
+- **Using it in a paper or talk:** [References](References.md) lists what to cite for the example data, the
   simulation codes and the methods.
 - **How it works inside:** each JSON file has an internals page
   ([pipeline](Pipeline/Internals.md), [viewer](Viewer/Internals.md), [Blender](Blender/Internals.md)), and
