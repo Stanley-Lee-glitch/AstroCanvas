@@ -29,30 +29,6 @@ The file list (Drive file id, target path and size of every file, and the text f
 `example_data.json`. How to add an example: [Examples](../Documentation/Examples.md#adding-an-example). When files are added to or replaced in the Drive folder,
 update that list: a replaced file gets a new id.
 
-## `pack_viewer.py`: host a large viewer on Zenodo
+## `docs_viewers.py`: the viewers in the website's menu
 
-GitHub Pages holds 1 GB, so a viewer with very many snapshots can keep them in a [Zenodo](https://zenodo.org) record
-instead (free, up to 50 GB and 100 files). Standard library only.
-
-```bash
-python Tools/pack_viewer.py Example/Planet_Impact/Viewer Planet_Impact_Zenodo                    # 1. pack
-python Tools/pack_viewer.py --record 1234567 Planet_Impact_Zenodo Example/Planet_Impact/Viewer_online   # 3. the page
-```
-
-1. Pack the viewer folder into at most 90 `snapshots_NN.bin` files, plus `data.json`, `blender.json` and `preview.jpg`.
-2. Upload every file of the new folder to one Zenodo record and publish it. A published record can't be deleted;
-   changed files go into a new version, which has its own number.
-3. Write the small page folder that reads the snapshots from that record. It goes on the site like any other viewer.
-
-The page asks for about 4 MB (a few neighbouring snapshots) at a time and keeps background downloads under 50 requests a
-minute, because Zenodo allows a visitor 60. Viewers with field-line files can't be packed yet.
-
-## `record_viewer.js`: record a viewer as a video
-
-Records the videos of the docs [Gallery](../Documentation/Gallery.md) from a web viewer, frame by frame, in a headless
-browser. Usage is at the top of the file.
-
-## `build_example_blends.py`: rebuild the examples' `.blend` files
-
-The `.blend` files hold a copy of `astrocanvas/blender/blender_scene.py`. After editing it, download the examples' settings, run
-`python Tools/build_example_blends.py` (needs `pip install bpy==4.2.0`) and upload the new files to Drive.
+Used only by the website build (`mkdocs.yml`): makes one page per example viewer from `example_data.json`.

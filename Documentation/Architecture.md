@@ -13,7 +13,7 @@ AstroCanvas/
 │   └── blender/          files -> Blender scene (inside Blender)
 ├── cli.py              the same command from a clone without pip install: python cli.py run pipeline.json
 ├── local_import.py     makes `import astrocanvas` work without pip install (Blender, notebooks)
-├── Tools/              download the examples, pack viewers, rebuild .blend files, docs hooks
+├── Tools/              download the examples; the website's list of viewers
 ├── Documentation/      this site
 ├── tests/              python -m pytest tests
 └── Example/            the examples, after Tools/get_example_data.py (not in git)

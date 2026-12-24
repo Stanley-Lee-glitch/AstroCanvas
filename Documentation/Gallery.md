@@ -73,5 +73,4 @@ spray as a volume, debris as points. Cold rock is dark brown, hot melt orange, t
 ## Make your own
 
 - Stills from a viewer: the **Save PNG (2×)** button in its side panel.
-- Videos from a viewer: the recording script `Tools/record_viewer.js` (see its header for usage).
 - Blender frames: run `astrocanvas render` on an example's `blender.json`, or open its `.blend` and render.

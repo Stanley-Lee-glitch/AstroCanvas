@@ -152,7 +152,7 @@ const IO = {
       await new Promise(ok => setTimeout(ok, 500 * 2 ** k)); } },
   json(src){ return IO.get(src, r => r.json()); },
 };
-// Snapshots packed into a few large files, for a host that limits the number of files (Tools/pack_viewer.py writes them).
+// Snapshots packed into a few large files, for a host that limits the number of files.
 // data.json: "packs": {url: address of a file with {name} in it, files: [names]}, and per frame "pack": [file, first byte,
 // [bytes of each part, then of the mesh]] (the mesh gzipped). Neighbouring snapshots are read together, about 4 MB per request.
 let PACKS = null;

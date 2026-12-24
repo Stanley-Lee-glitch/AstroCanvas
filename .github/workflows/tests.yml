@@ -57,4 +57,4 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libgl1 libegl1 libegl-mesa0 libgl1-mesa-dri
       - run: pip install "bpy==${{ matrix.bpy }}" pytest h5py     # bpy brings the numpy it was built with
       - run: python tests/blender_smoke.py
-      - run: python -m pytest tests/test_example_blends.py tests/test_render_command.py -ra
+      - run: python -m pytest tests/test_render_command.py -ra
