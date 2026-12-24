@@ -1,17 +1,8 @@
 # References and how to cite
 
-Using a picture, a video or the code in a paper, a talk or a web page? Cite three things: AstroCanvas, the data in the
-picture, and the software that did the work. All entries below are also in one BibTeX file:
+Using a picture or a video in a paper, a talk or a web page? Cite the data in the picture and the software and methods
+behind it. All entries below are also in one BibTeX file:
 [astrocanvas.bib](assets/astrocanvas.bib).
-
-## AstroCanvas
-
-There is no AstroCanvas paper yet. Cite the repository, with the version you used:
-
-> AstroCanvas, version 0.2.0. <https://github.com/Stanley-Lee-glitch/AstroCanvas>
-
-Every run writes the version and the commit into `Output/sequence.json` (`versions`,
-[Architecture](Architecture.md)).
 
 ## Example data
 

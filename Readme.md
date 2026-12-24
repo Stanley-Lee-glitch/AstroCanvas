@@ -591,7 +591,7 @@ python -m pytest tests
 
 ## Citing
 
-[References](Documentation/References.md) lists what to cite for AstroCanvas, for each example's data and simulation code,
+[References](Documentation/References.md) lists what to cite for each example's data and simulation code,
 and for the methods and software inside, with a [BibTeX file](Documentation/assets/astrocanvas.bib).
 
 ## Next steps
