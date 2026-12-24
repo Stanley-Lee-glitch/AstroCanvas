@@ -21,7 +21,7 @@ What to cite when you show one of the [examples](Examples.md) or [viewers](Viewe
 |---|---|---|
 | Star Formation | simulation of [Tu et al. 2024](#tu-2024), in [AstroCanvas data](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing) | Athena++: [Stone et al. 2020](#stone-2020); its self-gravity: [Tomida & Stone 2023](#tomida-2023) |
 | Strömgren ionisation front | snapshot from T. K. Chan, [Chan et al. 2026](#chan-2026), in [AstroCanvas data](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing) | SWIFT: [Schaller et al. 2024](#schaller-2024); SPHENIX hydrodynamics: [Borrow et al. 2022](#borrow-2022); radiation: [Chan et al. 2021](#chan-2021); CHIMES chemistry: [Richings et al. 2014a](#richings-2014a), [2014b](#richings-2014b); the two together (SPARCS): [Chan et al. 2026](#chan-2026) |
-| Planet Impact | [AstroCanvas data](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing) | SWIFT: [Schaller et al. 2024](#schaller-2024); planetary SPH: [Kegerreis et al. 2019](#kegerreis-2019); ANEOS materials: [Stewart et al. 2020](#stewart-2020), [2019](#stewart-2019-forsterite), [Stewart 2020a](#stewart-2020-fe85si15) |
+| Planet Impact | our run of the giant-impact example that comes with SWIFT, the Moon-forming impact of [Kegerreis et al. 2022](#kegerreis-2022) with fewer particles, in [AstroCanvas data](https://drive.google.com/drive/folders/145_3jrLwfQlxYX7l-IIrTqotAg2X08x_?usp=sharing) | SWIFT: [Schaller et al. 2024](#schaller-2024); planetary SPH: [Kegerreis et al. 2019](#kegerreis-2019); ANEOS materials: [Stewart et al. 2020](#stewart-2020), [2019](#stewart-2019-forsterite), [Stewart 2020a](#stewart-2020-fe85si15) |
 | Cosmological structure | yt sample data, [`enzo_tiny_cosmology`](https://yt-project.org/data/enzo_tiny_cosmology.tar.gz) | Enzo: [Bryan et al. 2014](#bryan-2014), [Brummel-Smith et al. 2019](#brummel-smith-2019) |
 | Isolated galaxy | yt sample data, [`IsolatedGalaxy`](https://yt-project.org/data/IsolatedGalaxy.tar.gz) | Enzo: [Bryan et al. 2014](#bryan-2014), [Brummel-Smith et al. 2019](#brummel-smith-2019) |
 | Two collapsing spheres | yt sample data, [`ActiveParticleTwoSphere`](https://yt-project.org/data/ActiveParticleTwoSphere.tar.gz) | Enzo: [Bryan et al. 2014](#bryan-2014), [Brummel-Smith et al. 2019](#brummel-smith-2019) |
@@ -54,6 +54,7 @@ Your own data: cite the simulation code that made it and the paper of the run, b
 
 ### Simulations shown
 
+- <a id="kegerreis-2022"></a>Kegerreis J. A., Ruiz-Bonilla S., Eke V. R., Massey R. J., Sandnes T. D. & Teodoro L. F. A. (2022). Immediate Origin of the Moon as a Post-impact Satellite. *The Astrophysical Journal Letters*, 937(2), L40. [doi:10.3847/2041-8213/ac8d96](https://doi.org/10.3847/2041-8213/ac8d96)
 - <a id="tu-2024"></a>Tu Y., Li Z.-Y., Lam K. H., Tomida K. & Hsu C.-Y. (2024). Protostellar discs fed by dense collapsing gravomagneto sheetlets. *Monthly Notices of the Royal Astronomical Society*, 527(4), 10131–10150. [doi:10.1093/mnras/stad3843](https://doi.org/10.1093/mnras/stad3843)
 
 ### Simulation codes

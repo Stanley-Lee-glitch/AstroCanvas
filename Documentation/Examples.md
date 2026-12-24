@@ -152,8 +152,12 @@ After changing only colours, `--set objects.shells.reuse_layers=true` redoes the
 
 ## Planet Impact
 
-`Example/Planet_Impact/`: a giant impact between planets, run with the planetary SPH of SWIFT
-([Kegerreis et al. 2019](References.md#kegerreis-2019), [Schaller et al. 2024](References.md#schaller-2024)). The 300 snapshots to download cover 0 to 5.8 hours;
+`Example/Planet_Impact/`: a giant impact between planets, the example that comes with SWIFT
+([Schaller et al. 2024](References.md#schaller-2024); planetary SPH: [Kegerreis et al. 2019](References.md#kegerreis-2019)).
+It is the Moon-forming impact of [Kegerreis et al. 2022](References.md#kegerreis-2022), the paper behind
+[NASA's Moon origin simulation](https://www.nasa.gov/feature/ames/lunar-origins-simulations), with about 118,000 particles
+instead of their 10 to 100 million: a Mars-sized body (0.13 Earth masses) hits the young Earth (0.89) at 45° and at the
+mutual escape speed. The 300 snapshots to download cover 0 to 5.8 hours;
 the web viewer was made from the complete run, 1001 snapshots up to 19.4 hours.
 
 **`pipeline.json`** shows how far plugins go. It loads SWIFT particles, runs the
