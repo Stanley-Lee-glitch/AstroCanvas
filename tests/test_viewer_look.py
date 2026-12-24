@@ -258,3 +258,23 @@ def test_scale_window_rises_until_enough_lines_show():
     assert res.returncode == 0, res.stderr
     # enough already; four crowded, so up to the fourth free one; nothing free inside the view: its edge; halfway in time
     assert json.loads(res.stdout) == pytest.approx([-0.7, 0.1, math.log10(5), -0.3])
+
+
+def test_full_view_fits_the_content():
+    # a thin rod off centre in a big box, and faint gas far away: 0.005 % of the light may be left out
+    pts = [[10 + 0.01 * i, -20, 5, 1] for i in range(1000)] + [[-49, 49, 49, 0.5]]
+    flat = [x for p in pts for x in p]
+    c, R = run("return ballOf(Float32Array.from(P), 0.999, [-50, -50, -50], [50, 50, 50]);", P=flat)
+    assert c == pytest.approx([15, -20, 5], abs=0.2) and R == pytest.approx(5, abs=0.2)
+    c, R = run("return ballOf(Float32Array.from(P), 0.9999, [-50, -50, -50], [50, 50, 50]);", P=flat)
+    assert R > 50                                                      # now the far one counts too
+    assert run("return ballOf(Float32Array.from([1, 2, 3, 0]), 0.9999, [-50, -50, -50], [50, 50, 50]);") is None
+    assert run("return [joinBalls([[0, 0, 0], 1], [[4, 0, 0], 1]), joinBalls([[0, 0, 0], 5], [[1, 0, 0], 1])];") == [[[2, 0, 0], 3], [[0, 0, 0], 5]]
+
+
+def test_hand_set_views_keep_their_full():
+    assert compose(AUTO_VOLUME, {})["fitFull"] is True
+    assert compose(AUTO_VOLUME, look("Star_Formation"))["fitFull"] is False
+    assert compose(GLASS, {})["fitFull"] is False
+    out = export("Volume", AUTO_VOLUME, {}, dict(VOLUME_STATE, fadeRadii=[30, 37.5]))
+    assert next(iter(out["objects"].values()))["material"]["fade"] == [30, 37.5]     # Blender fades like the page
