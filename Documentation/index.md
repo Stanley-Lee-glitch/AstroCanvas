@@ -19,7 +19,7 @@ snapshots ──pipeline.json──► Output/ (.vdb, .h5, sequence.json) ──
 | File | Controls | Run with | Guide |
 |---|---|---|---|
 | `pipeline.json` | the backend: which snapshots, which fields, what to compute and write | `astrocanvas run pipeline.json` | [pipeline.json](Pipeline/pipeline_json.md) |
-| `blender.json` | the look, in Blender and on the web page: objects and materials, camera, lights, render | the shared `blender_scene.py`, or reload the page | [blender.json](Blender/blender_json.md), [web page](Viewer/html_settings.md) |
+| `blender.json` | the look, in Blender and on the web page: objects and materials, camera, lights, render | `astrocanvas render`, or reload the page | [blender.json](Blender/blender_json.md), [web page](Viewer/html_settings.md) |
 
 The backend says **what** to compute; `blender.json` says **how it looks**. Changing a colour or a
 camera never re-runs the backend.

@@ -12,7 +12,6 @@ AstroCanvas/
 │   ├── viewer/           the web page and its builder (normal Python, JavaScript)
 │   └── blender/          files -> Blender scene (inside Blender)
 ├── cli.py              the same command from a clone without pip install: python cli.py run pipeline.json
-├── blender_scene.py    the one script Blender runs: builds the scene from blender.json
 ├── local_import.py     makes `import astrocanvas` work without pip install (Blender, notebooks)
 ├── Tools/              download the examples, pack viewers, rebuild .blend files, docs hooks
 ├── Documentation/      this site
