@@ -47,7 +47,7 @@ The three buttons mean the same thing for every dataset:
 
 Mid and Inner take their size from the snapshot where the gas is most concentrated and keep it for the whole run; the button
 centres on where that gas is in the snapshot on screen. A field that is not a density counts by its value. Distances set in `camera.views` win.
-The page builder calculates Mid and Inner; `python Viewer/make_viewer.py update DIR` adds them to a page built earlier (until then its buttons are Full, Close and sometimes Mid).
+The page builder calculates Mid and Inner; `astrocanvas viewer --update DIR` adds them to a page built earlier (until then its buttons are Full, Close and sometimes Mid).
 
 ## Hand-set moving camera (Star Formation)
 
@@ -59,7 +59,7 @@ hands the camera to you, and **Moving camera** glides back onto the path.
 The path is the one the Blender example renders with `camera.view` `track`: the pipeline computes it once per run and writes
 it into `Output/sequence.json` (`camera_track`), with settings chosen from the data (the fly-in starts when the peak
 density has made a quarter of its rise, and lasts a third of the snapshots left). `form_value`, `zoom_snapshots`
-and `smooth_snapshots` in `blender.json` `camera` override them (rebuild with `make_viewer.py`).
+and `smooth_snapshots` in `blender.json` `camera` override them (rebuild with `astrocanvas viewer`).
 
 ## Interactive Slice & 3D Probe
 

@@ -6,6 +6,9 @@ Command line:
     astrocanvas check pipeline.json
     astrocanvas plugins [pipeline.json]      (with a pipeline: its plugin files too)
     astrocanvas fields snapshot              (what is in a snapshot, to write pipeline.json)
+    astrocanvas viewer Output --out Viewer [--res N] [--every N] [--look blender.json] [--inline]
+                                             (the web page of a finished run)
+    astrocanvas viewer --update Viewer ...   (put the current page into built viewer folders)
 
 Without a pip install:  python <clone>/cli.py run pipeline.json
 """
@@ -69,7 +72,31 @@ def main(argv=None):
     pl.add_argument("pipeline", nargs="?", help="also load this pipeline's plugin files")
     fl = sub.add_parser("fields", help="list what is in a snapshot: its fields, AMR levels or particle types")
     fl.add_argument("snapshot", help="path to one simulation snapshot")
+    v = sub.add_parser("viewer", help="build the web page of a pipeline output, or update built ones")
+    v.add_argument("output", nargs="?", help="the folder `astrocanvas run` wrote (with sequence.json)")
+    v.add_argument("--out", help="viewer folder to write")
+    v.add_argument("--look", help="blender.json with the look (default: blender.json next to the output folder)")
+    v.add_argument("--res", type=int, help="cells per side of the viewer's cubes")
+    v.add_argument("--every", type=int, default=1, help="only every N-th snapshot (default 1: all)")
+    v.add_argument("--inline", action="store_true", help="one self-contained index.html")
+    v.add_argument("--update", nargs="+", metavar="DIR", help="put the current page into these built folders; data untouched")
     a = ap.parse_args(argv)
+
+    if a.command == "viewer":
+        from .viewer.build import build, update_folder
+        if a.every < 1:
+            v.error("--every must be 1 or more")
+        if a.update:
+            if a.output or a.out:
+                v.error("--update takes only viewer folders")
+            for folder in a.update:
+                print("updated", update_folder(folder))
+            return 0
+        if not (a.output and a.out):
+            v.error("give the output folder and --out DIR (or --update DIR ...)")
+        page = build(a.output, a.out, a.look, a.res, a.inline, a.every)
+        print("wrote", page)
+        return 0
 
     if a.command == "fields":
         from .backend.load.fields import describe_snapshot
