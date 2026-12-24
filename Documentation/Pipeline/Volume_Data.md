@@ -240,7 +240,8 @@ Also exposes `.N_vertices`, `.N_faces`.
 
 ### ```grid_to_surface(block, threshold, field="density") -> SurfaceData```
 
-A marching-cubes isosurface at `threshold` of `field` (via `skimage.measure.marching_cubes`), in data
+A marching-cubes isosurface at `threshold` of `field` (via `skimage.measure.marching_cubes`, the method of
+[Lewiner et al. 2003](../References.md#lewiner-2003)), in data
 coordinates (voxel i centred at `left_edge + (i + 0.5) * cell`, as in the VDB export), with faces wound
 outward (from high values to low). `None` if the field never reaches `threshold`. The `surface` export
 object moves it into world units with `export.space`.

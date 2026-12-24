@@ -7,7 +7,7 @@ ray-traced frames and a view you can explore and share, with automated, reproduc
 
 Comparison with other visualization tools:
 
-| Capability | AstroCanvas | `yt` | ParaView / VisIt | AstroBlend | Houdini-astro | SciBlend | 3D Slicer |
+| Capability | AstroCanvas | [`yt`](https://doi.org/10.1088/0067-0049/192/1/9) | [ParaView](https://www.paraview.org) / [VisIt](https://github.com/visit-dav/visit) | [AstroBlend](https://doi.org/10.1016/j.ascom.2016.02.002) | [Houdini-astro](https://doi.org/10.1088/1538-3873/aa51b3) | [SciBlend](https://doi.org/10.1016/j.cag.2025.104264) | [3D Slicer](https://www.slicer.org) |
 |---|---|---|---|---|---|---|---|
 | Particle-based snapshot input | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — |
 | Grid-based (AMR) snapshot input | ✓ | ✓ | ~ | ~ | ✓ | ~ | ~ |
@@ -587,6 +587,11 @@ nor Blender (the VDB tests are skipped without `openvdb`):
 pip install -e ".[test]"     # AstroCanvas + pytest
 python -m pytest tests
 ```
+
+## Citing
+
+[References](Documentation/References.md) lists what to cite for AstroCanvas, for each example's data and simulation code,
+and for the methods and software inside, with a [BibTeX file](Documentation/assets/astrocanvas.bib).
 
 ## Next steps
 

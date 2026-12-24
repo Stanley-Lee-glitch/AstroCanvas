@@ -78,7 +78,8 @@ frames = setup_volume_animation("Output", material=amr_level_band_material(bands
 
 `backend/calculate/auto_camera.py` chooses where to look and how close, for any volume, with no settings:
 
-1. **Per snapshot** (`volume_ladder`, stored as the frame fact `focus`): spheres shrinking onto the mass, and spheres growing
+1. **Per snapshot** (`volume_ladder`, stored as the frame fact `focus`): spheres shrinking onto the mass
+   ([Power et al. 2003](../References.md#power-2003)), and spheres growing
    from the densest point. Each sphere gets a value for the detail seen in it: how much the logarithm of the projected
    brightness varies, at four scales, along x, y and z. Spheres too small for the grid are marked down.
 2. **Per run** (`sequence_auto_camera`): the path through those spheres with the most detail, where zooming and panning
