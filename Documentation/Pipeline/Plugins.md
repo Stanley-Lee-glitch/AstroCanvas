@@ -28,7 +28,7 @@ file per frame.
 | loader | `particles` | yt SPH snapshot -> `SPHParticleData`. Options: `ptype`, `fields`, `derived` (list of derived plugins), `yt` |
 | op | `deposit` | particle `field` (or a list) onto the named `grid`, as `as`: `intensive`, `res`, `box`, `kernel_scale`, `where` (a boolean particle field), `blur` (cells), `scale` (number or `"context:key"`). The first deposit into a grid sets its `res` and `box`; later ones add fields on the same cells. The only way particles reach a grid |
 | op | `ridges` | ridge detection on `grid` fields: adds `f_ridge` (fraction of the nearest ridge's height) and, with `surface`, `f_ridge_surface` (isosurface at 0 = ridge surface) |
-| op | `bands` | glass-shell band fields of a `grid`: `bands` [{`field`, `mode`, `level`, `width`}], `smooth`, `as`; `"ridge"` bands use `f_ridge` |
+| op | `bands` | glass-shell band fields of a `grid`: `bands` [{`field`, `mode`, `level`, `width`}], `smooth`, `both_modes`, `as`; `"ridge"` bands use `f_ridge` |
 | op | `isosurface` | triangle mesh where a `grid` `field` equals `threshold` (marching cubes, normals outward); `attributes` samples grid fields onto the vertices (`{"logT": {"field": "logT", "inward": 1.5}}`); result `as` for a `surface` object |
 | op | `field_lines` | magnetic field lines traced on the loaded `levels` grids using `magnetic_field`, `velocity` (for `track`) and `density`, `n_lines` over all scales; result `as` for a `lines` object |
 | object | `volume` | a named `grid` (or the loaded grids) written as `<name>/<name>_NNNN.vdb` with `fields`, `log`, `background`, `half_float`. AMR: `split` = `"single"` (one file) or `"levels"` (one file per level) |

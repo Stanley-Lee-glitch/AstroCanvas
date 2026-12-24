@@ -117,7 +117,7 @@ The shipped data is every 5th snapshot, so frame *N* is snapshot 5*N*.
 CHIMES chemistry.
 
 **`pipeline.json`** loads the SPH particles with the `species_fraction` derived field (example plugin `backend/plugin/swift_chimes_species.py`) (`NI_fraction`,
-`NII_fraction`, ...), deposits them on a 256³ grid, finds the ridges of NII and NIII, and writes four
+`NII_fraction`, ...), deposits them on a 256³ grid, finds their ridges, and writes four
 thin **bands**, one shell per ion, in a box centred and scaled to [-0.5, 0.5]:
 
 ```json
@@ -126,8 +126,8 @@ thin **bands**, one shell per ion, in a box centred and scaled to [-0.5, 0.5]:
               "derived": [{"type": "species_fraction", "element": "N"}]},
   "calculation": [
     {"op": "deposit", "grid": "ions", "field": ["NI_fraction", "NII_fraction"], "res": 256},
-    {"op": "ridges", "grid": "ions", "field": ["NII_fraction"]},
-    {"op": "bands", "grid": "ions",
+    {"op": "ridges", "grid": "ions", "field": ["NI_fraction", "NII_fraction"]},
+    {"op": "bands", "grid": "ions", "both_modes": true,
      "bands": [{"field": "NI_fraction",  "mode": "contour", "level": 0.5, "width": 0.02},
                {"field": "NII_fraction", "mode": "ridge",   "level": 0.9, "width": 0.04}]}
   ],
@@ -137,6 +137,10 @@ thin **bands**, one shell per ion, in a box centred and scaled to [-0.5, 0.5]:
              "objects": [{"type": "volume", "grid": "ions", "half_float": true}]}
 }
 ```
+
+On the web page each ion has its own level and width, and with `"both_modes": true` a switch between
+contour and ridge. Ridge suits ions that peak inside a layer (NII, NIII). NI and NIV fill whole regions
+instead, so their ridges come out in pieces and contour shows them better.
 
 **`blender.json`** has one `glass_bands` object: each ion shell is rendered on its own and the shells
 are composited with the colours, gains and `tone` you set. `"render": "none"` (the default in the

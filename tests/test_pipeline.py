@@ -314,6 +314,24 @@ def test_bands_step_gives_the_glass_band_volume(tmp_path, snapshots):
     assert side["extra"]["layout"] == "glass_bands" and side["extra"]["layers"][0]["grid"] == "frac"
 
 
+def test_bands_step_keeps_both_modes(tmp_path, snapshots):
+    pytest.importorskip("openvdb")
+    snapshots("par", numbers=(0,))
+    calc = [{"op": "deposit", "field": ["frac"], "res": 16}, {"op": "ridges", "field": "frac", "min_cluster_size": 5},
+            {"op": "bands", "both_modes": True, "bands": [{"field": "frac", "mode": "ridge", "level": 0.8, "width": 0.1}]}]
+    cfg = lambda **o: _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["frac"]}, calculation=calc,
+                           objects=[dict({"type": "volume", "grid": "grid"}, **o)])
+    side = tmp_path / "Output" / "Obj" / "Obj_0000.vdb.json"
+    assert pipeline.check(cfg(fields=["frac_ridge", "frac"])) == []
+    pipeline.run(cfg())
+    meta = json.load(open(side)); layer = meta["extra"]["layers"][0]
+    assert {g["name"] for g in meta["grids"]} == {"frac", "frac_ridge"} and layer["grid"] == "frac_ridge"
+    top = next(g["range"][1] for g in meta["grids"] if g["name"] == "frac")
+    assert layer["other"] == dict(mode="contour", grid="frac", width=0.1, level=pytest.approx(top / 2, rel=0.05))
+    pipeline.run(cfg(fields=["frac_ridge"]))                   # the other form is not written: no switch
+    assert "other" not in json.load(open(side))["extra"]["layers"][0]
+
+
 def test_shared_file_option_is_gone(tmp_path):
     (tmp_path / "Data").mkdir()
     problems = pipeline.check(_cfg(tmp_path, objects=[{"type": "particles", "file": "Both"}]))

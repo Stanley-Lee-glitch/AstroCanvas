@@ -156,7 +156,11 @@ class VolumeObject:
         extra = dict(getattr(grid, "extra", None) or {})
         if getattr(grid, "band_layers", None):     # a grid made by "bands"
             log, background = False, 0.0
-            extra.update(layout="glass_bands", layers=grid.band_layers)
+            layers = [dict(layer) for layer in grid.band_layers]
+            for layer in layers:                   # a form that is not written cannot be switched to
+                if fields and layer.get("other", {}).get("grid") not in fields:
+                    layer.pop("other", None)
+            extra.update(layout="glass_bands", layers=layers)
         else:
             names = _field_names(grid, fields)
             field = o["core_field"] or (names[0] if names else None)

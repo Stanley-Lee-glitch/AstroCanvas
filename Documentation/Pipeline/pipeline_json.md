@@ -143,6 +143,7 @@ Built-in steps:
 | `as` | same grid | name of the band grid (by default the grid's fields are replaced by the band fields) |
 | `bands` | `[]` | `[{"field", "mode", "level", "width"}]`; `mode` `"contour"`: shell where field = `level`; `"ridge"`: shell where `field_ridge` (from a `ridges` step) = `level`; `width`: shell thickness |
 | `smooth` | `0.8` | contour bands: Gaussian smoothing (cells) first |
+| `both_modes` | `false` | keep each field both as contour and as ridge (ridge needs a `ridges` step for that field), so the web page can switch each shell; a shell starts in its own `mode`. The other form starts at half of the field's maximum (contour) or at `0.9` (ridge). Makes the output and the page's data up to twice as big; the page downloads a form only when it is chosen |
 
 Field names `bands` puts on the grid: one shell field per band, `f` for a contour band and `f_ridge` for a
 ridge band (e.g. `NII_fraction_ridge`). The volume object writes them; list them in its `fields` to make them visible.

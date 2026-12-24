@@ -202,6 +202,26 @@ def test_export_glass_keeps_hidden_shells_hidden():
     assert out["frames"] == {"start": 0, "end": 0}
 
 
+def test_glass_shell_mode_level_and_width():
+    D = json.loads(json.dumps(GLASS))
+    D["layers"][1].update(mode="ridge", level=0.9, width=0.04, range=1.35,
+                          other={"mode": "contour", "level": 0.45, "width": 0.04, "range": 0.9, "channel": 4})
+    S = {"i": 0, "cam": CAM, "fov": 30, "sliders": {}, "animation": False, "on": [True] * 4,
+         "thickness": 1, "gain": 0, "soft": 0.45, "face": 0.57}
+    V = look("Stromgren_Ionization_Front")
+    body = "const M = compose(D, V); %s return exportGlass(V, M, S).objects.shells.layers.NII_fraction;"
+    same = run(body % "", D=D, V=V, S=S)                                      # untouched: nothing new in the file
+    assert not {"mode", "level", "width"} & set(same)
+    new = run(body % "const l = M.layers[1]; l.mode = 'contour'; l.forms.contour.level = 0.6;", D=D, V=V, S=S)
+    assert (new["mode"], new["level"]) == ("contour", 0.6) and "width" not in new
+    V["objects"]["shells"]["layers"]["NII_fraction"] = new                    # the page opens the exported file as it was
+    l = compose(D, V)["layers"][1]
+    assert l["mode"] == "contour" and l["forms"]["contour"]["level"] == 0.6 and l["forms"]["ridge"]["level"] == 0.9
+    del D["layers"][1]["other"]                                               # data without that form: the shell it has
+    l = compose(D, V)["layers"][1]
+    assert l["mode"] == "ridge" and l["forms"]["ridge"]["level"] == 0.9
+
+
 def test_export_impact():
     S = {"i": 1, "cam": CAM, "fov": 25, "sliders": {}, "animation": False, "expo": 0, "vd": 1, "ve": 1, "se": 1,
          "speckle": True, "gas": True, "surface": True, "debris": False}
