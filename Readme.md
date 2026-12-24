@@ -123,7 +123,7 @@ snapshots --pipeline.json--> Output/ (.vdb, .h5, sequence.json) --blender.json--
 | File | Controls | Run with |
 |---|---|---|
 | `pipeline.json` | the backend: which snapshots, which fields, what to compute and write | `astrocanvas run pipeline.json` |
-| `blender.json` | the look, in Blender and on the web page: objects and materials, camera, lights, render, page texts | `blender_scene.py` (shared, no code to write), or reload the page |
+| `blender.json` | the look, in Blender and on the web page: objects and materials, camera, lights, render, page texts | `astrocanvas render` (no code to write), or reload the page |
 
 ### 1. `pipeline.json`: the backend
 
@@ -341,17 +341,17 @@ Your own steps go in a small Python file listed under `"plugins"`; see
 
 ### 2. `blender.json`: the look
 
-Read by one shared script, `blender_scene.py` (top of the clone), for every example: no Blender code
-to write. Run it headless from the example folder, or open the example's `.blend` and press
+No Blender code to write: `astrocanvas render` starts Blender, which builds the scene from this file. Run it from the example folder, or open the example's `.blend` and press
 **Run Script** (it reads `blender.json` next to the `.blend`; edit and run again, no rebuild):
 
 ```bash
-blender -b --factory-startup --python ../../blender_scene.py -o "//Images/frame_" -a -- blender.json
-blender -b --factory-startup --python ../../blender_scene.py -f 20 -- blender.json --set camera.view=mid --set render.samples=16
+astrocanvas render blender.json                                                      # every frame -> Images/
+astrocanvas render blender.json --frames 20 --set camera.view=mid --set render.samples=16   # one frame, with other settings
+astrocanvas render --open blender.json                                               # the scene in Blender's window
 ```
 
-Blender's own options go before `--`; the settings file and `--set key=value` (one run only) after it.
-`python blender_scene.py --describe` (with `bpy` installed) lists every type and option.
+`--set key=value` changes a setting for one run only. It looks for Blender on the PATH, in the usual install folder and in the `BLENDER` variable; or give `--blender PATH`.
+`astrocanvas render --describe` lists every type and option.
 
 ```json
 {
@@ -468,7 +468,7 @@ Cycles, so Planet Impact is close rather than identical.
    `astrocanvas check pipeline.json` lists mistakes.
 3. Build only the web page, with few snapshots: `astrocanvas run pipeline.json --set export.blender.enabled=false --set export.viewer.every=10`.
 4. Set the look on the page and press **Export blender.json**; put the file next to `pipeline.json`.
-5. `astrocanvas run pipeline.json` for all snapshots, then render with `blender_scene.py`.
+5. `astrocanvas run pipeline.json` for all snapshots, then `astrocanvas render blender.json`.
 
 [Getting started](Documentation/Getting_started.md#6-your-own-data) shows each step with a small public dataset.
 
@@ -476,7 +476,7 @@ Cycles, so Planet Impact is close rather than identical.
 
 There are ten runnable examples; [download](#step-4-get-the-example-data-optional) one into `Example/` first. The three below have a notebook that
 walks through it, a `pipeline.json` (the backend, step 1: `astrocanvas run pipeline.json`)
-and a `blender.json` (the Blender scene, step 2: read by the shared `blender_scene.py`, no Blender code to write). Start with [`Star_Formation`](https://stanley-lee-glitch.github.io/AstroCanvas/Examples/#star-formation).
+and a `blender.json` (the Blender scene, step 2: `astrocanvas render`, no Blender code to write). Start with [`Star_Formation`](https://stanley-lee-glitch.github.io/AstroCanvas/Examples/#star-formation).
 
 | Example | Demonstrates | Needs |
 |---|---|---|
@@ -494,11 +494,11 @@ Running an example from the command line looks like this (Star Formation shown):
 cd Example/Star_Formation
 astrocanvas run pipeline.json               # writes Output/Star_Formation_level_<L>/*_NNNN.vdb + Output/sequence.json
                                             # (without pip install: python ../../cli.py run pipeline.json)
-blender -b --factory-startup -E CYCLES --python ../../blender_scene.py -o "//Images/frame_" -s 0 -e 28 -a -- blender.json
+astrocanvas render blender.json --frames 0:28
 ```
 
 Or open the example's `.blend` in Blender (`Star_Formation.blend`, `Stromgren_Ionization_Front.blend`, `Planet_Impact.blend`):
-it holds no data, only `blender_scene.py` in the Scripting tab, which reads `blender.json` next to the .blend. Run step 1 first so `Output/`
+it holds no data, only a copy of `astrocanvas/blender/blender_scene.py` in the Scripting tab, which reads `blender.json` next to the .blend. Run step 1 first so `Output/`
 exists (Strömgren ships its `Output/` precomputed, so it can skip step 1), then press **Run Script** (Star Formation: then F12 / Ctrl+F12 to render; Strömgren shows its glass
 bands live in the viewport, in Rendered mode with Eevee, and renders the final composite only with `objects.shells.render` set to `composite`). Edit `blender.json` and press Run Script again to change the look. The `.blend` keeps a copy of `blender_scene.py`: after editing it, run
 `python Tools/build_example_blends.py` (needs `pip install bpy==4.2.0`) so the copy matches.

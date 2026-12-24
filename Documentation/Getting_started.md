@@ -33,9 +33,10 @@ Without it you can still build web pages (`export.viewer` without `export.blende
 
 ## 3. Set up Blender
 
-AstroCanvas supports **Blender 4.2 LTS and 5.x**. Blender has its own Python, so two small steps:
+AstroCanvas supports **Blender 4.2 LTS and 5.x**. Get it from [blender.org](https://www.blender.org/download/): the one in Ubuntu's own packages
+uses an old OpenVDB and shows our volumes as black. Blender has its own Python, so two small steps:
 
-**Make `astrocanvas` importable in Blender.** The shared `blender_scene.py` and the example `.blend`
+**Make `astrocanvas` importable in Blender.** `astrocanvas render` and the example `.blend`
 files do this for you. In your own scripts, in the **Scripting** tab:
 
 ```python
@@ -88,10 +89,10 @@ astrocanvas run pipeline.json          # snapshot -> Output/ (.vdb, sequence.jso
 
 This takes one to two minutes. Strömgren ships its `Output/` precomputed, so you can skip `run` if you only want to render.
 
-Then build the Blender scene from `blender.json`, either headless:
+Then build the Blender scene from `blender.json`, either from the command line (it looks for Blender on the PATH, in the usual install folder and in the `BLENDER` variable; or give `--blender PATH`):
 
 ```bash
-blender -b --factory-startup --python ../../blender_scene.py -f 0 -- blender.json
+astrocanvas render blender.json --frames 0
 ```
 
 or by opening `Stromgren_Ionization_Front.blend` and pressing **Run Script** in the Scripting tab.
@@ -155,7 +156,7 @@ file next to `pipeline.json`. Its `frames` go up to the last snapshot on the pag
 
 ```bash
 astrocanvas run pipeline.json
-blender -b --factory-startup --python <clone>/blender_scene.py -o "//Images/frame_" -a -- blender.json
+astrocanvas render blender.json
 ```
 
 Blender now shows what the page showed. From here on, changing the look never needs a new `run`.

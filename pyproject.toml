@@ -1,7 +1,7 @@
 # AstroCanvas as a pip package.
 #
 # The package is the astrocanvas/ folder. The other folders (Documentation, Tools, tests) and
-# the scripts next to this file (cli.py, blender_scene.py, local_import.py) are for a clone only.
+# the scripts next to this file (cli.py, local_import.py) are for a clone only.
 #
 #   pip install -e .            # from a clone (editable: edits take effect without reinstalling)
 #   pip install -e ".[test]"    # + pytest
@@ -9,7 +9,7 @@
 # openvdb is not on PyPI, so it cannot be listed here: install it with
 #   conda install -c conda-forge openvdb
 # (only the VDB export functions need it; everything else works without it).
-# Blender does not use this file: the Blender side runs in Blender's own Python and only
+# Blender is installed separately (`astrocanvas render` starts it): the Blender side runs in Blender's own Python and only
 # needs h5py there (see the README).
 
 [build-system]

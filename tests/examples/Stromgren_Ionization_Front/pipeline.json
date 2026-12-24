@@ -1,5 +1,5 @@
 {
-  "_comment": "Strömgren: SWIFT snapshots -> ion-fraction grids -> one glass-band VDB per snapshot. Run: astrocanvas run pipeline.json. Colours, gains and face fading are set in blender.json, read by blender_scene.py.",
+  "_comment": "Strömgren: SWIFT snapshots -> ion-fraction grids -> one glass-band VDB per snapshot. Run: astrocanvas run pipeline.json. Colours, gains and face fading are set in blender.json, read by astrocanvas render.",
   "plugins": ["swift_chimes_species"],
   "_plugins": "backend/plugin/swift_chimes_species.py defines the species_fraction fields used in loading.derived",
 

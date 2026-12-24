@@ -54,5 +54,5 @@ browser. Usage is at the top of the file.
 
 ## `build_example_blends.py`: rebuild the examples' `.blend` files
 
-The `.blend` files hold a copy of `blender_scene.py`. After editing it, download the examples' settings, run
+The `.blend` files hold a copy of `astrocanvas/blender/blender_scene.py`. After editing it, download the examples' settings, run
 `python Tools/build_example_blends.py` (needs `pip install bpy==4.2.0`) and upload the new files to Drive.

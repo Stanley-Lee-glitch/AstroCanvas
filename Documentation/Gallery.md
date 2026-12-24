@@ -2,7 +2,7 @@
 
 What the three examples look like once rendered. Each section has a short video and a few stills.
 
-- **Blender** images come from each example's `blender.json`, built by `blender_scene.py` (Cycles or Eevee).
+- **Blender** images come from each example's `blender.json`, rendered by `astrocanvas render` (Cycles or Eevee).
 - **Viewer** images and videos are recorded from the [interactive viewers](Viewers.md) (WebGL in the browser), which
   use the same bands and colours as the Blender scripts with simpler lighting.
 
@@ -74,4 +74,4 @@ spray as a volume, debris as points. Cold rock is dark brown, hot melt orange, t
 
 - Stills from a viewer: the **Save PNG (2×)** button in its side panel.
 - Videos from a viewer: the recording script `Tools/record_viewer.js` (see its header for usage).
-- Blender frames: run `blender_scene.py` on an example's `blender.json`, or open its `.blend` and render.
+- Blender frames: run `astrocanvas render` on an example's `blender.json`, or open its `.blend` and render.

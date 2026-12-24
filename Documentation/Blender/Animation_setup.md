@@ -6,7 +6,7 @@ Once backend data has been exported, the `blender/` modules turn it into animate
 
 - **HDF5** (`.h5` / `.hdf5`) is used for particle and surface animations.
 - **OpenVDB** (`.vdb`) is used for volume animations.
-- In normal use `blender_scene.py` calls these for you from `blender.json`.
+- In normal use `astrocanvas render` calls these for you from `blender.json`.
 
 ## Mesh animation
 

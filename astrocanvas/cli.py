@@ -6,6 +6,9 @@ Command line:
     astrocanvas check pipeline.json
     astrocanvas plugins [pipeline.json]      (with a pipeline: its plugin files too)
     astrocanvas fields snapshot              (what is in a snapshot, to write pipeline.json)
+    astrocanvas render blender.json [--frames 0:28] [--set key=value ...] [--out PATH] [--blender PATH]
+                                             (the pictures, with Blender)
+    astrocanvas render --open blender.json   (the scene in Blender's window)
     astrocanvas viewer Output --out Viewer [--res N] [--every N] [--look blender.json] [--inline]
                                              (the web page of a finished run)
     astrocanvas viewer --update Viewer ...   (put the current page into built viewer folders)
@@ -80,7 +83,23 @@ def main(argv=None):
     v.add_argument("--every", type=int, default=1, help="only every N-th snapshot (default 1: all)")
     v.add_argument("--inline", action="store_true", help="one self-contained index.html")
     v.add_argument("--update", nargs="+", metavar="DIR", help="put the current page into these built folders; data untouched")
+    b = sub.add_parser("render", help="render a pipeline output with Blender, from its blender.json")
+    b.add_argument("settings", nargs="?", default="blender.json", help="blender.json (default: the one in this folder)")
+    b.add_argument("--frames", help="one frame (20) or a range (0:28); default: all")
+    b.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", dest="sets",
+                   help="change one setting for this run, e.g. --set camera.view=mid (repeatable)")
+    b.add_argument("--out", help="start of the picture names (default: Images/frame_ next to blender.json)")
+    b.add_argument("--open", action="store_true", help="open the scene in Blender's window instead of rendering")
+    b.add_argument("--blender", metavar="PATH", help="the Blender program (default: the BLENDER variable, the PATH, the usual install folder)")
+    b.add_argument("--describe", action="store_true", help="list every camera, object and material type of blender.json")
     a = ap.parse_args(argv)
+
+    if a.command == "render":
+        from .blender.launch import render
+        try:
+            return render(a.settings, a.blender, sets=a.sets, frames=a.frames, out=a.out, open_window=a.open, describe=a.describe)
+        except FileNotFoundError as e:
+            b.error(str(e))
 
     if a.command == "viewer":
         from .viewer.build import build, update_folder

@@ -1,28 +1,24 @@
 # Blender internals
 
-*How `blender.json` becomes a scene: `blender_scene.py` (top of the clone) and
-`astrocanvas/blender/scene.py`, and which lower-level functions each type calls.*
+*How `blender.json` becomes a scene: `blender_scene.py` and `scene.py`, both in `astrocanvas/blender/`,
+and which lower-level functions each type calls.*
 
 ## From the command to the scene
 
 ```text
-blender -b --python blender_scene.py -a -- blender.json --set camera.view=mid
-  blender_scene.py        find the clone, run local_import.py (so `import astrocanvas` works),
-                          read the arguments after "--"
-  scene.load_config  read blender.json, drop "_" keys, apply every --set
-  scene.build_scene  clear the scene -> camera -> objects -> lights -> world -> render settings
-  scene.render_frames  only for glass_bands with "render": "live" or "composite"
-  Blender's own -f / -a   render the animation
+astrocanvas render blender.json --frames 20 --set camera.view=mid
+  launch.find_blender     --blender, the BLENDER variable, the PATH, the usual install folder
+  launch.render           start: blender -b --factory-startup --python blender_scene.py -- blender.json --render ...
+    blender_scene.py      (inside Blender) make `import astrocanvas` work, read the arguments after "--"
+      scene.load_config   read blender.json, drop "_" keys, apply every --set
+      scene.build_scene   clear the scene -> camera -> objects -> lights -> world -> render settings
+      scene.render_frames render the frames
 ```
 
-Run from inside a `.blend` (Run Script), `blender_scene.py` finds the clone two folders above the
-`.blend` and reads `blender.json` next to it.
-
-## `blender_scene.py`
-
-A thin wrapper of about 70 lines and the same file for every example; the `.blend` files hold a copy
-in their Scripting tab (`Tools/build_example_blends.py` refreshes the copies). It only finds the
-clone, parses `[settings file] [--set key=value ...] [--describe]`, and calls `astrocanvas/blender/scene.py`.
+`blender_scene.py` is the same file for every example; the `.blend` files hold a copy in their Scripting
+tab (`Tools/build_example_blends.py` refreshes the copies). Run from inside a `.blend` (Run Script), it finds
+`astrocanvas/` two folders above the `.blend` and reads the `blender.json` next to it. It loads only the
+`astrocanvas` folder, not the rest of your Python's packages: those are built for another Python than Blender's.
 
 ## `astrocanvas/blender/scene.py`
 
@@ -76,9 +72,10 @@ Every importer reads `Output/sequence.json` and each file's `.vdb.json` sidecar 
 4. Build every object whose `enabled` is not `false`, in file order; each makes its own material.
 5. Add lights, set the world, apply the render settings (GPU falls back to CPU).
 
-`render_frames(ctx)` then renders only what `glass_bands` asks for: `"live"` renders the Eevee look per
+`render_frames(ctx, render, frames, out)` then renders the frames to files (`--render`, `--frames`, `--out`). `glass_bands`
+has its own two ways: `"live"` renders the Eevee look per
 frame, `"composite"` renders each shell and composites them into `Images/<prefix>_NNNN.png`
-(`reuse_layers` redoes only the composite). Other scenes are rendered by Blender's own `-f` / `-a`.
+(`reuse_layers` redoes only the composite).
 
 ## Adding a type
 

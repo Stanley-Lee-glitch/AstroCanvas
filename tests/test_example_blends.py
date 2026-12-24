@@ -1,4 +1,4 @@
-"""The example .blend files must hold the same blender_scene.py as the top of the clone.
+"""The example .blend files must hold the same blender_scene.py as astrocanvas/blender/.
 
 Needs Blender's Python module (pip install bpy==4.2.0 on Python 3.11); skipped without it, and
 skipped when Example/ (which lives in Google Drive) has not been downloaded. Fix a failure with
