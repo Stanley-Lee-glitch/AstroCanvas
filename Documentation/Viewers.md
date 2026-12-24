@@ -3,7 +3,7 @@
 The example data as WebGL pages you can fly through in the browser, no Blender needed. Drag to orbit,
 right-drag to pan, scroll to zoom, W A S D Q E to fly; the side panel has view presets and sliders for the look.
 Most load in a few seconds. The Star Formation animation is the largest: it loads the snapshots you look at, and
-downloads all 141 (about 370 MB) when you press Play, with the progress next to the time slider.
+downloads all 141 (about 420 MB) when you press Play, with the progress next to the time slider.
 
 <!-- example viewers: filled in from Tools/example_data.json when the site is built -->
 
