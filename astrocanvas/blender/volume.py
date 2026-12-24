@@ -8,6 +8,21 @@ from ..backend.export.manifest import read_sequence_manifest
 from ..backend.export.vdb import read_vdb_metadata
 
 
+def volume_files(vdb_folder: str, start_frame: int = 0, end_frame: int = None) -> dict:
+    """{frame: [(vdb path, sidecar), ...]} of every volume stream in ``vdb_folder/sequence.json``."""
+    manifest = read_sequence_manifest(vdb_folder, required=True)
+    out = {}
+    for rec in manifest.get("frames", []):
+        if (start_frame is not None and rec["frame"] < start_frame) or (end_frame is not None and rec["frame"] > end_frame):
+            continue
+        for rel in rec.get("files", []):
+            info = manifest.get("streams", {}).get(os.path.basename(os.path.dirname(rel)))
+            if info and info.get("format", "vdb") == "vdb":
+                path = os.path.join(os.path.abspath(vdb_folder), rel)
+                out.setdefault(rec["frame"], []).append((path, read_vdb_metadata(path)))
+    return out
+
+
 def setup_volume_animation(vdb_folder: str, material=None, start_frame: int = 0, end_frame: int = None) -> dict:
     """
     One volume object per VDB stream in ``vdb_folder/sequence.json`` (e.g. one per AMR level).

@@ -154,6 +154,7 @@ def test_export_this_view():
     assert mat["fade"] == [1.38, 3] and mat["fade_center"] == [1, 2, 3] and mat["cmap_start"] == 0
     assert out["render"]["view_transform"] == "AgX" and out["render"]["resolution_percentage"] == 50
     assert out["html"]["title"] == "Star formation" and out["html"]["sliders"] == {"edge": 0.5}
+    assert "look" not in out and "cinematic" in out["looks"]       # Blender draws this view, not its cinematic look
 
 
 def test_export_brightness_and_hidden_bands():

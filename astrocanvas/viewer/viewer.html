@@ -396,6 +396,7 @@ function exportBase(V, M, S){
                 fov: S.fov, clip_start: sig(Math.min(0.1, c.dist * 1e-3)), clip_end: 10000};
   out.frames = {start: f, end: f};
   out.world = {color: [0, 0, 0, 1], strength: 0};
+  delete out.look;            // Blender draws what the page shows, not the look of its own that the file may name
   out.objects = out.objects || {};
   out.html = Object.assign({}, W, {title: M.title}, M.subtitle ? {subtitle: M.subtitle} : {}, {sliders: S.sliders,
     camera: Object.assign({}, W.camera, {fov: S.fov, views: M.views,

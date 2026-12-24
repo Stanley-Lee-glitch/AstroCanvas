@@ -21,13 +21,16 @@ Layout of blender.json (every block optional except "objects"):
       "objects": {"<name>": {"type": "volume" | "mesh_sequence" | "glass_bands" | "field_lines", ...}},
       "palettes": {"<name>": {"range": [lo, hi], "stops": [[pos, [r, g, b]], ...]}},
       "lights":  [{"type": "SUN", "energy": 2, "color": [1, 1, 1], "angle": 0.1, "rotation_deg": [40, 0, -40]}],
-      "world":   {"color": [0, 0, 0, 1], "strength": 0},
-      "render":  {"engine": "CYCLES", "samples": 32, ...}
+      "world":   {"color": [0, 0, 0, 1], "strength": 0, "stars": 0},
+      "render":  {"engine": "CYCLES", "samples": 32, ...},
+      "look":    "cinematic",                   optional: use the settings in looks.cinematic on top of the ones above
+      "looks":   {"cinematic": {"objects": {...}, "lights": [...], "render": {...}}}
     }
 
 Keys starting with "_" are comments.
 `python blender_scene.py --describe` (or describe() here) lists every type and its options.
 """
+import copy
 import json
 import math
 import os
@@ -69,9 +72,29 @@ def apply_set(cfg: dict, assignment: str) -> dict:
     return cfg
 
 
+def apply_look(cfg: dict) -> dict:
+    """The settings with the block looks.<look> on top (dicts are merged, other values replaced; a
+    material of another type replaces the whole material). No "look" or null: as they are."""
+    look = cfg.get("look")
+    if not look:
+        return cfg
+    if look not in cfg.get("looks", {}):
+        raise ValueError(f"look {look!r} is not in blender.json 'looks' {sorted(cfg.get('looks', {}))}")
+
+    def merge(base, top):
+        if not (isinstance(base, dict) and isinstance(top, dict)) or top.get("type", base.get("type")) != base.get("type"):
+            return copy.deepcopy(top)
+        return {**base, **{k: merge(base.get(k), v) for k, v in top.items()}}
+    return merge(cfg, cfg["looks"][look])
+
+
 def load_config(path: str, sets=()) -> dict:
     with open(path) as fh:
         cfg = _strip_comments(json.load(fh))
+    for s in sets:                              # first which look, then its settings
+        if s.partition("=")[0] == "look":
+            apply_set(cfg, s)
+    cfg = apply_look(cfg)
     for s in sets:
         apply_set(cfg, s)
     cfg["_dir"] = os.path.dirname(os.path.abspath(path))
@@ -113,6 +136,9 @@ def clear_scene():
     """Remove every object, collection and unused data block, but keep the open .blend (and its
     script), so blender.json can be run again from the Scripting tab."""
     from .mesh import remove_existing_handler
+    from .dust import remove_handlers
+    remove_handlers()
+    set_bloom(0)
     for obj in list(bpy.data.objects):
         remove_existing_handler(obj.name)
         bpy.data.objects.remove(obj, do_unlink=True)
@@ -148,8 +174,8 @@ def set_camera(location, look_at, lens=50.0):
     return cam
 
 
-def set_world(color=(0.0, 0.0, 0.0, 1.0), strength=0.0):
-    """A plain background colour."""
+def set_world(color=(0.0, 0.0, 0.0, 1.0), strength=0.0, stars=0.0):
+    """A plain background colour, with small random stars of brightness `stars` (only the camera sees them)."""
     sc = bpy.context.scene
     world = sc.world or bpy.data.worlds.new("World")
     sc.world = world
@@ -159,7 +185,29 @@ def set_world(color=(0.0, 0.0, 0.0, 1.0), strength=0.0):
     bg = nt.nodes.new("ShaderNodeBackground")
     bg.inputs["Color"].default_value = color
     bg.inputs["Strength"].default_value = strength
-    nt.links.new(bg.outputs["Background"], nt.nodes.new("ShaderNodeOutputWorld").inputs["Surface"])
+    shader = bg.outputs["Background"]
+    if stars:
+        direction = nt.nodes.new("ShaderNodeTexCoord").outputs["Generated"]
+        light = None
+        for scale, size, bright in ((60.0, 0.07, 5.0), (140.0, 0.12, 1.2)):      # a few large ones, many small ones
+            cells = nt.nodes.new("ShaderNodeTexVoronoi")
+            cells.inputs["Scale"].default_value = scale
+            nt.links.new(direction, cells.inputs["Vector"])
+            random = nt.nodes.new("ShaderNodeSeparateColor")
+            nt.links.new(cells.outputs["Color"], random.inputs[0])
+            dot = _math(nt, "MAXIMUM", _math(nt, "SUBTRACT", 1.0, _math(nt, "DIVIDE", cells.outputs["Distance"], size)), 0.0)
+            dot = _math(nt, "MULTIPLY", _math(nt, "POWER", dot, 2.0),
+                         _math(nt, "MULTIPLY", _math(nt, "POWER", random.outputs[0], 6.0), bright * stars))
+            light = dot if light is None else _math(nt, "ADD", light, dot)
+        sky = nt.nodes.new("ShaderNodeBackground")
+        sky.inputs["Color"].default_value = (0.85, 0.9, 1.0, 1.0)
+        nt.links.new(_math(nt, "MULTIPLY", light, nt.nodes.new("ShaderNodeLightPath").outputs["Is Camera Ray"]),
+                     sky.inputs["Strength"])
+        add = nt.nodes.new("ShaderNodeAddShader")
+        nt.links.new(shader, add.inputs[0])
+        nt.links.new(sky.outputs[0], add.inputs[1])
+        shader = add.outputs[0]
+    nt.links.new(shader, nt.nodes.new("ShaderNodeOutputWorld").inputs["Surface"])
 
 
 # --------------------------------------------------------------------------------------------
@@ -389,8 +437,16 @@ def material_amr_level_bands(ctx, m, name):
                                    frame_fade=frame_fade, **kw)
 
 
+def material_lit_dust(ctx, m, name):
+    """Gas as dust, lit by a star at the core and by the lights. Only for volume objects. Options: field, res, detail,
+    opacity, contrast, max_opacity, color, extinction, anisotropy, edge, glow, glow_color, glow_contrast, glow_max,
+    glow_radius, star {power, color, size, hole, density} or null."""
+    from .dust import dust_material, options
+    return dust_material(m.get("name", f"{name}_dust"), options(m))
+
+
 MATERIALS = {"glow_surface": material_glow_surface, "glow_gas": material_glow_gas,
-             "amr_level_bands": material_amr_level_bands}
+             "amr_level_bands": material_amr_level_bands, "lit_dust": material_lit_dust}
 
 
 def make_material(ctx, m, name):
@@ -416,8 +472,16 @@ def _frames(ctx):
 
 def object_volume(ctx, o, name):
     """The VDB sequence in Output/ as one volume object (per AMR level for level exports).
-    Options: material."""
-    from .volume import setup_volume_animation
+    Options: material. With lit_dust: one object that shows one merged grid per frame (dust.py)."""
+    from .volume import setup_volume_animation, volume_files
+    m = o.get("material")
+    if m and m.get("type") == "lit_dust":
+        from .dust import setup_dust
+        files = volume_files(ctx.output, ctx.frame_start, ctx.frame_end)
+        if not files:
+            raise SystemExit(f"{name}: no volume frames in {ctx.output}")
+        bpy.context.scene.frame_start, bpy.context.scene.frame_end = ctx.frame_start, max(files)
+        return setup_dust(ctx.output, files, m, name, make_material(ctx, m, name), fade=ctx.fade, frame_fade=ctx.frame_fade)
     mat = make_material(ctx, o.get("material"), name)
     objects = setup_volume_animation(ctx.output, material=mat, start_frame=ctx.frame_start, end_frame=ctx.frame_end)
     if objects:                              # -a renders the imported frames, not Blender's default 1..250
@@ -563,9 +627,24 @@ def add_lights(lights):
             ob.location = tuple(l["location"])
 
 
+def set_bloom(strength):
+    """A soft glow around the bright parts of the rendered image (compositor); 0 takes it away."""
+    from .compat import compositor_glare, compositor_node_tree, compositor_output, set_compositor_enabled
+    sc = bpy.context.scene
+    if not strength:
+        if sc.get("ac_bloom"):          # in Blender 4 the compositor may be another one, e.g. the glass look's
+            set_compositor_enabled(sc, False, name="AstroCanvas Bloom")
+            sc["ac_bloom"] = False
+        return
+    sc["ac_bloom"] = True
+    nt = compositor_node_tree(sc, name="AstroCanvas Bloom")
+    image = nt.nodes.new("CompositorNodeRLayers").outputs["Image"]
+    compositor_output(nt, compositor_glare(nt, image, strength))
+
+
 def apply_render(ctx, r):
     """Render settings. Keys: engine, device, samples, denoise, volume_bounces, max_bounces,
-    transparent_max_bounces, volume_step_rate, volume_max_steps, view_transform, look, exposure (stops),
+    transparent_max_bounces, volume_step_rate, volume_max_steps, view_transform, look, exposure (stops), bloom (soft glow around bright parts, 0..1),
     resolution [x, y], resolution_percentage, filepath (relative to blender.json, default "Images/frame_")."""
     from .compat import set_volume_steps
     sc = bpy.context.scene
@@ -587,6 +666,8 @@ def apply_render(ctx, r):
         sc.view_settings.exposure = float(r["exposure"])
     if "look" in r:
         sc.view_settings.look = r["look"]
+    if r.get("bloom"):
+        set_bloom(float(r["bloom"]))
     if "resolution" in r:
         sc.render.resolution_x, sc.render.resolution_y = (int(v) for v in r["resolution"])
     if "resolution_percentage" in r:
@@ -628,7 +709,7 @@ def build_scene(cfg) -> Context:
     add_lights(cfg.get("lights", []))
     if "world" in cfg:
         w = cfg["world"]
-        set_world(tuple(w.get("color", (0, 0, 0, 1))), w.get("strength", 0.0))
+        set_world(tuple(w.get("color", (0, 0, 0, 1))), w.get("strength", 0.0), w.get("stars", 0.0))
     apply_render(ctx, cfg.get("render", {}))
     if ctx.glass is None:
         bpy.context.scene.frame_set(ctx.frame_start)
