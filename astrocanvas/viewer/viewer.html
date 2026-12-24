@@ -132,7 +132,17 @@ const IO = {
     if (FILES){ const f = FILES.get(src); return Promise.resolve(f ? new Response(f) : new Response(null, {status: 404})); }
     return fetch(BASE + src, opt);
   },
-  async json(src){ const r = await IO.fetch(src); if (!r.ok) throw new Error(src + ' HTTP ' + r.status); return r.json(); },
+  // a whole file, read by `read` (r => r.json()). A web host sometimes fails for a moment, so that is tried again, 5 times
+  // in about 8 s; a file that is not there (404), a file from disk and packed snapshots (own retries) are not.
+  async get(src, read){
+    const once = FILES || location.protocol === 'file:' || PACKS?.at.has(src.replace(/^\.\//, ''));
+    for (let k = 0; ; k++){
+      let again = true;
+      try { const r = await IO.fetch(src); if (r.ok) return await read(r);
+        again = r.status >= 500 || r.status === 408 || r.status === 429; throw new Error(src + ' HTTP ' + r.status); }
+      catch (e){ if (once || !again || k >= 4 || e instanceof SyntaxError) throw e; }
+      await new Promise(ok => setTimeout(ok, 500 * 2 ** k)); } },
+  json(src){ return IO.get(src, r => r.json()); },
 };
 // Snapshots packed into a few large files, for a host that limits the number of files (Tools/pack_viewer.py writes them).
 // data.json: "packs": {url: address of a file with {name} in it, files: [names]}, and per frame "pack": [file, first byte,
@@ -1950,7 +1960,7 @@ const b64 = (s, T) => { const b = Uint8Array.from(atob(s), c => c.charCodeAt(0))
 const DECODED_MB = 600, KEEP = Math.min(F.length, Math.max(6, Math.floor(DECODED_MB * 1e6 / (3*N*N*N))));
 function download(i){
   const f = F[i];
-  return f.files ||= Promise.all([...f.parts.map(async src => { const r = await IO.fetch(src); if (!r.ok) throw new Error(src + ' HTTP ' + r.status); return r.blob(); }),
+  return f.files ||= Promise.all([...f.parts.map(src => IO.get(src, r => r.blob())),
     f.mesh.startsWith('{') ? JSON.parse(f.mesh) : IO.json(f.mesh)])
     .then(files => { f.got = true; nReady++; return files; }, e => { f.files = null; f.failed = true; throw e; }); }
 async function decodePart(blob){
@@ -2115,7 +2125,7 @@ window.__export = buildBlenderJson; window.__draw = () => { scale = 1; draw(); }
 show(META.start ?? 0).then(() => { $('load').remove(); window.__ready = true; }).catch(e => { $('load').textContent = 'Could not load: ' + e.message; });
 }
 
-boot();
+boot().catch(e => { if ($('load')) $('load').textContent = `The viewer could not load (${e.message}). Reload the page to try again.`; throw e; });
 </script>
 </body>
 </html>
