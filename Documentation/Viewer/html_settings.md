@@ -23,7 +23,7 @@ something. (`data.json` there describes the data: rebuild it rather than edit it
 | Page | From `blender.json` |
 |---|---|
 | density bands | the `material` of the first `volume` object: `levels`, `count`, `width`, `cmap`, `cmap_range`, `cmap_start`, `amplitude {base, slope}`; a missing key is automatic from the data |
-| glass shells | the `glass_bands` object: `layers` (`color`, `gain`, `fade_faces`, `width`, `enabled`), `tone`, `fade` |
+| glass shells | the `glass_bands` object: `layers` (`color`, `gain`, `fade_faces`, `mode`, `level`, `width`, `enabled`), `tone`, `fade` |
 | moving camera | `camera`: `views`, `direction`, `fov`, `far`, `near`, `keyframes`, and `form_value`, `zoom_snapshots`, `smooth_snapshots` (these three need a rebuild). With none of `views`, `far`, `near`, `keyframes` or these three: the automatic camera, with `zoom` (times its distance) and `track` (`"auto"` / `"core"`) |
 
 **The `html` block** (only for the page; Blender ignores it; where both say something, `html` wins)

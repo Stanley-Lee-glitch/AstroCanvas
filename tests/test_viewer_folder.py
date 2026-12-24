@@ -95,6 +95,24 @@ def test_glass_shells_from_the_band_sidecar(tmp_path):
     assert data["frames"][0]["planes"] == 2 * 16
 
 
+def test_glass_shells_with_both_modes(tmp_path):
+    out = tmp_path / "Output"
+    a = np.linspace(0, 0.8, 16 ** 3, dtype=np.float32).reshape(16, 16, 16)
+    layers = [dict(field="NII_fraction", mode="ridge", level=0.9, width=0.04, grid="NII_fraction_ridge",
+                   other=dict(mode="contour", level=0.4, width=0.04, grid="NII_fraction"))]
+    _grid(out / "Ions/Ions_0000.vdb", {"NII_fraction": (a, [-0.5] * 3, 1 / 16, {}),
+                                       "NII_fraction_ridge": (a * 3, [-0.5] * 3, 1 / 16, {})},
+          dict(layout="glass_bands", layers=layers), ([-0.5] * 3, [0.5] * 3))
+    (out / "sequence.json").write_text(json.dumps(dict(
+        astrovis_sequence=2, objects=[dict(name="Ions", type="volume", kind="volume")],
+        frames=[dict(frame=0, snapshot_number=60, files=["Ions/Ions_0000.vdb"])])))
+    mv.build(out, tmp_path / "viewer")
+    data = json.loads((tmp_path / "viewer/data.json").read_text())
+    l = data["layers"][0]
+    assert (l["mode"], l["range"]) == ("ridge", 1.35) and data["frames"][0]["planes"] == 2 * 16
+    assert l["other"] == dict(mode="contour", level=0.4, width=0.04, range=0.8, channel=1)
+
+
 def test_inline_folder_embeds_everything(tmp_path):
     mv.write_folder(tmp_path, dict(renderer="volume", mode="glass", frames=[]), {"title": "Glass"}, inline=True)
     page = (tmp_path / "index.html").read_text()

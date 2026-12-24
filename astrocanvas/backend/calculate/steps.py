@@ -228,6 +228,8 @@ def bands(data, options, context):
     level, i.e. at that fraction of the nearest ridge's height). The grid ``as`` (default:
     the same grid, whose fields are replaced) then holds one field per band, and remembers
     the band list, which the volume object writes into the sidecar for Blender.
+    With ``both_modes`` it also keeps the other form of each field, so the viewer can switch a
+    shell between contour and ridge; the shell starts in its own ``mode``.
     """
     import copy
     from scipy.ndimage import gaussian_filter
@@ -251,10 +253,35 @@ def bands(data, options, context):
         else:
             raise ValueError(f"bands: mode {b.get('mode')!r}; use \"contour\" or \"ridge\".")
     layers = [dict(b, grid=band_grid_name(b)) for b in options["bands"]]
+    if options["both_modes"]:
+        for layer in layers:
+            other = _other_form(g, layer, arrays, options["smooth"])
+            if other:
+                layer["other"] = other
     out = copy.copy(g)
     out.fields, out.band_layers = arrays, layers
     data.grids[options["as"] or options["grid"]] = out
     return data
+
+
+def _other_form(g, layer, arrays, smooth):
+    """The contour form of a ridge band, or the ridge form of a contour band (None without a "ridges"
+    step for its field), added to ``arrays``: {"mode", "level", "width", "grid"}. It starts at half
+    of the field's maximum (contour) or at 0.9 of the local peak (ridge), with the band's own width."""
+    from scipy.ndimage import gaussian_filter
+    from .field_ops import band_grid_name
+    f = layer["field"]
+    mode = "contour" if layer.get("mode", "contour") == "ridge" else "ridge"
+    name = band_grid_name({"field": f, "mode": mode})
+    if name not in g.fields:
+        return None
+    if name not in arrays:
+        a = np.nan_to_num(np.asarray(g.fields[name], dtype=np.float64))
+        if mode == "contour" and smooth:
+            a = gaussian_filter(a, smooth)
+        arrays[name] = a.astype(np.float32)
+    level = 0.9 if mode == "ridge" else float(f"{0.5 * float(arrays[name].max()):.2g}")
+    return {"mode": mode, "level": level, "width": layer["width"], "grid": name}
 
 
 def _grid_fields_from_steps(cfg, grid, stop_fn=None):
@@ -277,7 +304,9 @@ def _grid_fields_from_steps(cfg, grid, stop_fn=None):
             band_fields = set()
             for b in step.get("bands") or []:
                 if isinstance(b, dict) and "field" in b:
-                    band_fields.add(f"{b['field']}_ridge" if b.get("mode", "contour") == "ridge" else b["field"])
+                    names = {b["field"], f"{b['field']}_ridge"}
+                    own = f"{b['field']}_ridge" if b.get("mode", "contour") == "ridge" else b["field"]
+                    band_fields |= (names & fields) | {own} if step.get("both_modes") else {own}
             fields = band_fields
         elif op_name not in _BUILTIN_OPS:
             has_custom = True
@@ -325,6 +354,7 @@ bands.options = {
     "as": None,              # name of the band grid (default: replace the fields of "grid")
     "bands": [],             # [{"field", "mode": "contour" | "ridge", "level", "width"}]
     "smooth": 0.8,           # contour bands: Gaussian smoothing (cells) first
+    "both_modes": False,     # keep each field as contour and as ridge, so the viewer can switch
 }
 bands.validate = _bands_validate
 register("op", "bands")(bands)
