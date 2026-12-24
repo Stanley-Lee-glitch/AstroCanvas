@@ -31,10 +31,22 @@ the page saves the view and settings on screen for Blender: see [the web page](V
 
 When `blender.json` sets no camera distances, **Moving camera** follows the automatic camera: for every snapshot the
 pipeline chose a centre and a distance that show the most structure, and one smooth path through the run
-([how it works](Blender/Animation_setup.md#automatic-camera)). The view buttons are then **Full** (whole box), **Close** (the
-closest point of the path) and, when these are far apart, **Mid**. `"camera": {"zoom": 2}` stands twice as far away.
+([how it works](Blender/Animation_setup.md#automatic-camera)). The view buttons are then **Full**, **Mid** and
+**Inner** (below). `"camera": {"zoom": 2}` stands twice as far away on the path and in Mid and Inner.
 Setting `views`, `far`, `near`, `keyframes`, `form_value`, `zoom_snapshots` or `smooth_snapshots` replaces it with your
 own camera, as in the Star Formation example below. Glass-shell and Planet Impact pages keep their own cameras.
+
+The three buttons mean the same thing for every dataset:
+
+| Button | Frames |
+|---|---|
+| **Full** | 95 % of the light given off by the density bands that are switched on, leaving out gas too faint to see: nearly the whole box where the gas fills it (Cosmology), only the galaxy where the box is nearly empty (Isolated Galaxy). In an animation it widens when a later snapshot needs more room |
+| **Mid** | the ball around the densest region that holds 25 % of the gas mass in the box |
+| **Inner** | the same with 10 % |
+
+Mid and Inner take their size from the snapshot where the gas is most concentrated and keep it for the whole run; the button
+centres on where that gas is in the snapshot on screen. A field that is not a density counts by its value. Distances set in `camera.views` win.
+The page builder calculates Mid and Inner; `python Viewer/make_viewer.py update DIR` adds them to a page built earlier (until then its buttons are Full, Close and sometimes Mid).
 
 ## Hand-set moving camera (Star Formation)
 

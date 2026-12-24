@@ -170,7 +170,30 @@ def refresh_viewer(viewer, root):
     if os.path.isfile(look):
         shutil.copyfile(look, os.path.join(folder, "blender.json"))
         done.append("blender.json")
+    if add_views(folder):
+        done.append("data.json")
     return done
+
+
+def add_views(folder):
+    """Viewers packed before the page had automatic Mid and Inner views get them here, from their own pictures
+    (backend/export/close_views.py; needs numpy and Pillow, without them the buttons are Mid and Close as before)."""
+    try:
+        with open(os.path.join(folder, "blender.json"), encoding="utf-8") as fh:
+            look = json.load(fh)
+        if any((b.get("camera") or {}).get("views") for b in (look, look.get("html") or {})):       # set by hand
+            return False
+    except OSError:
+        pass
+    try:
+        sys.path.insert(0, REPO)
+        from backend.export.close_views import add_close_views
+        return add_close_views(folder)
+    except ImportError as err:
+        print(f"{folder}: no automatic Mid and Inner views ({err})")
+        return False
+    finally:
+        sys.path.remove(REPO)
 
 
 MARK = "<!-- example viewers: filled in from Tools/example_data.json when the site is built -->"

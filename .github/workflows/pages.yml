@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install mkdocs mkdocs-material
+      - run: pip install mkdocs mkdocs-material numpy pillow      # numpy, pillow: the viewers' automatic Mid and Inner views
       # Interactive viewers: they live in the AstroCanvas Google Drive folder, not in git.
       # Download them, then copy them into the site, so they open at <site>/viewer/<name>/.
       # The list is Tools/example_data.json: an example added there appears on the site by itself.
