@@ -3,7 +3,7 @@ import numpy as np
 from astrocanvas.backend.load.particle_data import SPHFields, SPHParticleData
 from astrocanvas.backend.plugin.aneos_phase import PHASE_STATES, add_phase_fields, aneos_lookup, phase_state
 from astrocanvas.backend.export.h5 import load, save
-from astrocanvas.backend.export.h5 import SurfaceData
+from astrocanvas.backend.calculate.surface import SurfaceData
 
 
 def _table():

@@ -6,9 +6,8 @@ import sys
 import numpy as np
 import pytest
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "Viewer"))
-import make_viewer as mv  # noqa: E402
-from astrocanvas.backend.calculate.camera_path import camera_track  # noqa: E402
+from astrocanvas.backend.calculate.camera_path import camera_track
+from astrocanvas.viewer import build as mv
 
 pytest.importorskip("PIL")
 
@@ -219,21 +218,21 @@ def test_volume_data_json_carries_units_and_log(tmp_path):
     assert data["log"] is True
     assert data["field"] == "density"
     # 8-bit quantisation round-trip accuracy used by the browser probe
-    from astrocanvas.backend.export.viewer import quantise
+    from astrocanvas.viewer.build import quantise
     q = quantise(a, data["lo"], data["hi"])
     inv = data["lo"] + (q / 255.0) * (data["hi"] - data["lo"])
     assert np.max(np.abs(inv - a)) <= (data["hi"] - data["lo"]) / 255.0 + 1e-6
 
 
 def test_viewer_html_has_slice_and_probe():
-    html = (pathlib.Path(__file__).resolve().parents[1] / "Viewer" / "viewer.html").read_text()
+    html = (pathlib.Path(__file__).resolve().parents[1] / "astrocanvas" / "viewer" / "viewer.html").read_text()
     for token in ("Slice &amp; Probe", 'id="sl_on"', 'id="sl_axes"', 'id="sl_pos"', 'id="sl_only"', 'id="probe"',
                   "sampleVal(", "cmapLut", "slAxis", "function probeAt(", "META.units", "META.log"):
-        assert token in html, f"missing {token!r} in Viewer/viewer.html"
+        assert token in html, f"missing {token!r} in viewer.html"
 
 
 def test_viewer_html_has_ux_amendments():
-    html = (pathlib.Path(__file__).resolve().parents[1] / "Viewer" / "viewer.html").read_text()
+    html = (pathlib.Path(__file__).resolve().parents[1] / "astrocanvas" / "viewer" / "viewer.html").read_text()
     for token in (
         "function effectiveLevels()",
         "'spacing'",
@@ -251,7 +250,7 @@ def test_viewer_html_has_ux_amendments():
         'id="kf_add_cur"',
         'id="kf_reset"',
     ):
-        assert token in html, f"missing {token!r} in Viewer/viewer.html"
+        assert token in html, f"missing {token!r} in viewer.html"
 
 
 def _volume_output(out, files):
@@ -283,7 +282,7 @@ def _block(lo, n, d):
 
 def test_every_block_of_a_snapshot_is_shown(tmp_path):
     """layout "blocks" writes many blocks in one file; the page used to show only the first one."""
-    from astrocanvas.backend.export.viewer import join_blocks
+    from astrocanvas.viewer.build import join_blocks
     corners = [(x, y, z) for x in (-8, 0) for y in (-8, 0) for z in (-8, 0)]
     coarse = [_block(c, 4, 2.0) for c in corners if c != (0, 0, 0)]   # the last eighth is refined
     fine = [_block((x, y, z), 4, 1.0) for x in (0, 4) for y in (0, 4) for z in (0, 4)]

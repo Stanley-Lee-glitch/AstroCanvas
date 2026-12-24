@@ -1,6 +1,6 @@
 # Blender Object and Scene Utilities
 
-*Covers `blender/objects.py` and the scene basics at the top of `blender/scene.py`.*
+*Covers `astrocanvas/blender/objects.py` and the scene basics at the top of `astrocanvas/blender/scene.py`.*
 
 Small building blocks that the `blender.json` builders use: resolving objects by name, assigning materials,
 adding Geometry Nodes modifiers, clearing the scene, placing the camera and setting the background.
@@ -60,7 +60,7 @@ from astrocanvas.blender.objects import add_gn_modifier
 modifier, node_group = add_gn_modifier("Impact_debris", "Impact_debris_fragments")
 ```
 
-## Scene basics (`blender/scene.py`)
+## Scene basics (`astrocanvas/blender/scene.py`)
 
 ### `clear_scene()`
 

@@ -1,8 +1,8 @@
 # Pipeline internals
 
-*How `astrocanvas run pipeline.json` works inside: `cli.py`, `backend/pipeline.py`, the built-in
-plugins (`backend/load/loaders.py`, `backend/calculate/steps.py`, `backend/export/objects.py`) and
-`backend/snapshot_loop.py`.*
+*How `astrocanvas run pipeline.json` works inside: `astrocanvas/cli.py`, `registry.py`, `settings.py` and `pipeline.py` in `astrocanvas/backend/`, the built-in
+plugins (`astrocanvas/backend/load/loaders.py`, `astrocanvas/backend/calculate/steps.py`, `astrocanvas/backend/export/objects.py`) and
+`astrocanvas/backend/snapshot_loop.py`.*
 
 ## From the command to the loop
 
@@ -30,21 +30,18 @@ astrocanvas run pipeline.json --set calculation.3.res=128
 lists can't be merged by key.
 Without a pip install, `python <clone>/cli.py run pipeline.json` does the same.
 
-## `backend/pipeline.py`
-
-### The plugin registry
+## The plugin registry (`astrocanvas/backend/registry.py`)
 
 | Function | Does |
 |---|---|
 | `register(kind, name=None)` | decorator: adds a function or class to the registry under `kind` (`loader`, `derived`, `op`, `object`) |
 | `get_plugin(kind, name)` | looks it up; an unknown name raises with the list of available ones |
 | `available(kind=None)` | the registered names, per kind |
-| `load_plugin_file(path)` | imports a plugin file, which registers its plugins as it is imported |
 
 The built-in plugins register themselves when `pipeline.py` imports their three modules, one per stage:
 loaders in `load/loaders.py`, calculation steps in `calculate/steps.py`, export objects in `export/objects.py`.
 
-### Settings
+## Settings (`astrocanvas/backend/settings.py`)
 
 `load_config(config, overrides=None)` takes a path or a dict and returns complete settings:
 
@@ -52,13 +49,15 @@ loaders in `load/loaders.py`, calculation steps in `calculate/steps.py`, export 
 2. ignores keys starting with `_` (comments);
 3. makes every path absolute, relative to the folder of `pipeline.json` (stored as `cfg["_base"]`);
 4. sets `snapshot.name`, if missing, to the folder that holds the output folder (the example folder);
-5. imports the files listed in `plugins`.
+5. imports the files listed in `plugins` (`load_plugin_file`), which register their plugins as they are imported.
 
 `check(config, raise_on_error=False)` collects every problem at once: unknown sections and keys, unknown
 plugin names, options a plugin does not declare (with the known ones beside them), missing required
 options, a step's or object's own `validate(o, cfg)` results (including steps naming unloaded fields), a step or object that needs a grid on
 particle data but has no `grid`, and an input folder with no matching snapshots.
 `run` calls it first and stops on any problem.
+
+## Running (`astrocanvas/backend/pipeline.py`)
 
 ### One frame
 
@@ -83,9 +82,9 @@ lines can't be interpolated, so a pipeline with such an object leaves missing sn
 
 ## The built-in plugins
 
-Each stage has one module: `backend/load/loaders.py` (loaders, the only code that calls `yt.load`),
-`backend/calculate/steps.py` (calculation steps: they make arrays and store them on the data) and
-`backend/export/objects.py` (export objects: they only pick what a step made, move it into world space
+Each stage has one module: `astrocanvas/backend/load/loaders.py` (loaders, the only code that calls `yt.load`),
+`astrocanvas/backend/calculate/steps.py` (calculation steps: they make arrays and store them on the data) and
+`astrocanvas/backend/export/objects.py` (export objects: they only pick what a step made, move it into world space
 and write it).
 
 | Plugin | Function / class | Notes |
@@ -102,7 +101,7 @@ and write it).
 | object `particles` | `ParticlesObject` | positions in world units (`export.space`) and fields, writes `.h5` |
 | object `lines` | `LinesObject` | `export.lines.write_lines`; facts = line counts and tracking accuracy per set |
 
-## `backend/plugin/` (example plugins, named in `"plugins"`)
+## `astrocanvas/backend/plugin/` (example plugins, named in `"plugins"`)
 
 | Plugin | File / function | Notes |
 |---|---|---|
@@ -110,12 +109,12 @@ and write it).
 | op `phase_fields` | `aneos_phase.phase_fields` | `add_phase_fields` ([Planetary material states](Planetary_EoS.md)) |
 
 `load_config` resolves a `"plugins"` entry that is a bare name (no path) and is not a file next to
-pipeline.json to `backend/plugin/<name>.py`.
+pipeline.json to `astrocanvas/backend/plugin/<name>.py`.
 
 `crop_particles(p, box, kernel_scale, mask)` (in `calculate/field_ops.py`) is public: plugins use it to cut a region before
 depositing.
 
-## `backend/snapshot_loop.py`
+## `astrocanvas/backend/snapshot_loop.py`
 
 `export_sequence` is the loop every run goes through: it sorts the snapshots, runs frames in parallel
 when `workers > 1`, fills gaps, skips finished frames with `resume`, and rewrites `sequence.json` after
