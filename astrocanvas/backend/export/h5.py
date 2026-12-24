@@ -1,6 +1,6 @@
 ## Save/load SPHParticleData and SurfaceData to/from HDF5 files (volumes go to VDB: export/vdb.py).
 
-from ..load.particle_data import SPHParticleData, SPHFields, SWIFT_KERNEL_GAMMA
+from ..load.particle_data import SPHParticleData, SPHFields
 from ..calculate.surface import SurfaceData
 import json
 
@@ -204,8 +204,7 @@ def load(file_path, object_names=None):
                         units=_attr_to_dict(frame_group, "units"),
                         left_edge=np.array(frame_group.attrs["left_edge"].tolist(), dtype=np.float64),
                         right_edge=np.array(frame_group.attrs["right_edge"].tolist(), dtype=np.float64),
-                        # files written before kernel_gamma was stored: the SWIFT value, as then
-                        kernel_gamma=float(frame_group.attrs.get("kernel_gamma", SWIFT_KERNEL_GAMMA))
+                        kernel_gamma=float(frame_group.attrs["kernel_gamma"])
                     )
                     frames_out.append(particle_data)
 

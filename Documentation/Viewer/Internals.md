@@ -1,12 +1,12 @@
 # Viewer internals
 
-*How the web viewer is built and drawn: `astrocanvas/viewer/viewer.html`, `astrocanvas/viewer/build.py` (run by `Viewer/make_viewer.py`) and
+*How the web viewer is built and drawn: `astrocanvas/viewer/viewer.html`, `astrocanvas/viewer/build.py` (run by `astrocanvas viewer`) and
 `Tools/record_viewer.js`.*
 
 ## One page, many data folders
 
 ```text
-pipeline Output/ ──make_viewer.py──►     <folder>/index.html   copy of viewer.html (drawing code only)
+pipeline Output/ ──astrocanvas viewer──► <folder>/index.html   copy of viewer.html (drawing code only)
                                                   data.json    what the data is (written by the builder)
                                                   blender.json how it looks (edit and reload)
                                                   data/        volumes as PNG mosaics, lines and meshes as JSON
@@ -15,7 +15,7 @@ pipeline Output/ ──make_viewer.py──►     <folder>/index.html   copy of
 `viewer.html` holds no data and no settings. When it opens it reads `data.json` and `blender.json` from
 its own folder (or from `?data=`), fills every missing key with a default computed from the
 data, and draws. So the same page works for every dataset, and a newer page can be dropped into old
-folders with `make_viewer.py update`.
+folders with `astrocanvas viewer --update`.
 
 ## `data.json`
 
@@ -54,13 +54,13 @@ A single file of WebGL 2 code, in parts:
 The look follows the Blender materials (same bands, colours and composite), but the lighting is
 simpler than Cycles: no shadows or reflections.
 
-## `make_viewer.py`
+## `astrocanvas viewer`
 
 | Command | Builds |
 |---|---|
-| `make_viewer.py OUTPUT_DIR --out DIR` | the viewer of a pipeline output folder (`sequence.json` + one folder per export object); the look from `blender.json` next to `OUTPUT_DIR` (or `--look`) |
-| `make_viewer.py OUTPUT_DIR --out DIR --every N` | the same with only every N-th snapshot |
-| `make_viewer.py update DIR ...` | copies the current `viewer.html` into built folders; data untouched |
+| `astrocanvas viewer OUTPUT_DIR --out DIR` | the viewer of a pipeline output folder (`sequence.json` + one folder per export object); the look from `blender.json` next to `OUTPUT_DIR` (or `--look`) |
+| `astrocanvas viewer OUTPUT_DIR --out DIR --every N` | the same with only every N-th snapshot |
+| `astrocanvas viewer --update DIR ...` | copies the current `viewer.html` into built folders; data untouched |
 
 `--inline` writes one self-contained `index.html` (data embedded) that opens with a double-click; `--res` sets
 the size of the viewer's cubes.

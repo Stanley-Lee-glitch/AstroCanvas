@@ -15,7 +15,7 @@ pytest.importorskip("PIL")
 def _grid(path, grids, extra, bounds):
     """A .vdb's sidecar + its .npz copy (what the pipeline writes with "npz": true), without openvdb."""
     path = pathlib.Path(path); path.parent.mkdir(parents=True, exist_ok=True)
-    side = dict(astrovis_vdb=1, vdb=path.name, object_name=path.parent.name, scale=1.0, extra=extra,
+    side = dict(astrovis_vdb=1, vdb=path.name, written=["npz"], object_name=path.parent.name, scale=1.0, extra=extra,
                 bounds=dict(left_edge=bounds[0], right_edge=bounds[1]),
                 grids=[{**dict(name=n, field=n, log=False, range=[float(a.min()), float(a.max())], background=0.0,
                                left_edge=le, right_edge=[l + d * s for l, s in zip(le, a.shape)], cell_size=[d] * 3,
@@ -64,6 +64,21 @@ def test_amr_levels_bands_and_camera_from_the_output(tmp_path):
     mv.build(tmp_path / "Output", tmp_path / "viewer2", res=8)
     data2 = json.loads((tmp_path / "viewer2/data.json").read_text())
     assert data2["autocam"]["form_value"] == 100 and all(p[3] == 0 for p in data2["autocam"]["path"])
+
+
+def test_viewer_command_builds_and_updates(tmp_path):
+    from astrocanvas.cli import main
+    _amr_output(tmp_path / "Output")
+    folder = tmp_path / "viewer"
+    assert main(["viewer", str(tmp_path / "Output"), "--out", str(folder), "--res", "8", "--every", "2"]) == 0
+    assert [f["frame"] for f in json.loads((folder / "data.json").read_text())["frames"]] == [0, 2]
+    page = (folder / "index.html").read_text()
+    (folder / "index.html").write_text("old page")
+    assert main(["viewer", "--update", str(folder)]) == 0
+    assert (folder / "index.html").read_text() == page
+    for bad in (["viewer"], ["viewer", str(tmp_path / "Output")], ["viewer", "x", "--update", str(folder)]):
+        with pytest.raises(SystemExit):
+            main(bad)
 
 
 def test_a_snapshot_without_a_core_uses_the_nearest_camera(tmp_path):
