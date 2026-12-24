@@ -534,8 +534,7 @@ async function boot(){
                        : `No data.json found${BASE ? ' in ' + BASE : ' next to this page'}. Pick a folder, or open this page with ?data=<folder>/.`);
     }
     try { V = await IO.json('blender.json'); }
-    catch (e){           // folders built before the look moved into blender.json: view.json has the keys of its "html" block
-      try { V = {html: await IO.json('view.json')}; } catch (e){ console.info('No blender.json, using automatic settings.'); } }
+    catch (e){ console.info('No blender.json, using automatic settings.'); }
   }
   openPacks(D);
   for (const s of D.lines || []) if (s.src && !s.points) Object.assign(s, await IO.json(s.src));

@@ -162,3 +162,17 @@ def test_builtin_colormaps_match_matplotlib():
     for name in set(cmaps.available()) - {"grey"}:
         for t in np.linspace(0, 1, 101):
             np.testing.assert_allclose(cmaps.get_cmap(name)(t)[:3], mpl.colormaps[name](t)[:3], atol=0.03)
+
+
+def test_particle_file_without_kernel_gamma_loads(tmp_path):
+    """The Planet Impact output on Drive was written before kernel_gamma was stored."""
+    import h5py
+    from astrocanvas.backend.export import h5
+    from astrocanvas.backend.load.particle_data import SPHFields, SPHParticleData
+    one = np.ones(2)
+    path = str(tmp_path / "p.h5")
+    h5.save(path, {"p": [SPHParticleData(coordinates=np.zeros((2, 3)), masses=one, densities=one, smoothing_lengths=one, time=0.0,
+                                         fields=SPHFields(data={}), units={}, left_edge=np.zeros(3), right_edge=np.ones(3))]})
+    with h5py.File(path, "a") as f:
+        del f["p/frame_0"].attrs["kernel_gamma"]
+    assert h5.load(path)["p"][0].kernel_gamma == pytest.approx(kernel_gamma)
