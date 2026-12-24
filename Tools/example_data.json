@@ -146,16 +146,31 @@
       "files": [
         {"path": "Example/Stromgren_Ionization_Front/Data/README.md", "id": "1_HW3hAA9zjryj6lZ-H_8R9C65mHkb3vh", "size": 500, "settings": true},
         {"path": "Example/Stromgren_Ionization_Front/Images/stromgren_example.png", "id": "1NUEdncj61tCUUnf-KBGZFfrHFOeh59yk", "size": 368771, "settings": true},
-        {"path": "Example/Stromgren_Ionization_Front/Output/Stromgren/Stromgren_0000.vdb.json", "id": "1J24_ea2BbDcLGSXdMIsk908zQNrQVyIp", "size": 5279, "settings": true},
-        {"path": "Example/Stromgren_Ionization_Front/Output/sequence.json", "id": "1niaW2M8Q6n5QnFCdSPDMmHH-vqUhJEds", "size": 4831, "settings": true},
         {"path": "Example/Stromgren_Ionization_Front/Stromgren_Ionization_Front.blend", "id": "14OqMf8h1v3t8XS5Bp4FS37k1Kq4TBdup", "size": 86164, "settings": true},
         {"path": "Example/Stromgren_Ionization_Front/Stromgren_Ionization_Front.ipynb", "id": "1rXiu3zniSvwYjX208EIg6JfVWSuFX8pt", "size": 28230, "settings": true},
         {"path": "Example/Stromgren_Ionization_Front/blender.json", "id": "1sFhHZYokI4OBrXBOtK92FCDa0446cqrh", "size": 3583, "settings": true},
         {"path": "Example/Stromgren_Ionization_Front/pipeline.json", "id": "1nqWvYYdjyz4-CZxr8NO7ZbgJnXDKCt64", "size": 2480, "settings": true},
         {"path": "Example/Stromgren_Ionization_Front/run.sh", "id": "1Nxn6tnmPviNGC5N_Eo9XeiiWJj3iDkSD", "size": 3380, "settings": true},
-        {"path": "Example/Stromgren_Ionization_Front/Output/Stromgren/Stromgren_0000.vdb", "id": "1iMRM7LBsIbOmlw5PEnh7EYuHIKQLl07u", "size": 60201079},
         {"path": "Example/Stromgren_Ionization_Front/Data/output_7bin_HHeZdust_real_0060.hdf5", "id": "1D63KXhjEpS4lA1Fix500AKJur574HmzP", "size": 27693266}
-      ]
+      ],
+      "output": {
+        "path": "Example/Stromgren_Ionization_Front/Output",
+        "unzip_to": "Example/Stromgren_Ionization_Front",
+        "size": 67226649,
+        "sha256": "5224226f56e4cceb0bb8df38bcca6e85c401179370765888bd481b08daccf577",
+        "parts": [
+          {"id": "1sKOdF_O7iD1-Yj6SK02r4Q_aYolxD8jJ", "size": 6800000},
+          {"id": "18lmgpCzwbW-iW_UpGoHYLe0t3gMjTluv", "size": 6800000},
+          {"id": "1OZ4JLHsJlWZefSbHNIFwLhe1Qm6OVKq3", "size": 6800000},
+          {"id": "1YLvJnu0jYV0_iA3hIUCOllemxYgrVGvb", "size": 6800000},
+          {"id": "1w9j2e530G8wVMv33iKhFSJ3-wTs37HRC", "size": 6800000},
+          {"id": "1tCGwX1fLORig7ONg0WWVdok20R2LK44q", "size": 6800000},
+          {"id": "1CKAXjTkIcyDa2_TEov2c0-I7tTo-iPG9", "size": 6800000},
+          {"id": "1ny_U8SVbl_ukdxakKlG-LKHNuD6ly_KT", "size": 6800000},
+          {"id": "1IWKulygisnuIajv-_a6JyFvoXgnMa0Qc", "size": 6800000},
+          {"id": "1gocYWKlSQB-QYNdNep15fHGjTxoxtITk", "size": 6026649}
+        ]
+      }
     },
     "planet_impact": {
       "title": "Planet Impact",
