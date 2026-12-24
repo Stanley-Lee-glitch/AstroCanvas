@@ -229,14 +229,14 @@ def volume_files(vdb_path: str) -> List[str]:
     """
     Which of "vdb" and "npz" hold the current data of ``vdb_path``: the ones its sidecar says the
     last export wrote and that still exist. A file left by an earlier run in the other format is
-    not listed, so nothing reads old data. Sidecars without "written" (older exports): what exists.
+    not listed, so nothing reads old data.
     """
     path = vdb_file_path(vdb_path)
     meta = read_vdb_metadata(path, required=False)
     if meta is None:
         return []
     files = {"vdb": path, "npz": path[:-len(".vdb")] + ".npz"}
-    return [k for k in meta.get("written", files) if os.path.exists(files[k])]
+    return [k for k in meta["written"] if os.path.exists(files[k])]
 
 
 # ===========================================================================

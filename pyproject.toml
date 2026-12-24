@@ -1,6 +1,6 @@
 # AstroCanvas as a pip package.
 #
-# The package is the astrocanvas/ folder. The other folders (Documentation, Tools, Viewer, tests) and
+# The package is the astrocanvas/ folder. The other folders (Documentation, Tools, tests) and
 # the scripts next to this file (cli.py, blender_scene.py, local_import.py) are for a clone only.
 #
 #   pip install -e .            # from a clone (editable: edits take effect without reinstalling)

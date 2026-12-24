@@ -14,7 +14,6 @@ AstroCanvas/
 ├── cli.py              the same command from a clone without pip install: python cli.py run pipeline.json
 ├── blender_scene.py    the one script Blender runs: builds the scene from blender.json
 ├── local_import.py     makes `import astrocanvas` work without pip install (Blender, notebooks)
-├── Viewer/             make_viewer.py: build or update a web page by hand
 ├── Tools/              download the examples, pack viewers, rebuild .blend files, docs hooks
 ├── Documentation/      this site
 ├── tests/              python -m pytest tests
@@ -209,7 +208,7 @@ In Blender, `setup_volume_animation` stores the sidecar on each object as the cu
 
 ## The sequence manifest: `sequence.json`
 
-Every export (`astrocanvas run`, or `export_sequence` directly) writes `output_dir/sequence.json` (`astrovis_sequence: 2`; version 1 files are still read). It is
+Every export (`astrocanvas run`, or `export_sequence` directly) writes `output_dir/sequence.json` (`astrovis_sequence: 2`). It is
 rewritten after every finished frame with `"complete": false`, and a last time with
 `"complete": true`, so a renderer running next to the export (the examples' `run.sh`) knows
 which frames are done.
@@ -239,7 +238,6 @@ Output/
 
 `setup_volume_animation(folder)` reads the manifest and makes one volume object per stream with
 Blender's VDB sequence playback, so building the scene does not slow down with more frames.
-Older exports with `frame_XXXX/` folders still import the old way (one object per file).
 `read_sequence_manifest(folder)` and `write_sequence_manifest(folder, manifest)` are in `export/manifest.py`.
 
 ## Calculations: `calculate/field_ops.py`

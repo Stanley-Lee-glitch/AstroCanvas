@@ -204,7 +204,7 @@ def load(file_path, object_names=None):
                         units=_attr_to_dict(frame_group, "units"),
                         left_edge=np.array(frame_group.attrs["left_edge"].tolist(), dtype=np.float64),
                         right_edge=np.array(frame_group.attrs["right_edge"].tolist(), dtype=np.float64),
-                        # files written before kernel_gamma was stored: the SWIFT value, as then
+                        # the published Planet Impact output has no kernel_gamma; it is a SWIFT run
                         kernel_gamma=float(frame_group.attrs.get("kernel_gamma", SWIFT_KERNEL_GAMMA))
                     )
                     frames_out.append(particle_data)

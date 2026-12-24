@@ -25,9 +25,6 @@ jobs:
       # Download them, then copy them into the site, so they open at <site>/viewer/<name>/.
       # The list is Tools/example_data.json: an example added there appears on the site by itself.
       - run: python Tools/get_example_data.py all --viewer-only --site Documentation
-      - run: |
-          mkdir -p Documentation/viewer/star-formation-bfield   # old link: the B field is now a toggle in star-formation
-          printf '<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=../star-formation/index.html?bfield=1"><a href="../star-formation/index.html?bfield=1">Star Formation viewer with field lines</a>\n' > Documentation/viewer/star-formation-bfield/index.html
       - run: mkdocs build --strict -d site
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

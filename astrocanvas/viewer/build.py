@@ -1,7 +1,7 @@
 """Build the interactive WebGL viewer (HTML) of a pipeline output. No Blender needed.
 
-  python Viewer/make_viewer.py OUTPUT_DIR --out DIR [--look BLENDER.json] [--res N] [--inline]
-  python Viewer/make_viewer.py update DIR ...
+  astrocanvas viewer OUTPUT_DIR --out DIR [--look BLENDER.json] [--res N] [--every N] [--inline]
+  astrocanvas viewer --update DIR ...
 
 Or enable ``"viewer": {"enabled": true, "dir": "Viewer"}`` under ``export`` in ``pipeline.json``
 so ``astrocanvas run pipeline.json`` builds the viewer automatically at the end of the run.
@@ -28,7 +28,7 @@ only ``export.viewer`` is enabled (or when the volume object has ``"npz": true``
         reads too; copied into DIR. What only the page has (title, view buttons, ...) is in its "html" block.
 --res:  cells per side of the viewer's cubes (default: 128 for AMR levels, the grid's own size up to 256
         for glass shells, half the grid for Planet Impact).
-update: copy the current viewer.html into built folders (the volumes are not touched; data.json gets the
+--update: copy the current viewer.html into built folders (the volumes are not touched; data.json gets the
         Mid and Inner views if it was built before the page had them).
 
 Output: DIR/index.html (a copy of the generic viewer.html, the same page for every dataset)
@@ -40,7 +40,6 @@ Open it through any static web server (GitHub Pages, `python -m http.server` in 
 IFrame("DIR/index.html", "100%", 650)), or as viewer.html?data=DIR/. Opened from disk (file://) the page
 asks for the folder, because browsers block reading files next to a local page. --inline writes one
 self-contained index.html instead (double-click to open)."""
-import argparse
 import base64
 import json
 import math
@@ -453,16 +452,15 @@ def write_folder(out, data, view, inline=False):
     if inline:
         blob = json.dumps(dict(data=data, view=view)).replace("</", "<\\/")
         html = html.replace("<script>\n'use strict';", f"<script>window.ASTROVIS_INLINE = {blob};</script>\n<script>\n'use strict';", 1)
-        for f in ("data.json", "view.json", "blender.json"):
+        for f in ("data.json", "blender.json"):
             if (out / f).exists():
                 (out / f).unlink()
     else:
         (out / "data.json").write_text(json.dumps(data))
-        for f in ("view.json", "blender.json"):      # the look of an earlier build
-            if (out / f).exists():
-                (out / f).unlink()
         if view:
             (out / "blender.json").write_text(dump_view(view))
+        elif (out / "blender.json").exists():        # the look of an earlier build
+            (out / "blender.json").unlink()
     (out / "index.html").write_text(html)
     return out / "index.html"
 
@@ -509,24 +507,3 @@ def update_folder(out):
         add_close_views(out)
     (out / "index.html").write_text(VIEWER_HTML.read_text())
     return out / "index.html"
-
-
-def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("inputs", nargs="+", help="OUTPUT_DIR, or: update DIR ...")
-    ap.add_argument("--out", help="viewer folder to write")
-    ap.add_argument("--look", help="blender.json with the look (default: blender.json next to OUTPUT_DIR)")
-    ap.add_argument("--res", type=int, help="cells per side of the viewer's cubes")
-    ap.add_argument("--every", type=int, default=1, help="only every N-th snapshot (default 1: all)")
-    ap.add_argument("--inline", action="store_true", help="one self-contained index.html")
-    a = ap.parse_args(argv)
-    if a.every < 1:
-        ap.error("--every must be 1 or more")
-    if a.inputs[0] == "update":
-        for d in a.inputs[1:]:
-            print("updated", update_folder(d))
-    else:
-        if not a.out:
-            ap.error("--out DIR is needed")
-        p = build(a.inputs[0], a.out, a.look, a.res, a.inline, a.every)
-        print("wrote", p, os.path.getsize(p) / 1e6, "MB")

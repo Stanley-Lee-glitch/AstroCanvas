@@ -17,7 +17,7 @@ File layout
           lines were carried over from the previous frame, survived, and jumped (were replaced)
 
 read_lines() turns a whole sequence back into dense arrays for Blender (blender/field_lines.py) and
-the web viewer (Viewer/make_viewer.py).
+the web viewer (viewer/build.py).
 """
 import glob
 import json

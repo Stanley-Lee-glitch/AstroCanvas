@@ -49,9 +49,6 @@ This installs `astrocanvas` and its dependencies (`numpy`, `scipy`, `h5py`, `mat
 
 `requirements.txt` lists the exact tested versions: `pip install -r requirements.txt -e .`.
 
-If you installed AstroCanvas before the package moved into its own `astrocanvas/` folder (December 2026), run
-`pip install -e .` once more after `git pull`.
-
 **VDB export (`openvdb`)** is needed for Blender volume exports (`export.blender` in `pipeline.json`).
 Install it with conda into the same environment:
 
@@ -296,7 +293,7 @@ Write out a `blender` block, a `viewer` block or both; a block that is left out 
 ```
 
 With `blender` off, the run needs no `openvdb` and keeps its working files (`.npz`, `.h5`, `sequence.json`) in
-`<viewer.dir>_work`, so `Viewer/` holds only the page. The work folder is there for `resume` and `make_viewer.py`, and
+`<viewer.dir>_work`, so `Viewer/` holds only the page. The work folder is there for `resume` and `astrocanvas viewer`, and
 can be deleted. Such a run also computes only the snapshots the page shows, except when tracked field lines or
 the interpolation of missing snapshots need the others. Its colour range and automatic camera then come from those
 snapshots alone. So a quick review looks like this (use the position of your own `deposit` step; a volume without
@@ -546,10 +543,10 @@ cd Example/Star_Formation/Viewer && python -m http.server 8000   # 1. any static
 You can also build or rebuild a viewer separately from an existing `Output/` folder:
 
 ```bash
-python Viewer/make_viewer.py Example/Star_Formation/Output --out Example/Star_Formation/Viewer
-python Viewer/make_viewer.py Example/Stromgren_Ionization_Front/Output --out Example/Stromgren_Ionization_Front/Viewer
-python Viewer/make_viewer.py Example/Planet_Impact/Output --out Example/Planet_Impact/Viewer --every 10
-python Viewer/make_viewer.py update Example/*/Viewer   # put the newest viewer.html into built folders (data untouched)
+astrocanvas viewer Example/Star_Formation/Output --out Example/Star_Formation/Viewer
+astrocanvas viewer Example/Stromgren_Ionization_Front/Output --out Example/Stromgren_Ionization_Front/Viewer
+astrocanvas viewer Example/Planet_Impact/Output --out Example/Planet_Impact/Viewer --every 10
+astrocanvas viewer --update Example/*/Viewer   # put the newest viewer.html into built folders (data untouched)
 ```
 
 The builder calculates nothing itself: levels, bands, shells, field lines and the camera track all come from `Output/`
@@ -560,7 +557,7 @@ The example viewers are not in git; the docs site downloads them from Drive when
 one, see [Adding an example](https://stanley-lee-glitch.github.io/AstroCanvas/Examples/#adding-an-example).
 
 `--inline` writes a single self-contained `index.html` instead (settings and data embedded), `--res` sets the size
-of the viewer's cubes. `python Viewer/make_viewer.py --help` says what each kind of output becomes.
+of the viewer's cubes. `astrocanvas viewer --help` lists the options.
 
 The field lines are calculated by the pipeline (`field_lines` step and `lines` object in
 `Example/Star_Formation/pipeline.json`), *tracked*: each line's seed is carried with the gas velocity from
