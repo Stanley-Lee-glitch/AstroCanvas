@@ -69,6 +69,7 @@ def test_automatic_camera_without_hand_settings():
     assert M["frames"][1]["core"] == [5, 0, 0]
     padded = compose(dict(AUTO_VOLUME, half=800, autobox=50, autoview=[[0, 0, 0, 52.5]] * 3), {})
     assert padded["views"] == {"full": 129}                          # the whole box is all there is to show
+    assert padded["half"] == 50 and padded["frames"][0]["box"] == [[-50] * 3, [50] * 3]   # not the wider drawn cube
     one = compose(dict(AUTO_VOLUME, frames=FRAMES[:1], autoview=[[1, 2, 3, 10]]), {})
     assert one["pose"]["target"] == [1, 2, 3] and one["pose"]["distance"] == pytest.approx(10 / TAN)
 

@@ -69,7 +69,7 @@ The builder calculates nothing from the data. Everything comes from the pipeline
 
 | Export objects | Viewer | Read from the output | Encoding done here |
 |---|---|---|---|
-| volume, AMR `levels` | nested levels with density bands (Star Formation) | one `.vdb` per level, its box, `extra.core`, `extra.distribution` (bands), `field_ranges`, `camera_track` | each level resampled onto a cube around its box (box-averaged where coarser; outside the level's data, the coarser cube), 8 bits over the whole run's value range |
+| volume, AMR `levels` | nested levels with density bands (Star Formation) | one `.vdb` per level, its box, `extra.core`, `extra.distribution` (bands), `field_ranges`, `camera_track` | each level resampled onto a cube around its box (box-averaged where coarser; outside the level's data, the coarser cube), 8 bits over the whole run's value range. Blocks in one file (layout `blocks`) are joined to one grid per level first |
 | volume from a `bands` step | glass shells (Strömgren) | the shell fields and `extra.layers` (field, mode, level, width) | one 8-bit channel per shell |
 | volume + surface + particles | Planet Impact | `vapour`, `spray`, `logT` grids, the surface mesh with its `logT` / `melt` attributes, the debris | grids halved, vapour and spray as two channels (the page mixes them with `html.impact`), temperatures in 8 bits over the gas cells' range |
 | lines | field lines over a volume | `<name>/<name>_NNNN.h5` | points as int16 in units of each set's radius |
@@ -77,13 +77,17 @@ The builder calculates nothing from the data. Everything comes from the pipeline
 Volumes are read with `openvdb` (`read_volume_arrays` in `backend/export/vdb.py`); without it, from the `.npz`
 copies the pipeline writes in a viewer-only run or when the volume object has `"npz": true`.
 
+**Data box.** A cube has `res` cells per side, so it is wider than the simulation box when the coarsest grid has fewer
+cells or is not a cube. `box` of each frame in `data.json` (`[[x, y, z], [x, y, z]]`) is where there is data: the page
+draws, slices, probes and counts (histogram) only inside it. `half` is half of its longest side.
+
 **Field lines.** The pipeline calculates and tracks them (`field_lines` step, `lines` object; see
 [pipeline.json](../Pipeline/pipeline_json.md)). How many lines survived each gap is in `OUTPUT_DIR/sequence.json`
 (frame facts). `field_lines.sets` in `blender.json` sets the ribbon `radius` and |B| colour range `bmin`/`bmax`
 (default: 5th–99th percentile over all frames).
 
-**Automatic camera.** `sequence.json` `auto_camera` becomes `autoview` in `data.json` (per snapshot `[x, y, z, view]`), and
-`autobox` is half the data box. The page uses them unless `blender.json` sets the camera by hand
+**Automatic camera.** `sequence.json` `auto_camera` becomes `autoview` in `data.json` (per snapshot `[x, y, z, view]`).
+The page uses it unless `blender.json` sets the camera by hand
 ([rule](../Blender/blender_json.md#camera)).
 
 **Hand-set moving camera.** The pipeline computes the track after the snapshot loop and writes it into `sequence.json`
