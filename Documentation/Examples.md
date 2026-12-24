@@ -187,7 +187,7 @@ copies match. `--check` only reports differences.
 1. Make `Example/<Name>/` with `pipeline.json`, `blender.json` and a short `README.md`, and run it with both
    `export.blender` and `export.viewer` enabled. Add a `preview.jpg` (640 pixels wide) to its `Viewer/`
    and at least one picture to `Images/`.
-2. Add an entry to `Tools/example_data.json`: `title`, `description` and `credit` (the text on the
+2. Add an entry to `Tools/example_data.json`: `title`, `description` and `credit` (the menu entry and text on the
    [viewers page](Viewers.md)), and the `viewer` and `output` folders. Snapshots that are published elsewhere go under
    `archive` (address, size, sha256), so they are downloaded from their own site.
 3. `python Tools/get_example_data.py --pack-viewer <name>` and `--pack-output <name>` zip the two folders and print what
