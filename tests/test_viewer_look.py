@@ -294,7 +294,7 @@ def test_hand_set_views_keep_their_full():
 
 def test_failed_downloads_are_tried_again():
     """A 503 or a dropped connection is tried again; a file that is not there, or never comes, is not waited for forever."""
-    page = (ROOT / "Viewer" / "viewer.html").read_text(encoding="utf-8")
+    page = (ROOT / "astrocanvas" / "viewer" / "viewer.html").read_text(encoding="utf-8")
     io = page[page.index("const IO = {"):page.index("// Snapshots packed into a few large files")]
     body = """let FILES = null, PACKS = null, BASE = '', calls = 0, replies;
 const location = {protocol: 'https:'}, setTimeout = f => queueMicrotask(f);
