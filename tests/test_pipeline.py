@@ -8,7 +8,7 @@ import pytest
 
 yt = pytest.importorskip("yt")
 
-from astrocanvas.backend import pipeline
+from astrocanvas.backend import pipeline, registry
 from astrocanvas.backend.export.h5 import load as load_h5
 
 
@@ -166,7 +166,7 @@ class Stats:
     assert pipeline.check(str(tmp_path / "pipeline.json")) == []
     r = pipeline.run(str(tmp_path / "pipeline.json"))
     assert r["exports"][0]["facts"]["Obj"]["max"] == pytest.approx(3.0, rel=0.05)
-    assert "stats" in pipeline.available("object")
+    assert "stats" in registry.available("object")
 
 
 def test_resume_skips_finished_frames(tmp_path, snapshots):
@@ -186,7 +186,7 @@ def test_resume_skips_finished_frames(tmp_path, snapshots):
 def test_workers_give_the_same_files(tmp_path, snapshots):
     snapshots("par")
     kw = dict(calculation=[{"op": "deposit", "res": 16}, ISO], objects=[{"type": "surface"}])
-    a = pipeline.run(_cfg(tmp_path, **kw))
+    pipeline.run(_cfg(tmp_path, **kw))
     b = pipeline.run(_cfg(tmp_path, **kw,
                           export_extra={"blender": {"dir": str(tmp_path / "Par")}, "workers": 2}))
     assert [e["frame"] for e in b["exports"]] == [0, 1, 3, 4] and b["unfilled_frames"] == [2]
@@ -368,7 +368,7 @@ def test_ridges_step_feeds_bands_and_a_ridge_surface(tmp_path, snapshots):
 
 def test_emission_bands_are_automatic_and_can_be_overridden(tmp_path, snapshots):
     pytest.importorskip("openvdb")
-    from astrocanvas.backend.export.vdb import read_emission_bands
+    from astrocanvas.backend.export.bands import read_emission_bands
     snapshots("amr", numbers=(0, 1))
     pipeline.run(_cfg(tmp_path, loading={"type": "volume", "layout": "levels"},
                       objects=[{"type": "volume", "log": True, "emission_bands": {"width": 0.2}}]))
@@ -478,7 +478,7 @@ def test_deposit_and_ridges_check_reject_missing_fields(tmp_path):
 
 
 def test_missing_volume_field_fails_fast_with_config_error(tmp_path, snapshots):
-    from astrocanvas.backend.snapshot_loop import ConfigError
+    from astrocanvas.backend.settings import ConfigError
     snapshots("amr", numbers=(0,))
     cfg = _cfg(tmp_path, export_extra={"blender": None, "viewer": {"dir": str(tmp_path / "Viewer")}},
                loading={"type": "volume", "layout": "levels", "fields": ["density", "no_such_field"]},

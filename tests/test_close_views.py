@@ -1,11 +1,11 @@
-"""The page's Mid and Inner views: balls that hold 25 % and 10 % of the gas (backend/export/close_views.py)."""
+"""The page's Mid and Inner views: balls that hold 25 % and 10 % of the gas (astrocanvas/viewer/close_views.py)."""
 import json
 
 import numpy as np
 import pytest
 
-from backend.export.close_views import add_close_views, close_views, gas
-from backend.export.viewer import pack
+from astrocanvas.viewer.close_views import add_close_views, close_views, gas
+from astrocanvas.viewer.build import pack
 
 BOX = [[-50] * 3, [50] * 3]
 

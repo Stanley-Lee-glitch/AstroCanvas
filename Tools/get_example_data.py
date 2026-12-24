@@ -159,13 +159,13 @@ def download_zip(viewer, root):
 
 def refresh_viewer(viewer, root):
     """Bring a downloaded viewer up to date with this clone: index.html is the generic
-    Viewer/viewer.html (the same page for every dataset), so a fix to the page reaches the viewers
+    astrocanvas/viewer/viewer.html (the same page for every dataset), so a fix to the page reaches the viewers
     with a git pull. The look is Example/<Name>/blender.json when that is there, else the copy in the zip."""
     folder = os.path.join(root, viewer["path"])
     if not os.path.isfile(os.path.join(folder, "data.json")):       # nothing there, or a self-contained (inline) page
         return []
     done = ["index.html"]
-    shutil.copyfile(os.path.join(REPO, "Viewer", "viewer.html"), os.path.join(folder, "index.html"))
+    shutil.copyfile(os.path.join(REPO, "astrocanvas", "viewer", "viewer.html"), os.path.join(folder, "index.html"))
     look = os.path.join(root, viewer["unzip_to"], "blender.json")
     if os.path.isfile(look):
         shutil.copyfile(look, os.path.join(folder, "blender.json"))
@@ -177,7 +177,7 @@ def refresh_viewer(viewer, root):
 
 def add_views(folder):
     """Viewers packed before the page had automatic Mid and Inner views get them here, from their own pictures
-    (backend/export/close_views.py; needs numpy and Pillow, without them the buttons are Mid and Close as before)."""
+    (astrocanvas/viewer/close_views.py; needs numpy and Pillow, without them the buttons are Mid and Close as before)."""
     try:
         with open(os.path.join(folder, "blender.json"), encoding="utf-8") as fh:
             look = json.load(fh)
@@ -187,7 +187,7 @@ def add_views(folder):
         pass
     try:
         sys.path.insert(0, REPO)
-        from backend.export.close_views import add_close_views
+        from astrocanvas.viewer.close_views import add_close_views
         return add_close_views(folder)
     except ImportError as err:
         print(f"{folder}: no automatic Mid and Inner views ({err})")

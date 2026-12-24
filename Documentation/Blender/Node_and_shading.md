@@ -1,6 +1,6 @@
 # Blender Shading and Geometry Nodes
 
-*Covers `blender/material.py`, `blender/glass_bands.py` and `blender/fragments.py`. For object and scene helpers, see [`Object_and_scene.md`](Object_and_scene.md).*
+*Covers `astrocanvas/blender/material.py`, `astrocanvas/blender/glass_bands.py` and `astrocanvas/blender/fragments.py`. For object and scene helpers, see [`Object_and_scene.md`](Object_and_scene.md).*
 
 These modules draw what the backend already calculated; they compute nothing from the data:
 
@@ -18,7 +18,7 @@ the chosen values. `bands` are dicts with `grid`, `level`, `width` and optional 
 `read_emission_bands(folder)["bands"]` (see [pipeline.json](../Pipeline/pipeline_json.md), `emission_bands`) plus the grid name. A spatial weight can fade the
 emission between two radii (`fade`, object coordinates) and blend AMR levels (`level_box`, `child_box`: the
 level's box and the next finer one, from the sidecar). `absorption > 0` adds black absorption proportional to
-the summed bands. Used by the glass-band renderer (`blender/glass_bands.py`, one white band per pass)
+the summed bands. Used by the glass-band renderer (`astrocanvas/blender/glass_bands.py`, one white band per pass)
 and by `amr_level_band_material`.
 
 ### ```amr_level_band_material(bands, fade=None, fade_center=(0,0,0), frame_fade=None, blend=(0.8, 0.95), absorption=0.0)```
@@ -31,7 +31,7 @@ grid name, the level box and the next finer box from the sidecars and builds one
 
 ## Glass bands
 
-*`blender/glass_bands.py`*
+*`astrocanvas/blender/glass_bands.py`*
 
 Glass-like rendering of thin shells (e.g. one shell per ion in the Strömgren example), in the style of
 swiftsimio's `visualise_render`. The look does not come from ray-traced glass: each shell (layer) is rendered
@@ -96,7 +96,7 @@ setup_live_composite_view()        # then look at the viewport, or press F12
 
 ## Debris fragments
 
-*`blender/fragments.py`*
+*`astrocanvas/blender/fragments.py`*
 
 ### ```particle_fragments(obj, material=None, radius_attr="kernel", velocity_attr="vel", id_attr="pid", melt_attr="melt", radius_scale=0.35, size_spread=1.3, max_pieces=3, trail_time=0.0, ...)```
 

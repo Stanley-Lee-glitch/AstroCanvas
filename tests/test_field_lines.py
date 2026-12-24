@@ -3,10 +3,43 @@ import base64
 import numpy as np
 import pytest
 
-from backend.calculate.field_lines import (
-    UniformField, LevelField, UnifiedLineTracker, trace_adaptive, advect,
+from astrocanvas.backend.calculate.field_lines import (
+    LevelField, UnifiedLineTracker, trace_adaptive, advect,
 )
-from backend.load.volume_data import FieldHierarchy, GridBlock
+from astrocanvas.backend.load.volume_data import FieldHierarchy, GridBlock
+
+
+class UniformField:
+    """Vector field on a uniform cell-centred grid; x = 1D cell centres (same on all axes),
+    comps = three arrays indexed [x, y, z]."""
+
+    def __init__(self, x, comps, scalars=None, vel=None):
+        self.x0, self.dx = float(x[0]), float(x[1] - x[0])
+        self.comps, self.scalars, self.vcomps = comps, scalars or {}, vel
+        self.lo, self.hi = float(x[0]), float(x[-1])
+
+    def _idx(self, p):
+        return ((p - self.x0) / self.dx).T
+
+    def vec(self, p):
+        from scipy.ndimage import map_coordinates
+        i = self._idx(p)
+        return np.stack([map_coordinates(c, i, order=1, mode="nearest") for c in self.comps], -1)
+
+    def scalar(self, name, p):
+        from scipy.ndimage import map_coordinates
+        return map_coordinates(self.scalars[name], self._idx(p), order=1, mode="nearest")
+
+    def vel(self, p):
+        from scipy.ndimage import map_coordinates
+        i = self._idx(p)
+        return np.stack([map_coordinates(c, i, order=1, mode="nearest") for c in self.vcomps], -1)
+
+    def cell_size(self, p):
+        return np.full(len(p), self.dx)
+
+    def inside(self, p):
+        return np.all((p >= self.lo) & (p <= self.hi), axis=1)
 
 
 def _uniform_bz(n=32):
@@ -64,7 +97,7 @@ def test_advect_follows_rotation():
 
 
 def test_resample_keeps_seed_in_the_middle():
-    from backend.calculate.field_lines import resample_lines
+    from astrocanvas.backend.calculate.field_lines import resample_lines
     F = _uniform_bz()
     L = trace_adaptive(F, np.array([[0.0, 0.0, 0.1]]), 0.1, 0.5, max_len=0.6)
     R = resample_lines(L, 33)
@@ -177,14 +210,14 @@ def test_line_tracker_max_jump_rejection_and_core_follows_the_densest_cell():
 
 
 def test_smallest_scale_follows_the_finest_cells():
-    from backend.calculate.field_lines import _domain_scales
+    from astrocanvas.backend.calculate.field_lines import _domain_scales
     h, *_ = _general_box((0, 0, 0), (1, 1, 1), (64, 64, 64), levels=3)
     F = LevelField(h, ("Bx", "By", "Bz"), None, "density")
     assert _domain_scales(F) == (0.5, pytest.approx(8 / 64 / 16))
 
 
 def test_long_line_keeps_its_bend_close_to_the_core():
-    from backend.calculate.field_lines import _resample
+    from astrocanvas.backend.calculate.field_lines import _resample
     x = np.linspace(-50, 50, 20001)
     line = np.stack([x, np.full_like(x, 0.1), np.zeros_like(x)], 1)
     near = lambda p: np.linalg.norm(np.diff(p, axis=0), axis=1)[np.abs(p[:-1, 0]).argmin()]
@@ -218,7 +251,7 @@ def test_jump_check_is_relative_to_the_size_of_each_line():
 
 
 def test_field_lines_step():
-    from backend.calculate.steps import field_lines
+    from astrocanvas.backend.calculate.steps import field_lines
 
     n = 16
     z = np.zeros((n, n, n), np.float64)
@@ -268,10 +301,10 @@ def _general_box(lo, size, n, strength=1.0, levels=1):
     ([3e21, 3e21, 3e21], [1e21, 1e21, 1e21], [32] * 3, 1e6, 1),    # cm and a strong field
 ])
 def test_field_lines_work_in_any_box(tmp_path, monkeypatch, lo, size, n, strength, levels):
-    from backend.calculate.steps import field_lines
-    from backend.export.lines import read_lines
-    from backend.export.objects import LinesObject
-    from backend.export import viewer
+    from astrocanvas.backend.calculate.steps import field_lines
+    from astrocanvas.backend.export.lines import read_lines
+    from astrocanvas.backend.export.objects import LinesObject
+    from astrocanvas.viewer import build as viewer
     size = np.asarray(size, float)
     h, lo, hi = _general_box(lo, size, n, strength, levels)
     field_lines(h, dict(field_lines.options, magnetic_field=["Bx", "By", "Bz"], velocity=["vx", "vy", "vz"],
@@ -292,7 +325,7 @@ def test_field_lines_work_in_any_box(tmp_path, monkeypatch, lo, size, n, strengt
 
     # the web page gets the same positions, and |B| survives whatever its unit
     monkeypatch.setattr(viewer, "object_files", lambda rec, name: res["files"])
-    (e,), _ = viewer.line_sets("", {"frames": [{"frame": 0}]}, "L", {0: 0})
+    (e,) = viewer.line_sets("", {"frames": [{"frame": 0}]}, "L", {0: 0})
     fr = e["_frame_arrays"]["0"]
     raw = np.frombuffer(base64.b64decode(fr["points"]), "<" + fr["points_dtype"]).reshape(-1, 3)
     page = (raw / 32767 if fr["points_dtype"] == "i2" else raw) * e["R"] + fr["centre"]
@@ -303,7 +336,7 @@ def test_field_lines_work_in_any_box(tmp_path, monkeypatch, lo, size, n, strengt
 
 
 def test_new_lines_go_to_the_scales_with_the_fewest():
-    from backend.calculate.field_lines import LineData, _pick_scarce
+    from astrocanvas.backend.calculate.field_lines import LineData, _pick_scarce
     line = lambda r: np.stack([np.full(8, r), np.zeros(8), np.linspace(-r, r, 8)], 1)
     radii = [0.4] * 5 + [0.01] * 5
     L = LineData(np.concatenate([line(r) for r in radii]), np.arange(len(radii) + 1) * 8)

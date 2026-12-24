@@ -1,6 +1,6 @@
 # Processing Volume Data
 
-*Covers `backend/load/volume_data.py`, `backend/calculate/field_ops.py`, and `backend/export/vdb.py`.*
+*Covers `astrocanvas/backend/load/volume_data.py`, `astrocanvas/backend/calculate/field_ops.py`, `astrocanvas/backend/calculate/surface.py` and `astrocanvas/backend/export/vdb.py`.*
 
 Volume data refers to simulation snapshots produced by **grid-based** codes, often using an **Adaptive Mesh Refinement (AMR)** algorithm, which represent the fluid on a hierarchy of nested rectangular grid blocks — finer blocks are added on top of coarser ones wherever extra resolution is needed. [Athena++](https://www.athena-astro.app/) is one example of a grid-based (Godunov) hydrodynamics code, and is used as the running example throughout this page.
 
@@ -45,7 +45,7 @@ makes the mesh and a `surface` object writes it (it can sit next to the `volume`
 
 What a run does:
 
-1. `export_sequence()` (in `backend/snapshot_loop.py`, see [Architecture](../Architecture.md#the-export-loop-export_sequence)) walks the snapshot list: it finds gaps in the
+1. `export_sequence()` (in `astrocanvas/backend/snapshot_loop.py`, see [Architecture](../Architecture.md#the-export-loop-export_sequence)) walks the snapshot list: it finds gaps in the
    numbering, loads each snapshot, and fills missing or failed snapshots (up to `frames.max_gap`
    in a row) by linear interpolation of their neighbours. Only those neighbours stay in memory.
    With `export.workers` it exports several snapshots at once; with `export.resume` it skips
@@ -107,7 +107,7 @@ The full multi-level AMR volume.
 
 ## Loading the Data
 
-### ```load_volume(ds, vtype="gas", fields=None, levels=None, region=None, verbose=None, object_name=None, layout="auto") -> FieldHierarchy```
+### ```load_volume(ds, vtype="gas", fields=None, levels=None, region=None, object_name=None, layout="auto") -> FieldHierarchy```
 
 | Param | Default | Meaning |
 |---|---|---|
@@ -116,7 +116,6 @@ The full multi-level AMR volume.
 | `levels` | `None` | Restrict to these AMR levels. `None` = all. Valid range is `0` to `ds.max_level`. |
 | `region` | `None` | yt data container (sphere, box, ...) to restrict loading to, instead of the full domain. |
 | `layout` | `"auto"` | `"blocks"`, `"levels"`, or `"auto"` (`"levels"` when blocks overlap, else `"blocks"`). See below. |
-| `verbose` | `None` | Print per-block / per-level load lines. |
 
 ```python
 ds = yt.load("dataset")
@@ -139,7 +138,7 @@ hierarchy = load_volume(ds, fields=["density"], region=box)
    - Each level's box is the bounding box of all its blocks, filled with `ds.covering_grid` at that
      level's resolution.
    - Cells that only a finer level covers are filled with the average of the finer cells
-     (`field_ops.fill_from_finer`), finest level first, so every level grid is complete.
+     (`fill_from_finer`), finest level first, so every level grid is complete.
    - In Blender, `amr_level_band_material` blends each level into the next finer one with a smooth
      window, so the hand-over between levels shows no seam (separate block objects show their
      borders as lines and planes).
@@ -152,7 +151,7 @@ sidecar's `extra` holds `level`, `coarsest`, `child_bounds` (the next finer box)
 gas, `field_ops.find_core`), all in world units.
 
 Athena++ files written with ghost zones (copies of the neighbouring cells around every block) are
-read without them (`backend/load/athena_ghosts.py`), so their blocks do not overlap and every cell
+read without them (`astrocanvas/backend/load/athena_ghosts.py`), so their blocks do not overlap and every cell
 keeps the simulation's own value.
 
 ## Accessing the Data
@@ -235,8 +234,6 @@ The resulting container.
 | `faces` | `(M,3) ndarray` | Mesh faces |
 | `normals` | `(N,3) ndarray`, optional | Per-vertex normals |
 | `attributes` | `dict[str, (N,) ndarray]` | Per-vertex values (Blender point attributes) |
-
-Also exposes `.N_vertices`, `.N_faces`.
 
 ### ```grid_to_surface(block, threshold, field="density") -> SurfaceData```
 

@@ -12,7 +12,6 @@ Exits non-zero on the first failure.
 
 tests/test_blender_smoke.py runs it when bpy is installed.
 """
-import importlib.util
 import os
 import sys
 import tempfile
@@ -21,12 +20,7 @@ import bpy
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-if "astrocanvas" not in sys.modules:
-    spec = importlib.util.spec_from_file_location(
-        "astrocanvas", os.path.join(ROOT, "__init__.py"), submodule_search_locations=[ROOT])
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules["astrocanvas"] = mod
-    spec.loader.exec_module(mod)
+sys.path.insert(0, ROOT)
 
 from astrocanvas.blender import compat, field_lines, fragments, glass_bands, material  # noqa: E402
 
@@ -294,7 +288,7 @@ def main():
     check(len(here) == len(there) > 0 and gap < 1e-3, f"rocky fragments keep their shape as they move (largest change {gap:.1e})")
 
     # --- AMR level bands: draws the finished band list from the backend
-    from astrocanvas.backend.export.vdb import band_list
+    from astrocanvas.backend.export.bands import band_list
     bands = band_list([0.3, 0.5, 0.7], 0.05, {"base": 0.003, "slope": 0.55}, "turbo", [0.0, 1.0])
     build = material.amr_level_band_material(bands, fade=(0.8, 1.0))
     lvl = shell_volume(None, name="level")

@@ -3,8 +3,9 @@ import pytest
 from scipy import ndimage
 
 from astrocanvas.backend.calculate.field_ops import (
-    band_fields, band_grid_name, detect_ridges, fill_from_finer, find_core, hessian_ridge_mask,
+    band_fields, band_grid_name, detect_ridges, find_core, hessian_ridge_mask,
 )
+from astrocanvas.backend.load.volume_data import fill_from_finer
 
 
 def _shell(n=40, r0=12.0, width=1.5, seed=0):

@@ -1,6 +1,6 @@
 # The web page: look and export
 
-The interactive viewer is one generic WebGL page (`Viewer/viewer.html`) that reads a data folder. Its look comes
+The interactive viewer is one generic WebGL page (`astrocanvas/viewer/viewer.html`) that reads a data folder. Its look comes
 from `blender.json`, the file Blender reads too, so there is one place for bands and colours. Use the page to
 look at your data and set the look, then export a `blender.json` from it.
 
@@ -70,7 +70,7 @@ Cycles, so Planet Impact is close rather than identical.
 
 | Parameter | Does |
 |---|---|
-| `?data=<folder>/` | open another data folder with the same page (e.g. `Viewer/viewer.html?data=../Example/Star_Formation/Viewer/`) |
+| `?data=<folder>/` | open another data folder with the same page (e.g. `astrocanvas/viewer/viewer.html?data=../Example/Star_Formation/Viewer/`) |
 | `?bfield=0` / `?bfield=1` | hide or show the magnetic field lines at start (overrides `html.lines_visible`) |
 
 ## Controls

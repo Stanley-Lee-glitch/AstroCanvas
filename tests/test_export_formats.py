@@ -8,7 +8,7 @@ import pytest
 yt = pytest.importorskip("yt")
 pytest.importorskip("PIL")
 
-from astrocanvas.backend import pipeline
+from astrocanvas.backend import pipeline, registry, settings
 
 
 def _amr(i):
@@ -244,7 +244,7 @@ def test_viewer_only_every_computes_all_when_others_are_needed(tmp_path, amr_sna
         return data
     follow.options = {}
     follow.needs_every_snapshot = lambda options: True
-    monkeypatch.setitem(pipeline._REGISTRY["op"], "follow", follow)
+    monkeypatch.setitem(registry._REGISTRY["op"], "follow", follow)
     cfg["calculation"] = [{"op": "follow"}]
     pipeline.run(cfg, snapshot={"frames": {"interpolate": False}})
     assert seen == [0, 1, 3, 4] and _page_snapshots(tmp_path) == [0, 3]
@@ -259,5 +259,5 @@ def test_tracked_field_lines_need_every_snapshot():
 def test_examples_write_out_the_blender_and_viewer_settings(example):
     import pathlib
     exp = json.loads((pathlib.Path(__file__).parent / "examples" / example / "pipeline.json").read_text())["export"]
-    assert set(exp["blender"]) == set(pipeline.BLENDER_DEFAULTS)
-    assert set(exp["viewer"]) == set(pipeline.VIEWER_DEFAULTS) and exp["viewer"]["res"] is not None
+    assert set(exp["blender"]) == set(settings.BLENDER_DEFAULTS)
+    assert set(exp["viewer"]) == set(settings.VIEWER_DEFAULTS) and exp["viewer"]["res"] is not None

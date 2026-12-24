@@ -1,9 +1,7 @@
 # AstroCanvas as a pip package.
 #
-# The repository folder itself is the package: `package-dir` maps the import name to "."
-# so nothing had to move and the old `sys.path` way of using a clone keeps working.
-# To rename the package later, change `name`, the "astrocanvas" key in `package-dir`, the
-# `packages` list and the `version` attr below, then rename the `astrocanvas.` imports.
+# The package is the astrocanvas/ folder. The other folders (Documentation, Tools, Viewer, tests) and
+# the scripts next to this file (cli.py, blender_scene.py, local_import.py) are for a clone only.
 #
 #   pip install -e .            # from a clone (editable: edits take effect without reinstalling)
 #   pip install -e ".[test]"    # + pytest
@@ -50,11 +48,11 @@ test = ["pytest"]
 Homepage = "https://github.com/Stanley-Lee-glitch/AstroCanvas"
 Documentation = "https://stanley-lee-glitch.github.io/AstroCanvas/"
 
-[tool.setuptools]
-package-dir = { "astrocanvas" = "." }
-packages = ["astrocanvas", "astrocanvas.backend", "astrocanvas.backend.load", "astrocanvas.backend.calculate",
-            "astrocanvas.backend.export", "astrocanvas.backend.plugin", "astrocanvas.blender"]
-include-package-data = false
+[tool.setuptools.packages.find]
+include = ["astrocanvas*"]
+
+[tool.setuptools.package-data]
+"astrocanvas.viewer" = ["viewer.html"]
 
 [tool.setuptools.dynamic]
 version = { attr = "astrocanvas.__version__" }

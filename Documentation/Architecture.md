@@ -1,31 +1,56 @@
 # Architecture
 
-*Covers how the modules fit together, `backend/pipeline.py` (`pipeline.json`), `backend/snapshot_loop.py` (the export loop), `backend/export/vdb.py` (the `.vdb.json` sidecar) and `backend/calculate/field_ops.py` (the calculations).*
+*Covers what is in the repository, how the modules fit together, the export loop (`astrocanvas/backend/snapshot_loop.py`), the `.vdb.json` sidecar (`astrocanvas/backend/export/vdb.py`), `sequence.json` (`astrocanvas/backend/export/manifest.py`) and the calculations (`astrocanvas/backend/calculate/field_ops.py`).*
+
+## What is in the repository
+
+```text
+AstroCanvas/
+├── astrocanvas/        the Python package: everything `import astrocanvas` can reach
+│   ├── cli.py            the `astrocanvas` command
+│   ├── backend/          snapshots -> files (normal Python)
+│   ├── viewer/           the web page and its builder (normal Python, JavaScript)
+│   └── blender/          files -> Blender scene (inside Blender)
+├── cli.py              the same command from a clone without pip install: python cli.py run pipeline.json
+├── blender_scene.py    the one script Blender runs: builds the scene from blender.json
+├── local_import.py     makes `import astrocanvas` work without pip install (Blender, notebooks)
+├── Viewer/             make_viewer.py: build or update a web page by hand
+├── Tools/              download the examples, pack viewers, rebuild .blend files, docs hooks
+├── Documentation/      this site
+├── tests/              python -m pytest tests
+└── Example/            the examples, after Tools/get_example_data.py (not in git)
+```
+
+## The layers
 
 AstroCanvas is split into five layers. Each layer only uses the layers before it, so the science
 (loading, maths, file writing) runs in a normal Python environment and Blender only reads finished files.
-The `backend/` folders follow the layers:
+`tests/test_structure.py` checks this. The `astrocanvas/backend/` folders follow the layers:
 
 ```text
- snapshots ──► 1. Load ──► 2. Calculate ──► 3. Export ──► .vdb + .vdb.json / .h5 ──► 5. Blender
-               load/        calculate/       export/                                  (bpy)
+ snapshots ──► 1. Load ──► 2. Calculate ──► 3. Export ──► .vdb + .vdb.json / .h5 ──► 5. Blender, web page
+               load/        calculate/       export/                                  blender/, viewer/
                (yt)         (numpy/scipy)    (openvdb, h5py)
               └──── 4. Sequence: pipeline.py + snapshot_loop.py ────┘
 ```
 
 ```text
-backend/
-├── pipeline.py        runs pipeline.json: register, load_config, check, run; logging
-├── snapshot_loop.py   the loop over snapshots: export_sequence, gaps, interpolation, sequence.json
+astrocanvas/backend/
+├── pipeline.py        runs pipeline.json: load, calculate and write every snapshot
+├── settings.py        reads pipeline.json: defaults, load_config, check
+├── registry.py        register: the names pipeline.json can use; logging
+├── snapshot_loop.py   the loop over snapshots: export_sequence, gaps, interpolation, workers, resume
 ├── load/              snapshot -> data (the only code that uses yt)
 │   ├── loaders.py       the loaders pipeline.json names: volume, particles
 │   ├── fields.py        `astrocanvas fields`: what is in a snapshot
 │   ├── volume_data.py   GridBlock, FieldHierarchy, load_volume
-│   └── particle_data.py SPHParticleData, load_particles
+│   ├── particle_data.py SPHParticleData, load_particles
+│   └── athena_ghosts.py reads Athena++ files that hold ghost cells
 ├── calculate/         arrays from the data
 │   ├── steps.py         the calculation steps pipeline.json names: deposit, ridges, bands, isosurface, field_lines
 │   ├── sph_to_grid.py   particles -> grid
-│   ├── field_ops.py     ridges, bands, surfaces, AMR helpers, particle crop, mesh merge
+│   ├── field_ops.py     ridges, bands, isosurface, densest point, particle crop
+│   ├── surface.py       SurfaceData (a triangle mesh), joining the meshes of AMR levels
 │   ├── field_lines.py   LevelField (AMR level grids), seeding, tracing and tracking over all scales
 │   ├── auto_camera.py   automatic camera for any volume (Blender and the web page)
 │   ├── camera_path.py   core-following camera path (Blender and the web page)
@@ -33,13 +58,26 @@ backend/
 │   └── distribution.py  value distribution of a volume (sidecar extra.distribution, automatic bands)
 ├── export/            arrays -> files
 │   ├── objects.py       the export objects pipeline.json names: volume, surface, particles, lines
-│   ├── vdb.py           write_volume, write_vdb, sidecar and sequence manifest
-│   ├── h5.py            save, load, SurfaceData (meshes and particles)
-│   ├── lines.py         field lines .h5 per frame: write_lines, read_lines (Blender, viewer)
-│   └── viewer.py        the web page of an output folder, and astrocanvas.view
+│   ├── vdb.py           write_volume, write_vdb and the .vdb.json sidecar
+│   ├── manifest.py      sequence.json: write, read, software versions
+│   ├── bands.py         the density bands Blender and the web page draw
+│   ├── h5.py            save, load (meshes and particles)
+│   └── lines.py         field lines .h5 per frame: write_lines, read_lines (Blender, viewer)
 └── plugin/            example plugins tied to one code or material, named in "plugins"
     ├── swift_chimes_species.py  derived species_fraction
     └── aneos_phase.py           op phase_fields
+
+astrocanvas/viewer/
+├── viewer.html        the web page: drawing code only, the same file for every dataset
+├── build.py           pipeline output -> the page's data folder
+├── close_views.py     the Mid and Inner buttons (needs only numpy and Pillow)
+└── quick_view.py      astrocanvas.view(ds)
+
+astrocanvas/blender/
+├── scene.py           reads blender.json and builds the scene
+├── volume.py, mesh.py, field_lines.py   import .vdb and .h5 sequences
+├── material.py, glass_bands.py, fragments.py   looks
+└── camera.py, objects.py, compat.py     camera moves, object helpers, Blender version differences
 ```
 
 | Layer | Folder | Rule |
@@ -48,7 +86,8 @@ backend/
 | 2. Calculate | `calculate/` | numpy / scipy / numba only. Arrays in, arrays out; no files, no `bpy`. |
 | 3. Export | `export/` | Writes and reads files. `write_volume` writes any grid or hierarchy; only `write_vdb` imports `openvdb`, and it always writes the sidecar. Meshes and particles go to `.h5`. |
 | 4. Sequence | `pipeline.py`, `snapshot_loop.py` | `run(pipeline.json)` picks a loader (`load/loaders.py`), calculation steps (`calculate/steps.py`) and export objects (`export/objects.py`) by name and hands them to one loop (`export_sequence`) over a snapshot folder. A step makes arrays; an object only writes them. |
-| 5. Blender | `blender/` | Runs inside Blender. Reads the sidecar from each imported object (`astrovis_meta`), never parses file names for physics. |
+| 5. Web page | `astrocanvas/viewer/` | Encodes the finished files for the browser; calculates nothing new. |
+| 5. Blender | `astrocanvas/blender/` | Runs inside Blender. Reads the sidecar from each imported object (`astrovis_meta`), never parses file names for physics. |
 
 Import each function from the module that holds it, for example
 `from astrocanvas.backend.export.vdb import write_volume` (normal Python) or
@@ -70,7 +109,7 @@ Every run is a `pipeline.json` (see [pipeline.json](Pipeline/pipeline_json.md)) 
 | Render glass-like species shells | a `deposit` step, then `ridges` / `bands` steps, a `volume` object of that grid, `space: {"center": true, "fit": 1}` | `glass_bands` object |
 | Render an isosurface / ridge surface as a mesh | `calculation: [..., {"op": "isosurface", "field": ..., "threshold": ...}]`, `export.objects: [{"type": "surface"}]` (ridge surface: a `ridges` step with `surface: true`, then `"field": "<f>_ridge_surface", "threshold": 0`) | `mesh_sequence` object with a `glow_surface` material |
 | Animate raw particles | `export.objects: [{"type": "particles", "fields": [...]}]` | `mesh_sequence` object |
-| Add your own calculation or output | a plugin file with an `op` or `object` (see [Plugins](Pipeline/Plugins.md)) | a new type in `blender/scene.py` (see [Blender internals](Blender/Internals.md)) |
+| Add your own calculation or output | a plugin file with an `op` or `object` (see [Plugins](Pipeline/Plugins.md)) | a new type in `astrocanvas/blender/scene.py` (see [Blender internals](Blender/Internals.md)) |
 | Loop over snapshots in your own script | `export_sequence(input_dir, output_dir, load_fn, write_fn)` | the functions in [Blender functions](Blender/Animation_setup.md) |
 
 ## The export loop: `export_sequence`
@@ -156,7 +195,7 @@ A shortened example for one Star Formation AMR level:
 Voxel `(i, j, k)` is centred at `left_edge + (i + 0.5) * cell_size`, so the VDB covers exactly
 `[left_edge, right_edge]`.
 
-Functions (`backend/export/vdb.py`):
+Functions (`astrocanvas/backend/export/vdb.py`):
 
 | Function | Meaning |
 |---|---|
@@ -201,7 +240,7 @@ Output/
 `setup_volume_animation(folder)` reads the manifest and makes one volume object per stream with
 Blender's VDB sequence playback, so building the scene does not slow down with more frames.
 Older exports with `frame_XXXX/` folders still import the old way (one object per file).
-`read_sequence_manifest(folder)` and `write_sequence_manifest(folder, manifest)` are in `export/vdb.py`.
+`read_sequence_manifest(folder)` and `write_sequence_manifest(folder, manifest)` are in `export/manifest.py`.
 
 ## Calculations: `calculate/field_ops.py`
 
@@ -217,7 +256,6 @@ Pure numpy/scipy functions, shared by the plugins and usable on any 3D array.
 | `band_grid_name(layer)` | VDB grid name of a layer (`<field>` or `<field>_ridge`). |
 | `grid_to_surface(block, threshold, field)` | Marching-cubes isosurface in data coordinates, faces wound outward. Used by the `isosurface` step. |
 | `poisson_chi(mask, ...)` | Smooth field whose isosurface runs through a ridge mask (the ridge surface). |
-| `fill_from_finer(coarse, ..., fine, ..., refine_by)` | Fills coarse cells that only a finer AMR level covers with the average of the fine cells. Used by `load_volume(layout="levels")`. |
 | `find_core(data, left_edge, cell_size, window=1.0)` | Densest cell (`peak`), field-weighted centroid within `window` dex of it (`position`) and `log10` of the peak (`max`). Stored in each AMR level sidecar for the core-tracking camera. |
 
 ## See also

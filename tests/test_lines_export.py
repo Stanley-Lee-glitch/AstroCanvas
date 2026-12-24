@@ -2,8 +2,8 @@ import os
 
 import numpy as np
 
-from backend.export.lines import write_lines, read_frame, read_lines, frame_files
-from backend.pipeline import check
+from astrocanvas.backend.export.lines import write_lines, read_frame, read_lines, frame_files
+from astrocanvas.backend.pipeline import check
 
 
 def _frame(ids, xs, n=8):

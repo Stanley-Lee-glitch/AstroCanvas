@@ -34,16 +34,16 @@ file per frame.
 | object | `volume` | a named `grid` (or the loaded grids) written as `<name>/<name>_NNNN.vdb` with `fields`, `log`, `background`, `half_float`. AMR: `split` = `"single"` (one file) or `"levels"` (one file per level) |
 | object | `surface` | the mesh of an `isosurface` step, in world units, written as `<name>/<name>_NNNN.h5` |
 | object | `particles` | particle positions (world units) and `fields`, only those `where` a boolean field is true, shifted by `origin`, written as `<name>/<name>_NNNN.h5` |
-| object | `lines` | the lines of a `field_lines` step, written as `<name>/<name>_NNNN.h5` (`backend/export/lines.py`) |
+| object | `lines` | the lines of a `field_lines` step, written as `<name>/<name>_NNNN.h5` (`astrocanvas/backend/export/lines.py`) |
 
 The full option tables are in [pipeline.json](pipeline_json.md#exportobjects-the-full-object-settings).
 
 Run `astrocanvas plugins` for every option and its default.
 
-## Example plugins (`backend/plugin/`)
+## Example plugins (`astrocanvas/backend/plugin/`)
 
 The built-in plugins work for any simulation. Code tied to one simulation code or material is kept
-out of them, in `backend/plugin/`, as ordinary plugin files written the same way as your own. A
+out of them, in `astrocanvas/backend/plugin/`, as ordinary plugin files written the same way as your own. A
 pipeline.json names one by file name, without a path:
 
 | File | Kind | Name | Does | Used by |
@@ -65,7 +65,7 @@ They are the two ways to define your own arrays:
   `{"name": array}`, one value per particle. Here the arrays come from an external table
   (downloaded once); later steps, `deposit` and export objects use them by name.
 
-Your plugin can use the standard calculations in `backend/calculate/` (for example
+Your plugin can use the standard calculations in `astrocanvas/backend/calculate/` (for example
 `from astrocanvas.backend.calculate.field_ops import detect_ridges` or `sph_to_grid`), the same
 code the built-in steps call.
 
@@ -143,7 +143,7 @@ def impact_center(first, options, context):
 impact_center.options = {}
 ```
 
-It is listed with `"once": true` after `phase_fields`, so the `phase_state` field from the `phase_fields` op (`backend/plugin/aneos_phase.py`) is already there.
+It is listed with `"once": true` after `phase_fields`, so the `phase_state` field from the `phase_fields` op (`astrocanvas/backend/plugin/aneos_phase.py`) is already there.
 
 **Ops that return arrays.** `impact_fields` splits every particle's mass into condensed and vapour
 mass and adds the fields the grids and the debris need; `gas_temperature` and `debris` work on the

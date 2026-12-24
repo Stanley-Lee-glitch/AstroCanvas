@@ -6,7 +6,7 @@ pytest.importorskip("numba")
 
 from astrocanvas.backend.load.particle_data import SPHParticleData, SPHFields
 from astrocanvas.backend.calculate.sph_to_grid import kernel, kernel_gamma, scatter, sph_to_grid
-from astrocanvas.backend.load.volume_data import FieldHierarchy, GridBlock
+from astrocanvas.backend.load.volume_data import GridBlock
 
 
 def _particles(left=(10.0, 10.0, 10.0), size=(1.0, 1.0, 1.0), n=12, mass=2.0, temp=None):
@@ -153,7 +153,7 @@ def test_parallel_scatter_matches_serial_and_conserves_mass(periodic):
 
 def test_builtin_colormaps_match_matplotlib():
     import importlib.util, os
-    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "backend", "calculate", "colormaps.py")
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "astrocanvas", "backend", "calculate", "colormaps.py")
     spec = importlib.util.spec_from_file_location("astrovis_colormaps", path)
     cmaps = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(cmaps)    # no bpy needed
