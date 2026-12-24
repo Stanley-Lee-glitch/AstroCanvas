@@ -74,6 +74,18 @@ def test_automatic_camera_without_hand_settings():
     assert one["pose"]["target"] == [1, 2, 3] and one["pose"]["distance"] == pytest.approx(10 / TAN)
 
 
+def test_mid_and_inner_come_from_the_gas():
+    centres = [[0, 0, 0], [5, 0, 0], [6, 1, 0]]
+    D = dict(AUTO_VOLUME, close_views={"mid": {"radius": 10, "centres": centres}, "inner": {"radius": 1, "centres": centres}})
+    M = compose(D, {})
+    assert list(M["views"]) == ["full", "mid", "inner"] and M["viewCentres"]["inner"][2] == [6, 1, 0]
+    assert M["views"]["mid"] == pytest.approx(10 * M["views"]["inner"], rel=0.01)
+    assert M["views"]["inner"] * math.sin(math.radians(17.5)) == pytest.approx(1.08, rel=0.01)      # the ball and some room
+    zoomed = compose(D, {"html": {"camera": {"zoom": 2}}})
+    assert zoomed["views"]["mid"] == pytest.approx(2 * M["views"]["mid"], rel=0.01) and zoomed["views"]["full"] == M["views"]["full"]
+    assert compose(D, look("Star_Formation"))["views"] == {"full": 165, "mid": 22, "inner": 2.6}     # set by hand
+
+
 def test_hand_settings_win_over_the_automatic_camera():
     M = compose(AUTO_VOLUME, look("Star_Formation"))
     assert M["auto"] is False and M["views"] == {"full": 165, "mid": 22, "inner": 2.6}

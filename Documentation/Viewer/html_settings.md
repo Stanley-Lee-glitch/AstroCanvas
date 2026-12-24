@@ -34,7 +34,7 @@ something. (`data.json` there describes the data: rebuild it rather than edit it
 | `theme` | `"night"` (`"ember"` for impacts) | page colours |
 | `camera.fov` | `35` (glass `30`, impact `25`) | vertical field of view in degrees |
 | `camera.direction` | `[1, 0.75, 0.6]` | the direction the camera looks from |
-| `camera.views` | automatic camera: `{"full", "mid", "close"}`, else `{"full", "mid", "inner"}` | named camera distances, one button each. Without them, **Full** fits what the density bands show ([how](../Viewers.md#automatic-camera)) |
+| `camera.views` | automatic camera: `{"full", "mid", "inner"}` found from the data, else `{"full", "mid", "inner"}` | named camera distances, one button each. Without them, the buttons fit the gas ([how](../Viewers.md#automatic-camera)) |
 | `camera.follow_views` | automatic camera: all but `full`, else `["inner"]` when cores are stored | views that follow the moving target |
 | `camera.start` | none | the view the page opens on: `frame` (Blender frame), `target`, `distance`, `direction`. Written by the export |
 | `camera.elevation`, `azimuth`, `distance`, `target`, `zoom_limits` | `55`, `-90`, first view, `[0, 0, 0]`, from the box size | Planet Impact: starting camera, closest and farthest zoom |

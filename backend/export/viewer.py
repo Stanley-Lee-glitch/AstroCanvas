@@ -28,7 +28,8 @@ only ``export.viewer`` is enabled (or when the volume object has ``"npz": true``
         reads too; copied into DIR. What only the page has (title, view buttons, ...) is in its "html" block.
 --res:  cells per side of the viewer's cubes (default: 128 for AMR levels, the grid's own size up to 256
         for glass shells, half the grid for Planet Impact).
-update: copy the current viewer.html into built folders (data files are not touched).
+update: copy the current viewer.html into built folders (the volumes are not touched; data.json gets the
+        Mid and Inner views if it was built before the page had them).
 
 Output: DIR/index.html (a copy of the generic viewer.html, the same page for every dataset)
         DIR/data.json  (what the data is: frames, boxes, quantisation, file names; rebuild, don't edit)
@@ -52,6 +53,7 @@ import tempfile
 import numpy as np
 from scipy import ndimage
 
+from .close_views import add_close_views, close_views, gas
 from .vdb import (
     data_bounds,
     space_transform,
@@ -299,7 +301,12 @@ def build_volume(out_dir, manifest, vol, lines, view, out, res, inline):
     lo = max(lo, math.floor(min(hi - 255 * bands["width"], min(bands["levels"]) - 1)))
     if hi <= lo:                       # every value the same whole number: the 8-bit scale still needs a width
         hi = lo + 1
-    frames, index = [], {}
+    first_meta = read_vdb_metadata(os.path.join(out_dir, object_files(recs[0], vol)[0]))
+    g0 = first_meta["grids"][0]
+    log = bool(g0.get("log", False))
+    auto_camera = {int(f): c for f, c in ((manifest.get("auto_camera") or {}).get("frames") or {}).items()}
+    has_auto = all(r["frame"] in auto_camera for r in recs)
+    frames, index, snapshots = [], {}, []
     for i, rec in enumerate(recs):
         files = sorted(object_files(rec, vol), key=lambda f: int((re.findall(r"_level_(\d+)", f) or ["0"])[0]))
         q, boxes, data_box, extra = amr_frame(out_dir, files, N, lo, hi)
@@ -308,12 +315,12 @@ def build_volume(out_dir, manifest, vol, lines, view, out, res, inline):
         if core:
             f.update(core=[round(float(x), 5) for x in core["position"]], peak=round(float(core["max"]), 3))
         store(out, f, f"f{i:03d}", pack(q, N), inline)
+        if has_auto:                   # hand-set cameras have their own distances
+            snapshots.append(gas(q, boxes, data_box, lo, hi, log))
         frames.append(f); index[rec["frame"]] = i
         print(f"frame {rec['frame']}: {len(boxes)} levels", flush=True)
-    first_meta = read_vdb_metadata(os.path.join(out_dir, object_files(recs[0], vol)[0]))
-    g0 = first_meta["grids"][0]
     data = dict(astrovis_viewer=2, renderer="volume", mode="amr", N=N, maxLevels=max(len(f["boxes"]) for f in frames),
-                half=max(abs(x) for f in frames for e in f["box"] for x in e), lo=lo, hi=hi, log=bool(g0.get("log", False)), frames=frames,
+                half=max(abs(x) for f in frames for e in f["box"] for x in e), lo=lo, hi=hi, log=log, frames=frames,
                 start=len(frames) - 1 if len(frames) > 1 else 0, bands=bands)
     if g0.get("units"):
         data["units"] = g0["units"]
@@ -328,9 +335,11 @@ def build_volume(out_dir, manifest, vol, lines, view, out, res, inline):
         # a snapshot without a density peak (e.g. still uniform gas) is not on the track: use the nearest one that is
         near = [track["frames"][min(track["frames"], key=lambda f: abs(f - r["frame"]))] for r in recs]
         data["autocam"]["path"] = [t["target"] + [t["progress"]] for t in near]
-    auto = {int(f): c for f, c in ((manifest.get("auto_camera") or {}).get("frames") or {}).items()}
-    if all(r["frame"] in auto for r in recs):
-        data["autoview"] = [auto[r["frame"]]["target"] + [auto[r["frame"]]["view"]] for r in recs]
+    if has_auto:
+        data["autoview"] = [auto_camera[r["frame"]]["target"] + [auto_camera[r["frame"]]["view"]] for r in recs]
+        views = close_views(snapshots)
+        if views:
+            data["close_views"] = views
     if lines:
         data["lines"], defaults = line_sets(out_dir, manifest, lines, index)
         given = {v.get("id"): v for v in view.get("lines", [])}
@@ -498,8 +507,11 @@ def build(out_dir, out, look_path=None, res=None, inline=False, every=1):
 
 
 def update_folder(out):
-    """Refresh a built viewer folder to the current viewer.html. Data files are not touched."""
+    """Refresh a built viewer folder to the current viewer.html. The data stays as it is; a folder built before
+    the page had automatic Mid and Inner views gets them in data.json."""
     out = pathlib.Path(out)
+    if (out / "data.json").is_file():
+        add_close_views(out)
     (out / "index.html").write_text(VIEWER_HTML.read_text())
     return out / "index.html"
 

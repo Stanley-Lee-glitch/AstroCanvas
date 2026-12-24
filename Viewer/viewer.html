@@ -188,6 +188,7 @@ function ballOf(P, p, lo, hi){
 function joinBalls(a, b){ if (!a || !b) return a || b;
   const d = Math.hypot(...a[0].map((x, k) => b[0][k] - x)); if (d + b[1] <= a[1]) return a; if (d + a[1] <= b[1]) return b;
   const R = (a[1] + b[1] + d) / 2; return [a[0].map((x, k) => x + (b[0][k] - x) * (R - a[1]) / d), R]; }
+const VIEW_MARGIN = 1.08;           // room around the ball that a view frames
 function compose(D, V){
   const M = JSON.parse(JSON.stringify(D)), W = V.html || {}, objs = V.objects || {}, h = D.autobox ?? D.half;
   // the box that holds data: the drawn cubes reach past it where a grid is coarser than N cells or not a cube
@@ -251,6 +252,10 @@ function compose(D, V){
     if (!cam.views){                                 // buttons: the whole box, the closest view, one in between if they are far apart
       const full = 2.58*h, near = +Math.min(...path.map(p => p[3])).toPrecision(3);
       M.views = near > 0.6 * full ? {full} : full / near > 9 ? {full, mid: +Math.sqrt(full * near).toPrecision(3), close: near} : {full, close: near};
+      if (D.close_views){                            // Mid and Inner: the balls that hold 25 % and 10 % of the gas
+        M.views = {full}; M.viewCentres = {};
+        for (const [k, b] of Object.entries(D.close_views)){ M.views[k] = +(zoom * VIEW_MARGIN * b.radius / Math.sin(M.fov * Math.PI / 360)).toPrecision(3); M.viewCentres[k] = b.centres; }
+        M.views.full = Math.max(full, +(1.2 * (M.views.mid ?? 0)).toPrecision(3)); }
     }
     if (!cam.follow_views && !cam.views) cam.follow_views = Object.keys(M.views).filter(v => v !== 'full');
     M.autocam = {path, zoom};
@@ -1589,11 +1594,11 @@ function draw(){
 // ---------- views / input ----------
 let anim = null;
 function coreOf(i){ const c = F[i].core; return c ? c.slice() : [0,0,0]; }
-// The Full view holds 99.9 % of the light the bands give off (every coloured band that is on), in the snapshots
-// seen since the button was pressed: the whole box where the gas fills it, only the gas where it does not.
-// Content over 80 % of the way to the corners counts as the whole box, so no corner is cut while turning.
+// The Full view holds 95 % of the light the bands give off (every coloured band that is on), in the snapshots
+// seen since the button was pressed: nearly the whole box where the gas fills it (the tips of its corners can
+// touch the edge of the picture), only the gas where it does not.
 // Gas too faint to see is left out: less than 4 % of full brightness on screen even with the whole box full of it.
-const FULL_SHARE = 0.999, FULL_FAINT = 0.04;
+const FULL_SHARE = 0.95, FULL_FAINT = 0.04;
 let fullOn = false, fullBall = null, wide = 0;       // wide 0..1: how far the fade radius is opened for Full
 function contentBall(){
   bandLUT();
@@ -1605,10 +1610,9 @@ function contentBall(){
       const px = bx - h + (x + 0.5)*d, py = by - h + (y + 0.5)*d, pz = bz - h + (z + 0.5)*d;
       if (next && Math.max(Math.abs(px - next[0]), Math.abs(py - next[1]), Math.abs(pz - next[2])) < 0.875*next[3]) continue;   // the finer level is drawn there
       out[n++] = px; out[n++] = py; out[n++] = pz; out[n++] = w * (d/META.half)**3; } });
-  const box = [lo.map((x, k) => (x + hi[k])/2), Math.hypot(...lo.map((x, k) => (hi[k] - x)/2))], ball = ballOf(out.subarray(0, n), FULL_SHARE, lo, hi);
-  return ball && ball[1] < 0.8 * box[1] ? ball : box; }
+  return ballOf(out.subarray(0, n), FULL_SHARE, lo, hi) ?? [lo.map((x, k) => (x + hi[k])/2), Math.hypot(...lo.map((x, k) => (hi[k] - x)/2))]; }   // nothing drawn: the whole box
 function fullPose(){ const t = Math.tan(val('fov')*Math.PI/360) * Math.min(1, cv.clientWidth / Math.max(1, cv.clientHeight));
-  return {target: fullBall[0], dist: 1.08 * fullBall[1] / Math.sin(Math.atan(t)), wide: 1}; }
+  return {target: fullBall[0], dist: VIEW_MARGIN * fullBall[1] / Math.sin(Math.atan(t)), wide: 1}; }
 function growFull(){ if (!fullBall || !(wide > 0 || fullOn)) return; const b = joinBalls(fullBall, contentBall()); if (b === fullBall) return;
   fullBall = b; if (fullOn && !anim){ const p = fullPose(); cam.target = p.target.slice(); cam.dist = p.dist; } }
 // radii around the camera target between which the picture fades to black: a share of the camera distance, opened up
@@ -1626,7 +1630,8 @@ function glide(pose, done){ const t0 = performance.now(), s = cam.target.slice()
   anim = requestAnimationFrame(step); }
 function go(v){ setAuto(false);
   if (v === 'full' && META.fitFull && slot[0].raw){ fullOn = true; fullBall = contentBall(); glide(fullPose); return; }
-  const p = {dist: VIEWS[v], target: (META.coreViews || []).includes(v) ? coreOf(Math.round(tcur)) : [0,0,0]}; glide(() => p); }
+  const i = Math.round(tcur), at = META.viewCentres?.[v]?.[i];
+  const p = {dist: VIEWS[v], target: at ? at.slice() : (META.coreViews || []).includes(v) ? coreOf(i) : [0,0,0]}; glide(() => p); }
 // auto camera: while on, every time change moves the camera; orbiting keeps it on, zoom/pan/fly/views hand over
 let autoGliding = false;
 function followAuto(){ if ((!AUTO && !useKf()) || !autoOn || autoGliding) return; const p = autoPose(tcur); cam.target = p.target; cam.dist = p.dist; if (p.yaw !== undefined){ cam.yaw = p.yaw; cam.pitch = p.pitch; } req(true); }

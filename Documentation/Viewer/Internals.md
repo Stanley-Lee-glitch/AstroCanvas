@@ -88,7 +88,8 @@ draws, slices, probes and counts (histogram) only inside it. `half` is half of i
 
 **Automatic camera.** `sequence.json` `auto_camera` becomes `autoview` in `data.json` (per snapshot `[x, y, z, view]`).
 The page uses it unless `blender.json` sets the camera by hand
-([rule](../Blender/blender_json.md#camera)).
+([rule](../Blender/blender_json.md#camera)). `close_views` holds the Mid and Inner balls: `radius` and one centre per snapshot
+(`backend/export/close_views.py`). **Full** is calculated in the page.
 
 **Hand-set moving camera.** The pipeline computes the track after the snapshot loop and writes it into `sequence.json`
 (`camera_track`: per frame the target and the fly-in progress 0..1; `backend/calculate/camera_path.py`). Its
