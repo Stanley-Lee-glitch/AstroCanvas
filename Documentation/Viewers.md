@@ -36,7 +36,7 @@ closest point of the path) and, when these are far apart, **Mid**. `"camera": {"
 Setting `views`, `far`, `near`, `keyframes`, `form_value`, `zoom_snapshots` or `smooth_snapshots` replaces it with your
 own camera, as in the Star Formation example below. Glass-shell and Planet Impact pages keep their own cameras.
 
-**Full** frames 99.99 % of the light given off by the density bands that are switched on, leaving out gas too faint to see. So it
+**Full** frames 99.9 % of the light given off by the density bands that are switched on, leaving out gas too faint to see. So it
 is the whole box where the gas fills it (Cosmology), and only the galaxy where the box is nearly empty (Isolated Galaxy). In an
 animation the view widens when a later snapshot needs more room, and the fade-out never cuts what Full shows. Distances set in
 `camera.views` win: there **Full** is the distance you gave it.

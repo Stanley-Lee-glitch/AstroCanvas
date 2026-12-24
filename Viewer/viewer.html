@@ -1589,10 +1589,11 @@ function draw(){
 // ---------- views / input ----------
 let anim = null;
 function coreOf(i){ const c = F[i].core; return c ? c.slice() : [0,0,0]; }
-// The Full view holds 99.99 % of the light the bands give off (every coloured band that is on), in the snapshots
+// The Full view holds 99.9 % of the light the bands give off (every coloured band that is on), in the snapshots
 // seen since the button was pressed: the whole box where the gas fills it, only the gas where it does not.
+// Content over 80 % of the way to the corners counts as the whole box, so no corner is cut while turning.
 // Gas too faint to see is left out: less than 4 % of full brightness on screen even with the whole box full of it.
-const FULL_SHARE = 0.9999, FULL_FAINT = 0.04;
+const FULL_SHARE = 0.999, FULL_FAINT = 0.04;
 let fullOn = false, fullBall = null, wide = 0;       // wide 0..1: how far the fade radius is opened for Full
 function contentBall(){
   bandLUT();
@@ -1604,9 +1605,10 @@ function contentBall(){
       const px = bx - h + (x + 0.5)*d, py = by - h + (y + 0.5)*d, pz = bz - h + (z + 0.5)*d;
       if (next && Math.max(Math.abs(px - next[0]), Math.abs(py - next[1]), Math.abs(pz - next[2])) < 0.875*next[3]) continue;   // the finer level is drawn there
       out[n++] = px; out[n++] = py; out[n++] = pz; out[n++] = w * (d/META.half)**3; } });
-  return ballOf(out.subarray(0, n), FULL_SHARE, lo, hi) ?? [lo.map((x, k) => (x + hi[k])/2), Math.hypot(...lo.map((x, k) => (hi[k] - x)/2))]; }
+  const box = [lo.map((x, k) => (x + hi[k])/2), Math.hypot(...lo.map((x, k) => (hi[k] - x)/2))], ball = ballOf(out.subarray(0, n), FULL_SHARE, lo, hi);
+  return ball && ball[1] < 0.8 * box[1] ? ball : box; }
 function fullPose(){ const t = Math.tan(val('fov')*Math.PI/360) * Math.min(1, cv.clientWidth / Math.max(1, cv.clientHeight));
-  return {target: fullBall[0], dist: 1.03 * fullBall[1] / Math.sin(Math.atan(t)), wide: 1}; }
+  return {target: fullBall[0], dist: 1.08 * fullBall[1] / Math.sin(Math.atan(t)), wide: 1}; }
 function growFull(){ if (!fullBall || !(wide > 0 || fullOn)) return; const b = joinBalls(fullBall, contentBall()); if (b === fullBall) return;
   fullBall = b; if (fullOn && !anim){ const p = fullPose(); cam.target = p.target.slice(); cam.dist = p.dist; } }
 // radii around the camera target between which the picture fades to black: a share of the camera distance, opened up
