@@ -57,7 +57,7 @@ select{font:inherit;font-size:16px;color:var(--ink);background:#14213f;border:1p
 #bands span.off{opacity:.18}
 .shell{border-top:1px solid #1b243f;margin-top:10px;padding-top:8px}
 .shell-head{display:flex;align-items:center;gap:8px;font-size:14px}
-.shell-head i{width:12px;height:12px;border-radius:3px}
+.shell-head input{width:32px;height:28px;padding:2px;background:#14213f;border:1px solid var(--line);border-radius:6px;cursor:pointer}
 .shell-head select,.shell-head span{margin-left:auto}
 .shell-head span{font-size:12px;color:var(--dim)}
 .shell-rows{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -342,6 +342,7 @@ function compose(D, V){
         return [m, Object.assign({range: f.range, channel: f.channel, base, start}, start)]; }));
       return Object.assign({}, l, {label: s.label ?? l.label, color: s.color ?? TURBO((i + 0.5)/D.layers.length), gain: s.gain ?? 1, fade_faces: s.fade_faces ?? true,
                                    mode, forms, baseMode: own, startMode: mode, enabled: s.enabled ?? true}); });
+    for (const l of M.layers) l.startColor = l.color;
     M.tone = Object.assign({percentile: 99.95, soft: 0.45, saturation: 1.1, exposure: 1.3, gamma: 1.07, face_keep: 0.57, edge_lo: 0.25, edge_hi: 0.6}, tn);
     M.fade = W.fade ?? shObj.fade ?? [0.42, 0.5];
   } else {
@@ -735,22 +736,26 @@ const MODE_TEXT = {contour: ['Contour', 'Shell where the value equals the level'
 function paintShells(){
   $('shells').innerHTML = META.layers.map((l, i) => { const f = l.forms[l.mode], modes = Object.keys(l.forms), top = f.range;
     const row = (k, t, a, b, s) => `<label>${t} <output id="o_${k}${i}">${fmtShell(f[k])}</output><span class="rng-wrap"><input data-shell="${i}" data-k="${k}" type="range" min="${a}" max="${b}" step="${s}" value="${f[k]}" aria-label="${l.label} ${k}"><i class="def-tick" style="left:${(100*(f.start[k] - a)/(b - a)).toFixed(2)}%" title="Default: ${f.start[k]}"></i></span></label>`;
-    return `<div class="shell"><div class="shell-head"><i style="background:rgb(${l.color.map(v => Math.round(v*255))})"></i><b>${l.label}</b>` +
+    return `<div class="shell"><div class="shell-head"><input type="color" data-shell="${i}" value="${toHex(l.color)}" aria-label="${l.label} colour" title="Colour of ${l.label}"><b>${l.label}</b>` +
       (modes.length > 1 ? `<select data-shell="${i}" aria-label="${l.label} mode" title="${MODE_TEXT[l.mode][1]}">${['contour', 'ridge'].map(m => `<option value="${m}"${m === l.mode ? ' selected' : ''}>${MODE_TEXT[m][0]}</option>`).join('')}</select>`
         : l.mode ? `<span>${MODE_TEXT[l.mode][0]}</span>` : '') + '</div>' +
       '<div class="shell-rows">' + row('level', 'Level', 0, top, shellStep(top)) + row('width', 'Width', ...widthRange(f)) + '</div></div>'; }).join('');
 }
+const toHex = c => '#' + c.map(v => Math.round(Math.min(1, Math.max(0, v))*255).toString(16).padStart(2, '0')).join('');
+const fromHex = h => [1, 3, 5].map(k => +(parseInt(h.slice(k, k + 2), 16)/255).toFixed(3));
 const fmtShell = v => String(+(+v).toPrecision(3)), shellStep = top => 10 ** Math.floor(Math.log10(top / 100));
 function widthRange(f){ const s = shellStep(f.range) / 2; return [Math.min(s, f.start.width), Math.max(+(0.1 * f.range).toPrecision(2), f.start.width), s / 5]; }
 if (GLASS){
   paintShells();
-  $('shells').addEventListener('input', e => { const {shell, k} = e.target.dataset; if (!k) return;
+  $('shells').addEventListener('input', e => { const {shell, k} = e.target.dataset;
+    if (e.target.type === 'color'){ META.layers[shell].color = fromHex(e.target.value); paintBands(); req(true); return; }
+    if (!k) return;
     META.layers[shell].forms[META.layers[shell].mode][k] = +e.target.value; $(`o_${k}${shell}`).textContent = fmtShell(e.target.value); req(true); });
   $('shells').addEventListener('change', e => { if (e.target.tagName !== 'SELECT') return; const i = +e.target.dataset.shell;
     META.layers[i].mode = e.target.value; paintShells(); $('shells').querySelector(`select[data-shell="${i}"]`).focus(); modesChanged(); });
   $('reset_shells').addEventListener('click', () => { const was = shellModes();
-    for (const l of META.layers){ l.mode = l.startMode; for (const f of Object.values(l.forms)) Object.assign(f, f.start); }
-    paintShells(); if (shellModes() !== was) modesChanged(); else req(); });
+    for (const l of META.layers){ l.mode = l.startMode; l.color = l.startColor; for (const f of Object.values(l.forms)) Object.assign(f, f.start); }
+    paintBands(); paintShells(); if (shellModes() !== was) modesChanged(); else req(); });
 }
 $('bands').addEventListener('click', e => { const s = e.target.closest('span'); if (s) toggleBand(+s.dataset.i); });
 $('apply_levels')?.addEventListener('click', () => {

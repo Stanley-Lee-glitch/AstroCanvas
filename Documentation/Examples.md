@@ -143,7 +143,7 @@ thin **bands**, one shell per ion, in a box centred and scaled to [-0.5, 0.5]:
 }
 ```
 
-On the web page each ion has its own level and width, and with `"both_modes": true` a switch between
+On the web page each ion has its own colour, level and width, and with `"both_modes": true` a switch between
 contour and ridge. Ridge suits ions that peak inside a layer (NII, NIII). NI and NIV fill whole regions
 instead, so their ridges come out in pieces and contour shows them better.
 
