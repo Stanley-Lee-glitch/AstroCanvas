@@ -26,6 +26,9 @@ def load_volume_snapshot(path, options, cfg, context):
     """AMR or uniform grid snapshot -> FieldHierarchy (with .time in code units)."""
     from .volume_data import load_volume
     ds = _yt_load(path, options)
+    if not hasattr(ds.index, "grids"):
+        raise ConfigError(f"The \"volume\" loader cannot read {os.path.basename(path)}: {type(ds).__name__} "
+                          "is not made of grid blocks (RAMSES writes an octree, for example).")
     vtype = options["vtype"]
     fields = [options["fields"]] if isinstance(options["fields"], str) else list(options["fields"] or [])
     known = set(ds.field_list) | set(ds.derived_field_list)

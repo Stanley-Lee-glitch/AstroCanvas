@@ -157,7 +157,7 @@ name is a file in `astrocanvas/backend/plugin/`).
 |---|---|---|
 | `name` | the example folder's name | name stem of the output files and Blender objects |
 | `input.dir` | `"Data"` | folder of snapshots |
-| `input.pattern` | `.athdf`, `.hdf5`, `.h5` | glob, e.g. `"*.athdf"`; set it for files with no extension |
+| `input.pattern` | the usual names of each code | glob, e.g. `"snapshot_*"`. Found without it: `.athdf`, `.hdf5`, `.h5`, numbered `.vtk` (Athena), `*_hdf5_plt_cnt_0100` and `*_hdf5_chk_0100` (FLASH), `DD0043/DD0043` (Enzo), `output_00080/info_00080.txt` (RAMSES, found but not readable as a volume yet) and `plt00100` folders (AMReX: Castro, Nyx, ...). Set it for other names, or when the folder holds more than one series |
 | `frames.start`, `frames.end` | all | positions in the sorted snapshot list (not snapshot numbers); `end` included |
 | `frames.interpolate` | `true` | fill missing or failed snapshots from their neighbours |
 | `frames.max_gap` | `3` | longest run of missing snapshots that is filled |
