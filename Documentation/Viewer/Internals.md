@@ -1,7 +1,6 @@
 # Viewer internals
 
-*How the web viewer is built and drawn: `astrocanvas/viewer/viewer.html`, `astrocanvas/viewer/build.py` (run by `astrocanvas viewer`) and
-`Tools/record_viewer.js`.*
+*How the web viewer is built and drawn: `astrocanvas/viewer/viewer.html`, `astrocanvas/viewer/build.py` (run by `astrocanvas viewer`).*
 
 ## One page, many data folders
 
@@ -99,13 +98,10 @@ settings are automatic from the stored core peaks: the fly-in starts when the pe
 the stored cores); the page turns progress into a distance between the views `camera.far` and `camera.near`.
 Blender's `"view": "track"` camera reads the same track, so the viewer and the render move the same way.
 
-## Publishing and recording
+## Publishing
 
 The examples and their viewers are not in git; they live in the AstroCanvas Drive folder. The docs site
 downloads them when it builds and lists them on the [viewers page](../Viewers.md) and in the menu under **Viewers** (`Tools/docs_viewers.py`; `.github/workflows/pages.yml`,
 `get_example_data.py all --viewer-only --site Documentation`). After rebuilding one,
 `python Tools/get_example_data.py --pack-viewer star_formation` zips it into parts under 7 MB and
 prints what to upload and which ids and checksums to put in `Tools/example_data.json`.
-
-`Tools/record_viewer.js` (Playwright) records the Gallery videos from a viewer served locally
-(`python -m http.server 8765` from the repository root).

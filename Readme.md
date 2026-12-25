@@ -500,9 +500,7 @@ astrocanvas render blender.json --frames 0:28
 Or open the example's `.blend` in Blender (`Star_Formation.blend`, `Stromgren_Ionization_Front.blend`, `Planet_Impact.blend`):
 it holds no data, only a copy of `astrocanvas/blender/blender_scene.py` in the Scripting tab, which reads `blender.json` next to the .blend. Run step 1 first so `Output/`
 exists (Strömgren ships its `Output/` precomputed, so it can skip step 1), then press **Run Script** (Star Formation: then F12 / Ctrl+F12 to render; Strömgren shows its glass
-bands live in the viewport, in Rendered mode with Eevee, and renders the final composite only with `objects.shells.render` set to `composite`). Edit `blender.json` and press Run Script again to change the look. The `.blend` keeps a copy of `blender_scene.py`: after editing it, run
-`python Tools/build_example_blends.py` (needs `pip install bpy==4.2.0`) so the copy matches.
-`--check` only reports differences, and `tests/test_example_blends.py` runs it when `bpy` is installed.
+bands live in the viewport, in Rendered mode with Eevee, and renders the final composite only with `objects.shells.render` set to `composite`). Edit `blender.json` and press Run Script again to change the look.
 
 The shipped Star Formation data is every 5th snapshot, so frame *N* is snapshot 5*N*. The
 `run.sh` next to each script runs both steps in one (Slurm) job and renders each frame as soon as
