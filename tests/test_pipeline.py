@@ -630,7 +630,7 @@ def test_bands_auto_levels(tmp_path, snapshots):
                             {"op": "bands", "grid": "g", "bands": [{"field": "frac", "mode": "contour"}]}],
                objects=[{"type": "volume", "grid": "g"}])
     cfg["export"]["blender"] = {"enabled": False}
-    cfg["export"]["viewer"] = {"enabled": True, "dir": "Viewer"}
+    cfg["export"]["viewer"] = {"enabled": True, "dir": str(tmp_path / "Viewer")}
     assert pipeline.check(cfg) == []
     r = pipeline.run(cfg)
     m0 = json.load(open(r["exports"][0]["files"][0] + ".json"))
