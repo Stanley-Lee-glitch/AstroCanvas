@@ -100,7 +100,7 @@ class VolumeObject:
     options = {
         "grid": None,            # a grid made by "deposit" / "bands" (default: the loaded grids)
         "fields": None,          # fields to write (default: every field of the grid)
-        "log": False,            # write log10 of the values
+        "log": False,            # write log10 of the values: {field: true/false}, or one value for every field
         "background": None,      # value outside the data: a number or {field: number} (default: min - 1)
         "half_float": False,     # 16-bit floats, about 1/3 of the file size
         "npz": False,            # also write each .vdb's arrays as .npz (for the web viewer without openvdb)
@@ -123,6 +123,11 @@ class VolumeObject:
                 problems.append(f"emission_bands: {e}")
         fields = _as_list(o["fields"]) if o["fields"] else []
         core = o["core_field"]
+        log = o["log"]
+        if not all(isinstance(v, bool) for v in (log.values() if isinstance(log, dict) else [log])):
+            problems.append(f"log must be true, false or {{field: true/false}}, not {log!r}")
+        elif isinstance(log, dict) and fields:
+            problems += [f"log names {f!r}, which is not in this object's fields {fields}." for f in log if f not in fields]
         if (fields or core) and not any(s.get("op") not in _BUILTIN_OPS for s in (cfg.get("calculation") or [])):
             grid = o["grid"]
             if grid is None:
@@ -151,7 +156,7 @@ class VolumeObject:
         return _volume_source(data, o["grid"])
 
     def write(self, grid, name, frame, o, cfg, context):
-        from .vdb import EMPTY_LOG, write_volume, read_vdb_metadata
+        from .vdb import EMPTY_LOG, log_of, write_volume, read_vdb_metadata
         from ..calculate.distribution import value_distribution
         fields, log, background = o["fields"], o["log"], o["background"]
         extra = dict(getattr(grid, "extra", None) or {})
@@ -163,9 +168,9 @@ class VolumeObject:
                     layer.pop("other", None)
             extra.update(layout="glass_bands", layers=layers)
         else:
-            names = _field_names(grid, fields)
+            names = fields = _field_names(grid, fields)     # in the order of "fields" or loading.fields: the page shows the first
             field = o["core_field"] or (names[0] if names else None)
-            dist = value_distribution(grid, field, log) if field else None
+            dist = value_distribution(grid, field, log_of(log, field)) if field else None
             if dist:
                 extra["distribution"] = dist
         if o["emission_bands"] is not None:

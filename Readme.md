@@ -157,7 +157,7 @@ name is a file in `astrocanvas/backend/plugin/`).
 |---|---|---|
 | `name` | the example folder's name | name stem of the output files and Blender objects |
 | `input.dir` | `"Data"` | folder of snapshots |
-| `input.pattern` | `.athdf`, `.hdf5`, `.h5` | glob, e.g. `"*.athdf"`; set it for files with no extension |
+| `input.pattern` | the usual names of each code | glob, e.g. `"snapshot_*"`. Found without it: `.athdf`, `.hdf5`, `.h5`, numbered `.vtk` (Athena), `*_hdf5_plt_cnt_0100` and `*_hdf5_chk_0100` (FLASH), `DD0043/DD0043` (Enzo), `output_00080/info_00080.txt` (RAMSES, found but not readable as a volume yet) and `plt00100` folders (AMReX: Castro, Nyx, ...). Set it for other names, or when the folder holds more than one series |
 | `frames.start`, `frames.end` | all | positions in the sorted snapshot list (not snapshot numbers); `end` included |
 | `frames.interpolate` | `true` | fill missing or failed snapshots from their neighbours |
 | `frames.max_gap` | `3` | longest run of missing snapshots that is filled |
@@ -315,7 +315,7 @@ never compute new arrays. With particle data, a volume takes a `grid` from a `de
 |---|---|---|---|
 | `volume` → `.vdb` | `grid` | the loaded grids | a grid made by `deposit` or `bands` |
 | | `fields` | all fields of the grid | fields to write, one VDB grid each (set e.g. `["density"]` when extra fields are loaded for calculation steps so only density goes into the VDB) |
-| | `log` | `false` | write log10 of the values (zero, negative and NaN cells get the smallest positive value of the frame) |
+| | `log` | `false` | write log10 of the values, field by field: `{"density": true, "velocity_x": false}` (a field left out is not log), or one `true` / `false` for all (zero, negative and NaN cells get the smallest positive value of the frame) |
 | | `background` | min - 1 | value outside the data: a number or `{field: number}` |
 | | `half_float` | `false` | 16-bit floats, about 1/3 of the size |
 | | `npz` | `false` | also write each `.vdb`'s arrays as `.npz` next to it, so the web viewer can be built where `openvdb` is not installed |
@@ -500,9 +500,7 @@ astrocanvas render blender.json --frames 0:28
 Or open the example's `.blend` in Blender (`Star_Formation.blend`, `Stromgren_Ionization_Front.blend`, `Planet_Impact.blend`):
 it holds no data, only a copy of `astrocanvas/blender/blender_scene.py` in the Scripting tab, which reads `blender.json` next to the .blend. Run step 1 first so `Output/`
 exists (Strömgren ships its `Output/` precomputed, so it can skip step 1), then press **Run Script** (Star Formation: then F12 / Ctrl+F12 to render; Strömgren shows its glass
-bands live in the viewport, in Rendered mode with Eevee, and renders the final composite only with `objects.shells.render` set to `composite`). Edit `blender.json` and press Run Script again to change the look. The `.blend` keeps a copy of `blender_scene.py`: after editing it, run
-`python Tools/build_example_blends.py` (needs `pip install bpy==4.2.0`) so the copy matches.
-`--check` only reports differences, and `tests/test_example_blends.py` runs it when `bpy` is installed.
+bands live in the viewport, in Rendered mode with Eevee, and renders the final composite only with `objects.shells.render` set to `composite`). Edit `blender.json` and press Run Script again to change the look.
 
 The shipped Star Formation data is every 5th snapshot, so frame *N* is snapshot 5*N*. The
 `run.sh` next to each script runs both steps in one (Slurm) job and renders each frame as soon as

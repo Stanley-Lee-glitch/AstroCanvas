@@ -80,7 +80,7 @@ Planet Impact in full:
 |---|---|---|
 | `name` | the example folder's name | name stem of the output files and Blender objects |
 | `input.dir` | `"Data"` | folder of snapshots |
-| `input.pattern` | `.athdf`, `.hdf5`, `.h5` | glob, e.g. `"*.athdf"`; set it for files with no extension |
+| `input.pattern` | the usual names of each code | glob, e.g. `"snapshot_*"`. Found without it: `.athdf`, `.hdf5`, `.h5`, numbered `.vtk` (Athena), `*_hdf5_plt_cnt_0100` and `*_hdf5_chk_0100` (FLASH), `DD0043/DD0043` (Enzo), `output_00080/info_00080.txt` (RAMSES, found but not readable as a volume yet) and `plt00100` folders (AMReX: Castro, Nyx, ...). Set it for other names, or when the folder holds more than one series |
 | `frames.start`, `frames.end` | all | positions in the sorted snapshot list (not snapshot numbers); `end` included |
 | `frames.interpolate` | `true` | fill missing or failed snapshots from their neighbours |
 | `frames.max_gap` | `3` | longest run of missing snapshots that is filled |
@@ -252,7 +252,7 @@ never compute new arrays. With particle data, a volume takes a `grid` from a `de
 |---|---|---|---|
 | `volume` → `.vdb` | `grid` | the loaded grids | a grid made by `deposit` or `bands` |
 | | `fields` | all fields of the grid | fields to write, one VDB grid each (set e.g. `["density"]` when extra fields are loaded for calculation steps so only density goes into the VDB) |
-| | `log` | `false` | write log10 of the values (zero, negative and NaN cells get the smallest positive value of the frame) |
+| | `log` | `false` | write log10 of the values, field by field: `{"density": true, "velocity_x": false}` (a field left out is not log), or one `true` / `false` for all (zero, negative and NaN cells get the smallest positive value of the frame) |
 | | `background` | min - 1 | value outside the data: a number or `{field: number}` |
 | | `half_float` | `false` | 16-bit floats, about 1/3 of the size |
 | | `npz` | `false` | also write each `.vdb`'s arrays as `.npz` next to it, so the web viewer can be built where `openvdb` is not installed |

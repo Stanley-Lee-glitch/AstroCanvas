@@ -152,7 +152,7 @@ const IO = {
       await new Promise(ok => setTimeout(ok, 500 * 2 ** k)); } },
   json(src){ return IO.get(src, r => r.json()); },
 };
-// Snapshots packed into a few large files, for a host that limits the number of files (Tools/pack_viewer.py writes them).
+// Snapshots packed into a few large files, for a host that limits the number of files.
 // data.json: "packs": {url: address of a file with {name} in it, files: [names]}, and per frame "pack": [file, first byte,
 // [bytes of each part, then of the mesh]] (the mesh gzipped). Neighbouring snapshots are read together, about 4 MB per request.
 let PACKS = null;
@@ -352,7 +352,8 @@ function compose(D, V){
     const B = {centers: ownLevels ?? E.levels, count: E.count, cmap_range: ownLevels && !VB.cmap_range ? undefined : E.cmap_range, cmap: E.cmap, width: E.width,
                base: E.amplitude.base ?? E.base, slope: E.amplitude.slope ?? E.slope};
     const centers = B.centers ?? [];               // the backend always writes bands into data.json
-    const cr = B.cmap_range ?? [Math.min(...centers) - 0.3, Math.max(...centers) + 0.3];
+    const pad = D.log === false ? 0.05 * (Math.max(...centers) - Math.min(...centers)) : 0.3;
+    const cr = B.cmap_range ?? [Math.min(...centers) - pad, Math.max(...centers) + pad];
     M.bands = {centers, vmin: cr[0], vmax: cr[1], base: B.base ?? 0.003, width: B.width ?? 0.09, slope: B.slope ?? 0.55, cmap: B.cmap ?? 'turbo',
                cmap_start: E.cmap_start ?? 0, hidden: vol.enabled === false};
     if (D.lines){
@@ -429,7 +430,7 @@ function exportVolume(V, M, S){
   // Blender measures the amplitude from the lowest band it is given, the page from the lowest band there is
   const base = B.base * 10**(S.gain + S.slope * (Math.min(...levels) - Math.min(...S.levels)));
   o.enabled = shown.length > 0;
-  o.material = Object.assign({}, o.material, {type: 'amr_level_bands', levels: levels.map(v => rnd(v, 4)), width: S.width, cmap: S.cmap,
+  o.material = Object.assign({}, o.material, {type: 'amr_level_bands', levels: levels.map(v => M.log === false ? sig(v, 6) : rnd(v, 4)), width: S.width, cmap: S.cmap,
     cmap_range: [B.vmin, B.vmax], cmap_start: B.cmap_start, amplitude: {base: sig(base), slope: S.slope}});
   delete o.material.count; delete W.bands;
   const r1 = S.fade * S.cam.dist, fade = S.fadeRadii ?? [r1 * 0.46, r1];
@@ -594,12 +595,15 @@ function cmap(x){ const name = document.getElementById('cmap')?.value || 'turbo'
   return S[i].map((v, c) => v + (S[i+1][c] - v) * k); }
 
 // ---------- side panel ----------
+// a field shown without log has units of its own: the band sliders then run over an eighth of its range instead of 1 dex
+const LINEAR = !GLASS && META.log === false, UNIT = LINEAR ? (META.hi - META.lo) / 8 : 1;
+const FIELD = String(META.field ?? 'density').replace(/[^\w .-]/g, ' ').replace(/_/g, ' '), VALUES = LINEAR ? FIELD : 'log10 ' + FIELD;
 const sliders = GLASS ? [
   ['gain','Brightness',-1.5,1.5,0.05,0], ['face','Face-on fill kept',0,1,0.01,META.tone.face_keep],
   ['soft','Soft highlights',0.01,3,0.01,META.tone.soft], ['wmul','All shells: width ×',0.3,3,0.05,1],
 ] : [
-  ['gain','Brightness',-3,3,0.05,0], ['width','Band width (dex)',0.03,0.6,0.01,META.bands.width],
-  ['slope','Dense-band boost (slope)',0,1,0.01,META.bands.slope], ['shift','Shift all bands (dex)',-1,1,0.05,0],
+  ['gain','Brightness',-3,3,0.05,0], ['width',LINEAR ? 'Band width' : 'Band width (dex)',0.03*UNIT,0.6*UNIT,0.01*UNIT,META.bands.width],
+  ['slope',LINEAR ? 'High-band boost (slope)' : 'Dense-band boost (slope)',0,1/UNIT,0.01/UNIT,META.bands.slope], ['shift',LINEAR ? 'Shift all bands' : 'Shift all bands (dex)',-UNIT,UNIT,0.05*UNIT,0],
   ['spacing','Band spacing ×',0.5,2.0,0.05,1.0],
   ['fade','Fade radius (× camera distance)',0.05,2,0.01,0.3],
   ['edge','Edge highlight (lit shells)',0,1,0.01,0],
@@ -610,7 +614,8 @@ let baseCenters = defaultCenters.slice();
 let L = META.layers || baseCenters.map(c => ({label: String(c), center: c}));
 let on = L.map(l => GLASS ? l.enabled : !META.bands.hidden);
 const val = id => parseFloat($(id).value);
-function fmtBand(v){ return v.toFixed(2).replace(/(\.\d)0$/, '$1'); }
+const fmtLinear = v => { const a = Math.abs(v); return a < 1e-9 * UNIT ? '0' : a < 0.001 || a >= 1e4 ? (+v).toExponential(1) : String(+(+v).toPrecision(3)); };
+function fmtBand(v){ if (LINEAR) return fmtLinear(v); return v.toFixed(2).replace(/(\.\d)0$/, '$1'); }
 function effectiveLevels(){
   if (GLASS || !baseCenters.length) return [];
   const lo = Math.min(...baseCenters), hi = Math.max(...baseCenters), mid = 0.5 * (lo + hi);
@@ -625,9 +630,9 @@ const bandSliders = GLASS ? sliders : sliders.filter(s => ['shift','spacing','wi
 const shadeSliders = GLASS ? [] : sliders.filter(s => ['gain','slope','fade','edge'].includes(s[0]));
 $('panel').innerHTML = `<h2>${GLASS ? 'Ion shells' : 'Bands &amp; Levels'}</h2>` +
  (GLASS ? '' : `<label>Colour map <select id="cmap" aria-label="Colour map">${['turbo', ...Object.keys(CMAPS)].map(n => `<option>${n}</option>`).join('')}</select></label>
-   <canvas id="hist" width="536" height="140" style="width:100%;height:70px;margin-top:8px;cursor:pointer;background:#070b17;border-radius:6px" title="Histogram of log10 density (all levels) with the bands on top. Click to show or hide the nearest band."></canvas>`) +
+   <canvas id="hist" width="536" height="140" style="width:100%;height:70px;margin-top:8px;cursor:pointer;background:#070b17;border-radius:6px" title="Histogram of ${VALUES} (all levels) with the bands on top. Click to show or hide the nearest band."></canvas>`) +
  `<div id="bands"></div>` +
- `<p class="note">${GLASS ? `Click a shell to hide it.${META.layers.some(l => l.other) ? ' Contour: the level is the value itself. Ridge: the level is a share of the nearest local peak.' : ''}` : 'Click a band (or the histogram) to hide it. Numbers are log10 density.'}</p>` +
+ `<p class="note">${GLASS ? `Click a shell to hide it.${META.layers.some(l => l.other) ? ' Contour: the level is the value itself. Ridge: the level is a share of the nearest local peak.' : ''}` : `Click a band (or the histogram) to hide it. Numbers are ${VALUES}.`}</p>` +
  (GLASS ? '<div id="shells"></div><button id="reset_shells" type="button">Reset shells</button><div class="subhead">All shells</div>' : '') +
  bandSliders.map(sliderHtml).join('') +
  (GLASS ? '' : `<details style="margin-top:8px"><summary style="cursor:pointer;font-size:12px;color:var(--dim)">Custom levels</summary><div class="band-custom"><input id="custom_levels" type="text" value="${baseCenters.join(', ')}" placeholder="-1.0, -0.3, 0.4, ..." aria-label="Custom band levels"><button id="apply_levels" type="button">Apply</button><button id="reset_levels" type="button">Reset defaults</button></div></details>`) +
@@ -788,7 +793,8 @@ function drawHist(){ const c = $('hist'); if (!c) return; const g = c.getContext
     for (let k = -40; k <= 40; k++){ const v = c + k * wd / 10, y = Hh - 16 - Math.exp(-0.5 * (k/10)**2) * (Hh - 22); k === -40 ? g.moveTo(X(v), y) : g.lineTo(X(v), y); }
     g.stroke(); });
   g.fillStyle = '#93a0bd'; g.font = '20px system-ui'; g.textBaseline = 'bottom';
-  for (let v = Math.ceil(lo); v <= hi; v += Math.max(1, Math.round((hi - lo) / 6))){ g.fillText(v, Math.min(W - 24, X(v)), Hh); } }
+  if (LINEAR) for (let k = 0; k <= 4; k++){ g.textAlign = ['left', 'center', 'center', 'center', 'right'][k]; g.fillText(fmtLinear(lo + (hi - lo) * k / 4), W * k / 4, Hh); }
+  else for (let v = Math.ceil(lo); v <= hi; v += Math.max(1, Math.round((hi - lo) / 6))){ g.fillText(v, Math.min(W - 24, X(v)), Hh); } }
 // cells: per level [x0, x1, y0, y1, z0, z1], the cells of its cube inside the data box (also used in the workers)
 function histOf(raw, N, cells){ const h = new Float64Array(256);
   cells.forEach(([x0, x1, y0, y1, z0, z1], l) => { for (let z = z0; z < z1; z++) for (let y = y0; y < y1; y++){
@@ -797,7 +803,7 @@ function histOf(raw, N, cells){ const h = new Float64Array(256);
 function cellsWithData(f){ const N = META.N; return f.boxes.map(b => [0, 1, 2].flatMap(k => [0, 1].map(e =>
   Math.min(N, Math.max(0, Math.round(((f.box[e][k] - b[k]) / (2*b[3]) + 0.5) * N)))))); }
 $('hist')?.addEventListener('click', e => { const r = e.target.getBoundingClientRect(), v = META.lo + (e.clientX - r.left) / r.width * (META.hi - META.lo);
-  let best = -1, bd = 1e9; effectiveLevels().forEach((c, i) => { const d = Math.abs(c - v); if (d < bd){ bd = d; best = i; } });
+  let best = -1, bd = Infinity; effectiveLevels().forEach((c, i) => { const d = Math.abs(c - v); if (d < bd){ bd = d; best = i; } });
   if (best >= 0) toggleBand(best); });
 if ($('cmap') && [...$('cmap').options].some(o => o.value === META.bands?.cmap)) $('cmap').value = META.bands.cmap;
 $('cmap')?.addEventListener('change', () => { paintBands(); drawHist(); req(); });
@@ -811,8 +817,8 @@ const ids = [...sliders.map(s => s[0]), 'qual', 'fov', ...(META.lines ? ['lalpha
 function outputs(){
   for (const id of ids){
     const v = val(id), def = sliderDefaults[id];
-    const fmt = x => id === 'fov' ? x + '°' : id === 'spacing' ? (+x).toFixed(2) + '×' : id === 'ldens' ? Math.round(+x * 100) + '%' : (+x).toFixed(2);
-    const isDef = def !== undefined && Math.abs(v - def) < 1e-6;
+    const fmt = x => id === 'fov' ? x + '°' : id === 'spacing' ? (+x).toFixed(2) + '×' : id === 'ldens' ? Math.round(+x * 100) + '%' : LINEAR && ['width','shift','slope'].includes(id) ? fmtLinear(x) : (+x).toFixed(2);
+    const isDef = def !== undefined && Math.abs(v - def) < 1e-6 * (id === 'width' || id === 'shift' ? UNIT : 1);
     $('o_'+id).textContent = isDef ? `${fmt(v)} (def)` : fmt(v);
   }
 }
@@ -920,7 +926,7 @@ vec3 frame${X}(vec4 bx[8], float NL, vec3 p, inout float cell, inout vec3 g){
           vec3 d = vec3(textureLod(v${X}, t + vec3(dx,0,0), 0.0).r - textureLod(v${X}, t - vec3(dx,0,0), 0.0).r,
                         textureLod(v${X}, t + vec3(0,dx,0), 0.0).r - textureLod(v${X}, t - vec3(0,dx,0), 0.0).r,
                         textureLod(v${X}, t + vec3(0,0,dz), 0.0).r - textureLod(v${X}, t - vec3(0,0,dz), 0.0).r);
-          g += w * d * (HI - LO);       // log10 density change across 2 cells of this level
+          g += w * d * ${LINEAR ? '8.0' : '(HI - LO)'};       // change across 2 cells of this level: dex, or eighths of the range without log
         }
       }
     }
@@ -970,7 +976,7 @@ void main(){
           if (mixT < 0.999) r += (1.0 - mixT) * sampleVal(bA, NLA, vA, ps);
           if (mixT > 0.001) r += mixT * sampleVal(bB, NLB, vB, ps);
           float v = LO + r * (HI - LO);
-          float u = clamp((v - cmMin) / max(cmMax - cmMin, 1e-6), 0.0, 1.0);
+          float u = clamp((v - cmMin) / max(cmMax - cmMin, 1e-30), 0.0, 1.0);
           vec3 sc = textureLod(cmapLut, vec2(u, 0.5), 0.0).rgb;
           vec3 rim = min(ps - boxLo, boxHi - ps); rim[slAxis] = H;
           if (min(rim.x, min(rim.y, rim.z)) < H * 0.008) sc = mix(sc, vec3(0.85, 0.9, 1.0), 0.5);

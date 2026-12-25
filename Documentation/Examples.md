@@ -191,12 +191,6 @@ The notebook of each full example (`Star_Formation.ipynb`, `Stromgren_Ionization
 `Planet_Impact.ipynb`) runs the same steps cell by cell, shows intermediate results, and opens the web
 viewer in its last cell.
 
-## Rebuilding the `.blend` files
-
-Each `.blend` holds no data, only a copy of `astrocanvas/blender/blender_scene.py` in its Scripting tab. After editing
-`blender_scene.py`, run `python Tools/build_example_blends.py` (needs `pip install bpy==4.2.0`) so the
-copies match. `--check` only reports differences.
-
 ## Adding an example
 
 1. Make `Example/<Name>/` with `pipeline.json`, `blender.json` and a short `README.md`, and run it with both

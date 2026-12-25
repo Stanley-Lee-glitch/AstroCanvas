@@ -16,7 +16,7 @@ astrocanvas render blender.json --frames 20 --set camera.view=mid
 ```
 
 `blender_scene.py` is the same file for every example; the `.blend` files hold a copy in their Scripting
-tab (`Tools/build_example_blends.py` refreshes the copies). Run from inside a `.blend` (Run Script), it finds
+tab. Run from inside a `.blend` (Run Script), it finds
 `astrocanvas/` two folders above the `.blend` and reads the `blender.json` next to it. It loads only the
 `astrocanvas` folder, not the rest of your Python's packages: those are built for another Python than Blender's.
 
