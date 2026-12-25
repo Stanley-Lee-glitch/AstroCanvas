@@ -28,6 +28,15 @@ for ex in sys.argv[2:]:
             assert m is None or m["type"] in sc.MATERIALS, (ex, name)
     assert cfg.get("camera", {}).get("type", "look_at") in sc.CAMERAS
     print("ok", ex)
+path = os.path.join(sys.argv[1], "tests", "examples", "Star_Formation", "blender.json")
+kind = lambda c: c["objects"]["density"]["material"]["type"]
+look = sc.load_config(path, ["objects.density.material.opacity=2"])
+assert kind(look) == "lit_dust" and look["objects"]["density"]["material"]["opacity"] == 2
+assert "levels" not in look["objects"]["density"]["material"]        # another type: nothing left of the bands
+assert look["camera"]["view"] == "track" and look["render"]["view_transform"] == "AgX" and look["world"]["stars"] == 1
+plain = sc.load_config(path, ["look=null"])
+assert kind(plain) == "amr_level_bands" and "stars" not in plain["world"] and "lights" not in plain
+print("ok looks")
 print(sc.describe())
 os._exit(0)
 """
@@ -51,6 +60,7 @@ def test_example_settings_load():
     assert res.returncode == 0, res.stdout + res.stderr
     for ex in EXAMPLES:
         assert f"ok {ex}" in res.stdout
+    assert "ok looks" in res.stdout
 
 
 CHECK_FOV = r"""

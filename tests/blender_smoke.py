@@ -253,6 +253,66 @@ def field_lines_checks(tmp):
           f"field lines: tubes get thinner as the camera comes closer ({widths[0]:.3g}, {widths[1]:.3g})")
 
 
+def lit_dust_checks(tmp):
+    """A two-level export drawn as lit dust: merged grid, star, frame handler and a render."""
+    from astrocanvas.blender import dust, scene
+    try:
+        vdb = dust._openvdb()
+    except RuntimeError as e:
+        print("skipped lit_dust:", e)
+        return
+    # log density falls off with distance, sampled at the cell centres of a coarse and a fine box
+    def level(half, n, frame):
+        x = ((np.arange(n) + 0.5) / n * 2 - 1) * half
+        r = np.sqrt(x[:, None, None] ** 2 + x[None, :, None] ** 2 + x[None, None, :] ** 2)
+        a = (3.0 + frame - r).astype(np.float32)
+        path = os.path.join(tmp, f"dust_{half}_{frame}.vdb")
+        grid = vdb.FloatGrid(-20.0)
+        grid.name = "density"
+        grid.copyFromArray(a, tolerance=0)
+        vdb.write(path, grids=[grid])
+        meta = {"grids": [{"name": "density", "field": "density", "log": True, "dims": [n] * 3, "cell_size": [2 * half / n] * 3,
+                           "left_edge": [-half] * 3, "right_edge": [half] * 3}],
+                "bounds": {"left_edge": [-half] * 3, "right_edge": [half] * 3},
+                "extra": {"core": {"position": [0.0, 0.0, 0.0], "max": 3.0 + frame}}}
+        return (path, meta), (a, [-half] * 3, [half] * 3)
+
+    levels = [level(4.0, 16, 0)[1], level(1.0, 16, 0)[1]]
+    a, ref, _ = dust.merge_view_grid(levels, (0, 0, 0), 2.0, res=32)
+    x = ((np.arange(32) + 0.5) / 32 * 2 - 1) * 2.0
+    want = 3.0 - np.sqrt(x ** 2 + 2 * x[16] ** 2)
+    seen = np.abs(x) < 1.9
+    check(np.abs(a[:, 16, 16] + ref - want)[seen].max() < 0.08, "lit_dust: merged levels follow the data, coarse and fine")
+    check(a[0, 0, 0] == dust.EMPTY, "lit_dust: empty outside the view")
+
+    scene.clear_scene()
+    sc = bpy.context.scene
+    files = {f: [level(4.0, 16, f)[0], level(1.0, 16, f)[0]] for f in (0, 1)}
+    material = {"type": "lit_dust", "res": 32, "star": {"density": [3.0, 4.0]}}
+    dust.setup_dust(tmp, files, material, "gas", scene.make_material(None, material, "gas"),
+                    frame_fade={0: ((0, 0, 0), (2.0, 4.0)), 1: ((0.5, 0, 0), (1.0, 2.0))})
+    sc.frame_set(0)
+    star, gas = bpy.data.objects["gas_star"], bpy.data.objects["gas"]
+    check(star.data.energy == 0 and tuple(gas.scale) == (4.0, 4.0, 4.0), "lit_dust: star off, whole box in view")
+    sc.frame_set(1)
+    check(star.data.energy > 0 and tuple(gas.scale) == (2.0, 2.0, 2.0) and gas.location.x == 0.5, "lit_dust: star on, zoomed in")
+    check(gas.data.filepath.endswith("gas_view_0001.vdb") and os.path.isfile(gas.data.filepath), "lit_dust: view grid written")
+
+    scene.set_camera((0.0, -5.0, 0.0), (0.0, 0.0, 0.0))
+    scene.set_world(stars=1.0)
+    scene.apply_render(scene.Context({"_dir": tmp}), {"engine": "CYCLES", "device": "CPU", "samples": 4, "denoise": False,
+                                                      "resolution": [32, 32], "resolution_percentage": 100})
+    sc.render.image_settings.file_format = "OPEN_EXR"
+    sc.render.filepath = os.path.join(tmp, "dust.exr")
+    bpy.ops.render.render(write_still=True)
+    img = read_exr(sc.render.filepath)[..., :3].sum(-1)
+    check(img[12:20, 12:20].mean() > 5 * img[:4, :4].mean() > 0 or img[:4, :4].mean() == 0 < img[12:20, 12:20].mean(),
+          "lit_dust: brightest around the star")
+    n = len(bpy.app.handlers.frame_change_pre)
+    scene.clear_scene()
+    check(len(bpy.app.handlers.frame_change_pre) == n - 1, "lit_dust: its frame handler goes with the scene")
+
+
 def check(cond, msg):
     if not cond:
         raise AssertionError(msg)
@@ -324,6 +384,14 @@ def main():
     from astrocanvas.blender.glass_bands import GLASS_COMPOSITOR
     if has_glass:
         check(compat.compositor_enabled(bpy.context.scene, GLASS_COMPOSITOR), "glass compositor saved with the scene")
+
+    lit_dust_checks(tmp)
+    from astrocanvas.blender import scene
+    sc = bpy.context.scene
+    scene.set_bloom(0.2)
+    check(compat.compositor_enabled(sc, "AstroCanvas Bloom"), "bloom on")
+    scene.set_bloom(0)
+    check(not compat.compositor_enabled(sc, "AstroCanvas Bloom"), "bloom off")
     print("SMOKE TEST PASSED")
 
 

@@ -108,6 +108,7 @@ Every object takes `"enabled": false` to leave it out.
 | `type` | Look | Keys |
 |---|---|---|
 | `amr_level_bands` | Gaussian bands in log density across AMR levels. Bands are automatic from the data in the sidecars (or `emission_bands` in pipeline.json); override with `levels`, `count`, `width`, `cmap`, `cmap_range`, `cmap_start` (where on the colour map the range begins, default `0.15`; the web page `0`), `amplitude` (`{"base", "slope"}`) | `fade` (`[r0, r1]` or `"camera"`), `fade_center`, `absorption`, `blend`, `object` (export object to take the bands from) |
+| `lit_dust` | gas as dust that scatters and blocks light, lit by a star at the core and by the `lights`; only for `volume` objects. See [Cinematic look](#cinematic-look) | `opacity`, `contrast`, `glow`, `star`, `res`, `detail` and more |
 | `glow_gas` | emitting volume, coloured by a palette | `densities` (`{grid: weight}`), `glow`, `color`, `attribute`, `log10`, `palette` |
 | `glow_surface` | Principled surface coloured and glowing by a palette | `attribute`, `log10`, `palette`, `melt` (attribute: solid → melt), `solid_glow`, `melt_glow`, `rough_solid`, `rough_melt`, or without `melt`: `roughness`, `glow`; `specular`, `speckle_scale` |
 
@@ -116,13 +117,53 @@ Every object takes `"enabled": false` to leave it out.
 ### `lights` and `world`
 
 Each light takes `type` (`SUN`, `POINT`, `AREA`, ...), `name`, `energy`, `color`, `angle` (sun: apparent size in radians),
-`rotation_deg` and `location`. `world` is the background: `color` and `strength`.
+`rotation_deg` and `location`. `world` is the background: `color`, `strength` and `stars`.
 
 ### `render`
 
 `engine`, `device` (GPU falls back to CPU), `samples`, `denoise`, `volume_bounces`, `max_bounces`,
 `transparent_max_bounces`, `volume_step_rate`, `volume_max_steps` (Blender 5: also switches on
-biased ray marching), `view_transform`, `look`, `exposure` (stops), `resolution`, `resolution_percentage`, `filepath`.
+biased ray marching), `view_transform`, `look`, `exposure` (stops), `bloom` (a soft glow around bright parts, `0` to `1`), `resolution`, `resolution_percentage`, `filepath`.
+
+## Looks
+
+One file can hold several looks. `looks.<name>` lists only the settings that differ, and `look` picks one:
+
+```json
+"look": "cinematic",
+"looks": {
+  "cinematic": {
+    "objects": {"density": {"material": {"type": "lit_dust", "opacity": 1.33}}},
+    "lights": [{"type": "SUN", "energy": 1.8, "color": [0.27, 0.58, 1.0], "rotation_deg": [63.8, 0, -116.6]}],
+    "world": {"stars": 1.0},
+    "render": {"look": "AgX - High Contrast", "bloom": 0.2}
+  }
+}
+```
+
+`--set look=null` renders the settings without a look, `--set look=cinematic` picks one. Other `--set` values
+change the picked look. The web page ignores looks: it always draws the plain settings.
+
+### Cinematic look
+
+Star Formation uses `lit_dust` by default. It is made for beauty, not for reading values: the shapes of the gas come
+from the data, but the light, the glow and the background stars do not. For values use the web page, or `look: null`
+for the density bands.
+
+Blender merges the AMR levels into one grid around the camera's target, the first time it shows a frame (a few seconds),
+and keeps it in `Output/<object>_view/` (about 30 MB per frame at `res` 320). You can delete that folder at any time.
+It needs the `openvdb` module that comes with Blender.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `opacity` | `1.33` | how much light the thick gas in view blocks; higher is darker. The same at every zoom |
+| `contrast` | `1.2` | how much more dense gas blocks than thin gas |
+| `glow`, `glow_color` | `0.07`, orange | warm light of dense gas near the core |
+| `star` | see below | the light at the core, or `null` for none: `power`, `color`, `size`, `hole` (gas cleared around it) and `density` `[a, b]`: it switches on while log10 of the highest density goes from `a` to `b` (default: always on) |
+| `extinction`, `color` | reddish dust | how strongly red, green and blue are blocked; the share that is scattered on |
+| `anisotropy` | `0.35` | above 0, gas in front of a light shines |
+| `res`, `detail` | `320`, `0.35` | cells along the merged grid; sharpening (`0`: exactly the data) |
+| `edge`, `glow_contrast`, `glow_max`, `glow_radius`, `max_opacity`, `field` | | fine tuning, see `astrocanvas/blender/dust.py` |
 
 ## Adding a type
 
