@@ -409,6 +409,11 @@ Keys starting with `_` are comments; paths are relative to `blender.json`.
 `max_bounces`, `transparent_max_bounces`, `volume_step_rate`, `volume_max_steps`, `view_transform`,
 `look`, `exposure` (stops), `resolution`, `resolution_percentage`, `filepath`.
 
+**Looks.** The three examples hold a cinematic look next to their plain settings: `"look": "cinematic"` with
+`"looks": {"cinematic": {"extends": "cinematic_nebula", ...}}`, where the preset lies in `astrocanvas/blender/presets/`.
+`--set look=null` renders the plain (scientific) settings; the web page always uses those. All keys:
+[Looks](Documentation/Blender/blender_json.md#looks).
+
 All details: [Blender scene settings](Documentation/Blender/blender_json.md).
 
 #### The web page
