@@ -106,16 +106,24 @@ cd Example/Star_Formation/Viewer && python -m http.server 8000   # any static we
 
 How the folder is built, and what `data.json` holds: [Viewer internals](Internals.md).
 
-## A quick page in Jupyter: `astrocanvas.view`
+## One snapshot with no settings: `astrocanvas view`
 
-One line shows any dataset `yt` can load, with no `pipeline.json`, `openvdb` or Blender:
+One line shows a snapshot that `yt` can load, with no `pipeline.json`, `blender.json`, `openvdb` or Blender. From the command
+line it writes one self-contained file, `<snapshot>_<field>.html`, and opens it in your browser:
+
+```bash
+astrocanvas view Example/Sedov_Blast/Data/sedov_hdf5_chk_0003
+astrocanvas view Example/Sedov_Blast/Data/sedov_hdf5_chk_0003 --field velocity_x --size 0.5
+```
+
+The options are `--field`, `--res`, `--log` / `--linear`, `--center X Y Z`, `--size`, `--out` and `--no-open`
+(on a remote machine). `astrocanvas fields <snapshot>` lists the fields. In Python:
 
 ```python
-import yt, astrocanvas
+import astrocanvas
 
-ds = yt.load("Example/Sedov_Blast/Data/sedov_hdf5_chk_0003")
-astrocanvas.view(ds)                             # in a notebook cell
-astrocanvas.view(ds, out="preview.html")         # or one self-contained file
+astrocanvas.view("Example/Sedov_Blast/Data/sedov_hdf5_chk_0003")            # in a notebook cell; also takes a yt dataset
+astrocanvas.view("Example/Sedov_Blast/Data/sedov_hdf5_chk_0003", out="preview.html")   # or one self-contained file
 ```
 
 | Option | Default | Meaning |
@@ -124,7 +132,7 @@ astrocanvas.view(ds, out="preview.html")         # or one self-contained file
 | `vtype`, `ptype` | `"gas"` | yt field type (grids), particle type (SPH) |
 | `layout` | `"auto"` | grids: `"levels"`, `"blocks"` or `"auto"`, as in `pipeline.json` |
 | `res` | `128` | cells per side of the volumes on the page; for SPH data also of the grid the particles go on |
-| `log` | `True` | show log10 of the field |
+| `log` | automatic | show log10 of the field. Automatic: linear when it has negative values (a velocity) or spans less than 1 or more than 12 powers of ten |
 | `center`, `size` | the whole box | only a cube of side `size` around `center`, in code units. Without `center`: the box centre (grids) or the centre of mass (SPH) |
 | `height` | `600` | height in the notebook, in pixels |
 | `out` | none | write this HTML file and return its path, instead of showing it |

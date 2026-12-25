@@ -58,17 +58,22 @@ conda install -c conda-forge openvdb
 
 Without it, viewer-only runs (`export.viewer` without `export.blender`), `astrocanvas.view(ds)`, surface, and particle (HDF5) exports still work.
 
-### Quick 3D preview in Jupyter (one line, no `openvdb` or `pipeline.json`)
+### Look at a snapshot (one line, no settings file, no `openvdb`)
+
+```bash
+astrocanvas view path/to/snapshot                      # writes the interactive page and opens it in your browser
+astrocanvas view path/to/snapshot --field velocity_x
+```
+
+Or in Jupyter:
 
 ```python
-import yt, astrocanvas
-
-ds = yt.load("path/to/snapshot")
-astrocanvas.view(ds, field="density", height=600)
+import astrocanvas
+astrocanvas.view("path/to/snapshot", field="density", height=600)     # also takes a yt dataset
 ```
 
 Pass `center=[x, y, z], size=L` to zoom into a sub-region (in simulation code units), or `out="preview.html"` to write a self-contained HTML file instead of an inline notebook iframe.
-All options: [the web page](Documentation/Viewer/html_settings.md#a-quick-page-in-jupyter-astrocanvasview).
+All options: [the web page](Documentation/Viewer/html_settings.md#one-snapshot-with-no-settings-astrocanvas-view).
 
 ### Step 3: Set up Blender's Python
 

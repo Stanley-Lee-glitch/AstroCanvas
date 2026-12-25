@@ -1,4 +1,5 @@
-"""astrocanvas.view(ds): one yt dataset -> an interactive page in Jupyter or one HTML file, with no pipeline.json."""
+"""astrocanvas.view(snapshot), `astrocanvas view snapshot`: one snapshot -> an interactive page in Jupyter or one
+HTML file, with no pipeline.json or blender.json."""
 
 import html as _html
 import os
@@ -15,13 +16,23 @@ from ..backend.load.volume_data import data_bounds
 from .build import build
 
 
+DEX = 12                 # smallest value the automatic bands look at, in powers of ten below the largest
+
+
 def _volume_distribution(vol_data, fname, log):
-    """Summary distribution (min, max, 1st percentile) of `fname` after optional log10."""
+    """Summary distribution (min, max, 1st percentile, log or not) of `fname`. log None: log10 when no value is
+    negative and the values span between 1 and DEX powers of ten. So a velocity or a potential stays linear, also
+    a speed that is numerical noise (1e-30) in the gas at rest."""
     if hasattr(vol_data, "levels"):
         raw = [b.fields[fname] for lvl in vol_data.levels.values() for b in lvl.blocks if fname in b.fields]
     else:
         raw = [vol_data.fields[fname]]
-    floor = log_floor(raw) if log else None
+    floor = None if log is False else log_floor(raw)
+    if log is None:
+        flat = np.concatenate([np.ravel(a) for a in raw])
+        flat = flat[np.isfinite(flat)]
+        log = bool(floor is not None and flat.min() >= 0 and
+                   10 * floor < flat.max() < np.percentile(flat[flat > 0], 1) * 10.0 ** DEX)
     if log and floor is None:
         raise ValueError(f"{fname!r} has no positive values, so it has no logarithm to show; use log=False.")
     arrays = [prepare_values(a, log=log, floor=floor).ravel() for a in raw]
@@ -32,14 +43,14 @@ def _volume_distribution(vol_data, fname, log):
         "log": bool(log),
         "min": lo,
         "max": hi,
-        "percentiles": {"1": float(np.percentile(vals, 1))},
+        "percentiles": {"1": max(float(np.percentile(vals, 1)), hi - DEX) if log else float(np.percentile(vals, 1))},
     }
 
 
-def view(ds, field=None, vtype="gas", ptype="gas", layout="auto", res=128, log=True, height=600, out=None,
+def view(ds, field=None, vtype="gas", ptype="gas", layout="auto", res=128, log=None, height=600, out=None,
          center=None, size=None):
     """
-    Build an interactive 3D WebGL viewer for a ``yt`` dataset in one line (no ``openvdb`` needed).
+    Build an interactive 3D WebGL viewer for a snapshot in one line (no ``openvdb`` needed).
 
     Auto-detects grid/AMR volume datasets vs SPH/particle datasets, writes a single frame as
     ``.npz`` + ``.vdb.json`` into a temporary directory (centred and scaled to ``[-50, 50]``), and
@@ -47,8 +58,8 @@ def view(ds, field=None, vtype="gas", ptype="gas", layout="auto", res=128, log=T
 
     Parameters
     ----------
-    ds : yt Dataset
-        Loaded ``yt`` dataset (AMR/grid or SPH/particles).
+    ds : str, pathlib.Path or yt Dataset
+        Path of a snapshot, or a loaded ``yt`` dataset (AMR/grid or SPH/particles).
     field : str, optional
         Field to render (default: ``"density"``).
     vtype : str
@@ -59,8 +70,9 @@ def view(ds, field=None, vtype="gas", ptype="gas", layout="auto", res=128, log=T
         AMR loading layout passed to ``load_volume`` (default: ``"auto"``).
     res : int
         Resolution per side of the viewer cubes / SPH grid (default: ``128``).
-    log : bool
-        Apply ``log10`` scaling to field values (default: ``True``).
+    log : bool, optional
+        Show ``log10`` of the field. Default: automatic, linear when the field has negative values or
+        spans less than a factor of ten or more than 12 powers of ten.
     height : int
         Iframe height in pixels when displaying inline in Jupyter (default: ``600``).
     out : str or pathlib.Path, optional
@@ -85,6 +97,9 @@ def view(ds, field=None, vtype="gas", ptype="gas", layout="auto", res=128, log=T
     if center is not None and size is None:
         raise ValueError("center requires size to be specified.")
 
+    if isinstance(ds, (str, os.PathLike)):
+        from ..backend.load.loaders import _yt_load
+        ds = _yt_load(os.fspath(ds), {})
     fname = field or "density"
     is_sph = bool(getattr(ds, "_sph_ptypes", ())) or not hasattr(ds.index, "grids")
     if is_sph:
@@ -120,7 +135,7 @@ def view(ds, field=None, vtype="gas", ptype="gas", layout="auto", res=128, log=T
         vol_data = load_volume(ds, vtype=vtype, fields=[fname], layout=layout, region=region)
 
     dist = _volume_distribution(vol_data, fname, log)
-    lo, hi = dist["min"], dist["max"]
+    lo, hi, log = dist["min"], dist["max"], dist["log"]
     if not hi > lo:
         hi = lo + 1.0
     obj_name = re.sub(r"[^\w-]+", "_", str(getattr(ds, "basename", None) or "volume")).strip("_") or "volume"
@@ -159,7 +174,8 @@ def view(ds, field=None, vtype="gas", ptype="gas", layout="auto", res=128, log=T
             }],
         }
         s, shift = space_transform(*data_bounds(vol_data), {"center": True, "fit": 100.0})
-        focus = volume_ladder(vol_data, fname, s, shift)
+        # a signed field (velocity, potential) has no bright place to look at: the whole box is shown
+        focus = volume_ladder(vol_data, fname, s, shift) if log or lo >= 0 else None
         if focus:
             manifest["frames"][0]["facts"] = {obj_name: {"focus": focus}}
             manifest["auto_camera"] = sequence_auto_camera(manifest)

@@ -25,7 +25,7 @@ def value_distribution(grid, field, log, bins=64):
     if v.size == 0:
         return None
     counts, edges = np.histogram(v, bins=bins)
-    r = lambda x: round(float(x), 4)
+    r = lambda x: round(float(x), 4) if log else float(f"{float(x):.6g}")     # without log: any size of number
     return {"field": field, "log": bool(log), "min": r(v.min()), "max": r(v.max()),
             "percentiles": {str(k): r(x) for k, x in zip(PERCENTILES, np.percentile(v, PERCENTILES))},
             "histogram": {"edges": [r(e) for e in edges], "counts": counts.tolist()}}

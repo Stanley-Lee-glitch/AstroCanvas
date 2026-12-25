@@ -98,7 +98,7 @@ Every run is a `pipeline.json` (see [pipeline.json](Pipeline/pipeline_json.md)) 
 
 | You want to… | `pipeline.json` | `blender.json` |
 |---|---|---|
-| Look at one snapshot, nothing written | none: `astrocanvas.view(ds)` in Jupyter ([web page](Viewer/html_settings.md#a-quick-page-in-jupyter-astrocanvasview)) | none |
+| Look at one snapshot | none: `astrocanvas view snapshot`, or `astrocanvas.view("snapshot")` in Jupyter ([web page](Viewer/html_settings.md#one-snapshot-with-no-settings-astrocanvas-view)) | none |
 | Build only the web page | `export.viewer` without `export.blender` | optional |
 | Render AMR/grid snapshots as a volume | `loading: {"type": "volume", "layout": "levels"}`, `export.objects: [{"type": "volume"}]` | `volume` object with an `amr_level_bands` material |
 | Let the camera frame the data by itself | the same | leave the camera distances out ([automatic camera](Blender/Animation_setup.md#automatic-camera)) |

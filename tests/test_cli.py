@@ -61,3 +61,28 @@ def test_cli_run_forwards_flags_and_handles_value_error(tmp_path, monkeypatch, c
     rc = cli.main(["run", str(cfg)])
     assert rc == 1
     assert "bad pipeline setting" in capsys.readouterr().err
+
+
+def test_cli_view_needs_no_settings(tmp_path, monkeypatch):
+    import webbrowser
+    import astrocanvas.viewer.quick_view as quick_view
+
+    snap = tmp_path / "snap_0001"
+    snap.write_text("")
+    seen, opened = {}, []
+
+    def fake_view(path, out, **options):
+        seen.update(options, path=path)
+        page = tmp_path / out
+        page.write_text("")
+        return page
+
+    monkeypatch.setattr(quick_view, "view", fake_view)
+    monkeypatch.setattr(webbrowser, "open", opened.append)
+    assert cli.main(["view", str(snap)]) == 0
+    assert seen["path"] == str(snap) and seen["field"] == "density" and seen["log"] is None
+    assert opened == [(tmp_path / "snap_0001_density.html").as_uri()]
+    assert cli.main(["view", str(snap), "--linear", "--no-open"]) == 0
+    assert seen["log"] is False and len(opened) == 1
+    with pytest.raises(SystemExit):
+        cli.main(["view", str(tmp_path / "missing")])
