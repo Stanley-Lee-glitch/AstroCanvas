@@ -157,7 +157,7 @@ def main(argv=None):
     ensure_handler("WARNING" if a.quiet else None)
     try:
         pipeline.run(a.pipeline, **overrides)
-    except ValueError as e:
+    except (ValueError, FileNotFoundError) as e:
         print(e, file=sys.stderr)
         return 1
     return 0

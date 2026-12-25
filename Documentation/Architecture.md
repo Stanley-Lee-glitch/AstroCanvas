@@ -123,7 +123,7 @@ Every run is a `pipeline.json` (see [pipeline.json](Pipeline/pipeline_json.md)) 
 | `start_frame`, `end_frame` | **Positions in the sorted snapshot list**, not snapshot numbers. |
 | `interpolate_missing`, `max_interp_gap` | Fill gaps of at most this many missing or failed snapshots by linear interpolation of the neighbours. |
 | `interp_field` | Field to interpolate (`None` = every field). |
-| `patterns` | Glob pattern(s) for the snapshot files; default `.athdf`, `.hdf5`, `.h5`. |
+| `patterns` | Glob pattern(s) for the snapshots; default: the usual names of each code ([list](Pipeline/pipeline_json.md#snapshot)). |
 | `manifest` | Static entries for `sequence.json` (object name, objects, ...). |
 | `workers` | Export this many frames at once, one process each (`load_fn` and `write_fn` must be picklable: top-level functions or `functools.partial` of them). |
 | `resume` | Skip frames that an earlier run listed in `sequence.json` and whose files are all still there. |

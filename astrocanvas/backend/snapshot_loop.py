@@ -45,27 +45,85 @@ def _snapshot_sort_key(name: str):
     return (1, name.lower())
 
 
+# The snapshot names found without a pattern, as paths in the input folder. AMReX snapshots are folders.
+_KNOWN_NAMES = [
+    ("FLASH", r".*_hdf5_(plt_cnt|chk)_\d+(\.hdf5)?"),
+    ("HDF5", r"[^/]*\.(athdf|hdf5|h5)"),               # Athena++, SWIFT, GIZMO, GADGET, AREPO, ...
+    ("Athena", r"(id0/)?[^/]*\d\.vtk"),
+    ("RAMSES", r"output_(\d+)/info_\1\.txt"),
+    ("AMReX", r"[^/]*plt\d+"),
+    ("Enzo", r"([^/]*\d/)?[^/]*\d"),                   # next to its .hierarchy file
+]
+
+
+def _is_snapshot(path: str) -> bool:
+    """A file, or an AMReX snapshot folder (Castro, Nyx, ...)."""
+    return os.path.isfile(path) or os.path.isfile(os.path.join(path, "Header"))
+
+
+def _known_snapshots(input_dir: str) -> Dict[Tuple[str, str], List[str]]:
+    """The snapshots with a known name, as {(code, pattern that finds this series): [path, ...]}."""
+    names = []
+    for entry in sorted(os.listdir(input_dir)):
+        names.append(entry)
+        if re.search(r"\d$|^id0$", entry) and os.path.isdir(os.path.join(input_dir, entry)):
+            names += [f"{entry}/{n}" for n in sorted(os.listdir(os.path.join(input_dir, entry)))]
+    series: Dict[Tuple[str, str], List[str]] = {}
+    for name in names:
+        path = os.path.join(input_dir, *name.split("/"))
+        code = next((c for c, regex in _KNOWN_NAMES if re.fullmatch(regex, name)
+                     and (c != "Enzo" or os.path.isfile(path + ".hierarchy"))
+                     and (os.path.isdir(path) == (c == "AMReX")) and _is_snapshot(path)), None)
+        if code:
+            # one series: the same name apart from the snapshot number at the end of each path part
+            pattern = "*" + os.path.splitext(name)[1] if code == "HDF5" else re.sub(
+                r"\d+(?=(\.\w+)?(/|$))", "[0-9]*", name)
+            series.setdefault((code, pattern), []).append(path)
+    return series
+
+
+def _no_snapshots_message(input_dir: str, patterns: Optional[List[str]]) -> str:
+    names = sorted(n + "/" * os.path.isdir(os.path.join(input_dir, n)) for n in os.listdir(input_dir))
+    listing = ", ".join(names[:10]) + (f", ... ({len(names)} in total)" if len(names) > 10 else "")
+    looked = f"that match {', '.join(patterns)}" if patterns else "with a name AstroCanvas knows"
+    return (f"No snapshots {looked} in {input_dir}. The folder holds: {listing or 'nothing'}. "
+            'Set the file names in pipeline.json, for example "input": {"dir": "Data", "pattern": "snapshot_*"} '
+            '(one folder per snapshot: "DD????/DD????").')
+
+
 def collect_snapshot_files(input_dir: str, patterns: Optional[Union[str, List[str]]] = None) -> List[str]:
     """
-    Snapshot files in a directory that match the glob ``patterns`` (default: *.athdf, *.hdf5,
-    *.h5), sorted by their trailing integer (if present) or by file name otherwise. A pattern with
-    a "/" looks in subfolders, for codes that write one folder per snapshot (Enzo: "DD????/DD????").
+    Snapshots in a directory that match the glob ``patterns``, sorted by their trailing integer (if
+    present) or by file name otherwise. A pattern with a "/" looks in subfolders, for codes that write
+    one folder per snapshot (Enzo: "DD????/DD????").
+
+    Without ``patterns``, the usual names of Athena++, SWIFT, GIZMO, GADGET (.athdf, .hdf5, .h5), FLASH,
+    Enzo, RAMSES, AMReX and Athena (.vtk) are found. More than one series in the folder (FLASH plot
+    files next to checkpoints) is a ConfigError, because their numbers do not belong together.
     """
     import fnmatch
     import glob
     if not os.path.isdir(input_dir):
         raise FileNotFoundError(f"Snapshot directory does not exist: {input_dir}")
-    patterns = ["*.athdf", "*.hdf5", "*.h5"] if patterns is None else patterns
-    patterns = [patterns] if isinstance(patterns, str) else patterns
-    names = sorted(n for n in os.listdir(input_dir) if os.path.isfile(os.path.join(input_dir, n)))
-    found = [os.path.join(input_dir, n) for n in names if any(fnmatch.fnmatch(n, p) for p in patterns)]
-    for p in patterns:
-        if "/" in p:
-            found += [f for f in glob.glob(os.path.join(glob.escape(input_dir), p)) if os.path.isfile(f) and f not in found]
+    if patterns is None:
+        series = _known_snapshots(input_dir)
+        if len(series) > 1:
+            kinds = "; ".join(f'{len(files)} {code} ("{pattern}")' for (code, pattern), files in series.items())
+            raise ConfigError(f"{input_dir} holds more than one series of snapshots: {kinds}. "
+                              'Choose one with "pattern" under snapshot.input in pipeline.json.')
+        found = [f for files in series.values() for f in files]
+    else:
+        patterns = [patterns] if isinstance(patterns, str) else patterns
+        names = sorted(n for n in os.listdir(input_dir) if _is_snapshot(os.path.join(input_dir, n)))
+        found = [os.path.join(input_dir, n) for n in names if any(fnmatch.fnmatch(n, p) for p in patterns)]
+        for p in patterns:
+            if "/" in p:
+                found += [f for f in glob.glob(os.path.join(glob.escape(input_dir), p)) if _is_snapshot(f) and f not in found]
+    if not found:
+        raise FileNotFoundError(_no_snapshots_message(input_dir, patterns))
     found.sort(key=lambda path: _snapshot_sort_key(os.path.basename(path)))
-    if found:
-        logger.info(f"Discovered {len(found)} snapshot files in '{input_dir}':")
-        logger.info(f"  from {found[0]} to {found[-1]}")
+    logger.info(f"Discovered {len(found)} snapshots in '{input_dir}':")
+    logger.info(f"  from {found[0]} to {found[-1]}")
     return found
 
 
@@ -139,8 +197,6 @@ def resolve_slot(
                  (falls back to plain positional slots, no gap detection).
     """
     snapshot_files = collect_snapshot_files(input_dir, patterns=patterns)
-    if not snapshot_files:
-        raise ValueError(f"No supported snapshot files found in: {input_dir}")
 
     slot_info = _build_snapshot_slots(snapshot_files)
     if not slot_info["numbered"]:

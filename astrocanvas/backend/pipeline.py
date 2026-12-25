@@ -160,8 +160,6 @@ def write_frame(cfg: dict, context: dict, frame: Frame, frame_num: int, interpol
 def _first_snapshot(cfg):
     inp = cfg["snapshot"]["input"]
     files = collect_snapshot_files(inp["dir"], patterns=inp["pattern"])
-    if not files:
-        raise FileNotFoundError(f"No snapshots in {inp['dir']} (pattern {inp['pattern']}).")
     start = cfg["snapshot"]["frames"]["start"] or 0
     return files[min(start, len(files) - 1)]
 
@@ -240,7 +238,7 @@ def run(config: Union[str, dict], **overrides) -> dict:
             context["auto_thresholds"] = dict(prev["context"]["auto_thresholds"])
         # Prepare resume state for tracked field_lines objects from their last written HDF5 frame
         snap_files = collect_snapshot_files(snap["input"]["dir"], patterns=snap["input"]["pattern"])
-        slots = _build_snapshot_slots(snap_files) if snap_files else {"slots": []}
+        slots = _build_snapshot_slots(snap_files)
         snap_map = {f_idx: path for f_idx, (_, path) in enumerate(slots["slots"]) if path}
         resume_lines = {}
         for i, obj in enumerate(cfg["export"]["objects"]):
