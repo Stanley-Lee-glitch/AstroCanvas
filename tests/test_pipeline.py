@@ -317,10 +317,10 @@ double_grid.options = {}
                             {"op": "deposit", "grid": "g", "field": "frac"},
                             {"op": "double_grid"},
                             {"op": "isosurface", "grid": "g", "field": "density", "threshold": 0.5,
-                             "attributes": {"twice": "twice", "frac_in": {"field": "frac", "inward": 1.0}}}],
+                             "attributes": {"twice": "twice", "frac_in": {"field": "frac", "inward": 1.0}}},
+                            {"op": "filter_particles", "as": "hot", "where": "hot", "origin": "context:middle"}],
                objects=[{"type": "surface", "name": "Surf"},
-                        {"type": "particles", "name": "Hot", "where": "hot", "origin": "context:middle",
-                         "fields": ["frac", "inner"]}],
+                        {"type": "particles", "name": "Hot", "particles": "hot", "fields": ["frac", "inner"]}],
                plugins=[str(plugin)])
     assert pipeline.check(cfg) == []
     r = pipeline.run(cfg)
@@ -595,12 +595,49 @@ def test_bands_isosurface_volume_particles_check_validations(tmp_path):
                         objects=[{"type": "volume", "grid": "g", "fields": ["temperature"]}])
     assert any("temperature" in p and "available" in p for p in pipeline.check(bad_grid_vol))
 
-    # ParticlesObject: missing fields / where
-    bad_par_obj = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["frac"]},
-                       objects=[{"type": "particles", "fields": ["frac", "temp"], "where": "hot"}])
-    probs = pipeline.check(bad_par_obj)
-    assert any("temp" in p and "loading.fields" in p for p in probs)
+    # filter_particles & ParticlesObject: missing fields / where / particle set
+    bad_filter = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["frac"]},
+                      calculation=[{"op": "filter_particles", "as": "hot", "where": "hot"}],
+                      objects=[{"type": "particles", "particles": "missing"}])
+    probs = pipeline.check(bad_filter)
     assert any("hot" in p and "loading.fields" in p for p in probs)
+    assert any("missing" in p and "filter_particles" in p for p in probs)
+
+    # Bad thresholds rejected by check()
+    for bad in ("p200", "banana"):
+        bad_iso = _cfg(tmp_path, loading={"type": "volume", "layout": "levels"},
+                       calculation=[{"op": "isosurface", "field": "density", "threshold": bad}],
+                       objects=[{"type": "surface"}])
+        assert any("threshold" in p for p in pipeline.check(bad_iso))
+
+
+def test_isosurface_quantile_threshold(tmp_path, snapshots):
+    snapshots("amr", numbers=(0, 1))
+    cfg = _cfg(tmp_path, loading={"type": "volume", "layout": "levels"},
+               calculation=[{"op": "isosurface", "field": "density", "threshold": "p90", "as": "q_shell"}],
+               objects=[{"type": "surface", "surface": "q_shell"}])
+    assert pipeline.check(cfg) == []
+    r = pipeline.run(cfg)
+    t0 = r["exports"][0]["facts"]["Obj"]["threshold"]
+    t1 = r["exports"][1]["facts"]["Obj"]["threshold"]
+    assert t0 > 0 and t0 == t1
+
+
+def test_bands_auto_levels(tmp_path, snapshots):
+    snapshots("sph", numbers=(0, 1))
+    cfg = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["frac"]},
+               calculation=[{"op": "deposit", "grid": "g", "field": "frac", "res": 12},
+                            {"op": "bands", "grid": "g", "bands": [{"field": "frac", "mode": "contour"}]}],
+               objects=[{"type": "volume", "grid": "g"}])
+    cfg["export"]["blender"] = {"enabled": False}
+    cfg["export"]["viewer"] = {"enabled": True, "dir": str(tmp_path / "Viewer")}
+    assert pipeline.check(cfg) == []
+    r = pipeline.run(cfg)
+    m0 = json.load(open(r["exports"][0]["files"][0] + ".json"))
+    m1 = json.load(open(r["exports"][1]["files"][0] + ".json"))
+    l0, l1 = m0["extra"]["layers"][0], m1["extra"]["layers"][0]
+    assert l0["level"] > 0 and l0["width"] > 0
+    assert l0["level"] == l1["level"] and l0["width"] == l1["width"]
 
 
 def test_isosurface_auto_threshold(tmp_path, snapshots):

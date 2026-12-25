@@ -3,6 +3,7 @@ The calculation steps pipeline.json names under "calculation": [{"op": ...}] (se
 
     flow_coordinates   where each particle was at two reference snapshots (for textures that move with the matter)
     deposit       particle field(s) -> fields of a named grid (data.grids[grid])
+    filter_particles   a selection of the particles -> data.particle_sets[as]
     ridges        <f>_ridge (f / height of the nearest ridge) and optionally <f>_ridge_surface
     bands         glass-shell band fields of a grid
     isosurface    a triangle mesh where a grid field == threshold -> data.surfaces[as]
@@ -187,7 +188,7 @@ def deposit(data, options, context):
     return data
 
 
-_BUILTIN_OPS = {"flow_coordinates", "deposit", "ridges", "bands", "isosurface", "field_lines"}
+_BUILTIN_OPS = {"flow_coordinates", "deposit", "filter_particles", "ridges", "bands", "isosurface", "field_lines"}
 _PARTICLE_BUILTIN_FIELDS = {"density", "masses", "densities", "smoothing_lengths"}
 
 
@@ -229,6 +230,66 @@ deposit.options = {
 }
 deposit.validate = _deposit_validate
 register("op", "deposit")(deposit)
+
+
+# ==================================================================
+# filter_particles
+# ==================================================================
+
+def filter_particles(data, options, context):
+    """
+    Filter, shift, crop, and project SPH particles into a named particle set
+    ``data.particle_sets[as]`` so export objects only write what calculation prepared.
+    """
+    from ..load.particle_data import SPHParticleData
+    from .field_ops import crop_particles
+    if not is_particles(data):
+        raise ValueError("filter_particles needs the particles loader.")
+    p = data
+    if options["where"]:
+        p = p.filter(np.asarray(p.fields[options["where"]], dtype=bool))
+    if options["origin"] is not None:
+        c = np.asarray(from_context(options["origin"], context), dtype=np.float64)
+        p = SPHParticleData(coordinates=np.asarray(p.coordinates) - c, smoothing_lengths=p.smoothing_lengths,
+                            masses=p.masses, densities=p.densities, fields=p.fields, time=p.time, units=p.units,
+                            left_edge=np.asarray(p.left_edge) - c, right_edge=np.asarray(p.right_edge) - c,
+                            kernel_gamma=p.kernel_gamma)
+    p = crop_particles(p, box_from_context(options["box"], context), options["kernel_scale"])
+    sets = getattr(data, "particle_sets", None)
+    if sets is None:
+        sets = data.particle_sets = {}
+    sets[options["as"]] = p
+    return data
+
+
+def _filter_particles_validate(o, cfg):
+    if cfg["loading"].get("type") != "particles":
+        return []
+    if cfg["loading"].get("derived"):
+        return []
+    for step in cfg.get("calculation") or []:
+        op_name = step.get("op")
+        if op_name == "filter_particles" and step.get("as", "particles") == o["as"]:
+            break
+        if op_name not in _BUILTIN_OPS:
+            return []
+    loaded = _as_list(cfg["loading"].get("fields") or []) if cfg["loading"].get("fields") else []
+    available = _PARTICLE_BUILTIN_FIELDS | set(loaded)
+    problems = []
+    if o["where"] and o["where"] not in available:
+        problems.append(f"where names {o['where']!r} which is not in loading.fields; loaded: {loaded}. Add it to loading.fields.")
+    return problems
+
+
+filter_particles.options = {
+    "as": "particles",       # name of the particle set (read by export particles "particles": ...)
+    "where": None,           # only particles where this (boolean) particle field is true
+    "origin": None,          # subtract this point from positions ([x, y, z] or "context:key")
+    "box": None,             # {"center": [x, y, z] or "context:key", "size": L}
+    "kernel_scale": 1.0,     # widen every kernel when cropping to box
+}
+filter_particles.validate = _filter_particles_validate
+register("op", "filter_particles")(filter_particles)
 
 
 # ==================================================================
@@ -302,15 +363,66 @@ ridges.validate = _ridges_validate
 register("op", "ridges")(ridges)
 
 
+def _parse_quantile(value):
+    """Parse a quantile string like 'p95' or 'p99.5' into a float percentile in (0, 100], or None."""
+    if isinstance(value, str) and len(value) > 1 and value[0] in ("p", "P"):
+        try:
+            q = float(value[1:])
+        except ValueError:
+            return None
+        if 0.0 < q <= 100.0:
+            return q
+    return None
+
+
+def _validate_threshold(value, name="threshold"):
+    """Return an error string if value is not None, 'auto', a number, or a valid 'p<N>' quantile."""
+    if value is None or value == "auto" or isinstance(value, (int, float)) and not isinstance(value, bool):
+        return None
+    if _parse_quantile(value) is not None:
+        return None
+    return f"{name} {value!r} must be a number, \"auto\", or a percentile like \"p95\" (0 < p <= 100)."
+
+
+def _auto_band_width(arr):
+    """Derive a glass-band shell width from the data's range (~4% of [p1, p99])."""
+    v = np.asarray(arr, dtype=np.float64).ravel()
+    v = v[np.isfinite(v)]
+    if v.size == 0:
+        return 0.03
+    pos = v[v > 0]
+    sample = pos if pos.size > 0 else v
+    lo, hi = float(np.percentile(sample, 1.0)), float(np.percentile(sample, 99.0))
+    span = hi - lo if hi > lo else float(sample.max() - sample.min())
+    w = 0.04 * (span if span > 0 else 1.0)
+    return float(f"{w:.3g}")
+
+
+def _resolve_band_level(arr, mode, level):
+    """Resolve a glass-band level: explicit float, 'p<N>' quantile, or 'auto'/None."""
+    if level is not None and level != "auto":
+        q = _parse_quantile(level)
+        if q is None:
+            return float(level)
+    else:
+        if mode == "ridge":
+            return 0.9
+        q = 95.0
+    v = np.asarray(arr, dtype=np.float64).ravel()
+    v = v[np.isfinite(v)]
+    if v.size == 0:
+        return 0.5
+    pos = v[v > 0]
+    val = float(np.percentile(pos if pos.size > 0 else v, q))
+    return float(f"{val:.3g}")
+
+
 def bands(data, options, context):
     """
     Glass-shell band fields of a grid: each band lights one thin shell of one field
     ("contour": where the field == level; "ridge": where f_ridge from a "ridges" step ==
-    level, i.e. at that fraction of the nearest ridge's height). The grid ``as`` (default:
-    the same grid, whose fields are replaced) then holds one field per band, and remembers
-    the band list, which the volume object writes into the sidecar for Blender.
-    With ``both_modes`` it also keeps the other form of each field, so the viewer can switch a
-    shell between contour and ridge; the shell starts in its own ``mode``.
+    level, i.e. at that fraction of the nearest ridge's height). ``level`` and ``width``
+    may be omitted or set to "auto" (or a quantile like "p95") for automatic defaults.
     """
     import copy
     from scipy.ndimage import gaussian_filter
@@ -333,7 +445,23 @@ def bands(data, options, context):
             arrays[name] = a.astype(np.float32)
         else:
             raise ValueError(f"bands: mode {b.get('mode')!r}; use \"contour\" or \"ridge\".")
-    layers = [dict(b, grid=band_grid_name(b)) for b in options["bands"]]
+    grid_key = options["as"] or options["grid"]
+    cache = context.setdefault("auto_bands", {}) if context is not None else {}
+    cached = cache.get(grid_key)
+    layers = []
+    for idx, b in enumerate(options["bands"]):
+        mode = b.get("mode", "contour")
+        gname = band_grid_name(b)
+        if cached is not None and idx < len(cached):
+            level, width = cached[idx]
+        else:
+            level = _resolve_band_level(arrays[gname], mode, b.get("level"))
+            width = b.get("width")
+            if width is None or width == "auto":
+                width = _auto_band_width(arrays[gname])
+        layers.append(dict(b, grid=gname, level=float(level), width=float(width)))
+    if cached is None:
+        cache[grid_key] = [(l["level"], l["width"]) for l in layers]
     if options["both_modes"]:
         for layer in layers:
             other = _other_form(g, layer, arrays, options["smooth"])
@@ -427,6 +555,12 @@ def _bands_validate(o, cfg):
             problems.append(f"band field {f!r} is not on grid {grid!r}; deposited: {sorted(deposited)}.")
         elif mode == "ridge" and f not in ridged:
             problems.append(f"\"ridge\" band of {f!r} on grid {grid!r} needs an earlier \"ridges\" step covering {f!r}.")
+        err = _validate_threshold(b.get("level"), "band level")
+        if err:
+            problems.append(err)
+        w = b.get("width")
+        if w is not None and w != "auto" and not (isinstance(w, (int, float)) and not isinstance(w, bool) and w > 0):
+            problems.append(f"band width {w!r} must be a positive number or \"auto\".")
     return problems
 
 
@@ -487,13 +621,15 @@ def isosurface(data, options, context):
     from .surface import drop_faces_inside, merge_surfaces
     src = grid_or_data(data, options["grid"], "isosurface")
     field, threshold = options["field"], options["threshold"]
-    if threshold is None:
+    q_thresh = _parse_quantile(threshold)
+    if threshold is None or threshold == "auto" or q_thresh is not None:
+        pct = q_thresh if q_thresh is not None else options["percentile"]
         cache = context.setdefault("auto_thresholds", {}) if context is not None else {}
-        key = f"{options['as']}:{options['grid'] or ''}:{field}"
+        key = f"{options['as']}:{options['grid'] or ''}:{field}:p{pct:g}"
         if key in cache:
             threshold = cache[key]
         else:
-            threshold = _auto_threshold(src, field, options["percentile"])
+            threshold = _auto_threshold(src, field, pct)
             if threshold is None:
                 logger.warning(f"  isosurface: no finite values for {field!r}; skipping")
                 if getattr(data, "surfaces", None) is None:
@@ -501,7 +637,7 @@ def isosurface(data, options, context):
                 data.surfaces[options["as"]] = None
                 return data
             cache[key] = threshold
-            logger.info(f"  isosurface: automatic threshold for {field!r} (p{options['percentile']:g}) = {threshold:.6g}")
+            logger.info(f"  isosurface: automatic threshold for {field!r} (p{pct:g}) = {threshold:.6g}")
     if hasattr(src, "levels"):
         if options["attributes"]:
             raise ValueError("isosurface: \"attributes\" need a uniform grid (a \"deposit\" grid).")
@@ -539,6 +675,9 @@ def _isosurface_validate(o, cfg):
             problems.append(f"percentile must be between 0 and 100, not {pct!r}")
     grid = o["grid"]
     field = o["field"]
+    err = _validate_threshold(o.get("threshold"), "threshold")
+    if err:
+        problems.append(err)
     attrs = o["attributes"] or {}
     stop = lambda s: (s.get("op") == "isosurface" and s.get("grid") == grid
                       and s.get("field", "density") == field and s.get("as", "surface") == o["as"])

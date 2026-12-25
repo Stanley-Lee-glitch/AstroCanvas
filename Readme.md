@@ -199,6 +199,17 @@ Built-in steps:
 | `blur` | `0` | Gaussian blur, in cells |
 | `scale` | `1` | multiply the values (number or `"context:key"`, e.g. a unit factor) |
 
+**`filter_particles`**: a named set of particles for a `particles` export object. The loaded particles
+stay as they are, with all their fields, so later steps still see every particle.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `as` | `"particles"` | name of the set; the export object picks it with `"particles"` |
+| `where` | all | only particles where this boolean field is true |
+| `origin` | none | subtract this point from positions (`[x, y, z]` or `"context:key"`) |
+| `box` | all | region `{"center": [x, y, z] or "context:key", "size": L}`: only particles whose whole kernel is inside; positions are then measured from its centre |
+| `kernel_scale` | `1.0` | widen every kernel |
+
 **`ridges`**: ridge detection on grid fields, shared by `bands` and `isosurface`. For each field `f` it adds
 `f_ridge` (f / the height of the nearest ridge, so 0.9 = 90 % of the local peak) and, with
 `surface`, `f_ridge_surface`, whose isosurface at 0 is the ridge surface.
@@ -218,7 +229,7 @@ Built-in steps:
 |---|---|---|
 | `grid` | `"grid"` | a grid made by `deposit` |
 | `as` | same grid | name of the band grid (by default the grid's fields are replaced by the band fields) |
-| `bands` | `[]` | `[{"field", "mode", "level", "width"}]`; `mode` `"contour"`: shell where field = `level`; `"ridge"`: shell where `field_ridge` (from a `ridges` step) = `level`; `width`: shell thickness |
+| `bands` | `[]` | `[{"field", "mode", "level", "width"}]`; `mode` `"contour"`: shell where field = `level`; `"ridge"`: shell where `field_ridge` (from a `ridges` step) = `level`; `width`: shell thickness. `level` can be a number, a percentile of the positive values such as `"p90"`, or `"auto"` / left out (`"p95"`; `0.9` for a ridge). `width` can be a number, or `"auto"` / left out (4 % of the range between the 1st and 99th percentile). Automatic values come from the first snapshot and stay fixed for the whole sequence, so set the level by hand for a field that is still zero there |
 | `smooth` | `0.8` | contour bands: Gaussian smoothing (cells) first |
 | `both_modes` | `false` | keep each field both as contour and as ridge (ridge needs a `ridges` step for that field), so the web page can switch each shell; a shell starts in its own `mode`. The other form starts at half of the field's maximum (contour) or at `0.9` (ridge). Makes the output and the page's data up to twice as big; the page downloads a form only when it is chosen |
 
@@ -233,8 +244,8 @@ meshed and the faces a finer level covers are dropped.
 |---|---|---|
 | `grid` | the loaded grids | a grid made by `deposit` |
 | `field` | `"density"` | field of the surface |
-| `threshold` | `None` | surface value, in the field's own units. When omitted, chosen automatically from `percentile` on the first snapshot and fixed for the whole sequence; override with a physical value. A ridge surface is `"field": "f_ridge_surface", "threshold": 0` after a `ridges` step with `surface: true` |
-| `percentile` | `95.0` | percentile of positive field values used when `threshold` is `None` |
+| `threshold` | `None` | surface value, in the field's own units, or a percentile of the positive values such as `"p90"`. When omitted or `"auto"`, chosen from `percentile`. Automatic values come from the first snapshot and are fixed for the whole sequence; override with a physical value. A ridge surface is `"field": "f_ridge_surface", "threshold": 0` after a `ridges` step with `surface: true` |
+| `percentile` | `95.0` | percentile of positive field values used when `threshold` is `None` or `"auto"` |
 | `attributes` | `{}` | uniform grid: per-vertex values from grid fields, `{name: field}` or `{name: {"field": f, "inward": cells}}` |
 | `as` | `"surface"` | name of the mesh, for a `surface` export object |
 
@@ -323,10 +334,8 @@ never compute new arrays. With particle data, a volume takes a `grid` from a `de
 | | `core_field` | first field | `split: "levels"`: field whose peak is stored as the core (for the tracking camera) |
 | | `emission_bands` | automatic | optional. Every volume sidecar stores `extra.distribution` of the written field (min, max, percentiles, a 64-bin histogram), and Blender and the web viewer pick shader band levels from it: 10 levels evenly over 10–90% of [lowest 1st percentile, highest max] of the whole sequence, width 0.12 × the level spacing, turbo colours over levels ± 0.3, amplitude `0.003 × 10^(0.55 × (level − lowest level))`. Give any of `levels`, `count`, `width`, `cmap`, `cmap_range`, `amplitude {base, slope}` here to fix it for both; `blender.json` can still override each key. The result, with the finished band list (`bands`: level, width, amplitude, colour, which Blender only draws), is written to `sequence.json` under `emission_bands.<object>` |
 | `surface` → mesh `.h5` | `surface` | the only `isosurface` result | which `isosurface` step's mesh (its `as`). Meshes are not interpolated over missing snapshots |
-| `particles` → points `.h5` | `fields` | all loaded | values stored on each point |
-| | `where` | all | only particles where this boolean field is true |
-| | `origin` | none | subtract this point from positions (`[x, y, z]` or `"context:key"`) |
-| | `box`, `kernel_scale` | all, `1.0` | only particles whose kernel reaches this region |
+| `particles` → points `.h5` | `particles` | the loaded particles | which `filter_particles` set (its `as`) |
+| | `fields` | all loaded | values stored on each point |
 | `lines` → lines `.h5` | `lines` | the only `field_lines` result | which `field_lines` step's lines (its `as`). One group, `unified`: points (units of its R about its centre), offsets, \|B\|, line ids and scales; `sequence.json` facts give the line count and, for tracked lines, how many were carried over from the previous snapshot, survived and jumped |
 
 ```bash

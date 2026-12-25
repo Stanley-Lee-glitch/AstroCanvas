@@ -377,7 +377,7 @@ def main():
     check(len(here) == len(there) > 0 and gap < 1e-3, f"rocky fragments keep their shape as they move (largest change {gap:.1e})")
 
     # --- AMR level bands: draws the finished band list from the backend
-    from astrocanvas.backend.export.bands import band_list
+    from astrocanvas.backend.calculate.bands import band_list
     bands = band_list([0.3, 0.5, 0.7], 0.05, {"base": 0.003, "slope": 0.55}, "turbo", [0.0, 1.0])
     build = material.amr_level_band_material(bands, fade=(0.8, 1.0))
     lvl = shell_volume(None, name="level")

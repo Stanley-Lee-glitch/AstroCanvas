@@ -167,10 +167,26 @@ def _first_snapshot(cfg):
 
 
 def _needs_auto_threshold(step: dict, context: dict) -> bool:
-    if step.get("op") != "isosurface" or step.get("threshold") is not None:
-        return False
-    key = f"{step.get('as', 'surface')}:{step.get('grid') or ''}:{step.get('field', 'density')}"
-    return key not in (context.get("auto_thresholds") or {})
+    op = step.get("op")
+    if op == "isosurface":
+        t = step.get("threshold")
+        if t is not None and t != "auto" and not (isinstance(t, str) and len(t) > 1 and t[0] in ("p", "P")):
+            return False
+        pct = float(t[1:]) if isinstance(t, str) and t != "auto" else float(step.get("percentile", 95.0))
+        key = f"{step.get('as', 'surface')}:{step.get('grid') or ''}:{step.get('field', 'density')}:p{pct:g}"
+        return key not in (context.get("auto_thresholds") or {})
+    if op == "bands":
+        grid = step.get("as") or step.get("grid", "grid")
+        if grid in (context.get("auto_bands") or {}):
+            return False
+        return any(
+            b.get("level") in (None, "auto")
+            or (isinstance(b.get("level"), str) and len(b["level"]) > 1 and b["level"][0] in ("p", "P"))
+            or b.get("width") in (None, "auto")
+            for b in (step.get("bands") or [])
+            if isinstance(b, dict)
+        )
+    return False
 
 
 def run_once_steps(cfg: dict, context: dict) -> None:

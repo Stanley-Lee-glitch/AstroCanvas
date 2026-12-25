@@ -92,6 +92,7 @@ and write it).
 | loader `volume` | `load_volume_snapshot` | `yt.load` then `volume_data.load_volume` ([Volume data](Volume_Data.md)) |
 | loader `particles` | `load_particle_snapshot` | `yt.load` then `particle_data.load_particles`, through yt's standard particle fields, so any yt SPH frontend works ([Particle data](Particle_Data.md)) |
 | op `deposit` | `deposit` | `crop_particles` + `sph_to_grid` onto `data.grids[grid]` |
+| op `filter_particles` | `filter_particles` | mask, shift and `crop_particles`; stored in `data.particle_sets[as]` |
 | op `ridges` | `ridges` | `field_ops.ridge_relative_field`; with `surface`, `detect_ridges` + `poisson_chi` |
 | op `bands` | `bands` | band fields; stores the band list on the grid |
 | op `flow_coordinates` | `flow_coordinates` | `flow_references` picks the two snapshots; `_sorted_positions` reads them (the last three are kept) and matches particles by id |

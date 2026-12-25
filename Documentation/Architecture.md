@@ -45,8 +45,9 @@ astrocanvas/backend/
 │   ├── particle_data.py SPHParticleData, load_particles
 │   └── athena_ghosts.py reads Athena++ files that hold ghost cells
 ├── calculate/         arrays from the data
-│   ├── steps.py         the calculation steps pipeline.json names: deposit, ridges, bands, isosurface, field_lines
+│   ├── steps.py         the calculation steps pipeline.json names: deposit, filter_particles, ridges, bands, isosurface, field_lines
 │   ├── sph_to_grid.py   particles -> grid
+│   ├── bands.py         automatic density bands and their colours
 │   ├── field_ops.py     ridges, bands, isosurface, densest point, particle crop
 │   ├── surface.py       SurfaceData (a triangle mesh), joining the meshes of AMR levels
 │   ├── field_lines.py   LevelField (AMR level grids), seeding, tracing and tracking over all scales
@@ -58,7 +59,7 @@ astrocanvas/backend/
 │   ├── objects.py       the export objects pipeline.json names: volume, surface, particles, lines
 │   ├── vdb.py           write_volume, write_vdb and the .vdb.json sidecar
 │   ├── manifest.py      sequence.json: write, read, software versions
-│   ├── bands.py         the density bands Blender and the web page draw
+│   ├── bands.py         reads the density bands of an export (the rule for them is in calculate/bands.py)
 │   ├── h5.py            save, load (meshes and particles)
 │   └── lines.py         field lines .h5 per frame: write_lines, read_lines (Blender, viewer)
 └── plugin/            example plugins tied to one code or material, named in "plugins"

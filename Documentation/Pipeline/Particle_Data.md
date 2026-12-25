@@ -50,10 +50,11 @@ A wrong `ptype` stops the run at the first snapshot and lists the particle types
 | Step or object | Options | Makes or writes |
 |---|---|---|
 | `deposit` step | `grid`, `field`, `res` (cells per side, the same every frame so missing frames can be interpolated), `intensive` (kernel-weighted average, `true`, or per-volume deposit), `kernel_scale` (widen every kernel), `box` | the named grid |
+| `filter_particles` step | `as`, `where`, `origin`, `box` | a named set of particles |
 | `isosurface` step | `grid`, `field`, `threshold` | a mesh |
 | `volume` object | `grid`, `fields`, `log` | the grid as VDB |
 | `surface` object | `surface` | the mesh as `.h5`; not interpolated |
-| `particles` object | `fields`, `where`, `box` | positions in world units and `fields`; not interpolated |
+| `particles` object | `particles`, `fields` | positions in world units and `fields`; not interpolated |
 
 **Region.** `box: {"center": [x, y, z], "size": L}` (code units) deposits or keeps only the particles in
 that cube, so a small disc in a big box gets the whole grid. `"center": "context:key"` takes the centre
