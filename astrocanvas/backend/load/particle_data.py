@@ -37,6 +37,19 @@ def kernel_gamma_of(ds):
     return _KERNEL_GAMMA.get(getattr(ds, "dataset_type", None), 1.0)
 
 
+def period_of(ds):
+    """
+    Length of the periodic box along x, y, z in code units, 0 along an axis that does not wrap; None if
+    none does. SWIFT writes in its files whether the box is periodic. For the other codes yt says "periodic"
+    even for an isolated galaxy, so theirs only counts in a cosmological run.
+    """
+    if getattr(ds, "dataset_type", None) != "swift" and not getattr(ds, "cosmological_simulation", False):
+        return None
+    if getattr(ds, "_domain_override", False) or not any(ds.periodicity):
+        return None
+    return np.where(ds.periodicity, ds.domain_width.to_value("code_length"), 0.0)
+
+
 def resolve_ptype(ds, ptype):
     """`ptype`, with "gas" meaning the dataset's SPH particle type (PartType0, io, ...)."""
     if ptype == "gas":
@@ -98,6 +111,7 @@ class SPHParticleData:
     left_edge: np.ndarray = None
     right_edge: np.ndarray = None
     kernel_gamma: float = SWIFT_KERNEL_GAMMA    # kernel radius / smoothing length (see kernel_gamma_of)
+    period: np.ndarray = None        # (3,) periodic box length per axis, 0 = does not wrap (see period_of)
 
     @property
     def N(self) -> int:
@@ -144,7 +158,8 @@ class SPHParticleData:
             units=self.units,
             left_edge=self.left_edge,
             right_edge=self.right_edge,
-            kernel_gamma=self.kernel_gamma
+            kernel_gamma=self.kernel_gamma,
+            period=self.period
         )
     
     
@@ -288,5 +303,7 @@ def load_particles(ds,
         units=unit_dict,
         left_edge=left_edge,
         right_edge=right_edge,
-        kernel_gamma=kernel_gamma_of(ds)
+        kernel_gamma=kernel_gamma_of(ds),
+        # a region holds only its own particles, not the ones across the edge
+        period=period_of(ds) if region is None else None
     )
