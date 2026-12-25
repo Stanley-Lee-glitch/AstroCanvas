@@ -151,6 +151,41 @@ def test_parallel_scatter_matches_serial_and_conserves_mass(periodic):
         assert got.sum() * cell_vol == pytest.approx(ref.sum() * cell_vol, rel=1e-5)
 
 
+@pytest.mark.parametrize("size", [(1.0, 1.0, 1.0), (2.0, 1.0, 1.0)])
+def test_periodic_box_keeps_the_mass_of_edge_particles(size):
+    """A uniform gas that fills a periodic box: same density at the edges as inside, and no mass lost."""
+    n = 10
+    left, size = np.array([3.0, -1.0, 0.0]), np.array(size)
+    axes = [np.arange(round(n * s)) / n for s in size]        # the first layer sits exactly on the edge
+    coords = left + np.stack(np.meshgrid(*axes, indexing="ij"), -1).reshape(-1, 3)
+    N = len(coords)
+    p = SPHParticleData(coordinates=coords, smoothing_lengths=np.full(N, 0.15), masses=np.full(N, 1e-3),
+                        densities=np.ones(N), fields=SPHFields({"temperature": np.full(N, 100.0)}), time=0.0,
+                        left_edge=left, right_edge=left + size, period=size)
+    res = 40
+    grid = sph_to_grid(p, fields=["density", "temperature"], res=res, center=False)
+    ny = round(res / size[0])                                 # cells beside a short side stay empty
+    d, t = grid.fields["density"], grid.fields["temperature"]
+    np.testing.assert_allclose(d[:, :ny, :ny], 1.0, rtol=0.03)
+    np.testing.assert_allclose(t[:, :ny, :ny], 100.0, rtol=1e-3)
+    assert not d[:, ny:].any() and not d[:, :, ny:].any()
+    assert d.sum() * (size[0] / res) ** 3 == pytest.approx(p.masses.sum(), rel=0.005)
+    p.period = None
+    assert sph_to_grid(p, fields=["density"], res=res).fields["density"].sum() < 0.95 * d.sum()
+
+
+def test_period_of_trusts_only_swift_and_cosmological_runs():
+    from types import SimpleNamespace
+    from astrocanvas.backend.load.particle_data import period_of
+    width = SimpleNamespace(to_value=lambda unit: np.array([1.0, 2.0, 3.0]))
+    ds = lambda kind, periodic=(True,) * 3, cosmo=0: SimpleNamespace(
+        dataset_type=kind, periodicity=periodic, cosmological_simulation=cosmo, domain_width=width)
+    np.testing.assert_array_equal(period_of(ds("swift")), [1, 2, 3])
+    assert period_of(ds("swift", (False,) * 3)) is None
+    assert period_of(ds("gadget_hdf5")) is None               # yt calls every GADGET run periodic
+    np.testing.assert_array_equal(period_of(ds("gadget_hdf5", cosmo=1)), [1, 2, 3])
+
+
 def test_builtin_colormaps_match_matplotlib():
     import importlib.util, os
     path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "astrocanvas", "backend", "calculate", "colormaps.py")

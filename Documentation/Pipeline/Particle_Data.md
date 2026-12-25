@@ -196,6 +196,8 @@ If you want to deposit SPH particle data onto a uniform grid to use the volume p
 
 `density` is always the SPH mass density, sum(m W), in the dataset's mass / length³ units. The grid is a cube of side equal to the longest side of the domain, starting at the domain's left edge, so voxels are cubes and kernels stay round (each kernel ends at `kernel_gamma` x its smoothing length); a non-cubic domain gets empty space on its short sides.
 
+In a periodic box, the part of a kernel that crosses an edge is deposited at the opposite edge, so the grid holds all of the mass. `load_particles` stores the box length in `particles.period`: SWIFT files say whether the box is periodic; for other codes only cosmological runs count as periodic, because yt reports "periodic" for isolated galaxies too. Set `particles.period = None` to switch wrapping off, or to `[Lx, Ly, Lz]` (0 = does not wrap) to switch it on. A cropped `box`, or particles loaded from a `region`, do not wrap.
+
 ```python
 grid = sph_to_grid(particles, fields=["temperature"], res=256)
 ```

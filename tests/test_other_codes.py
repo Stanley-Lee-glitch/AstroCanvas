@@ -48,6 +48,7 @@ class _DS:
         self.particle_types = ("PartType0", "PartType4")
         self.domain_left_edge = _Arr([0, 0, 0])
         self.domain_right_edge = _Arr([1, 1, 1])
+        self.domain_width, self.periodicity = _Arr([1, 1, 1]), (True, True, True)
         self.length_unit = self.mass_unit = self.time_unit = _Arr(1.0)
         self.current_time = _Arr(0.0)
 

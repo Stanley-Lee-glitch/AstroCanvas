@@ -392,7 +392,8 @@ def crop_particles(p, box, kernel_scale=1.0, mask=None):
     Particles (optionally only those inside ``box`` = {"center": [x, y, z], "size": L},
     and only where ``mask`` is True), with smoothing lengths times ``kernel_scale``.
     Inside a box, positions are shifted so the box is centred on the origin and the
-    domain becomes the box; a particle is kept only if its whole kernel is inside.
+    domain becomes the box; a particle is kept only if its whole kernel is inside. The
+    box does not wrap, also when the domain is periodic.
     """
     h = np.asarray(p.smoothing_lengths) * kernel_scale
     if not box and mask is not None:
@@ -404,7 +405,7 @@ def crop_particles(p, box, kernel_scale=1.0, mask=None):
         return SPHParticleData(coordinates=p.coordinates, smoothing_lengths=h, masses=p.masses,
                                densities=p.densities, fields=p.fields, time=p.time, units=p.units,
                                left_edge=p.left_edge, right_edge=p.right_edge,
-                               kernel_gamma=p.kernel_gamma)
+                               kernel_gamma=p.kernel_gamma, period=p.period)
     center = np.asarray(box.get("center", [0.0, 0.0, 0.0]), dtype=np.float64)
     half = float(box["size"]) / 2.0
     x = np.asarray(p.coordinates) - center

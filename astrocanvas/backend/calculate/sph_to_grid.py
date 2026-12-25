@@ -505,6 +505,8 @@ def sph_to_grid(
                 False -> field = sum f W (a per-volume deposit of an extensive field)
     Each kernel ends at particle_data.kernel_gamma * smoothing length (1.936 for SWIFT and
     AREPO, 1 for codes that store the full radius, such as GADGET and GIZMO).
+    In a periodic box (particle_data.period) the part of a kernel that crosses an edge is
+    deposited at the opposite edge, so the grid holds all of the mass.
     center    : place the grid centre at the origin instead of at the domain centre.
     """
     if isinstance(fields, str):
@@ -528,6 +530,9 @@ def sph_to_grid(
 
     # positions in [0, 1] of the cube that starts at the domain's left edge
     rel = (np.asarray(particle_data.coordinates, dtype=np.float64) - domain_left) / side
+    period = np.zeros(3) if particle_data.period is None else np.asarray(particle_data.period, dtype=np.float64) / side
+    wraps = period > 0
+    rel[:, wraps] %= period[wraps]
     x = np.ascontiguousarray(rel[:, 0])
     y = np.ascontiguousarray(rel[:, 1])
     z = np.ascontiguousarray(rel[:, 2])
@@ -538,6 +543,16 @@ def sph_to_grid(
     if outside:
         logger.warning(f"  {outside} particles lie outside the domain and are only partly deposited.")
 
+    # wrapping also fills the empty space beside a short periodic side with copies: clear it again
+    beside = [np.arange(res) + 0.5 > period[a] * res if wraps[a] else np.zeros(res, dtype=bool) for a in range(3)]
+
+    def deposit(weights):
+        grid = scatter(x, y, z, weights, h, res, *period)
+        grid[beside[0]] = 0
+        grid[:, beside[1]] = 0
+        grid[:, :, beside[2]] = 0
+        return grid
+
     m_particle = np.asarray(particle_data.masses, dtype=np.float32)
     # scatter works in unit-cube coordinates: divide by side^3 for physical volume
     inv_volume = np.float32(1.0 / side ** 3)
@@ -546,23 +561,23 @@ def sph_to_grid(
     den_mask = None
     if intensive and any(f != "density" for f in fields):
         rho = np.asarray(particle_data.densities, dtype=np.float32)
-        den = scatter(x, y, z, m_particle / rho, h, res)
+        den = deposit(m_particle / rho)
         den_mask = den > 0
 
     field_grids = {}
     for f in fields:
         if f == 'density':
-            attribute_grid = scatter(x, y, z, m_particle, h, res) * inv_volume
+            attribute_grid = deposit(m_particle) * inv_volume
             logger.debug("  Density field computed successfully.")
         else:
             field_values = np.asarray(particle_data[f], dtype=np.float32)  ## Allow both attribute of SPH particle and Field Data
             if intensive:
-                num = scatter(x, y, z, m_particle * field_values / rho, h, res)
+                num = deposit(m_particle * field_values / rho)
                 attribute_grid = np.zeros_like(num)
                 attribute_grid[den_mask] = num[den_mask] / den[den_mask]
                 logger.debug(f"  Intensive field '{f}' computed successfully.")
             else:
-                attribute_grid = scatter(x, y, z, field_values, h, res) * inv_volume
+                attribute_grid = deposit(field_values) * inv_volume
                 logger.debug(f"  Extensive field '{f}' computed successfully.")
 
         field_grids[f] = attribute_grid
