@@ -107,6 +107,8 @@ into the **context**; later steps (and export objects) read it as `"context:<key
 `impact_center` is such a step: it needs the phases from `phase_fields` before it, and the deposits
 after it use its centre. The context is also stored in `sequence.json`.
 
+**`"only": "blender"`** on a step or an export object leaves it out of a viewer-only run (`export.blender` off).
+
 Built-in steps:
 
 **`deposit`**: particle field(s) onto a named grid. This is the only way particles reach a grid.

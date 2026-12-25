@@ -8,6 +8,7 @@
 relief, wisps and dust textures are invented detail, for beauty; they are not in the data.
 """
 import bpy
+import numpy as np
 
 from .material import _add_output_node, _clear_node_tree, _math, _object_attr, _smooth_window
 from .volume_prep import GRID
@@ -119,6 +120,19 @@ def _relief(nt, r, follow=None):
     return normal
 
 
+def _over_time(ctx, nt, value):
+    """A number as it is, or [[hours, value], ...] as a keyframed socket: linear in between, held outside."""
+    if not isinstance(value, list):
+        return value
+    from ..backend.export.manifest import read_sequence_manifest
+    hours, values = zip(*value)
+    node = nt.nodes.new("ShaderNodeValue")
+    for rec in read_sequence_manifest(ctx.output, required=True)["frames"]:
+        node.outputs[0].default_value = float(np.interp((rec.get("time") or 0) / 3600, hours, values))
+        node.outputs[0].keyframe_insert("default_value", frame=rec["frame"])
+    return node.outputs[0]
+
+
 def _wisps(nt, w):
     """Factor on a gas density that thins it into wisps. Options: scale (per length unit), range (noise values that
     go from thin to thick), density (factor there), drift (how fast the pattern changes, per frame)."""
@@ -175,7 +189,8 @@ def material_glow_surface(ctx, m, name):
 
 def material_glow_gas(ctx, m, name):
     """Principled volume: density = sum of grids x weights, emission coloured by a palette and
-    ~ density x glow x t^2. Options: densities {grid: weight}, glow (per unit density), color,
+    ~ density x glow x t^2. Options: densities {grid: weight}, glow (per unit density; a weight or glow
+    can be [[hours, value], ...], linear in time between), color,
     anisotropy, attribute, log10, palette, wisps {scale, range, density, drift} (see _wisps)."""
     mat, nt = _new_material(m.get("name", name))
     nt.nodes.clear()
@@ -185,7 +200,7 @@ def material_glow_gas(ctx, m, name):
     t, col = _palette(nt, _value_attr(nt, m), ctx.palette(m["palette"]))
     density = None
     for g, w in grids:
-        term = _math(nt, "MULTIPLY", g, w)
+        term = _math(nt, "MULTIPLY", g, _over_time(ctx, nt, w))
         density = term if density is None else _math(nt, "ADD", density, term)
     if m.get("wisps") is not None:
         density = _math(nt, "MULTIPLY", density, _wisps(nt, m["wisps"]))
@@ -193,7 +208,7 @@ def material_glow_gas(ctx, m, name):
     pv.inputs["Anisotropy"].default_value = m.get("anisotropy", 0.0)
     pv.inputs["Color"].default_value = (*m.get("color", (0.25, 0.08, 0.02))[:3], 1)
     nt.links.new(col, pv.inputs["Emission Color"])
-    glow = _math(nt, "MULTIPLY", _math(nt, "MULTIPLY", density, m.get("glow", 4.0)), _math(nt, "POWER", t, 2.0))
+    glow = _math(nt, "MULTIPLY", _math(nt, "MULTIPLY", density, _over_time(ctx, nt, m.get("glow", 4.0))), _math(nt, "POWER", t, 2.0))
     nt.links.new(glow, pv.inputs["Emission Strength"])
     nt.links.new(pv.outputs[0], out.inputs["Volume"])
     return mat
@@ -210,6 +225,8 @@ def material_amr_level_bands(ctx, m, name):
     override = {k: m[k] for k in ("levels", "count", "width", "cmap", "cmap_range", "cmap_start", "amplitude") if k in m}
     b = read_emission_bands(ctx.output, m.get("object"), override)
     print(f"{name}: emission bands {b['levels']} (width {b['width']}; automatic: {b['auto'] or 'none'})")
+    # the colour map gives screen colours; as light they need the inverse of the screen's curve, as on the web page
+    bands = [dict(band, color=[c ** 2.2 for c in band["color"]]) for band in b["bands"]]
     fade = m.get("fade", "camera")
     frame_fade = None
     if fade == "camera":
@@ -217,7 +234,7 @@ def material_amr_level_bands(ctx, m, name):
     kw = {k: m[k] for k in ("absorption", "fade_center") if k in m}
     if "blend" in m:
         kw["blend"] = tuple(m["blend"])
-    return amr_level_band_material(b["bands"], fade=None if fade is None else tuple(fade),
+    return amr_level_band_material(bands, fade=None if fade is None else tuple(fade),
                                    frame_fade=frame_fade, **kw)
 
 

@@ -16,7 +16,7 @@
   },
 
   "calculation": [
-    {"op": "deposit", "grid": "gas", "field": ["density", "elec_fraction", "NII_fraction", "NIV_fraction"], "res": 320,
+    {"op": "deposit", "grid": "gas", "field": ["density", "elec_fraction", "NII_fraction", "NIV_fraction"], "res": 320, "only": "blender",
      "_comment": "the gas itself, for the cinematic look in Blender"},
     {"op": "deposit", "grid": "ions", "field": ["NI_fraction", "NII_fraction", "NIII_fraction", "NIV_fraction"], "res": 256,
      "_res": "256 takes about 1 min per snapshot"},
@@ -41,7 +41,7 @@
       {"type": "volume", "name": "Stromgren", "grid": "ions", "half_float": true,
        "_fields": "without fields, every form made by bands is written (contour: the field itself; ridge: <field>_ridge)",
        "_half_float": "16-bit floats, about a third of the size, same render"},
-      {"type": "volume", "name": "Stromgren_gas", "grid": "gas", "half_float": true, "log": true,
+      {"type": "volume", "name": "Stromgren_gas", "only": "blender", "grid": "gas", "half_float": true, "log": true,
        "_comment": "density and ion fractions for the cinematic look (looks.cinematic in blender.json); the web page uses the first volume"}
     ]
   }

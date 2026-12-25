@@ -10,5 +10,5 @@
     {"name": "Rim", "type": "SUN", "energy": 2.5, "color": [0.4, 0.6, 1.0], "angle": 0.1, "rotation_deg": [100, 0, 150]}
   ],
   "world": {"stars": 0.6},
-  "render": {"samples": 64, "volume_bounces": 1, "view_transform": "AgX", "look": "AgX - High Contrast", "exposure": 0.55, "bloom": 0.3}
+  "render": {"samples": 64, "volume_bounces": 1, "view_transform": "AgX", "look": "AgX - High Contrast", "exposure": 0.55, "bloom": 0.3, "filepath": "Images/cinematic_"}
 }

@@ -1,5 +1,5 @@
 {
-  "_help": "Blender look of Planet Impact, read by `astrocanvas render` (and by the script inside Planet_Impact.blend). Gas as a volume, the condensed planet surface as a mesh, the debris as molten fragments. States come from the ANEOS tables (see pipeline.json): solid crust = rough, dark, faint glow (melt 0); melt = glossy, bright amber glow (melt 1); vapour = glowing gas coloured by T; spray = faint haze; debris = fragments in the same amber palette.",
+  "_help": "Blender look of Planet Impact, read by `astrocanvas render` (and by the script inside Planet_Impact.blend). Gas as a volume, the condensed planet surface as a mesh, the debris as small glowing balls (molten fragments in the cinematic look). States come from the ANEOS tables (see pipeline.json): solid crust = rough, dark, faint glow (melt 0); melt = glossy, bright amber glow (melt 1); vapour = glowing gas coloured by T; spray = faint haze; debris = same amber palette.",
   "output": "Output",
   "palettes": {
     "amber": {
@@ -13,25 +13,26 @@
   "objects": {
     "gas": {
       "type": "volume",
-      "material": {"type": "glow_gas", "name": "Impact_gas", "densities": {"vapour": 1.2, "spray": 2.0}, "glow": 2.0,
+      "material": {"type": "glow_gas", "name": "Impact_gas", "densities": {"vapour": [[2.9, 2.0], [5.8, 1.0], [15.0, 0.45], [30.0, 0.3]], "spray": 2.0},
+                   "glow": [[2.9, 3.0], [5.8, 2.0], [15.0, 1.556], [30.0, 1.5]],
+                   "_comment": "[[hours, value], ...]: linear in time between, so the thick vapour of the late snapshots does not turn white",
                    "color": [0.22, 0.07, 0.015], "attribute": "logT", "palette": "amber"}
     },
     "surface": {
       "type": "mesh_sequence",
       "object": "Impact_surface",
       "material": {"type": "glow_surface", "name": "Impact_surface", "attribute": "logT", "palette": "amber", "melt": "melt",
-                   "solid_glow": 0.2, "melt_glow": 7.0, "rough_solid": 0.92, "rough_melt": 0.16, "specular": 0.18, "speckle_scale": 35.0}
+                   "solid_glow": 0.2, "melt_glow": 7.0, "rough_solid": 0.92, "rough_melt": 0.16, "specular": 0.18, "speckle_scale": 0}
     },
     "debris": {
       "type": "mesh_sequence",
       "object": "Impact_debris",
       "fragments": {
         "radius_attr": "kernel", "velocity_attr": "vel", "id_attr": "pid", "melt_attr": "fluidity", "transfer": ["T_K"],
-        "radius_scale": 0.07, "size_spread": 1.7, "max_pieces": 4, "trail_time": 260.0, "trail_samples": 24,
-        "solid_stretch": 0.1, "curl": 0.45, "wiggle": 0.4, "rock_detail": 0.08, "rock_scale": 8.0, "voxel_size": 0.03,
-        "_comment": "fragment size = radius_scale x smoothing length; each particle splits into 1..max_pieces; trail_time: seconds of motion each piece drags behind it",
+        "radius_scale": 0.3, "size_spread": 0, "max_pieces": 1, "wiggle": 0, "voxel_size": 0.03,
+        "_comment": "one plain ball per particle, like the points of the web page; the molten fragments are in looks.cinematic",
         "material": {"type": "glow_surface", "name": "Impact_debris", "attribute": "T_K", "log10": true, "palette": "amber",
-                     "roughness": 0.45, "specular": 0.2, "glow": 3.5, "speckle_scale": 65.0}
+                     "roughness": 0.45, "specular": 0.2, "glow": 3.5, "speckle_scale": 0}
       }
     }
   },
@@ -47,8 +48,8 @@
     "denoise": true,
     "max_bounces": 4,
     "volume_step_rate": 1.0,
-    "view_transform": "AgX",
-    "look": "AgX - Punchy",
+    "view_transform": "Standard",
+    "look": "None",
     "resolution": [1920, 1080],
     "resolution_percentage": 50,
     "filepath": "Images/frame_"
@@ -67,7 +68,14 @@
       "objects": {
         "gas": {"material": {"densities": {"vapour": 4.0, "spray": 4.0}}},
         "surface": {"material": {"solid_glow": 0.7, "melt_glow": 8.0, "speckle_scale": 1.2, "relief": {"scale": 0.9}, "follow": "flow"}},
-        "debris": {"fragments": {"material": {"glow": 2.3, "speckle_scale": 0}}}
+        "debris": {
+          "fragments": {
+            "radius_scale": 0.07, "size_spread": 1.7, "max_pieces": 4, "trail_time": 260.0, "trail_samples": 24,
+            "solid_stretch": 0.1, "curl": 0.45, "wiggle": 0.4, "rock_detail": 0.08, "rock_scale": 8.0,
+            "material": {"glow": 2.3},
+            "_comment": "each particle splits into 1..max_pieces pieces; trail_time: seconds of motion each piece drags behind it"
+          }
+        }
       }
     }
   },
@@ -75,14 +83,11 @@
     "_help": "Only for the web page (Blender ignores it).",
     "title": "Planet impact",
     "subtitle": "SWIFT + ANEOS · condensed surface, vapour and spray, debris · coloured by temperature",
-    "note": "Same palette, glow and lights as the Blender render, drawn with the plain Standard colour tone (Blender uses AgX): amber palette over log10 T 3.35–4.25, dark solid crust, bright melt with noise speckle, vapour and denser spray glowing by T², debris glowing by T.",
+    "note": "Same palette, glow and lights as the Blender render without its cinematic look: amber palette over log10 T 3.35–4.25, dark solid crust, bright melt, vapour and denser spray glowing by T², debris glowing by T.",
     "description": "An interactive 3D viewer of a giant planetary impact simulation, drawn with WebGL in the browser. Orbit and zoom around a glowing molten planet surface mesh, a hot vapour and spray cloud coloured by temperature, and sparkling debris, and step between snapshots. Amber lava-like look, similar to a moon-forming impact animation.",
     "theme": "ember",
     "impact": {
-      "point_radius": 0.04,
-      "vapour_density": [[2.9, 2.0], [5.8, 1.0], [15.0, 0.45], [30.0, 0.3]],
-      "vapour_emission": [[2.9, 6.0], [5.8, 2.0], [15.0, 0.7], [30.0, 0.45]],
-      "_comment": "colours, glow, spray density and lights are the ones above, for Blender and the page alike; vapour_density / vapour_emission: [[hours, value], ...], only for the page, linear in time between, so the thick vapour of the late snapshots does not turn white"
+      "point_radius": 0.04
     },
     "camera": {
       "fov": 25.0,

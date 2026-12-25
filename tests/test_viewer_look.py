@@ -120,7 +120,7 @@ def test_planet_impact_page_look():
     """The page draws the Blender look: palette, glow, gas and lights of the same blender.json."""
     V = look("Planet_Impact")
     late = compose(IMPACT, V)["frames"][-1]           # the example fades the vapour with time, on the page only
-    del V["html"]["impact"]["vapour_density"], V["html"]["impact"]["vapour_emission"]
+    V["objects"]["gas"]["material"].update(densities={"vapour": 1.2, "spray": 2.0}, glow=2.0)
     M = compose(IMPACT, V)
     assert late["vap_d"] < M["frames"][-1]["vap_d"] and late["vap_e"] < M["frames"][-1]["vap_e"]
     L = M["look"]
@@ -152,7 +152,7 @@ def test_export_this_view():
     mat = out["objects"]["density"]["material"]                    # the example's own object, no second one
     assert [o["type"] for o in out["objects"].values()] == ["volume", "field_lines"]
     assert mat["fade"] == [1.38, 3] and mat["fade_center"] == [1, 2, 3] and mat["cmap_start"] == 0
-    assert out["render"]["view_transform"] == "AgX" and out["render"]["resolution_percentage"] == 50
+    assert out["render"]["view_transform"] == "Standard" and out["render"]["resolution_percentage"] == 50
     assert out["html"]["title"] == "Star formation" and out["html"]["sliders"] == {"edge": 0.5}
     assert "look" not in out and "cinematic" in out["looks"]       # Blender draws this view, not its cinematic look
 
@@ -240,7 +240,7 @@ def test_export_impact():
     page, gas = compose(IMPACT, V)["frames"][1], export("Impact", IMPACT, V, S)["objects"]["gas"]["material"]
     assert gas["densities"]["vapour"] == pytest.approx(page["vap_d"], rel=1e-3)
     assert gas["densities"]["vapour"] * gas["glow"] == pytest.approx(page["vap_e"], rel=1e-3)
-    del V["html"]["impact"]["vapour_density"], V["html"]["impact"]["vapour_emission"]
+    V["objects"]["gas"]["material"].update(densities={"vapour": 1.2, "spray": 2.0}, glow=2.0)
     out = export("Impact", IMPACT, V, S)
     assert out["frames"] == {"start": 10, "end": 10} and set(out["objects"]) == set(V["objects"])
     assert [o["enabled"] for o in out["objects"].values() if o.get("fragments")] == [False]
@@ -253,16 +253,16 @@ def test_export_impact():
     assert out["palettes"]["amber"]["range"] == V["palettes"]["amber"]["range"] and len(out["lights"]) == len(V["lights"])
 
 
-def test_export_keeps_blenders_colour_tone():
-    """The page draws Standard, Blender keeps the tone of its file: AgX unless it says otherwise."""
-    assert export("Volume", VOLUME, {}, VOLUME_STATE)["render"]["view_transform"] == "AgX"
-    V = {"render": {"view_transform": "Standard"}}
-    assert export("Volume", VOLUME, V, VOLUME_STATE)["render"]["view_transform"] == "Standard"
+def test_export_has_the_pages_colour_tone():
+    """The page draws Standard, so an export does too, also from a file that says AgX."""
+    for V in ({}, {"render": {"view_transform": "AgX", "look": "AgX - Punchy"}}):
+        render = export("Volume", VOLUME, V, VOLUME_STATE)["render"]
+        assert (render["view_transform"], render["look"]) == ("Standard", "None")
     S = {"i": 1, "cam": CAM, "fov": 25, "sliders": {"expo": 0}, "animation": False, "expo": 0, "vd": 1, "ve": 1, "se": 1,
          "speckle": True, "gas": True, "surface": True, "debris": True}
     V = look("Planet_Impact")
     render = export("Impact", IMPACT, V, S)["render"]
-    assert (render["view_transform"], render["look"], render["exposure"]) == ("AgX", "AgX - Punchy", 0)
+    assert (render["view_transform"], render["look"], render["exposure"]) == ("Standard", "None", 0)
     # the exposure slider adds to the file's exposure, once: exporting the opened export again changes nothing
     V["render"]["exposure"] = 0.5
     S.update(expo=1, sliders={"expo": 1})

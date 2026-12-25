@@ -18,6 +18,7 @@
         "levels": [-1.0, -0.3, 0.4, 1.2, 2.0, 3.0, 4.2, 5.4, 6.2, 7.0],
         "width": 0.09,
         "cmap_range": [-1.3, 7.3],
+        "cmap_start": 0,
         "fade": "camera",
         "_comment": "levels, width, cmap, cmap_range, amplitude {base, slope}: leave out to use the automatic bands from the sidecars (10 levels over the data's range); these are the hand-tuned Star Formation bands, for Blender and the web page"
       }
@@ -41,7 +42,7 @@
     "transparent_max_bounces": 64,
     "volume_step_rate": 1.0,
     "volume_max_steps": 1024,
-    "view_transform": "AgX",
+    "view_transform": "Standard",
     "resolution_percentage": 50,
     "filepath": "Images/frame_"
   },

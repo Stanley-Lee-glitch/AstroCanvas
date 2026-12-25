@@ -36,7 +36,7 @@ blender -b --factory-startup <Blender options> --python <astrocanvas folder>/ble
   },
   "lights": [{"type": "SUN", "energy": 2.0, "color": [1, 0.75, 0.5], "angle": 0.1, "rotation_deg": [40, 0, -40]}],
   "world": {"color": [0, 0, 0, 1], "strength": 0},
-  "render": {"engine": "CYCLES", "samples": 64, "view_transform": "AgX", "resolution": [1920, 1080], "resolution_percentage": 50}
+  "render": {"engine": "CYCLES", "samples": 64, "view_transform": "Standard", "resolution": [1920, 1080], "resolution_percentage": 50}
 }
 ```
 
@@ -109,7 +109,7 @@ Every object takes `"enabled": false` to leave it out.
 |---|---|---|
 | `amr_level_bands` | Gaussian bands in log density across AMR levels. Bands are automatic from the data in the sidecars (or `emission_bands` in pipeline.json); override with `levels`, `count`, `width`, `cmap`, `cmap_range`, `cmap_start` (where on the colour map the range begins, default `0.15`; the web page `0`), `amplitude` (`{"base", "slope"}`) | `fade` (`[r0, r1]` or `"camera"`), `fade_center`, `absorption`, `blend`, `object` (export object to take the bands from) |
 | `lit_dust` | gas as dust that scatters and blocks light, lit by the `lights`; only for `volume` objects with `prep`. See [Lit dust](#lit-dust) | `opacity`, `contrast`, `glow`, `lines` and more |
-| `glow_gas` | emitting volume, coloured by a palette | `densities` (`{grid: weight}`), `glow`, `color`, `anisotropy`, `attribute`, `log10`, `palette`, `wisps` (thins the gas into wisps: `scale` per length unit, `range` and `density` of the noise, `drift` per frame) |
+| `glow_gas` | emitting volume, coloured by a palette | `densities` (`{grid: weight}`) and `glow` (each a number, or `[[hours, value], ...]` over time), `color`, `anisotropy`, `attribute`, `log10`, `palette`, `wisps` (thins the gas into wisps: `scale` per length unit, `range` and `density` of the noise, `drift` per frame) |
 | `glow_surface` | Principled surface coloured and glowing by a palette | `attribute`, `log10`, `palette`, `melt` (attribute: solid → melt), `solid_glow`, `melt_glow`, `rough_solid`, `rough_melt`, or without `melt`: `roughness`, `glow`; `specular`, `speckle_scale`; `relief` (bumps: `scale` per length unit, `height`); `follow`: prefix of a [`flow_coordinates`](../Pipeline/pipeline_json.md) step, so that speckle and bumps move with the matter (`speckle_scale` is then per length unit) |
 
 `palette` is a name from `palettes` or an inline `{"range", "stops"}`. Every material takes `name`.

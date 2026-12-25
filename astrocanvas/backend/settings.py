@@ -80,6 +80,9 @@ def load_config(config: Union[str, dict], overrides: Optional[dict] = None) -> d
     cfg["_base"] = base
     if snap["name"] is None:
         snap["name"] = os.path.basename(os.path.dirname(output_dir(cfg).rstrip(os.sep))) or "Object"
+    if not blender_enabled(cfg):          # a viewer-only run leaves out what only Blender draws
+        for section, key in ((cfg, "calculation"), (exp, "objects")):
+            section[key] = [e for e in section[key] or [] if not (isinstance(e, dict) and e.get("only") == "blender")]
     _ensure_plugins(cfg)
     return cfg
 
@@ -143,7 +146,7 @@ def object_name(cfg: dict, i: int, obj: dict) -> str:
     return name if len(cfg["export"]["objects"]) == 1 else f"{name}_{obj.get('type')}{i}"
 
 
-STEP_KEYS = ("type", "name", "op", "once")
+STEP_KEYS = ("type", "name", "op", "once", "only")
 
 
 def _options(plugin, given: dict, where: str, problems: List[str]) -> dict:
@@ -256,6 +259,8 @@ def check(config: Union[str, dict], raise_on_error: bool = False) -> List[str]:
                     problems.append(f"calculation[{i}] {step.get('op')}: {GRID_RULE}")
             except KeyError as e:
                 problems.append(str(e.args[0]))
+            if step.get("only") not in (None, "blender"):
+                problems.append(f"calculation[{i}] {step.get('op')}: \"only\" can be \"blender\", not {step['only']!r}.")
             if not isinstance(step.get("once", False), bool):
                 problems.append(f"calculation[{i}] {step.get('op')}: \"once\" must be true or false.")
         if not exp["objects"]:

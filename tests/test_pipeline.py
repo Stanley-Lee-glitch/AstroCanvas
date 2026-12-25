@@ -125,6 +125,17 @@ def test_surface_from_particles_with_gap_and_manifest_v2(tmp_path, snapshots):
     assert np.abs(v).max() <= 10.0 + 1e-6      # world units: centred box of side 2, times 10
 
 
+def test_only_blender_is_left_out_of_a_viewer_only_run(tmp_path):
+    (tmp_path / "Data").mkdir()
+    for blender in (True, False):
+        cfg = _cfg(tmp_path, calculation=[{"op": "deposit"}, {"op": "deposit", "grid": "b", "only": "blender"}],
+                   objects=[{"type": "volume", "grid": "grid", "name": "a"}, {"type": "volume", "grid": "b", "name": "b", "only": "blender"}],
+                   export_extra={"blender": {"enabled": blender, "dir": str(tmp_path / "Output")}, "viewer": {"dir": str(tmp_path / "V")}})
+        assert pipeline.check(cfg) == []
+        full = pipeline.load_config(cfg)
+        assert len(full["calculation"]) == len(full["export"]["objects"]) == (2 if blender else 1)
+
+
 def test_flow_references_never_jump():
     """A reference only moves on while its weight is 0, and both weights change evenly."""
     from astrocanvas.backend.calculate.steps import flow_references

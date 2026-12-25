@@ -287,8 +287,8 @@ function compose(D, V){
     const ramp = (r, h) => { if (!Array.isArray(r)) return r; let k = 0; while (k < r.length - 1 && r[k + 1][0] <= h) k++;
       if (k >= r.length - 1 || h <= r[0][0]) return r[h <= r[0][0] ? 0 : r.length - 1][1];
       const [h0, a] = r[k], [h1, b] = r[k + 1]; return a + (b - a) * (h - h0) / (h1 - h0); };
-    const vd = lk.vapour_density ?? vap, ve = lk.vapour_emission ?? vap * (gas.glow ?? 4);
-    M.frames.forEach(f => { f.vap_d = ramp(vd, f.hours ?? 0); f.vap_e = ramp(ve, f.hours ?? 0); });
+    const vd = lk.vapour_density ?? vap, ve = lk.vapour_emission, glow = gas.glow ?? 4;
+    M.frames.forEach(f => { f.vap_d = ramp(vd, f.hours ?? 0); f.vap_e = ve != null ? ramp(ve, f.hours ?? 0) : ramp(vap, f.hours ?? 0) * ramp(glow, f.hours ?? 0); });
     M.sprayD = lk.spray_density ?? gd.spray ?? 4;
     M.look = {t_range: lk.t_range ?? pal.range ?? [3.25, 4.1], stops: pal.stops ?? AMBER, point_radius: lk.point_radius ?? 0.04,
               solid_glow: surf.solid_glow ?? 1.5, melt_glow: surf.melt_glow ?? 4, rough_solid: surf.rough_solid ?? 0.85, rough_melt: surf.rough_melt ?? 0.25,
@@ -383,14 +383,13 @@ function indexOfFrame(F, f){
 
 // ================= export: what the page shows -> blender.json =================
 // blender.json as loaded (V) with everything the page controls replaced, so lights, render settings and Blender-only
-// options stay. That includes the colour tone: the page always draws Standard (plain sRGB), Blender keeps its view_transform,
-// AgX when the file has none. S is the page's state. No DOM and no WebGL in here (tests/test_viewer_look.py runs it in node).
+// options stay. The colour tone is the page's: Standard (plain sRGB). S is the page's state. No DOM and no WebGL in here (tests/test_viewer_look.py runs it in node).
 const rnd = (v, n = 4) => { const r = Math.round(v * 10**n) / 10**n; return r === 0 ? 0 : r; };
 const sig = v => +(+v).toPrecision(6);
 const noComments = x => Array.isArray(x) ? x.map(noComments) : x && typeof x === 'object'
   ? Object.fromEntries(Object.entries(x).filter(([k]) => !k.startsWith('_')).map(([k, v]) => [k, noComments(v)])) : x;
 const RENDER = {engine: 'CYCLES', device: 'GPU', samples: 32, denoise: true, volume_bounces: 0, max_bounces: 4,
-                transparent_max_bounces: 64, volume_step_rate: 1.0, volume_max_steps: 1024, view_transform: 'AgX'};
+                transparent_max_bounces: 64, volume_step_rate: 1.0, volume_max_steps: 1024, view_transform: 'Standard', look: 'None'};
 // S: {i: snapshot shown, cam: {target, dist, dir}, fov, sliders: {page-only id: value}, animation: bool}
 function exportBase(V, M, S){
   const out = Object.assign({output: 'Output'}, noComments(V)), F = M.frames, W = out.html || {}, c = S.cam, f = frameNumber(F, S.i);
@@ -398,6 +397,7 @@ function exportBase(V, M, S){
                 fov: S.fov, clip_start: sig(Math.min(0.1, c.dist * 1e-3)), clip_end: 10000};
   out.frames = {start: f, end: f};
   out.world = {color: [0, 0, 0, 1], strength: 0};
+  out.render = Object.assign({}, out.render, {view_transform: 'Standard', look: 'None'});
   delete out.look;            // Blender draws what the page shows, not the look of its own that the file may name
   out.objects = out.objects || {};
   out.html = Object.assign({}, W, {title: M.title}, M.subtitle ? {subtitle: M.subtitle} : {}, {sliders: S.sliders,
@@ -482,7 +482,7 @@ function exportGlass(V, M, S){
   o.tone = Object.assign({}, M.tone, {soft: S.soft, face_keep: S.face, exposure: sig(M.tone.exposure * 10**S.gain)});
   o.fade = M.fade;
   for (const k of ['tone', 'fade', 'shells']) delete W[k];
-  if (!V.render) out.render = {device: 'GPU', denoise: true, resolution: [800, 600]};
+  if (!V.render) Object.assign(out.render, {device: 'GPU', denoise: true, resolution: [800, 600]});
   return out;
 }
 const AMBER = [[0.0, [0.05, 0.008, 0.002]], [0.2, [0.35, 0.05, 0.008]], [0.4, [0.9, 0.22, 0.03]],
@@ -508,10 +508,10 @@ function exportImpact(V, M, S){
     surf.material, {type: 'glow_surface', solid_glow: sig(M.look.solid_glow * S.se), melt_glow: sig(M.look.melt_glow * S.se)}, S.speckle ? {} : {speckle_scale: 0});
   debris.object = debris.object ?? 'Impact_debris';
   debris.fragments = debris.fragments ?? {radius_attr: 'kernel', velocity_attr: 'vel', id_attr: 'pid', melt_attr: 'fluidity', transfer: ['T_K'], radius_scale: 0.11,
-    material: {type: 'glow_surface', name: 'Impact_debris', attribute: 'T_K', log10: true, palette: 'amber', roughness: 0.5, specular: 0.2, glow: 1.2, speckle_scale: 60}};
+    material: {type: 'glow_surface', name: 'Impact_debris', attribute: 'T_K', log10: true, palette: 'amber', roughness: 0.5, specular: 0.2, glow: 1.2, speckle_scale: 0}};
   out.lights = out.lights ?? KEY_SUN;
   // the exposure slider moves Blender's exposure by what it changed since the file was loaded
-  out.render = Object.assign({}, RENDER, {look: 'AgX - Punchy'}, out.render);
+  out.render = Object.assign({}, RENDER, out.render);
   out.render.exposure = rnd((out.render.exposure ?? 0) + S.expo - (V.html?.sliders?.expo ?? 0));
   return out;
 }

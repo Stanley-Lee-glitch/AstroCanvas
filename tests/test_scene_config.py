@@ -48,6 +48,9 @@ look, plain = sc.load_config(path), sc.load_config(path, ["look=null"])
 gas = look["objects"]["gas"]["material"]
 assert gas["palette"] == "amber" and gas["wisps"] and gas["densities"] == {"vapour": 4.0, "spray": 4.0}
 assert look["palettes"]["amber"]["range"] == plain["palettes"]["amber"]["range"]
+assert plain["render"]["view_transform"] == "Standard" and look["render"]["view_transform"] == "AgX"
+assert plain["render"]["filepath"] != look["render"]["filepath"]     # one look does not overwrite the other
+assert plain["objects"]["debris"]["fragments"]["max_pieces"] == 1 and look["objects"]["debris"]["fragments"]["max_pieces"] == 4
 assert "wisps" not in plain["objects"]["gas"]["material"] and "relief" not in plain["objects"]["surface"]["material"]
 
 import tempfile

@@ -130,7 +130,7 @@
         {"name": "Key", "type": "SUN", "energy": 0.3, "color": [0.43, 0.6, 1.0], "angle": 0.1, "rotation_deg": [55.8, 0, -61]}
       ],
       "world": {"stars": 2.5},
-      "render": {"engine": "CYCLES", "max_bounces": 8, "resolution": [1280, 720], "exposure": -0.3, "bloom": 0.35, "streaks": 0.3, "filepath": "Images/frame_"}
+      "render": {"engine": "CYCLES", "max_bounces": 8, "resolution": [1280, 720], "exposure": -0.3, "bloom": 0.35, "streaks": 0.3}
     }
   },
   "html": {
