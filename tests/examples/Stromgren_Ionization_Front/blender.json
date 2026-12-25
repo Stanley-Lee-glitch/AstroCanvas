@@ -101,7 +101,7 @@
   "_look": "Blender only: puts looks.cinematic on top of the settings above. null: the glass shells above, as on the web page (scientific)",
   "looks": {
     "cinematic": {
-      "_help": "extends: a preset in astrocanvas/blender/presets/; only what differs from it is written here. lines: teal hot gas (NIV), red warm gas (NII), the orange front, and thin bright edges of the hot gas; cutaway: the half of the cloud towards the camera is taken away",
+      "_help": "extends: a preset in astrocanvas/blender/presets/; only what differs from it is written here. lines: teal hot gas (NIV), red warm gas (NII), the orange front, and thin bright edges of the hot gas; cutaway: the half of the cloud towards the camera is taken away; repeat: the box is periodic, so the cloud goes on beyond its sides and fills the background",
       "extends": "cinematic_nebula",
       "camera": {"location": [0.62, -0.82, 0.42], "look_at": [-0.02, 0, -0.01], "lens": 29.5},
       "objects": {
@@ -109,25 +109,26 @@
         "gas": {
           "enabled": true,
           "prep": {
-            "field": "density", "detail": 0.8,
+            "field": "density", "detail": 0.8, "res": 400, "repeat": 1.5,
             "ionized": {"fraction": "elec_fraction", "warm": "NII_fraction", "hot": "NIV_fraction"},
-            "cutaway": {"direction": [0.62, -0.82, 0.42], "range": [0.0, 0.44]},
-            "texture": {"amount": 0.2, "size": 0.07, "octaves": 4, "stretch": 0, "warp": 0.005}
+            "cutaway": {"direction": [0.62, -0.82, 0.42], "range": [0.0, 0.293]},
+            "texture": {"amount": 0.2, "size": 0.047, "octaves": 4, "stretch": 0, "warp": 0.0033}
           },
           "material": {
-            "opacity": 125, "contrast": 1.0, "max_opacity": 150, "color": [0.55, 0.55, 0.55], "extinction": [0.7, 1.0, 1.45], "glow": 0,
+            "opacity": 90, "contrast": 1.0, "max_opacity": 225, "edge": [0.8, 1.0], "color": [0.55, 0.55, 0.55], "extinction": [0.7, 1.0, 1.45], "glow": 0,
             "lines": {
-              "hot": {"color": [0.02, 0.42, 0.6], "strength": 11},
-              "edges": {"color": [0.02, 0.42, 0.6], "strength": 14},
-              "warm": {"color": [1.0, 0.1, 0.06], "strength": 9},
-              "front": {"color": [1.0, 0.36, 0.09], "strength": 19}
+              "hot": {"color": [0.02, 0.42, 0.6], "strength": 16.5},
+              "edges": {"color": [0.02, 0.42, 0.6], "strength": 21},
+              "warm": {"color": [1.0, 0.1, 0.06], "strength": 13.5},
+              "front": {"color": [1.0, 0.36, 0.09], "strength": 28.5}
             }
           }
         }
       },
       "lights": [
-        {"name": "Star", "type": "internal_star", "power": 5.7, "color": [1.0, 0.94, 0.89], "size": 0.016, "hole": [0.024, 0.06], "disc": 40},
-        {"name": "Key", "type": "SUN", "energy": 0.3, "color": [0.43, 0.6, 1.0], "angle": 0.1, "rotation_deg": [55.8, 0, -61]}
+        {"name": "Star", "type": "internal_star", "power": 2.53, "color": [1.0, 0.94, 0.89], "size": 0.0107, "hole": [0.016, 0.04], "disc": 40},
+        {"name": "Key", "type": "SUN", "energy": 2.0, "color": [0.43, 0.6, 1.0], "angle": 0.1, "rotation_deg": [55.8, 0, -61]},
+        {"name": "Fill", "type": "SUN", "energy": 2.5, "color": [1.0, 0.72, 0.6], "angle": 0.6, "rotation_deg": [48, 0, 85]}
       ],
       "world": {"stars": 2.5},
       "render": {"engine": "CYCLES", "max_bounces": 8, "resolution": [1280, 720], "exposure": -0.3, "bloom": 0.35, "streaks": 0.3}

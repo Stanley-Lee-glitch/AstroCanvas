@@ -308,6 +308,9 @@ def lit_dust_checks(tmp):
     front = arrays["front"][:, 10, 16]
     check(12 <= int(front.argmax()) <= 20 and arrays["hot"][26, 10, 16] > 0.9, "prep: the ionization front lies between neutral and ionized")
     check(arrays[prep.GRID][16, 28, 16] < -5 < arrays[prep.GRID][16, 10, 16], "prep: the cutaway takes one side away")
+    wave = (np.broadcast_to(np.sin(2 * np.pi * (np.arange(16) + 0.5) / 16)[:, None, None], (16,) * 3).astype(np.float32), *box[1:])
+    a = prep.merge_levels([wave], (0, 0, 0), 6.0, 48, repeat=True)[:, 20, 20]
+    check(np.abs(a[:16] - a[32:]).max() < 1e-4 and a[:8].std() > 0.1, "prep: a periodic box repeats beyond its sides")
 
     scene.clear_scene()
     sc = bpy.context.scene
