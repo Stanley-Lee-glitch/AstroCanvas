@@ -26,7 +26,7 @@ tab (`Tools/build_example_blends.py` refreshes the copies). Run from inside a `.
 
 | Function | Does |
 |---|---|
-| `load_config(path, sets=())` | reads the JSON, removes `_` comment keys, applies each `--set`, remembers the file's folder for relative paths |
+| `load_config(path, sets=())` | reads the JSON, removes `_` comment keys, puts the picked look on top (`looks.py`), applies each `--set`, remembers the file's folder for relative paths |
 | `apply_set(cfg, "a.b.c=value")` | one override; the value is read as JSON when it parses, list items by index |
 | `describe()` | every camera, object and material type with its options, taken from the builders' docstrings |
 
@@ -38,7 +38,7 @@ Every `type` in `blender.json` is a key in one of three dicts, each mapping to a
 |---|---|---|
 | `CAMERAS` | `look_at`, `orbit`, `views` | `f(ctx, camera_settings)` |
 | `OBJECTS` | `volume`, `mesh_sequence`, `glass_bands`, `field_lines` | `f(ctx, object_settings, name)` → what the object built |
-| `MATERIALS` | `amr_level_bands`, `glow_gas`, `glow_surface` | `f(ctx, material_settings, name)` → a `bpy` material |
+| `MATERIALS` (in `media.py`) | `amr_level_bands`, `glow_gas`, `glow_surface`, `lit_dust` | `f(ctx, material_settings, name)` → a `bpy` material |
 
 `Context` is what the builders share: the settings, the frame range, the output
 folder, named palettes, the camera fade (for materials with `"fade": "camera"`), and every object
@@ -53,12 +53,13 @@ built so far.
 | camera `views` with `keyframes` | `setup_keyframe_camera` (`astrocanvas/blender/camera.py`) | [blender.json](blender_json.md#camera-keyframes) |
 | camera `views` without distances | `sequence.json` `auto_camera`, `camera_mode` and `camera_distance` (`astrocanvas/backend/calculate/auto_camera.py`), `setup_core_tracking_camera` | [Animation setup](Animation_setup.md#automatic-camera) |
 | object `volume` | `setup_volume_animation` on `Output/` (one object per AMR level) | [Animation setup](Animation_setup.md) |
+| object `volume` with `prep` | `ViewVolume` (`volume_prep.py`): one merged grid per frame, made in a frame handler; `internal_star` lights follow it | [blender.json](blender_json.md#volume-prep) |
 | object `mesh_sequence` | reads the `.h5` series listed in `sequence.json`, then `setup_mesh_animation`; debris `fragments` via `particle_fragments` (Geometry Nodes) | [Animation setup](Animation_setup.md), [Nodes and shading](Node_and_shading.md#debris-fragments) |
 | object `glass_bands` | `setup_volume_animation`, then the live viewport look or `render_glass_bands` (final composite) | [Nodes and shading](Node_and_shading.md#glass-bands) |
 | object `field_lines` | `import_field_lines` from the pipeline's `lines` files | [Animation setup](Animation_setup.md) |
 | material `amr_level_bands` | `read_emission_bands` (backend: the finished band list), then `amr_level_band_material` draws it | [Nodes and shading](Node_and_shading.md#band-materials) |
-| material `glow_gas`, `glow_surface` | node trees built in `astrocanvas/blender/scene.py` from a palette (colour ramp over a log attribute) | [blender.json](blender_json.md#materials) |
-| `lights`, `world`, `render` | `add_lights`, `set_world`, `apply_render` | [Objects and scene](Object_and_scene.md) |
+| material `glow_gas`, `glow_surface`, `lit_dust` | node trees built in `astrocanvas/blender/media.py` from a palette (colour ramp over a log attribute) | [blender.json](blender_json.md#materials) |
+| `lights`, `world`, `render` | `add_lights` (`lights.py`), `set_world` (`world.py`), `apply_render`, which calls `apply_grade` (`compositor.py`) | [Objects and scene](Object_and_scene.md) |
 
 Every importer reads `Output/sequence.json` and each file's `.vdb.json` sidecar (stored on the object as
 `astrovis_meta`), never file names, to know frames, value ranges, boxes and the AMR core
@@ -79,7 +80,7 @@ frame, `"composite"` renders each shell and composites them into `Images/<prefix
 
 ## Adding a type
 
-A new look that needs code is one function added to `astrocanvas/blender/scene.py` and to its registry:
+A new look that needs code is one function added to `astrocanvas/blender/media.py` and to its registry:
 
 ```python
 def material_my_glow(ctx, m, name):

@@ -53,6 +53,24 @@
     "resolution_percentage": 50,
     "filepath": "Images/frame_"
   },
+  "look": "cinematic",
+  "_look": "Blender only: puts looks.cinematic on top of the settings above. null: the settings above, as on the web page (scientific)",
+  "looks": {
+    "cinematic": {
+      "_help": "extends: a preset in astrocanvas/blender/presets/; only what differs from it is written here. relief: bumps on the rock; follow: bumps and speckle move with the rock, along the flow_coordinates step of pipeline.json",
+      "extends": "cinematic_impact",
+      "palettes": {
+        "amber": {"stops": [[0.0, [0.055, 0.04, 0.034]], [0.2, [0.2, 0.055, 0.022]], [0.4, [0.88, 0.17, 0.014]],
+                            [0.68, [1.0, 0.52, 0.08]], [0.85, [1.0, 0.82, 0.42]], [1.0, [1.0, 0.98, 0.92]]]}
+      },
+      "camera": {"target": [-13, -2, 0], "dist": 62, "elev": 24},
+      "objects": {
+        "gas": {"material": {"densities": {"vapour": 4.0, "spray": 4.0}}},
+        "surface": {"material": {"solid_glow": 0.7, "melt_glow": 8.0, "speckle_scale": 1.2, "relief": {"scale": 0.9}, "follow": "flow"}},
+        "debris": {"fragments": {"material": {"glow": 2.3, "speckle_scale": 0}}}
+      }
+    }
+  },
   "html": {
     "_help": "Only for the web page (Blender ignores it).",
     "title": "Planet impact",

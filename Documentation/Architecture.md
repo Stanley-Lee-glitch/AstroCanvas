@@ -73,6 +73,9 @@ astrocanvas/viewer/
 
 astrocanvas/blender/
 ├── scene.py           reads blender.json and builds the scene
+├── looks.py, presets/ the looks of blender.json and the presets they extend
+├── volume_prep.py, media.py, lights.py, world.py, compositor.py
+│                      the five parts of a look: volume prep, medium, lighting rig, backdrop, grade
 ├── volume.py, mesh.py, field_lines.py   import .vdb and .h5 sequences
 ├── material.py, glass_bands.py, fragments.py   looks
 └── camera.py, objects.py, compat.py     camera moves, object helpers, Blender version differences
@@ -107,7 +110,7 @@ Every run is a `pipeline.json` (see [pipeline.json](Pipeline/pipeline_json.md)) 
 | Render glass-like species shells | a `deposit` step, then `ridges` / `bands` steps, a `volume` object of that grid, `space: {"center": true, "fit": 1}` | `glass_bands` object |
 | Render an isosurface / ridge surface as a mesh | `calculation: [..., {"op": "isosurface", "field": ..., "threshold": ...}]`, `export.objects: [{"type": "surface"}]` (ridge surface: a `ridges` step with `surface: true`, then `"field": "<f>_ridge_surface", "threshold": 0`) | `mesh_sequence` object with a `glow_surface` material |
 | Animate raw particles | `export.objects: [{"type": "particles", "fields": [...]}]` | `mesh_sequence` object |
-| Add your own calculation or output | a plugin file with an `op` or `object` (see [Plugins](Pipeline/Plugins.md)) | a new type in `astrocanvas/blender/scene.py` (see [Blender internals](Blender/Internals.md)) |
+| Add your own calculation or output | a plugin file with an `op` or `object` (see [Plugins](Pipeline/Plugins.md)) | a new look preset, or a new type in `astrocanvas/blender/media.py` or `scene.py` (see [Blender internals](Blender/Internals.md)) |
 | Loop over snapshots in your own script | `export_sequence(input_dir, output_dir, load_fn, write_fn)` | the functions in [Blender functions](Blender/Animation_setup.md) |
 
 ## The export loop: `export_sequence`

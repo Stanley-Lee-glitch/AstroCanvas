@@ -125,6 +125,53 @@ def test_surface_from_particles_with_gap_and_manifest_v2(tmp_path, snapshots):
     assert np.abs(v).max() <= 10.0 + 1e-6      # world units: centred box of side 2, times 10
 
 
+def test_flow_references_never_jump():
+    """A reference only moves on while its weight is 0, and both weights change evenly."""
+    from astrocanvas.backend.calculate.steps import flow_references
+    last = None
+    for i in range(100):
+        a, b, w = flow_references(i, 20)
+        assert 0 <= a <= i and 0 <= b <= i and 0 <= w <= 1
+        if last:
+            assert abs(w - last[2]) <= 0.1 + 1e-9
+            assert a == last[0] or 1 - w == 0
+            assert b == last[1] or w == 0
+        last = (a, b, w)
+
+
+def test_flow_coordinates_follow_particles_by_id(tmp_path, monkeypatch):
+    """Particles written in another order each time: the way back is still the same particle's."""
+    (tmp_path / "Data").mkdir()
+    for n in range(6):
+        (tmp_path / "Data" / f"snap_{n:04d}.hdf5").write_text(str(n))
+    start = np.random.default_rng(0).uniform(-0.5, 0.5, (500, 3))
+
+    def fake_load(path, *a, **k):
+        i = int(open(path).read())
+        order = np.random.default_rng(i).permutation(500)
+        pos = start[order] + [0.01 * i, 0, 0]
+        return yt.load_particles({**{("io", f"particle_position_{x}"): pos[:, k] for k, x in enumerate("xyz")},
+                                  ("io", "particle_mass"): np.ones(500), ("io", "smoothing_length"): np.full(500, 0.1),
+                                  ("io", "density"): np.ones(500), ("io", "ids"): order.astype(float)},
+                                 bbox=np.array([[-1, 1]] * 3))
+    monkeypatch.setattr(yt, "load", fake_load)
+    cfg = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["ids"]},
+               calculation=[{"op": "flow_coordinates", "id_field": "ids", "period": 4}],
+               objects=[{"type": "particles", "fields": ["ids", "flow_ax", "flow_ay", "flow_bx", "flow_b"]}])
+    r = pipeline.run(cfg)
+    assert len(r["exports"]) == 6
+    assert "snapshots" not in json.load(open(tmp_path / "Output" / "sequence.json"))["context"]
+    p = load_h5(str(tmp_path / "Output" / "Obj" / "Obj_0005.h5"))["Obj"][0]
+    at = {k: np.asarray(v) for k, v in p.fields.items()}
+    assert np.allclose(at["flow_ax"], -0.01, atol=1e-5)       # snapshot 4
+    assert np.allclose(at["flow_ay"], 0, atol=1e-5)
+    assert np.allclose(at["flow_bx"], -0.03, atol=1e-5)       # snapshot 2
+    assert np.allclose(at["flow_b"], 0.5)
+    bad = pipeline.check(_cfg(tmp_path, loading={"type": "particles", "ptype": "io"},
+                              calculation=[{"op": "flow_coordinates", "period": 3}]))
+    assert any("even number" in p for p in bad) and any("ParticleIDs" in p for p in bad)
+
+
 def test_particles_layer_is_not_interpolated(tmp_path, snapshots):
     snapshots("par")
     r = pipeline.run(_cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["frac"]},

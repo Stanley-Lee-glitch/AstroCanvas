@@ -46,29 +46,15 @@
     "filepath": "Images/frame_"
   },
   "look": "cinematic",
-  "_look": "Blender only: puts the settings in looks.cinematic on top of the ones above. null: the density bands above, as on the web page",
+  "_look": "Blender only: puts looks.cinematic on top of the settings above. null: the density bands above (scientific), as on the web page",
   "looks": {
     "cinematic": {
-      "_help": "The gas as dust, lit from inside by the young star and from behind by a cool light. For beauty, not for reading values: the light, glow and stars are not in the data.",
-      "objects": {
-        "density": {
-          "material": {
-            "type": "lit_dust",
-            "res": 320,
-            "detail": 0.35,
-            "opacity": 1.33,
-            "contrast": 1.2,
-            "glow": 0.07,
-            "star": {"power": 30.0, "color": [1.0, 0.51, 0.21], "density": [5.6, 6.3]},
-            "_comment": "opacity: raise for darker, thicker gas; glow: warm light of the dense gas; star.density: the star switches on while log10 of the highest density goes from the first to the second value"
-          }
-        }
-      },
+      "_help": "extends: a preset in astrocanvas/blender/presets/; only what differs from it is written here. switch_on: the star switches on while log10 of the highest density goes from the first to the second value",
+      "extends": "cinematic_nebula",
       "lights": [
-        {"name": "Back", "type": "SUN", "energy": 1.8, "color": [0.27, 0.58, 1.0], "angle": 0.1, "rotation_deg": [63.8, 0, -116.6]}
-      ],
-      "world": {"stars": 1.0},
-      "render": {"samples": 64, "look": "AgX - High Contrast", "exposure": 0.3, "bloom": 0.2}
+        {"name": "Star", "type": "internal_star", "power": 17.0, "color": [1.0, 0.51, 0.21], "switch_on": [5.6, 6.3]},
+        {"name": "Rim", "type": "SUN", "energy": 5.0, "color": [0.27, 0.58, 1.0], "angle": 0.1, "rotation_deg": [63.8, 0, -116.6]}
+      ]
     }
   },
   "html": {
