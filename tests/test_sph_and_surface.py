@@ -159,9 +159,11 @@ def test_builtin_colormaps_match_matplotlib():
     spec.loader.exec_module(cmaps)    # no bpy needed
     mpl = pytest.importorskip("matplotlib")
     np.testing.assert_allclose([cmaps.get_cmap("grey")(t)[:3] for t in (0, 1)], [[0.25] * 3, [1] * 3])   # the web page's own grey
+    pytest.importorskip("cmyt")                       # registers yt's colormaps in matplotlib
     for name in set(cmaps.available()) - {"grey"}:
+        reference = mpl.colormaps["cmyt.arbre" if name == "arbre" else name]
         for t in np.linspace(0, 1, 101):
-            np.testing.assert_allclose(cmaps.get_cmap(name)(t)[:3], mpl.colormaps[name](t)[:3], atol=0.03)
+            np.testing.assert_allclose(cmaps.get_cmap(name)(t)[:3], reference(t)[:3], atol=0.03)
 
 
 def test_particle_file_without_kernel_gamma_loads(tmp_path):

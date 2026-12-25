@@ -580,8 +580,9 @@ function turbo(x){x=Math.min(1,Math.max(0,x));const x2=x*x,x3=x2*x,x4=x3*x,x5=x4
  return [0.13572138+4.61539260*x-42.66032258*x2+132.13108234*x3-152.94239396*x4+59.28637943*x5,
   0.09140261+2.19418839*x+4.84296658*x2-14.18503333*x3+4.27729857*x4+2.82956604*x5,
   0.10667330+12.64194608*x-60.58204836*x2+110.36276771*x3-89.90310912*x4+27.34824973*x5].map(v=>Math.min(1,Math.max(0,v)));}
-// other colour maps: 16 stops sampled from matplotlib, interpolated linearly
+// other colour maps: stops sampled from matplotlib (arbre: yt's default, from cmyt), interpolated linearly
 const CMAPS = {
+ arbre: [[0.441,0.056,0.05],[0.46,0.088,0.132],[0.476,0.115,0.21],[0.491,0.138,0.287],[0.505,0.158,0.364],[0.519,0.175,0.442],[0.532,0.19,0.524],[0.544,0.202,0.61],[0.553,0.214,0.7],[0.555,0.231,0.792],[0.546,0.26,0.875],[0.52,0.308,0.935],[0.479,0.369,0.959],[0.429,0.431,0.952],[0.38,0.488,0.928],[0.335,0.536,0.896],[0.298,0.579,0.864],[0.269,0.617,0.835],[0.245,0.653,0.808],[0.224,0.687,0.782],[0.203,0.72,0.758],[0.18,0.753,0.731],[0.161,0.786,0.699],[0.16,0.818,0.662],[0.194,0.849,0.615],[0.262,0.877,0.56],[0.353,0.901,0.496],[0.459,0.921,0.423],[0.574,0.935,0.344],[0.692,0.943,0.262],[0.81,0.946,0.19],[0.921,0.945,0.178],[0.995,0.948,0.272]],
  inferno: [[0.001,0.0,0.014],[0.047,0.03,0.15],[0.142,0.046,0.309],[0.258,0.039,0.406],[0.367,0.072,0.432],[0.472,0.111,0.428],[0.578,0.148,0.404],[0.683,0.19,0.361],[0.781,0.243,0.3],[0.865,0.317,0.226],[0.93,0.411,0.145],[0.971,0.523,0.058],[0.988,0.645,0.04],[0.979,0.775,0.176],[0.95,0.903,0.38],[0.988,0.998,0.645]],
  magma: [[0.001,0.0,0.014],[0.044,0.034,0.142],[0.124,0.067,0.296],[0.232,0.06,0.438],[0.341,0.081,0.493],[0.445,0.123,0.507],[0.55,0.161,0.506],[0.658,0.196,0.49],[0.767,0.234,0.458],[0.869,0.288,0.409],[0.944,0.378,0.365],[0.981,0.498,0.37],[0.995,0.624,0.427],[0.997,0.748,0.517],[0.993,0.87,0.626],[0.987,0.991,0.75]],
  plasma: [[0.05,0.03,0.528],[0.2,0.018,0.593],[0.313,0.008,0.636],[0.418,0.001,0.658],[0.518,0.022,0.654],[0.611,0.09,0.62],[0.693,0.165,0.565],[0.764,0.24,0.502],[0.827,0.316,0.441],[0.881,0.393,0.383],[0.928,0.473,0.326],[0.965,0.559,0.269],[0.988,0.652,0.211],[0.994,0.753,0.161],[0.978,0.861,0.143],[0.94,0.975,0.131]],
@@ -596,7 +597,12 @@ function cmap(x){ const name = document.getElementById('cmap')?.value || 'turbo'
 // ---------- side panel ----------
 // a field shown without log has units of its own: the band sliders then run over an eighth of its range instead of 1 dex
 const LINEAR = !GLASS && META.log === false, UNIT = LINEAR ? (META.hi - META.lo) / 8 : 1;
-const FIELD = String(META.field ?? 'density').replace(/[^\w .-]/g, ' ').replace(/_/g, ' '), VALUES = LINEAR ? FIELD : 'log10 ' + FIELD;
+const FIELD = String(META.field ?? 'density').replace(/[^\w .-]/g, ' ').replace(/_/g, ' '), // "g/cm**3" -> "g/cm³"; a calculated field has no known unit ("derived")
+  UNITS = META.units && META.units !== 'derived' ? String(META.units).replace(/\*\*\(?(-?\d+)\)?(?![\d./])/g, (_, n) => [...n].map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'[c] ?? '⁻').join('')).replace(/[<>&"]/g, ' ') : '',
+  // 5.8e7 cm/s: the bands and the histogram say 5.8, and the text below them (10⁷ cm/s)
+  TOP = Math.max(Math.abs(META.lo), Math.abs(META.hi)), POWER = LINEAR && (TOP >= 1e4 || TOP < 1e-2) ? Math.floor(Math.log10(TOP)) : 0, SCALE = 10 ** POWER,
+  SUP = n => [...String(n)].map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'[c] ?? '⁻').join(''), IN = [POWER ? '10' + SUP(POWER) : '', UNITS].filter(Boolean).join(' '),
+  VALUES = (LINEAR ? FIELD : 'log10 ' + FIELD) + (IN && ` (${IN})`);
 const sliders = GLASS ? [
   ['gain','Brightness',-1.5,1.5,0.05,0], ['face','Face-on fill kept',0,1,0.01,META.tone.face_keep],
   ['soft','Soft highlights',0.01,3,0.01,META.tone.soft], ['wmul','All shells: width ×',0.3,3,0.05,1],
@@ -614,7 +620,7 @@ let L = META.layers || baseCenters.map(c => ({label: String(c), center: c}));
 let on = L.map(l => GLASS ? l.enabled : !META.bands.hidden);
 const val = id => parseFloat($(id).value);
 const fmtLinear = v => { const a = Math.abs(v); return a < 1e-9 * UNIT ? '0' : a < 0.001 || a >= 1e4 ? (+v).toExponential(1) : String(+(+v).toPrecision(3)); };
-function fmtBand(v){ if (LINEAR) return fmtLinear(v); return v.toFixed(2).replace(/(\.\d)0$/, '$1'); }
+function fmtBand(v){ if (LINEAR) return Math.abs(v) < 1e-9 * UNIT ? '0' : String(+(v / SCALE).toPrecision(3)); return v.toFixed(2).replace(/(\.\d)0$/, '$1'); }
 function effectiveLevels(){
   if (GLASS || !baseCenters.length) return [];
   const lo = Math.min(...baseCenters), hi = Math.max(...baseCenters), mid = 0.5 * (lo + hi);
@@ -733,6 +739,7 @@ function paintBands(){
     return `<span data-i="${i}" class="${on[i] ? '' : 'off'}" style="background:rgb(${r},${g},${b});color:${y < 110 ? '#fff' : '#000'}">${lbl}</span>`;
   }).join('');
 }
+if ($('cmap') && [...$('cmap').options].some(o => o.value === META.bands?.cmap)) $('cmap').value = META.bands.cmap;
 paintBands();
 function toggleBand(i){ on[i] = !on[i]; $('bands').children[i].classList.toggle('off', !on[i]); drawHist(); req(); }
 // each shell: contour or ridge (when the data has both), its level and its width
@@ -792,7 +799,7 @@ function drawHist(){ const c = $('hist'); if (!c) return; const g = c.getContext
     for (let k = -40; k <= 40; k++){ const v = c + k * wd / 10, y = Hh - 16 - Math.exp(-0.5 * (k/10)**2) * (Hh - 22); k === -40 ? g.moveTo(X(v), y) : g.lineTo(X(v), y); }
     g.stroke(); });
   g.fillStyle = '#93a0bd'; g.font = '20px system-ui'; g.textBaseline = 'bottom';
-  if (LINEAR) for (let k = 0; k <= 4; k++){ g.textAlign = ['left', 'center', 'center', 'center', 'right'][k]; g.fillText(fmtLinear(lo + (hi - lo) * k / 4), W * k / 4, Hh); }
+  if (LINEAR) for (let k = 0; k <= 4; k++){ g.textAlign = ['left', 'center', 'center', 'center', 'right'][k]; g.fillText(fmtBand(lo + (hi - lo) * k / 4), W * k / 4, Hh); }
   else for (let v = Math.ceil(lo); v <= hi; v += Math.max(1, Math.round((hi - lo) / 6))){ g.fillText(v, Math.min(W - 24, X(v)), Hh); } }
 // cells: per level [x0, x1, y0, y1, z0, z1], the cells of its cube inside the data box (also used in the workers)
 function histOf(raw, N, cells){ const h = new Float64Array(256);
@@ -804,7 +811,6 @@ function cellsWithData(f){ const N = META.N; return f.boxes.map(b => [0, 1, 2].f
 $('hist')?.addEventListener('click', e => { const r = e.target.getBoundingClientRect(), v = META.lo + (e.clientX - r.left) / r.width * (META.hi - META.lo);
   let best = -1, bd = Infinity; effectiveLevels().forEach((c, i) => { const d = Math.abs(c - v); if (d < bd){ bd = d; best = i; } });
   if (best >= 0) toggleBand(best); });
-if ($('cmap') && [...$('cmap').options].some(o => o.value === META.bands?.cmap)) $('cmap').value = META.bands.cmap;
 $('cmap')?.addEventListener('change', () => { paintBands(); drawHist(); req(); });
 const VIEWS = META.views;
 const AUTO = META.autocam && META.frames.length > 1 ? META.autocam.path : null;
@@ -1798,7 +1804,7 @@ function probeAt(clientX, clientY){
   }
   const valPhys = META.lo + (q / 255) * (META.hi - META.lo);
   const fmt = x => Math.abs(x) >= 100 || (x !== 0 && Math.abs(x) < 0.01) ? x.toExponential(3) : x.toFixed(3);
-  const uStr = META.units ? ' ' + META.units : '';
+  const uStr = UNITS && ' ' + UNITS;
   const valLine = META.log
     ? `log₁₀ = ${valPhys.toFixed(3)} · 10^v = ${(10 ** valPhys).toExponential(3)}${uStr}`
     : `value = ${fmt(valPhys)}${uStr}`;

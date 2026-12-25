@@ -351,3 +351,54 @@ def test_view_signed_field_is_linear_in_its_own_units(tmp_path, scale):
     bands = data["bands"]
     assert len(set(bands["levels"])) == 10 and data["lo"] < min(bands["levels"]) and max(bands["levels"]) < data["hi"]
     assert bands["amplitude"]["slope"] == 0 and 0 < bands["width"] < 0.05 * 5 * scale
+
+
+def test_view_uses_yt_plot_settings(tmp_path):
+    """Units, log and colours of astrocanvas.view are the ones yt plots the field with."""
+    yt = pytest.importorskip("yt")
+    import astrocanvas
+
+    a = np.logspace(0, 3, 8 ** 3).reshape(8, 8, 8)
+    ds = yt.load_uniform_grid({"density": (a, "code_mass/code_length**3"), "velocity_x": (a, "pc/Myr")}, [8, 8, 8],
+                              length_unit=(1.0, "pc"), mass_unit=(1.0, "Msun"), time_unit=(1.0, "Myr"))
+    page = lambda f: _extract_inline_payload(astrocanvas.view(ds, field=f, res=8, out=tmp_path / f"{f}.html").read_text(encoding="utf-8"))["data"]
+
+    d = page("density")
+    top = np.log10(float(ds.quan(1e3, "Msun/pc**3").to("g/cm**3")))
+    assert d["units"] == "g/cm**3" and d["log"] is True
+    assert d["bands"]["cmap"] == "arbre" and d["bands"]["cmap_range"] == pytest.approx([top - 3, top], abs=1e-4)
+
+    levels, slope = d["bands"]["levels"], d["bands"]["amplitude"]["slope"]
+    assert slope == pytest.approx(min(1, 3 / (levels[-1] - levels[0])), abs=0.01)
+
+    v = page("velocity_x")                             # yt plots velocity components linearly, positive or not
+    assert v["units"] == "cm/s" and v["log"] is False
+    assert v["hi"] == pytest.approx(float(ds.quan(1e3, "pc/Myr").to("cm/s")), rel=1e-5)
+
+
+def test_view_particle_density_in_yt_units(tmp_path):
+    yt = pytest.importorskip("yt")
+    import astrocanvas
+
+    rng = np.random.default_rng(1)
+    n = 200
+    p = {f"particle_position_{x}": rng.uniform(0.2, 0.8, n) for x in "xyz"}
+    p.update(particle_mass=np.full(n, 1.0 / n), smoothing_length=np.full(n, 0.1))
+    tops = []
+    for mass in (1.0, 1e3):
+        ds = yt.load_particles(p, bbox=np.array([[0.0, 1.0]] * 3), length_unit=(1.0, "pc"), mass_unit=(mass, "Msun"))
+        d = _extract_inline_payload(astrocanvas.view(ds, ptype="io", res=16, out=tmp_path / "p.html").read_text(encoding="utf-8"))["data"]
+        assert d["units"] == "g/cm**3"
+        tops.append(d["bands"]["cmap_range"][1])
+    assert tops[1] - tops[0] == pytest.approx(3, abs=1e-3) and -23 < tops[0] < -20
+
+
+def test_yt_log_field_stays_log_over_many_powers_of_ten():
+    from types import SimpleNamespace
+    from astrocanvas.viewer.quick_view import _volume_distribution
+    vol = SimpleNamespace(fields={"f": np.logspace(-40, 0, 1000).reshape(10, 10, 10)})
+    assert _volume_distribution(vol, "f", None, yt_log=True)["log"] is True         # faint SPH kernel edges
+    assert _volume_distribution(vol, "f", None, yt_log=False)["log"] is False
+    assert _volume_distribution(vol, "f", None)["log"] is False
+    vol.fields["f"][0, 0, 0] = -1.0
+    assert _volume_distribution(vol, "f", None, yt_log=True)["log"] is False        # a signed field, e.g. radial_velocity
