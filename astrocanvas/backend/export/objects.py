@@ -259,15 +259,19 @@ class ParticlesObject:
     kind = "points"
     interpolable = False      # particles differ in number and order between snapshots
     options = {
+        "particles": None,       # named particle set from "filter_particles" (default: loaded particles)
         "fields": None,          # particle fields to write (default: all)
-        "where": None,           # only particles where this (boolean) particle field is true
-        "origin": None,          # subtract this point from the positions ([x, y, z] or "context:key")
-        "box": None, "kernel_scale": 1.0,   # keep only particles inside the box (as in "deposit")
     }
 
     @staticmethod
     def validate(o, cfg):
         if cfg["loading"].get("type") != "particles":
+            return []
+        if o["particles"] is not None:
+            defined = {s.get("as", "particles") for s in (cfg.get("calculation") or [])
+                       if s.get("op") == "filter_particles"}
+            if o["particles"] not in defined:
+                return [f"particles {o['particles']!r} has no earlier \"filter_particles\" step (defined: {sorted(defined)})."]
             return []
         if cfg["loading"].get("derived"):
             return []
@@ -280,27 +284,25 @@ class ParticlesObject:
             for f in _as_list(o["fields"]):
                 if f not in available:
                     problems.append(f"field {f!r} is not in loading.fields; loaded: {loaded}. Add it to loading.fields.")
-        if o["where"] and o["where"] not in available:
-            problems.append(f"where names {o['where']!r} which is not in loading.fields; loaded: {loaded}. Add it to loading.fields.")
         return problems
 
     def prepare(self, data, o, cfg, context):
-        from ..load.particle_data import SPHParticleData
-        from ..calculate.field_ops import crop_particles
         if not is_particles(data):
             raise ValueError("The particles object needs the particles loader.")
-        p = data
-        if o["where"]:
-            p = p.filter(np.asarray(p.fields[o["where"]], dtype=bool))
-        if o["origin"] is not None:
-            c = np.asarray(from_context(o["origin"], context), dtype=np.float64)
-            p = SPHParticleData(coordinates=np.asarray(p.coordinates) - c, smoothing_lengths=p.smoothing_lengths,
-                                masses=p.masses, densities=p.densities, fields=p.fields, time=p.time, units=p.units,
-                                left_edge=np.asarray(p.left_edge) - c, right_edge=np.asarray(p.right_edge) - c,
-                                kernel_gamma=p.kernel_gamma)
-        p = crop_particles(p, box_from_context(o["box"], context), o["kernel_scale"])
+        if o["particles"] is not None:
+            sets = getattr(data, "particle_sets", None) or {}
+            if o["particles"] not in sets:
+                raise KeyError(f"No particle set {o['particles']!r}; sets made by \"filter_particles\": {sorted(sets)}.")
+            p = sets[o["particles"]]
+        else:
+            p = data
         if o["fields"] is not None:
-            p.fields = type(p.fields)(data={f: p.fields[f] for f in o["fields"]})
+            from ..load.particle_data import SPHParticleData
+            p = SPHParticleData(coordinates=p.coordinates, smoothing_lengths=p.smoothing_lengths,
+                                masses=p.masses, densities=p.densities,
+                                fields=type(p.fields)(data={f: p.fields[f] for f in _as_list(o["fields"])}),
+                                time=p.time, units=p.units, left_edge=p.left_edge, right_edge=p.right_edge,
+                                kernel_gamma=p.kernel_gamma)
         return p
 
     def write(self, p, name, frame, o, cfg, context):

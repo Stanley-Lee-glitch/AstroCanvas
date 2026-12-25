@@ -272,7 +272,7 @@ def test_export_keeps_blenders_colour_tone():
 @pytest.mark.parametrize("cmap", ["turbo", "grey"])
 def test_exported_band_colours_match_the_page(cmap):
     """With the exported cmap_start, Blender's band colours are the page's."""
-    from astrocanvas.backend.export.bands import band_list
+    from astrocanvas.backend.calculate.bands import band_list
     S = dict(VOLUME_STATE, cmap=cmap)
     mat = export("Volume", VOLUME, {}, S)["objects"]["volume"]["material"]
     bands = band_list(mat["levels"], mat["width"], mat["amplitude"], mat["cmap"], mat["cmap_range"], mat["cmap_start"])

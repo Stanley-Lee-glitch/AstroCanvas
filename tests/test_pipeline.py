@@ -259,10 +259,11 @@ double_grid.options = {}
                             {"op": "deposit", "grid": "g", "field": "frac"},
                             {"op": "double_grid"},
                             {"op": "isosurface", "grid": "g", "field": "density", "threshold": 0.5,
-                             "attributes": {"twice": "twice", "frac_in": {"field": "frac", "inward": 1.0}}}],
+                             "attributes": {"twice": "twice", "frac_in": {"field": "frac", "inward": 1.0}}},
+                            {"op": "filter_particles", "as": "hot", "where": "hot", "origin": "context:middle",
+                             "fields": ["frac", "inner"]}],
                objects=[{"type": "surface", "name": "Surf"},
-                        {"type": "particles", "name": "Hot", "where": "hot", "origin": "context:middle",
-                         "fields": ["frac", "inner"]}],
+                        {"type": "particles", "name": "Hot", "particles": "hot"}],
                plugins=[str(plugin)])
     assert pipeline.check(cfg) == []
     r = pipeline.run(cfg)
@@ -537,12 +538,38 @@ def test_bands_isosurface_volume_particles_check_validations(tmp_path):
                         objects=[{"type": "volume", "grid": "g", "fields": ["temperature"]}])
     assert any("temperature" in p and "available" in p for p in pipeline.check(bad_grid_vol))
 
-    # ParticlesObject: missing fields / where
-    bad_par_obj = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["frac"]},
-                       objects=[{"type": "particles", "fields": ["frac", "temp"], "where": "hot"}])
-    probs = pipeline.check(bad_par_obj)
+    # filter_particles & ParticlesObject: missing fields / where / particle set
+    bad_filter = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["frac"]},
+                      calculation=[{"op": "filter_particles", "as": "hot", "fields": ["frac", "temp"], "where": "hot"}],
+                      objects=[{"type": "particles", "particles": "missing"}])
+    probs = pipeline.check(bad_filter)
     assert any("temp" in p and "loading.fields" in p for p in probs)
     assert any("hot" in p and "loading.fields" in p for p in probs)
+    assert any("missing" in p and "filter_particles" in p for p in probs)
+
+
+def test_isosurface_quantile_threshold(tmp_path, snapshots):
+    snapshots("amr", numbers=(0,))
+    cfg = _cfg(tmp_path, loading={"type": "volume", "layout": "levels"},
+               calculation=[{"op": "isosurface", "field": "density", "threshold": "p90", "as": "q_shell"}],
+               objects=[{"type": "surface", "surface": "q_shell"}])
+    assert pipeline.check(cfg) == []
+    r = pipeline.run(cfg)
+    assert r["exports"][0]["facts"]["Obj"]["threshold"] > 0
+
+
+def test_bands_auto_levels(tmp_path, snapshots):
+    snapshots("sph", numbers=(0,))
+    cfg = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["frac"]},
+               calculation=[{"op": "deposit", "grid": "g", "field": "frac", "res": 12},
+                            {"op": "bands", "grid": "g", "bands": [{"field": "frac", "mode": "contour"}]}],
+               objects=[{"type": "volume", "grid": "g"}])
+    assert pipeline.check(cfg) == []
+    r = pipeline.run(cfg)
+    sc = r["exports"][0]["files"][0] + ".json"
+    meta = json.load(open(sc))
+    layer = meta["extra"]["layers"][0]
+    assert layer["level"] > 0 and layer["width"] == 0.03
 
 
 def test_isosurface_auto_threshold(tmp_path, snapshots):
