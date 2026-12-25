@@ -2,6 +2,7 @@
 
 astrocanvas.run("pipeline.json")   export a whole run from one settings file
                                    (same as `astrocanvas run pipeline.json` on the command line)
+astrocanvas.view("snapshot")       look at one snapshot, with no settings file
 astrocanvas.backend.*              the building blocks (load, calculate, export), by module
 astrocanvas.viewer.*               the web page and its builder
 astrocanvas.blender.*              inside Blender (needs bpy); launch.py starts Blender (`astrocanvas render`)
@@ -34,9 +35,9 @@ def register(kind, name=None):
     return _register(kind, name)
 
 
-def view(ds, field=None, vtype="gas", ptype="gas", layout="auto", res=128, log=True, height=600, out=None,
+def view(ds, field=None, vtype="gas", ptype="gas", layout="auto", res=128, log=None, height=600, out=None,
          center=None, size=None):
-    """Interactive 3D WebGL viewer for a ``yt`` dataset in Jupyter or standalone HTML (no openvdb needed)."""
+    """Interactive 3D WebGL viewer for a snapshot (path or ``yt`` dataset) in Jupyter or standalone HTML (no openvdb needed)."""
     from .viewer.quick_view import view as _view
     return _view(ds, field=field, vtype=vtype, ptype=ptype, layout=layout, res=res, log=log, height=height, out=out,
                  center=center, size=size)

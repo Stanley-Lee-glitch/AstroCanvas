@@ -279,17 +279,21 @@ def build_volume(out_dir, manifest, vol, lines, view, out, res, inline):
     """Nested AMR levels (or one grid) with emission bands, auto camera and field lines."""
     N = res or 128
     recs = [r for r in manifest["frames"] if object_files(r, vol)]
-    rng = list((manifest.get("field_ranges") or {}).get(vol, {}).values()) or [[0.0, 1.0]]
-    lo, hi = math.floor(min(r[0] for r in rng)), math.ceil(max(r[1] for r in rng))
+    metas = [read_vdb_metadata(os.path.join(out_dir, f)) for r in recs for f in object_files(r, vol)]
+    g0 = metas[0]["grids"][0]                          # the page shows the first field; the others have ranges of their own
+    others = {g["name"] for m in metas for g in m["grids"] if g["field"] != g0["field"]}
+    rng = [r for n, r in (manifest.get("field_ranges") or {}).get(vol, {}).items() if n not in others] or [[0.0, 1.0]]
+    lo, hi = min(r[0] for r in rng), max(r[1] for r in rng)
     bands = read_emission_bands(out_dir, vol)
+    log = bool(g0.get("log", False))
     # A few near-zero cells (kernel tails) can stretch the range until one 8-bit step is wider than a band:
     # leave out the bottom then, but never the lowest band or the 1 dex the page's slider can shift it down.
-    lo = max(lo, math.floor(min(hi - 255 * bands["width"], min(bands["levels"]) - 1)))
-    if hi <= lo:                       # every value the same whole number: the 8-bit scale still needs a width
-        hi = lo + 1
-    first_meta = read_vdb_metadata(os.path.join(out_dir, object_files(recs[0], vol)[0]))
-    g0 = first_meta["grids"][0]
-    log = bool(g0.get("log", False))
+    # A field without log is in its own units: the scale is exactly the range of its values.
+    if log:
+        lo, hi = math.floor(lo), math.ceil(hi)
+        lo = max(lo, math.floor(min(hi - 255 * bands["width"], min(bands["levels"]) - 1)))
+    if hi <= lo:                       # every value the same: the 8-bit scale still needs a width
+        hi = lo + (1 if log else abs(lo) or 1)
     auto_camera = {int(f): c for f, c in ((manifest.get("auto_camera") or {}).get("frames") or {}).items()}
     has_auto = all(r["frame"] in auto_camera for r in recs)
     frames, index, snapshots = [], {}, []

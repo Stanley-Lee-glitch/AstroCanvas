@@ -315,7 +315,7 @@ never compute new arrays. With particle data, a volume takes a `grid` from a `de
 |---|---|---|---|
 | `volume` → `.vdb` | `grid` | the loaded grids | a grid made by `deposit` or `bands` |
 | | `fields` | all fields of the grid | fields to write, one VDB grid each (set e.g. `["density"]` when extra fields are loaded for calculation steps so only density goes into the VDB) |
-| | `log` | `false` | write log10 of the values (zero, negative and NaN cells get the smallest positive value of the frame) |
+| | `log` | `false` | write log10 of the values, field by field: `{"density": true, "velocity_x": false}` (a field left out is not log), or one `true` / `false` for all (zero, negative and NaN cells get the smallest positive value of the frame) |
 | | `background` | min - 1 | value outside the data: a number or `{field: number}` |
 | | `half_float` | `false` | 16-bit floats, about 1/3 of the size |
 | | `npz` | `false` | also write each `.vdb`'s arrays as `.npz` next to it, so the web viewer can be built where `openvdb` is not installed |

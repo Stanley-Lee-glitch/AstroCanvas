@@ -335,3 +335,19 @@ def test_every_block_of_a_snapshot_is_shown(tmp_path):
     mv.build(tmp_path / "Output", tmp_path / "viewer", res=8)
     f = json.loads((tmp_path / "viewer/data.json").read_text())["frames"][0]
     assert f["boxes"] == [[0.0, 0.0, 0.0, 8.0]] and f["box"] == [[-8.0] * 3, [8.0] * 3]
+
+
+@pytest.mark.parametrize("scale", [1e-26, 1.0, 1e7])
+def test_view_signed_field_is_linear_in_its_own_units(tmp_path, scale):
+    yt = pytest.importorskip("yt")
+    import astrocanvas
+
+    v = np.linspace(-2.0, 3.0, 8 ** 3).reshape(8, 8, 8) * scale
+    ds = yt.load_uniform_grid({"density": np.ones((8, 8, 8)), "wind": v}, [8, 8, 8])
+    page = astrocanvas.view(ds, field="wind", vtype="stream", res=8, out=tmp_path / "wind.html")
+    data = _extract_inline_payload(page.read_text(encoding="utf-8"))["data"]
+    assert data["log"] is False
+    assert (data["lo"], data["hi"]) == pytest.approx((-2 * scale, 3 * scale), abs=0, rel=1e-5)
+    bands = data["bands"]
+    assert len(set(bands["levels"])) == 10 and data["lo"] < min(bands["levels"]) and max(bands["levels"]) < data["hi"]
+    assert bands["amplitude"]["slope"] == 0 and 0 < bands["width"] < 0.05 * 5 * scale
