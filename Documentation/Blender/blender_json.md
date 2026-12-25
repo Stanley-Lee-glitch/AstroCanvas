@@ -184,6 +184,7 @@ folder at any time. It needs the `openvdb` module that comes with Blender.
 | `res`, `detail` | `320`, `0.35` | cells along the grid; sharpening (`0`: exactly the data) |
 | `texture` | none | invented fine structure: `amount` (log10 density), `size` (largest cells, as a fraction of the view), `octaves`, `stretch` (above 0: threads along the gas streams), `warp` (bends all shapes), `seed` |
 | `ionized` | none | `{"fraction", "warm", "hot"}`: grids of ion fractions, for the `lines` of `lit_dust` |
+| `repeat` | none | only for a periodic box: the view reaches this many half box widths (`1.5`), and the box repeats beyond its sides, so the gas fills the background |
 | `cutaway` | none | `{"direction": [x, y, z], "range": [a, b]}`: the gas fades out from `a` to `b` (in view radii) in that direction |
 
 The texture stays continuous in a video. It is fixed in space around the camera's target, with the same random numbers in every frame. When the camera

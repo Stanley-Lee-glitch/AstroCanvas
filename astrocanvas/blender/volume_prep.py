@@ -35,6 +35,7 @@ DEFAULTS = {
     "detail": 0.35,      # sharpening of the density (0: as in the data)
     "texture": None,     # see TEXTURE
     "ionized": None,     # {"fraction": grid, "warm": grid, "hot": grid}: ion fractions, 0 to 1
+    "repeat": None,      # periodic box: > 1 shows this many half box widths, and the box repeats beyond its sides
     "cutaway": None,     # {"direction": [x, y, z], "range": [a, b]}: gas fades out from a to b (in view radii) that way
 }
 TEXTURE = {
@@ -75,9 +76,15 @@ def _smooth(a, b, v):
 # --------------------------------------------------------------------------------------------
 # sampling
 # --------------------------------------------------------------------------------------------
-def _sample_axis(a, axis, at):
-    """Linear interpolation of `a` along one axis at the (fractional) cell indices `at`."""
+def _sample_axis(a, axis, at, repeat=False):
+    """Linear interpolation of `a` along one axis at the (fractional) cell indices `at`. repeat: `a` is periodic."""
     n = a.shape[axis]
+    if repeat:
+        i = np.floor(at).astype(int)
+        shape = [1, 1, 1]
+        shape[axis] = -1
+        w = (at - i).astype(np.float32).reshape(shape)
+        return np.take(a, i % n, axis) * (1 - w) + np.take(a, (i + 1) % n, axis) * w
     at = np.clip(at, 0, n - 1)
     i = np.minimum(at.astype(int), max(n - 2, 0))
     shape = [1, 1, 1]
@@ -86,9 +93,9 @@ def _sample_axis(a, axis, at):
     return np.take(a, i, axis) * (1 - w) + np.take(a, np.minimum(i + 1, n - 1), axis) * w
 
 
-def _resample(a, axes_at):
+def _resample(a, axes_at, repeat=False):
     for axis, at in enumerate(axes_at):
-        a = _sample_axis(a, axis, at)
+        a = _sample_axis(a, axis, at, repeat)
     return a
 
 
@@ -140,13 +147,15 @@ def _shifted(arrays, shift):
 # --------------------------------------------------------------------------------------------
 # 1. merge
 # --------------------------------------------------------------------------------------------
-def merge_levels(levels: list, center, radius: float, res: int = 320, blend: tuple = (0.80, 0.95)) -> np.ndarray:
+def merge_levels(levels: list, center, radius: float, res: int = 320, blend: tuple = (0.80, 0.95),
+                 repeat: bool = False) -> np.ndarray:
     """
     One cube of res^3 cells, `radius` to each side of `center`, from the levels of one frame.
 
     levels : [(array, left_edge, right_edge)], coarsest first; each finer level replaces the coarser
              ones inside its box, blended as amr_level_bands does. Levels with cells under half a view
              cell are left out: the coarser level already holds their average.
+    repeat : the coarsest level is a periodic box, so it goes on beyond its sides.
     """
     center = np.asarray(center, dtype=float)
     x = ((np.arange(res) + 0.5) / res * 2 - 1) * radius
@@ -159,7 +168,7 @@ def merge_levels(levels: list, center, radius: float, res: int = 320, blend: tup
             break
         at = [(center[i] + x - left[i]) / dx[i] - 0.5 for i in range(3)]
         if out is None:
-            out = _resample(a, at).astype(np.float32)
+            out = _resample(a, at, repeat).astype(np.float32)
             continue
         q = [np.abs(center[i] + x - (left[i] + right[i]) / 2) / ((right[i] - left[i]) / 2) for i in range(3)]
         inside = [np.flatnonzero(v < blend[1]) for v in q]
@@ -276,9 +285,10 @@ def prepare_view(density: list, center, radius: float, o: dict, ions: dict = Non
     Returns ({grid name: array}, the 95th percentile of log10 density in view, its highest value).
     """
     res = o["res"]
-    fields = {"g": merge_levels(density, center, radius, res)}
+    repeat = bool(o["repeat"])
+    fields = {"g": merge_levels(density, center, radius, res, repeat=repeat)}
     peak = float(fields["g"].max())
-    fields.update({k: merge_levels(v, center, radius, res) for k, v in (ions or {}).items()})
+    fields.update({k: merge_levels(v, center, radius, res, repeat=repeat) for k, v in (ions or {}).items()})
     where = np.asarray(center, dtype=float) - np.asarray(anchor, dtype=float)
     t = o["texture"]
     if t and t["warp"]:
@@ -412,7 +422,7 @@ class ViewVolume:
         lo, hi = (np.asarray(box[k], dtype=float) for k in ("left_edge", "right_edge"))
         if self.fade:
             return (0.0, 0.0, 0.0), float(self.fade[1])
-        return tuple((lo + hi) / 2), float((hi - lo).min() / 2)
+        return tuple((lo + hi) / 2), float((hi - lo).min() / 2) * (self.o["repeat"] or 1.0)
 
     def grid_file(self, frame):
         """The frame's view grid (made now if needed) and its facts."""
