@@ -2,7 +2,7 @@
 
 astrocanvas.run("pipeline.json")   export a whole run from one settings file
                                    (same as `astrocanvas run pipeline.json` on the command line)
-astrocanvas.view("snapshot")       look at one snapshot, with no settings file (`astrocanvas view snapshot`)
+astrocanvas.view("snapshot")       look at one snapshot, with no settings file
 astrocanvas.backend.*              the building blocks (load, calculate, export), by module
 astrocanvas.viewer.*               the web page and its builder
 astrocanvas.blender.*              inside Blender (needs bpy); launch.py starts Blender (`astrocanvas render`)

@@ -61,6 +61,12 @@ def vdb_file_path(file_path: str) -> str:
 EMPTY_LOG = -300.0   # log10 value written everywhere in a grid without a single positive value
 
 
+def log_of(log: Union[bool, Dict[str, bool]], field: str) -> bool:
+    """Whether ``field`` is written as log10: ``log`` is one answer for every field, or {field: true/false}
+    (a field that is not listed is written as it is)."""
+    return bool(log.get(field, False)) if isinstance(log, dict) else bool(log)
+
+
 def log_floor(arrays) -> Optional[float]:
     """The smallest positive value in ``arrays``, or None when nothing is positive. Log grids store
     it where there is no logarithm (zero, negative, NaN), so it follows the data's own units."""
@@ -308,10 +314,10 @@ def _block_entries(block, names, s, shift, log10, background, grid_name=None, un
     for name in names:
         a = block.fields[name]
         vector = np.ndim(a) == 4 and np.shape(a)[-1] == 3
-        a = np.asarray(a, dtype=np.float32) if vector else prepare_values(a, log=log10, floor=(floors or {}).get(name))
+        a = np.asarray(a, dtype=np.float32) if vector else prepare_values(a, log=log_of(log10, name), floor=(floors or {}).get(name))
         cell = (re - le) / np.asarray(a.shape[:3]) * s
         entry = make_grid_entry(grid_name or name, a, (le + shift) * s, cell, field=name,
-                                log=False if vector else log10,
+                                log=False if vector else log_of(log10, name),
                                 background=background.get(name) if isinstance(background, dict) else background)
         if units and name in units:
             entry["units"] = units[name]
@@ -324,7 +330,7 @@ def write_volume(
     stream: str,
     frame: Optional[int] = None,
     fields: Optional[Union[str, List[str]]] = None,
-    log: bool = False,
+    log: Union[bool, Dict[str, bool]] = False,
     space: Optional[dict] = None,
     split: Optional[str] = None,
     half_float: bool = False,
@@ -341,7 +347,8 @@ def write_volume(
     file layout and the ``space`` rule). Returns the sidecar paths.
 
     fields  : field name(s) to write, each becomes a grid of that name (default: all fields)
-    log     : store log10 of the values (recorded per grid in the sidecar). Zero, negative and NaN
+    log     : store log10 of the values, for every field or field by field as {field: true/false}
+              (recorded per grid in the sidecar). Zero, negative and NaN
               cells get the smallest positive value of the field in this frame, in any units
     split   : FieldHierarchy only. "levels" (one stream per level, the default for a hierarchy
               loaded with layout="levels") or "single" (every block a grid in one file)

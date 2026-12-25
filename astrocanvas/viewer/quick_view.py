@@ -1,5 +1,4 @@
-"""astrocanvas.view(snapshot), `astrocanvas view snapshot`: one snapshot -> an interactive page in Jupyter or one
-HTML file, with no pipeline.json or blender.json."""
+"""astrocanvas.view(snapshot): one snapshot -> an interactive page in Jupyter or one HTML file, with no pipeline.json."""
 
 import html as _html
 import os

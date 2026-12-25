@@ -1,8 +1,6 @@
 """
 Command line:
 
-    astrocanvas view snapshot [--field F] [--out page.html] [--log | --linear] [--center X Y Z] [--size L]
-                                             (look at one snapshot in the browser; no settings file)
     astrocanvas run pipeline.json [--start N] [--end M] [--workers K] [--resume]
                                   [--set export.blender.dir=Out2 --set export.objects.0.res=128 --set calculation.3.res=128 ...]
     astrocanvas check pipeline.json
@@ -60,41 +58,9 @@ def _apply_list_sets(cfg_path, overrides):
     return resolve(given, overrides)
 
 
-def _view(parser, a):
-    """`astrocanvas view`: write the page of one snapshot and open it in the browser."""
-    import pathlib
-    import webbrowser
-    from .viewer.quick_view import view
-    if not pathlib.Path(a.snapshot).exists():
-        parser.error(f"{a.snapshot} does not exist")
-    if a.center and a.size is None:
-        parser.error("--center needs --size")
-    out = a.out or f"{pathlib.Path(a.snapshot).name}_{a.field}.html"
-    from yt.utilities.exceptions import YTFieldNotFound
-    try:
-        page = view(a.snapshot, field=a.field, res=a.res, log=a.log, center=a.center, size=a.size, out=out)
-    except YTFieldNotFound:
-        parser.error(f"{a.snapshot} has no field {a.field!r}; list its fields with: astrocanvas fields {a.snapshot}")
-    print("wrote", page)
-    if not a.no_open:
-        webbrowser.open(page.resolve().as_uri())
-    return 0
-
-
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="astrocanvas", description="AstroCanvas: simulation data to Blender and the web.")
     sub = ap.add_subparsers(dest="command", required=True)
-    w = sub.add_parser("view", help="look at one snapshot in the browser, with no settings file")
-    w.add_argument("snapshot", help="path to one simulation snapshot")
-    w.add_argument("--field", default="density", help="yt field to show (default: density; `astrocanvas fields` lists them)")
-    w.add_argument("--out", help="page to write (default: <snapshot>_<field>.html in this folder)")
-    w.add_argument("--res", type=int, default=128, help="cells per side of the page's cubes (default 128)")
-    scale = w.add_mutually_exclusive_group()
-    scale.add_argument("--log", action="store_true", default=None, help="show log10 of the field (default: chosen from the values)")
-    scale.add_argument("--linear", action="store_false", dest="log", help="show the field itself")
-    w.add_argument("--center", type=float, nargs=3, metavar=("X", "Y", "Z"), help="centre of the part to show, in code units (with --size)")
-    w.add_argument("--size", type=float, help="side of the part to show, in code units (default: the whole box)")
-    w.add_argument("--no-open", action="store_true", help="only write the page")
     r = sub.add_parser("run", help="export every snapshot as pipeline.json says")
     r.add_argument("pipeline")
     r.add_argument("--start", type=int, help="first frame (position in the sorted snapshot list)")
@@ -127,9 +93,6 @@ def main(argv=None):
     b.add_argument("--blender", metavar="PATH", help="the Blender program (default: the BLENDER variable, the PATH, the usual install folder)")
     b.add_argument("--describe", action="store_true", help="list every camera, object and material type of blender.json")
     a = ap.parse_args(argv)
-
-    if a.command == "view":
-        return _view(w, a)
 
     if a.command == "render":
         from .blender.launch import render

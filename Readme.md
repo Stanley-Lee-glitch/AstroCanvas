@@ -58,22 +58,17 @@ conda install -c conda-forge openvdb
 
 Without it, viewer-only runs (`export.viewer` without `export.blender`), `astrocanvas.view(ds)`, surface, and particle (HDF5) exports still work.
 
-### Look at a snapshot (one line, no settings file, no `openvdb`)
-
-```bash
-astrocanvas view path/to/snapshot                      # writes the interactive page and opens it in your browser
-astrocanvas view path/to/snapshot --field velocity_x
-```
-
-Or in Jupyter:
+### Quick 3D preview in Jupyter (one line, no `openvdb` or `pipeline.json`)
 
 ```python
-import astrocanvas
-astrocanvas.view("path/to/snapshot", field="density", height=600)     # also takes a yt dataset
+import yt, astrocanvas
+
+ds = yt.load("path/to/snapshot")
+astrocanvas.view(ds, field="density", height=600)
 ```
 
 Pass `center=[x, y, z], size=L` to zoom into a sub-region (in simulation code units), or `out="preview.html"` to write a self-contained HTML file instead of an inline notebook iframe.
-All options: [the web page](Documentation/Viewer/html_settings.md#one-snapshot-with-no-settings-astrocanvas-view).
+All options: [the web page](Documentation/Viewer/html_settings.md#a-quick-page-in-jupyter-astrocanvasview).
 
 ### Step 3: Set up Blender's Python
 
@@ -320,7 +315,7 @@ never compute new arrays. With particle data, a volume takes a `grid` from a `de
 |---|---|---|---|
 | `volume` → `.vdb` | `grid` | the loaded grids | a grid made by `deposit` or `bands` |
 | | `fields` | all fields of the grid | fields to write, one VDB grid each (set e.g. `["density"]` when extra fields are loaded for calculation steps so only density goes into the VDB) |
-| | `log` | `false` | write log10 of the values (zero, negative and NaN cells get the smallest positive value of the frame) |
+| | `log` | `false` | write log10 of the values, field by field: `{"density": true, "velocity_x": false}` (a field left out is not log), or one `true` / `false` for all (zero, negative and NaN cells get the smallest positive value of the frame) |
 | | `background` | min - 1 | value outside the data: a number or `{field: number}` |
 | | `half_float` | `false` | 16-bit floats, about 1/3 of the size |
 | | `npz` | `false` | also write each `.vdb`'s arrays as `.npz` next to it, so the web viewer can be built where `openvdb` is not installed |

@@ -89,3 +89,38 @@ def test_near_zero_cells_do_not_blur_the_bands(tmp_path):
 def test_uniform_field_still_makes_a_page(tmp_path):
     d = _page(tmp_path, [np.full((16, 16, 16), 1e-26)])
     assert d["hi"] > d["lo"]
+
+
+def test_log_is_set_field_by_field(tmp_path):
+    """density in log, velocity as it is, in one volume; the page shows the first field on its own scale."""
+    from astrocanvas.backend import pipeline
+    yt = pytest.importorskip("yt")
+    a = _cloud()
+    v = np.linspace(-2e5, 3e5, a.size).reshape(a.shape)
+    ds = yt.load_uniform_grid({"density": (a, "g/cm**3"), "velocity_x": (v, "cm/s")}, a.shape)
+    (tmp_path / "Data").mkdir()
+    (tmp_path / "Data/snap_0000.h5").write_text("")
+    pages = {}
+    for first, second in (("density", "velocity_x"), ("velocity_x", "density")):
+        out = tmp_path / first
+        with pytest.MonkeyPatch.context() as m:
+            m.setattr(yt, "load", lambda *args, **k: ds)
+            pipeline.run({"snapshot": {"name": "Box", "input": {"dir": str(tmp_path / "Data")}},
+                          "loading": {"type": "volume", "fields": [first, second]},
+                          "export": {"viewer": {"dir": str(out)},
+                                     "objects": [{"type": "volume", "log": {"density": True}}]}})
+        side = read_vdb_metadata(str(next((tmp_path / f"{first}_work").rglob("*.vdb.json")))[:-5])
+        assert {g["field"]: g["log"] for g in side["grids"]} == {"density": True, "velocity_x": False}
+        pages[first] = json.loads((out / "data.json").read_text())
+    assert pages["density"]["field"] == "density" and pages["density"]["log"] and pages["density"]["hi"] < 10
+    assert pages["velocity_x"]["field"] == "velocity_x" and not pages["velocity_x"]["log"]
+    assert (pages["velocity_x"]["lo"], pages["velocity_x"]["hi"]) == pytest.approx((-2e5, 3e5))
+
+
+def test_check_reports_a_wrong_log(tmp_path):
+    from astrocanvas.backend import pipeline
+    cfg = lambda log: {"snapshot": {"input": {"dir": str(tmp_path)}}, "loading": {"type": "volume", "fields": ["density"]},
+                       "export": {"viewer": {"dir": "V"}, "objects": [{"type": "volume", "fields": ["density"], "log": log}]}}
+    assert pipeline.check(cfg({"density": True})) == [] == pipeline.check(cfg(True))
+    assert "not in this object's fields" in pipeline.check(cfg({"dens": True}))[0]
+    assert "log must be" in pipeline.check(cfg({"density": "yes"}))[0]

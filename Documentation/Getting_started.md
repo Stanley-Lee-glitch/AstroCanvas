@@ -107,22 +107,15 @@ cd Viewer && python -m http.server 8000      # then open http://localhost:8000
 
 The steps below use the Sedov example's snapshots (`python Tools/get_example_data.py sedov_blast`) as if they were yours.
 
-**Look at one snapshot.** One command and no settings file: it writes the web page and opens it in your browser
-([options](Viewer/html_settings.md#one-snapshot-with-no-settings-astrocanvas-view)):
-
-```bash
-astrocanvas view Example/Sedov_Blast/Data/sedov_hdf5_chk_0003
-astrocanvas view Example/Sedov_Blast/Data/sedov_hdf5_chk_0003 --field velocity_x
-```
-
-Or in a Jupyter notebook:
+**Look at one snapshot.** In a Jupyter notebook, one line and no settings
+([options](Viewer/html_settings.md#a-quick-page-in-jupyter-astrocanvasview)):
 
 ```python
-import astrocanvas
-astrocanvas.view("Example/Sedov_Blast/Data/sedov_hdf5_chk_0003", field="density")
-```
+import yt, astrocanvas
 
-Bands, colours, slices and values are all tuned and read on the page itself.
+ds = yt.load("Example/Sedov_Blast/Data/sedov_hdf5_chk_0003")
+astrocanvas.view(ds, field="density", height=600)
+```
 
 **See which fields it has**, and whether to load it as `volume` (grids) or `particles`:
 
