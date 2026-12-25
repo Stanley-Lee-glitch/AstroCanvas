@@ -36,7 +36,7 @@ blender -b --factory-startup <Blender options> --python <astrocanvas folder>/ble
   },
   "lights": [{"type": "SUN", "energy": 2.0, "color": [1, 0.75, 0.5], "angle": 0.1, "rotation_deg": [40, 0, -40]}],
   "world": {"color": [0, 0, 0, 1], "strength": 0},
-  "render": {"engine": "CYCLES", "samples": 64, "view_transform": "AgX", "resolution": [1920, 1080], "resolution_percentage": 50}
+  "render": {"engine": "CYCLES", "samples": 64, "view_transform": "Standard", "resolution": [1920, 1080], "resolution_percentage": 50}
 }
 ```
 
@@ -96,9 +96,9 @@ All take `lens` (mm) or `fov` (vertical, degrees), `clip_start` and `clip_end`. 
 
 | `type` | What it imports | Keys |
 |---|---|---|
-| `volume` | the VDB sequence in `Output/` (one object per AMR level for level exports) | `material` |
+| `volume` | the VDB sequence in `Output/` (one object per AMR level for level exports) | `object`: the name of a volume object in pipeline.json (default: every volume), `material`, `prep` (merge the levels into one grid, for `lit_dust`; see [Volume prep](#volume-prep)) |
 | `mesh_sequence` | per-frame meshes from `Output/<object>/<object>_NNNN.h5` | `object`: the name of a surface or particles object in pipeline.json's `export.objects` (default: this object's name), `material`, `fragments` (`particle_fragments` options plus their own `material`) |
-| `glass_bands` | the VDB sequence as glass-like shells (`glass_bands.py`) | `layers` (per field: `color`, `gain`, `fade_faces`, `width`, `enabled`), `tone`, `live`, `fade`, `absorption`, `samples`, `render` (`none` / `live` / `composite`), `reuse_layers`, `render_dir`, `prefix` |
+| `glass_bands` | the VDB sequence as glass-like shells (`glass_bands.py`) | `object` (as for `volume`), `layers` (per field: `color`, `gain`, `fade_faces`, `width`, `enabled`), `tone`, `live`, `fade`, `absorption`, `samples`, `render` (`none` / `live` / `composite`), `reuse_layers`, `render_dir`, `prefix` |
 | `field_lines` | the magnetic field lines of a pipeline `lines` object, as glowing tubes | `object` (default `B_lines`), `sets` (list, or `{set: {radius, bmin, bmax}}` for the look), `frames_per_snapshot`, `scale`, `strength`, `radius_scale`, `resolution`, `colors` (`[[0-1, [r, g, b]], ...]` over log \|B\|), `opacity`, `fade` (`[r0, r1]` or `"camera"`), `fade_center`, `r_bands`, `min_separation`, `density` (the page's export writes these) |
 
 Every object takes `"enabled": false` to leave it out.
@@ -108,26 +108,104 @@ Every object takes `"enabled": false` to leave it out.
 | `type` | Look | Keys |
 |---|---|---|
 | `amr_level_bands` | Gaussian bands in log density across AMR levels. Bands are automatic from the data in the sidecars (or `emission_bands` in pipeline.json); override with `levels`, `count`, `width`, `cmap`, `cmap_range`, `cmap_start` (where on the colour map the range begins, default `0.15`; the web page `0`), `amplitude` (`{"base", "slope"}`) | `fade` (`[r0, r1]` or `"camera"`), `fade_center`, `absorption`, `blend`, `object` (export object to take the bands from) |
-| `glow_gas` | emitting volume, coloured by a palette | `densities` (`{grid: weight}`), `glow`, `color`, `attribute`, `log10`, `palette` |
-| `glow_surface` | Principled surface coloured and glowing by a palette | `attribute`, `log10`, `palette`, `melt` (attribute: solid → melt), `solid_glow`, `melt_glow`, `rough_solid`, `rough_melt`, or without `melt`: `roughness`, `glow`; `specular`, `speckle_scale` |
+| `lit_dust` | gas as dust that scatters and blocks light, lit by the `lights`; only for `volume` objects with `prep`. See [Lit dust](#lit-dust) | `opacity`, `contrast`, `glow`, `lines` and more |
+| `glow_gas` | emitting volume, coloured by a palette | `densities` (`{grid: weight}`) and `glow` (each a number, or `[[hours, value], ...]` over time), `color`, `anisotropy`, `attribute`, `log10`, `palette`, `wisps` (thins the gas into wisps: `scale` per length unit, `range` and `density` of the noise, `drift` per frame) |
+| `glow_surface` | Principled surface coloured and glowing by a palette | `attribute`, `log10`, `palette`, `melt` (attribute: solid → melt), `solid_glow`, `melt_glow`, `rough_solid`, `rough_melt`, or without `melt`: `roughness`, `glow`; `specular`, `speckle_scale`; `relief` (bumps: `scale` per length unit, `height`); `follow`: prefix of a [`flow_coordinates`](../Pipeline/pipeline_json.md) step, so that speckle and bumps move with the matter (`speckle_scale` is then per length unit) |
 
 `palette` is a name from `palettes` or an inline `{"range", "stops"}`. Every material takes `name`.
 
 ### `lights` and `world`
 
 Each light takes `type` (`SUN`, `POINT`, `AREA`, ...), `name`, `energy`, `color`, `angle` (sun: apparent size in radians),
-`rotation_deg` and `location`. `world` is the background: `color` and `strength`.
+`rotation_deg` and `location`. The type `internal_star` is a star at the core of a `volume` with `prep`: it follows the core and is
+as bright in the picture at every zoom. It takes `power`, `color`, `size` and `hole` (`[empty, full]`: the gas it has cleared), both as fractions of the
+view radius, `switch_on` (`[a, b]`: it switches on while log10 of the highest density goes from `a` to `b`; default: always on), `disc` (brightness of
+the star itself; `0`: only its light is seen) and `object` (which volume, default: the first). `world` is the background: `color`, `strength` and `stars`.
 
 ### `render`
 
 `engine`, `device` (GPU falls back to CPU), `samples`, `denoise`, `volume_bounces`, `max_bounces`,
 `transparent_max_bounces`, `volume_step_rate`, `volume_max_steps` (Blender 5: also switches on
-biased ray marching), `view_transform`, `look`, `exposure` (stops), `resolution`, `resolution_percentage`, `filepath`.
+biased ray marching), `view_transform`, `look`, `exposure` (stops), `bloom` (a soft glow around bright parts, `0` to `1`), `streaks` (a cross on the brightest points, `0` to `1`), `resolution`, `resolution_percentage`, `filepath`.
+
+## Looks
+
+One file holds the scientific settings and one or more looks. `looks.<name>` lists only what differs, and `look` picks one:
+
+```json
+"look": "cinematic",
+"looks": {
+  "cinematic": {
+    "extends": "cinematic_nebula",
+    "objects": {"density": {"material": {"opacity": 0.9}}},
+    "render": {"bloom": 0.3}
+  }
+}
+```
+
+`--set look=null` renders the plain settings (density bands, glass shells), `--set look=cinematic` picks a look. Other `--set` values
+change the picked look. The web page ignores looks: it always draws the plain settings.
+
+A look is made of five parts, each in its own file in `astrocanvas/blender/`:
+
+| Part | In blender.json | File |
+|---|---|---|
+| Volume prep | `objects.<name>.prep` | `volume_prep.py` |
+| Medium | `objects.<name>.material` | `media.py` |
+| Lighting rig | `lights` | `lights.py` |
+| Backdrop | `world` | `world.py` |
+| Grade | `render`: `view_transform`, `look`, `exposure`, `bloom`, `streaks` | `compositor.py` |
+
+### Presets
+
+`"extends"` starts from a preset, so an example only writes what is special about it. Presets are files in `astrocanvas/blender/presets/`:
+
+| Preset | For | Used by |
+|---|---|---|
+| `cinematic_nebula` | gas as dust in the light of a star, with fine threads and a cool light from behind | Star Formation, Strömgren |
+| `cinematic_impact` | rock and vapour in hard sunlight | Planet Impact |
+
+It can also be your own file (`"extends": "my_look.json"`, relative to blender.json), and a preset can extend another one. Settings are
+merged: the plain ones, then the preset, then the look's own. Lists such as `lights` are replaced as a whole, and so is a material of another `type`.
+A preset does not know the names of your objects, so it can hold `"by_type": {"volume": {...}}`, for every enabled object of that type.
+
+Cinematic looks are for beauty, not for reading values: the shapes come from the data, but the light, the glow, the background stars
+and the fine texture (`texture`, `wisps`, `relief`) do not.
+
+### Volume prep
+
+A `volume` with a `prep` block (`{}` for the defaults) becomes one grid around the camera's target per frame. Blender makes it the first time it shows a frame
+(6 s at `res` 320, 25 s with `texture`, on 4 CPU cores) and keeps it in `Output/<object>_view/`. You can delete that
+folder at any time. It needs the `openvdb` module that comes with Blender.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `field` | the first | the density grid |
+| `res`, `detail` | `320`, `0.35` | cells along the grid; sharpening (`0`: exactly the data) |
+| `texture` | none | invented fine structure: `amount` (log10 density), `size` (largest cells, as a fraction of the view), `octaves`, `stretch` (above 0: threads along the gas streams), `warp` (bends all shapes), `seed` |
+| `ionized` | none | `{"fraction", "warm", "hot"}`: grids of ion fractions, for the `lines` of `lit_dust` |
+| `cutaway` | none | `{"direction": [x, y, z], "range": [a, b]}`: the gas fades out from `a` to `b` (in view radii) in that direction |
+
+The texture stays continuous in a video. It is fixed in space around the camera's target, with the same random numbers in every frame. When the camera
+zooms, larger cells fade out while smaller ones fade in, so nothing slides or jumps.
+
+### Lit dust
+
+| Key | Default | Meaning |
+|---|---|---|
+| `opacity` | `0.7` | how much light the thick gas in view blocks; higher is darker. The same at every zoom |
+| `contrast` | `1.5` | how much more dense gas blocks than thin gas |
+| `glow`, `glow_color` | `0.045`, orange | warm light of dense gas near the core |
+| `extinction`, `color` | reddish dust | how strongly red, green and blue are blocked; the share that is scattered on |
+| `anisotropy` | `0.35` | above 0, gas in front of a light shines |
+| `lines` | none | light of ionized gas (needs `prep.ionized`): `{"hot" \| "warm" \| "front" \| "edges": {"color", "strength"}}` |
+| `ionized_dust` | `0.03` | share of the dust that is left in ionized gas |
+| `edge`, `glow_contrast`, `glow_max`, `glow_radius`, `max_opacity` | | fine tuning, see `astrocanvas/blender/media.py` |
 
 ## Adding a type
 
 How the file is turned into a scene: [Blender internals](Internals.md).
 
-The builders are plain functions in `astrocanvas/blender/scene.py`, registered in `CAMERAS`,
-`OBJECTS` and `MATERIALS`. A new look that needs code goes there once, and every example can then
+The builders are plain functions, registered in `CAMERAS` and `OBJECTS` (`astrocanvas/blender/scene.py`)
+and `MATERIALS` (`astrocanvas/blender/media.py`). A new look that needs code goes there once, and every example can then
 use it from JSON.

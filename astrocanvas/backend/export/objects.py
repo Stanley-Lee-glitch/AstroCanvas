@@ -20,7 +20,7 @@ from ..registry import register
 from ..settings import blender_enabled, output_dir
 from ..calculate.steps import (
     is_particles, from_context, box_from_context, grid_or_data,
-    _as_list, _BUILTIN_OPS, _PARTICLE_BUILTIN_FIELDS, _grid_fields_from_steps,
+    _as_list, _BUILTIN_OPS, _PARTICLE_BUILTIN_FIELDS, _grid_fields_from_steps, _flow_fields_from_steps,
 )
 
 logger = logging.getLogger("astrocanvas")
@@ -274,7 +274,7 @@ class ParticlesObject:
         if any(s.get("op") not in _BUILTIN_OPS for s in (cfg.get("calculation") or [])):
             return []
         loaded = _as_list(cfg["loading"].get("fields") or []) if cfg["loading"].get("fields") else []
-        available = _PARTICLE_BUILTIN_FIELDS | set(loaded)
+        available = _PARTICLE_BUILTIN_FIELDS | set(loaded) | _flow_fields_from_steps(cfg)
         problems = []
         if o["fields"] is not None:
             for f in _as_list(o["fields"]):

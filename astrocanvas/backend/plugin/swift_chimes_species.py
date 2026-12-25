@@ -30,6 +30,7 @@ ELEMENT_MAP = {
 }
 
 MOLECULE_MAP = {
+    "elec": 0,          # free electrons per hydrogen atom: about 1 where the gas is ionized
     "H2": 137, "H2p": 138, "H3p": 139, "OH": 140, "H2O": 141,
     "C2": 142, "O2": 143, "HCOp": 144, "CH": 145, "CH2": 146, "CH3p": 147,
     "CO": 148, "CHp": 149, "CH2p": 150, "OHp": 151, "H2Op": 152, "H3Op": 153,

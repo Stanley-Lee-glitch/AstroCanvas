@@ -15,7 +15,8 @@ Strömgren viewer, click a shell to hide it. The examples made from public datas
 and [References](References.md#example-data) says what to cite.
 
 The look comes from the same settings as the Blender scripts (bands, colours, composite), but the lighting is simpler
-than Cycles (no shadows or reflections) and the colour tone is Standard, while the example renders use AgX.
+than Cycles (no shadows or reflections) and the colour tone is Standard. In Blender, `--set look=null` draws the same settings; the examples' default is a cinematic look
+(AgX, invented fine texture) that only Blender has.
 Use the viewers to explore and tune, and Blender for final frames.
 
 Density bands are drawn in the colours of their legend. Still, colours in the 3D view are a guide, not a measurement: glow, lighting and overlapping gas change brightness and mix

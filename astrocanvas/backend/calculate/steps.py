@@ -1,6 +1,7 @@
 """
 The calculation steps pipeline.json names under "calculation": [{"op": ...}] (see backend/pipeline.py).
 
+    flow_coordinates   where each particle was at two reference snapshots (for textures that move with the matter)
     deposit       particle field(s) -> fields of a named grid (data.grids[grid])
     ridges        <f>_ridge (f / height of the nearest ridge) and optionally <f>_ridge_surface
     bands         glass-shell band fields of a grid
@@ -11,11 +12,13 @@ Every step makes arrays and stores them on the data; export objects (backend/exp
 only write them. Steps tied to one simulation code or material are plugins (backend/plugin/).
 """
 
+import functools
+import json
 import logging
 
 import numpy as np
 
-from ..registry import register
+from ..registry import get_plugin, register
 
 logger = logging.getLogger("astrocanvas")
 
@@ -65,6 +68,84 @@ def _as_list(v):
 
 
 # ==================================================================
+# flow_coordinates
+# ==================================================================
+
+def flow_names(prefix):
+    """The fields a flow_coordinates step makes: the way back to two references (a, b) and the weight of the second."""
+    return [f"{prefix}_{part}{axis}" for part in "ab" for axis in "xyz"] + [f"{prefix}_b"]
+
+
+def flow_references(index, period):
+    """
+    (snapshot a, snapshot b, weight of b) for snapshot number ``index`` of the run. Each reference stays the same
+    for ``period`` snapshots and then moves on; that happens while its weight is 0, so nothing jumps.
+    """
+    half = period // 2
+    a = index // period * period
+    b = (index + half) // period * period - half
+    return a, max(b, 0), abs(1.0 - 2.0 * (index - a) / period)
+
+
+@functools.lru_cache(maxsize=3)
+def _sorted_positions(path, loading, id_field):
+    """(sorted particle ids, their positions) of one snapshot."""
+    loading = json.loads(loading)
+    loader = get_plugin("loader", "particles")
+    p = loader(path, {**loader.options, **{k: v for k, v in loading.items() if k in ("ptype", "yt")}, "fields": [id_field]}, {}, {})
+    ids = np.asarray(p[id_field])
+    order = np.argsort(ids)
+    return ids[order], np.asarray(p.coordinates)[order]
+
+
+def flow_coordinates(data, options, context):
+    """
+    Where each particle was at two reference snapshots, found again by its id, as the way from its place now:
+    fields <as>_ax, _ay, _az (to the first reference), <as>_bx, _by, _bz (to the second one) and <as>_b (weight of
+    the second, 0 to 1). A texture that is looked up at place + way moves with the matter, instead of the matter
+    moving through the texture. Two references that take turns keep the texture from being stretched more and more
+    (see flow_references). The way is stored, not the place, because it is smooth: a grid averages it well.
+    """
+    if not is_particles(data):
+        raise ValueError("flow_coordinates needs the particles loader.")
+    files = context["snapshots"]
+    first, second, weight = flow_references(files.index(data.snapshot), options["period"])
+    ids = np.asarray(data[options["id_field"]])
+    here = np.asarray(data.coordinates)
+    names = flow_names(options["as"])
+    out = {names[-1]: np.full(len(ids), weight, dtype=np.float32)}
+    for part, ref in enumerate((first, second)):
+        known, places = _sorted_positions(files[ref], json.dumps(context["loading"], sort_keys=True), options["id_field"])
+        at = np.minimum(np.searchsorted(known, ids), len(known) - 1)
+        way = np.where((known[at] == ids)[:, None], places[at] - here, 0.0)       # 0 for a particle that is new
+        out.update({names[3 * part + i]: way[:, i].astype(np.float32) for i in range(3)})
+    return out
+
+
+def _flow_fields_from_steps(cfg):
+    """The particle fields that the flow_coordinates steps of a pipeline make."""
+    return {n for s in cfg.get("calculation") or [] if s.get("op") == "flow_coordinates" for n in flow_names(s.get("as", "flow"))}
+
+
+def _flow_validate(o, cfg):
+    problems = []
+    if not isinstance(o["period"], int) or o["period"] < 2 or o["period"] % 2:
+        problems.append(f"period must be an even number of snapshots, not {o['period']!r}")
+    if cfg["loading"].get("type") == "particles" and o["id_field"] not in _as_list(cfg["loading"].get("fields") or []):
+        problems.append(f"id_field {o['id_field']!r} is not in loading.fields; add it.")
+    return problems
+
+
+flow_coordinates.options = {
+    "id_field": "ParticleIDs",   # particle field that names each particle in every snapshot
+    "period": 40,                # snapshots after which a reference moves on: less = less stretched, more = steadier
+    "as": "flow",                # prefix of the new fields
+}
+flow_coordinates.validate = _flow_validate
+register("op", "flow_coordinates")(flow_coordinates)
+
+
+# ==================================================================
 # deposit
 # ==================================================================
 
@@ -106,7 +187,7 @@ def deposit(data, options, context):
     return data
 
 
-_BUILTIN_OPS = {"deposit", "ridges", "bands", "isosurface", "field_lines"}
+_BUILTIN_OPS = {"flow_coordinates", "deposit", "ridges", "bands", "isosurface", "field_lines"}
 _PARTICLE_BUILTIN_FIELDS = {"density", "masses", "densities", "smoothing_lengths"}
 
 
@@ -124,7 +205,7 @@ def _deposit_validate(o, cfg):
         if op_name not in _BUILTIN_OPS:
             return []
     loaded = _as_list(cfg["loading"].get("fields") or []) if cfg["loading"].get("fields") else []
-    available = _PARTICLE_BUILTIN_FIELDS | set(loaded)
+    available = _PARTICLE_BUILTIN_FIELDS | set(loaded) | _flow_fields_from_steps(cfg)
     problems = []
     for f in _as_list(o["field"]):
         if f not in available:

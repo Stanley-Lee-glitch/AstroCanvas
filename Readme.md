@@ -364,7 +364,7 @@ astrocanvas render --open blender.json                                          
   },
   "lights": [{"type": "SUN", "energy": 2.0, "color": [1, 0.75, 0.5], "angle": 0.1, "rotation_deg": [40, 0, -40]}],
   "world": {"color": [0, 0, 0, 1], "strength": 0},
-  "render": {"engine": "CYCLES", "samples": 64, "view_transform": "AgX", "resolution": [1920, 1080], "resolution_percentage": 50}
+  "render": {"engine": "CYCLES", "samples": 64, "view_transform": "Standard", "resolution": [1920, 1080], "resolution_percentage": 50}
 }
 ```
 
@@ -409,6 +409,11 @@ Keys starting with `_` are comments; paths are relative to `blender.json`.
 `max_bounces`, `transparent_max_bounces`, `volume_step_rate`, `volume_max_steps`, `view_transform`,
 `look`, `exposure` (stops), `resolution`, `resolution_percentage`, `filepath`.
 
+**Looks.** The three examples hold a cinematic look next to their plain settings: `"look": "cinematic"` with
+`"looks": {"cinematic": {"extends": "cinematic_nebula", ...}}`, where the preset lies in `astrocanvas/blender/presets/`.
+`--set look=null` renders the plain (scientific) settings; the web page always uses those. All keys:
+[Looks](Documentation/Blender/blender_json.md#looks).
+
 All details: [Blender scene settings](Documentation/Blender/blender_json.md).
 
 #### The web page
@@ -447,9 +452,8 @@ For Planet Impact, the palette, surface glow and roughness, debris glow, gas den
 Blender part of the same `blender.json`, so a change there changes both. `html.impact` is only for making the page differ.
 
 The page always draws with the Standard colour tone (plain sRGB), whatever `render.view_transform` says; that key is
-Blender's, and the examples set it to AgX for a more cinematic picture. An exported `blender.json` keeps Blender's
-tone, so its render has softer highlights and other colours than the page. Density bands are also paler
-in Blender, which uses the colour map's values as light; the page shows them as in the legend.
+Blender's. The plain settings of the examples use Standard too, so `--set look=null` renders what the page shows; their
+cinematic looks, which only Blender draws, use AgX. An exported `blender.json` is always Standard.
 
 **Export blender.json** (under **Render** on the page) saves a complete `blender.json` for what you see: the
 camera and snapshot, bands or shells with brightness, hidden ones left out, and everything else kept from the

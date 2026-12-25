@@ -18,6 +18,7 @@
         "levels": [-1.0, -0.3, 0.4, 1.2, 2.0, 3.0, 4.2, 5.4, 6.2, 7.0],
         "width": 0.09,
         "cmap_range": [-1.3, 7.3],
+        "cmap_start": 0,
         "fade": "camera",
         "_comment": "levels, width, cmap, cmap_range, amplitude {base, slope}: leave out to use the automatic bands from the sidecars (10 levels over the data's range); these are the hand-tuned Star Formation bands, for Blender and the web page"
       }
@@ -41,9 +42,21 @@
     "transparent_max_bounces": 64,
     "volume_step_rate": 1.0,
     "volume_max_steps": 1024,
-    "view_transform": "AgX",
+    "view_transform": "Standard",
     "resolution_percentage": 50,
     "filepath": "Images/frame_"
+  },
+  "look": "cinematic",
+  "_look": "Blender only: puts looks.cinematic on top of the settings above. null: the density bands above (scientific), as on the web page",
+  "looks": {
+    "cinematic": {
+      "_help": "extends: a preset in astrocanvas/blender/presets/; only what differs from it is written here. switch_on: the star switches on while log10 of the highest density goes from the first to the second value",
+      "extends": "cinematic_nebula",
+      "lights": [
+        {"name": "Star", "type": "internal_star", "power": 17.0, "color": [1.0, 0.51, 0.21], "switch_on": [5.6, 6.3]},
+        {"name": "Rim", "type": "SUN", "energy": 5.0, "color": [0.27, 0.58, 1.0], "angle": 0.1, "rotation_deg": [63.8, 0, -116.6]}
+      ]
+    }
   },
   "html": {
     "_help": "Only for the web page (Blender ignores it). Bands, shells and tone come from the objects above, so both draw the same.",

@@ -17,8 +17,15 @@
     "_comment": "box is [-0.5, 0.5]"
   },
   "objects": {
+    "gas": {
+      "type": "volume",
+      "object": "Stromgren_gas",
+      "enabled": false,
+      "_comment": "density and ion fractions, only for looks.cinematic"
+    },
     "shells": {
       "type": "glass_bands",
+      "object": "Stromgren",
       "prefix": "Stromgren",
       "render_dir": "Images",
       "layers": {
@@ -89,6 +96,42 @@
       800,
       600
     ]
+  },
+  "look": "cinematic",
+  "_look": "Blender only: puts looks.cinematic on top of the settings above. null: the glass shells above, as on the web page (scientific)",
+  "looks": {
+    "cinematic": {
+      "_help": "extends: a preset in astrocanvas/blender/presets/; only what differs from it is written here. lines: teal hot gas (NIV), red warm gas (NII), the orange front, and thin bright edges of the hot gas; cutaway: the half of the cloud towards the camera is taken away",
+      "extends": "cinematic_nebula",
+      "camera": {"location": [0.62, -0.82, 0.42], "look_at": [-0.02, 0, -0.01], "lens": 29.5},
+      "objects": {
+        "shells": {"enabled": false},
+        "gas": {
+          "enabled": true,
+          "prep": {
+            "field": "density", "detail": 0.8,
+            "ionized": {"fraction": "elec_fraction", "warm": "NII_fraction", "hot": "NIV_fraction"},
+            "cutaway": {"direction": [0.62, -0.82, 0.42], "range": [0.0, 0.44]},
+            "texture": {"amount": 0.2, "size": 0.07, "octaves": 4, "stretch": 0, "warp": 0.005}
+          },
+          "material": {
+            "opacity": 125, "contrast": 1.0, "max_opacity": 150, "color": [0.55, 0.55, 0.55], "extinction": [0.7, 1.0, 1.45], "glow": 0,
+            "lines": {
+              "hot": {"color": [0.02, 0.42, 0.6], "strength": 11},
+              "edges": {"color": [0.02, 0.42, 0.6], "strength": 14},
+              "warm": {"color": [1.0, 0.1, 0.06], "strength": 9},
+              "front": {"color": [1.0, 0.36, 0.09], "strength": 19}
+            }
+          }
+        }
+      },
+      "lights": [
+        {"name": "Star", "type": "internal_star", "power": 5.7, "color": [1.0, 0.94, 0.89], "size": 0.016, "hole": [0.024, 0.06], "disc": 40},
+        {"name": "Key", "type": "SUN", "energy": 0.3, "color": [0.43, 0.6, 1.0], "angle": 0.1, "rotation_deg": [55.8, 0, -61]}
+      ],
+      "world": {"stars": 2.5},
+      "render": {"engine": "CYCLES", "max_bounces": 8, "resolution": [1280, 720], "exposure": -0.3, "bloom": 0.35, "streaks": 0.3}
+    }
   },
   "html": {
     "_help": "Only for the web page (Blender ignores it). Bands, shells and tone come from the objects above, so both draw the same.",

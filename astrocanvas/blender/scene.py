@@ -21,8 +21,10 @@ Layout of blender.json (every block optional except "objects"):
       "objects": {"<name>": {"type": "volume" | "mesh_sequence" | "glass_bands" | "field_lines", ...}},
       "palettes": {"<name>": {"range": [lo, hi], "stops": [[pos, [r, g, b]], ...]}},
       "lights":  [{"type": "SUN", "energy": 2, "color": [1, 1, 1], "angle": 0.1, "rotation_deg": [40, 0, -40]}],
-      "world":   {"color": [0, 0, 0, 1], "strength": 0},
-      "render":  {"engine": "CYCLES", "samples": 32, ...}
+      "world":   {"color": [0, 0, 0, 1], "strength": 0, "stars": 0},
+      "render":  {"engine": "CYCLES", "samples": 32, ...},
+      "look":    "cinematic",                   optional: use the settings in looks.cinematic on top of the ones above
+      "looks":   {"cinematic": {"extends": "cinematic_nebula", "lights": [...]}}     see looks.py and presets/
     }
 
 Keys starting with "_" are comments.
@@ -35,20 +37,16 @@ import os
 import bpy
 from mathutils import Vector
 
-from .material import _math
+from .compositor import apply_grade, set_glare
+from .lights import add_lights
+from .looks import apply_look, strip_comments
+from .media import MATERIALS, make_material
+from .world import set_world
 
 
 # --------------------------------------------------------------------------------------------
 # reading the file
 # --------------------------------------------------------------------------------------------
-def _strip_comments(node):
-    if isinstance(node, dict):
-        return {k: _strip_comments(v) for k, v in node.items() if not k.startswith("_")}
-    if isinstance(node, list):
-        return [_strip_comments(v) for v in node]
-    return node
-
-
 def apply_set(cfg: dict, assignment: str) -> dict:
     """key.sub=value (value read as JSON when it parses, else a string); list items by index."""
     key, eq, raw = assignment.partition("=")
@@ -71,7 +69,11 @@ def apply_set(cfg: dict, assignment: str) -> dict:
 
 def load_config(path: str, sets=()) -> dict:
     with open(path) as fh:
-        cfg = _strip_comments(json.load(fh))
+        cfg = strip_comments(json.load(fh))
+    for s in sets:                              # first which look, then its settings
+        if s.partition("=")[0] == "look":
+            apply_set(cfg, s)
+    cfg = apply_look(cfg, os.path.dirname(os.path.abspath(path)))
     for s in sets:
         apply_set(cfg, s)
     cfg["_dir"] = os.path.dirname(os.path.abspath(path))
@@ -91,6 +93,7 @@ class Context:
         self.fade = None            # set by a "views" camera; volumes with "fade": "camera" use it
         self.frame_fade = None
         self.objects = {}           # name -> what its builder returned
+        self.views = {}             # name -> ViewVolume of each volume with "prep" (an internal_star follows one)
         self.glass = None           # the glass_bands object, if any (rendered by render_frames)
         self._h5_cache = {}
 
@@ -107,12 +110,15 @@ class Context:
 
 
 # --------------------------------------------------------------------------------------------
-# scene basics: clear, camera, world
+# scene basics: clear, camera
 # --------------------------------------------------------------------------------------------
 def clear_scene():
     """Remove every object, collection and unused data block, but keep the open .blend (and its
     script), so blender.json can be run again from the Scripting tab."""
     from .mesh import remove_existing_handler
+    from .volume_prep import remove_handlers
+    remove_handlers()
+    set_glare()
     for obj in list(bpy.data.objects):
         remove_existing_handler(obj.name)
         bpy.data.objects.remove(obj, do_unlink=True)
@@ -146,20 +152,6 @@ def set_camera(location, look_at, lens=50.0):
     cam.data.lens = lens
     cam.data.clip_start, cam.data.clip_end = 0.1, 10000.0
     return cam
-
-
-def set_world(color=(0.0, 0.0, 0.0, 1.0), strength=0.0):
-    """A plain background colour."""
-    sc = bpy.context.scene
-    world = sc.world or bpy.data.worlds.new("World")
-    sc.world = world
-    world.use_nodes = True
-    nt = world.node_tree
-    nt.nodes.clear()
-    bg = nt.nodes.new("ShaderNodeBackground")
-    bg.inputs["Color"].default_value = color
-    bg.inputs["Strength"].default_value = strength
-    nt.links.new(bg.outputs["Background"], nt.nodes.new("ShaderNodeOutputWorld").inputs["Surface"])
 
 
 # --------------------------------------------------------------------------------------------
@@ -270,138 +262,6 @@ CAMERAS = {"look_at": _camera_look_at, "orbit": _camera_orbit, "views": _camera_
 
 
 # --------------------------------------------------------------------------------------------
-# materials
-# --------------------------------------------------------------------------------------------
-def _attr(nt, name):
-    a = nt.nodes.new("ShaderNodeAttribute")
-    a.attribute_name = name
-    return a
-
-
-def _palette(nt, value, pal):
-    """value -> colour ramp. Returns (value mapped to 0..1, colour)."""
-    mr = nt.nodes.new("ShaderNodeMapRange")
-    mr.inputs["From Min"].default_value, mr.inputs["From Max"].default_value = pal["range"]
-    nt.links.new(value, mr.inputs["Value"])
-    ramp = nt.nodes.new("ShaderNodeValToRGB")
-    ramp.color_ramp.interpolation = pal.get("interpolation", "B_SPLINE")
-    els = ramp.color_ramp.elements
-    for i, (pos, col) in enumerate(pal["stops"]):
-        el = els[i] if i < len(els) else els.new(pos)
-        el.position, el.color = pos, (*col[:3], 1.0)
-    nt.links.new(mr.outputs[0], ramp.inputs[0])
-    return mr.outputs[0], ramp.outputs[0]
-
-
-def _new_material(name):
-    mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
-    mat.use_nodes = True
-    return mat, mat.node_tree
-
-
-def _value_attr(nt, m):
-    """The palette input: attribute `attribute`, through log10 when "log10": true."""
-    v = _attr(nt, m["attribute"]).outputs["Fac"]
-    return _math(nt, "LOGARITHM", v, 10.0) if m.get("log10") else v
-
-
-def _speckle(nt, scale):
-    """Noise factor on the glow; scale 0: none."""
-    if not scale:
-        return 1.0
-    noise = nt.nodes.new("ShaderNodeTexNoise")
-    noise.inputs["Scale"].default_value = scale
-    noise.inputs["Detail"].default_value = 8
-    return _math(nt, "ADD", _math(nt, "MULTIPLY", _math(nt, "POWER", noise.outputs["Fac"], 3.0), 4.0), 0.15)
-
-
-def material_glow_surface(ctx, m, name):
-    """Principled surface coloured (and glowing ~ t^2) by a palette on one attribute. With `melt`:
-    roughness and glow go from the solid to the melt values as that attribute goes 0 -> 1.
-    Options: attribute, log10, palette, melt, solid_glow, melt_glow (or glow), rough_solid,
-    rough_melt (or roughness), specular, speckle_scale."""
-    mat, nt = _new_material(m.get("name", name))
-    bsdf = nt.nodes["Principled BSDF"]
-    t, col = _palette(nt, _value_attr(nt, m), ctx.palette(m["palette"]))
-    nt.links.new(col, bsdf.inputs["Base Color"])
-    nt.links.new(col, bsdf.inputs["Emission Color"])
-    if m.get("melt"):
-        melt = _attr(nt, m["melt"]).outputs["Fac"]
-        rough = nt.nodes.new("ShaderNodeMapRange")
-        rough.inputs["To Min"].default_value, rough.inputs["To Max"].default_value = m.get("rough_solid", 0.85), m.get("rough_melt", 0.25)
-        nt.links.new(melt, rough.inputs["Value"])
-        nt.links.new(rough.outputs[0], bsdf.inputs["Roughness"])
-        bsdf.inputs["Specular IOR Level"].default_value = m.get("specular", 0.2)
-        glow = _math(nt, "MULTIPLY", _math(nt, "POWER", t, 2.0),
-                      _math(nt, "ADD", _math(nt, "MULTIPLY", melt, m.get("melt_glow", 4.0)), m.get("solid_glow", 1.5)))
-        speckle = _speckle(nt, m.get("speckle_scale", 30.0))
-    else:
-        bsdf.inputs["Roughness"].default_value = m.get("roughness", 0.5)
-        bsdf.inputs["Specular IOR Level"].default_value = m.get("specular", 0.2)
-        speckle = _speckle(nt, m.get("speckle_scale", 60.0))
-        glow = _math(nt, "MULTIPLY", _math(nt, "POWER", t, 2.0), m.get("glow", 1.0))
-    nt.links.new(_math(nt, "MULTIPLY", glow, speckle), bsdf.inputs["Emission Strength"])
-    return mat
-
-
-def material_glow_gas(ctx, m, name):
-    """Principled volume: density = sum of grids x weights, emission coloured by a palette and
-    ~ density x glow x t^2. Options: densities {grid: weight}, glow (per unit density), color,
-    attribute, log10, palette."""
-    mat, nt = _new_material(m.get("name", name))
-    nt.nodes.clear()
-    out = nt.nodes.new("ShaderNodeOutputMaterial")
-    pv = nt.nodes.new("ShaderNodeVolumePrincipled")
-    grids = [(_attr(nt, g).outputs["Fac"], w) for g, w in m["densities"].items()]
-    t, col = _palette(nt, _value_attr(nt, m), ctx.palette(m["palette"]))
-    density = None
-    for g, w in grids:
-        term = _math(nt, "MULTIPLY", g, w)
-        density = term if density is None else _math(nt, "ADD", density, term)
-    nt.links.new(density, pv.inputs["Density"])
-    pv.inputs["Color"].default_value = (*m.get("color", (0.25, 0.08, 0.02))[:3], 1)
-    nt.links.new(col, pv.inputs["Emission Color"])
-    glow = _math(nt, "MULTIPLY", _math(nt, "MULTIPLY", density, m.get("glow", 4.0)), _math(nt, "POWER", t, 2.0))
-    nt.links.new(glow, pv.inputs["Emission Strength"])
-    nt.links.new(pv.outputs[0], out.inputs["Volume"])
-    return mat
-
-
-def material_amr_level_bands(ctx, m, name):
-    """Gaussian density bands for AMR level exports (amr_level_band_material). The bands (levels,
-    width, cmap, cmap_range, cmap_start, amplitude {base, slope}) are read from the sidecars: automatic from the
-    data, or as pipeline.json's "emission_bands" fixed them (read_emission_bands). Any of those keys
-    given here overrides it for Blender. Other options: fade ([r0, r1], or "camera": from a
-    "views" camera), absorption, blend, fade_center, object (export object to read the bands of)."""
-    from .material import amr_level_band_material
-    from ..backend.export.bands import read_emission_bands
-    override = {k: m[k] for k in ("levels", "count", "width", "cmap", "cmap_range", "cmap_start", "amplitude") if k in m}
-    b = read_emission_bands(ctx.output, m.get("object"), override)
-    print(f"{name}: emission bands {b['levels']} (width {b['width']}; automatic: {b['auto'] or 'none'})")
-    fade = m.get("fade", "camera")
-    frame_fade = None
-    if fade == "camera":
-        fade, frame_fade = ctx.fade, ctx.frame_fade
-    kw = {k: m[k] for k in ("absorption", "fade_center") if k in m}
-    if "blend" in m:
-        kw["blend"] = tuple(m["blend"])
-    return amr_level_band_material(b["bands"], fade=None if fade is None else tuple(fade),
-                                   frame_fade=frame_fade, **kw)
-
-
-MATERIALS = {"glow_surface": material_glow_surface, "glow_gas": material_glow_gas,
-             "amr_level_bands": material_amr_level_bands}
-
-
-def make_material(ctx, m, name):
-    if m is None:
-        return None
-    if m.get("type") not in MATERIALS:
-        raise ValueError(f"{name}: material type {m.get('type')!r}, use one of {sorted(MATERIALS)}")
-    return MATERIALS[m["type"]](ctx, m, name)
-
-
-# --------------------------------------------------------------------------------------------
 # objects
 # --------------------------------------------------------------------------------------------
 def _frames(ctx):
@@ -415,14 +275,28 @@ def _frames(ctx):
 
 
 def object_volume(ctx, o, name):
-    """The VDB sequence in Output/ as one volume object (per AMR level for level exports).
-    Options: material."""
-    from .volume import setup_volume_animation
-    mat = make_material(ctx, o.get("material"), name)
-    objects = setup_volume_animation(ctx.output, material=mat, start_frame=ctx.frame_start, end_frame=ctx.frame_end)
-    if objects:                              # -a renders the imported frames, not Blender's default 1..250
-        bpy.context.scene.frame_start, bpy.context.scene.frame_end = ctx.frame_start, max(objects)
-    return objects
+    """The VDB sequence in Output/ as one volume object (per AMR level for level exports). Options: object (name of
+    a volume object in pipeline.json, default: every volume), material, prep: one object that shows one merged grid
+    per frame around the camera's target, for lit_dust (volume_prep.py): {field, res, detail, texture, ionized, cutaway}."""
+    from .volume import setup_volume_animation, volume_files
+    m = o.get("material")
+    if o.get("prep") is None:
+        if m and m.get("type") == "lit_dust":
+            raise ValueError(f"object {name}: the lit_dust material needs a \"prep\" block ({{}} for the defaults)")
+        objects = setup_volume_animation(ctx.output, material=make_material(ctx, m, name), start_frame=ctx.frame_start,
+                                         end_frame=ctx.frame_end, export_object=o.get("object"))
+        if objects:                          # -a renders the imported frames, not Blender's default 1..250
+            bpy.context.scene.frame_start, bpy.context.scene.frame_end = ctx.frame_start, max(objects)
+        return objects
+    from .volume_prep import ViewVolume
+    files = volume_files(ctx.output, ctx.frame_start, ctx.frame_end, export_object=o.get("object"))
+    if not files:
+        raise SystemExit(f"{name}: no frames of volume {o.get('object') or ''} in {ctx.output}. Run the pipeline again "
+                         f"(`astrocanvas run pipeline.json`), or render without a look (--set look=null).")
+    bpy.context.scene.frame_start, bpy.context.scene.frame_end = ctx.frame_start, max(files)
+    ctx.views[name] = ViewVolume(ctx.output, files, o["prep"], name, make_material(ctx, m, name),
+                                 fade=ctx.fade, frame_fade=ctx.frame_fade)
+    return ctx.views[name]
 
 
 def _h5_series(ctx, key):
@@ -504,12 +378,13 @@ def _glass_layer(layer, style):
 
 def object_glass_bands(ctx, o, name):
     """Glass-like shells (glass_bands.py) on the VDB sequence: per-layer look by field, tone and
-    live viewport look. Options: layers {field: {color, gain, fade_faces, mode, level, width, enabled}},
+    live viewport look. Options: object (name of the bands' volume in pipeline.json, default: every volume), layers {field: {color, gain, fade_faces, mode, level, width, enabled}},
     tone, live, fade [r0, r1], absorption, samples, render ("none" | "live" | "composite"),
     reuse_layers, render_dir, prefix."""
     from .volume import setup_volume_animation
     from .glass_bands import load_layers, _visible_volume_objects
-    frames = setup_volume_animation(os.path.abspath(ctx.output), start_frame=ctx.frame_start, end_frame=ctx.frame_end)
+    frames = setup_volume_animation(os.path.abspath(ctx.output), start_frame=ctx.frame_start, end_frame=ctx.frame_end,
+                                    export_object=o.get("object"))
     first = min(frames)
     bpy.context.scene.frame_set(first)
     style = o.get("layers", {})
@@ -546,27 +421,12 @@ OBJECTS = {"volume": object_volume, "mesh_sequence": object_mesh_sequence,
 
 
 # --------------------------------------------------------------------------------------------
-# lights, world, render
+# render
 # --------------------------------------------------------------------------------------------
-def add_lights(lights):
-    for i, l in enumerate(lights):
-        name = l.get("name", f"Light{i}")
-        light = bpy.data.lights.new(name, l.get("type", "SUN"))
-        light.energy = l.get("energy", 1.0)
-        light.color = tuple(l.get("color", (1, 1, 1)))
-        if "angle" in l:
-            light.angle = l["angle"]
-        ob = bpy.data.objects.new(name, light)
-        bpy.context.scene.collection.objects.link(ob)
-        ob.rotation_euler = tuple(math.radians(a) for a in l.get("rotation_deg", (0, 0, 0)))
-        if "location" in l:
-            ob.location = tuple(l["location"])
-
-
 def apply_render(ctx, r):
     """Render settings. Keys: engine, device, samples, denoise, volume_bounces, max_bounces,
-    transparent_max_bounces, volume_step_rate, volume_max_steps, view_transform, look, exposure (stops),
-    resolution [x, y], resolution_percentage, filepath (relative to blender.json, default "Images/frame_")."""
+    transparent_max_bounces, volume_step_rate, volume_max_steps, view_transform, look, exposure (stops), bloom (soft glow
+    around bright parts, 0..1), streaks (a cross on the brightest points, 0..1), resolution [x, y], resolution_percentage, filepath (relative to blender.json, default "Images/frame_")."""
     from .compat import set_volume_steps
     sc = bpy.context.scene
     if "engine" in r:
@@ -581,12 +441,7 @@ def apply_render(ctx, r):
     if "volume_step_rate" in r or "volume_max_steps" in r:
         kw = {"max_steps": int(r["volume_max_steps"])} if "volume_max_steps" in r else {}
         set_volume_steps(sc, step_rate=r.get("volume_step_rate", 1.0), **kw)   # Biased ray marching in Blender 5
-    if "view_transform" in r:
-        sc.view_settings.view_transform = r["view_transform"]
-    if "exposure" in r:
-        sc.view_settings.exposure = float(r["exposure"])
-    if "look" in r:
-        sc.view_settings.look = r["look"]
+    apply_grade(r)
     if "resolution" in r:
         sc.render.resolution_x, sc.render.resolution_y = (int(v) for v in r["resolution"])
     if "resolution_percentage" in r:
@@ -625,10 +480,10 @@ def build_scene(cfg) -> Context:
             raise ValueError(f"object {name}: type {kind!r}, use one of {sorted(OBJECTS)}")
         ctx.objects[name] = OBJECTS[kind](ctx, o, name)
 
-    add_lights(cfg.get("lights", []))
+    add_lights(ctx, cfg.get("lights", []))
     if "world" in cfg:
         w = cfg["world"]
-        set_world(tuple(w.get("color", (0, 0, 0, 1))), w.get("strength", 0.0))
+        set_world(tuple(w.get("color", (0, 0, 0, 1))), w.get("strength", 0.0), w.get("stars", 0.0))
     apply_render(ctx, cfg.get("render", {}))
     if ctx.glass is None:
         bpy.context.scene.frame_set(ctx.frame_start)

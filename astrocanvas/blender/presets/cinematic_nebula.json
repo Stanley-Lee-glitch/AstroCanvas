@@ -1,0 +1,15 @@
+{
+  "_help": "Gas as dust in the light of a young star: dark threads, a warm centre, a cool light from behind. For beauty, not for reading values: the fine texture, the light, the glow and the stars are not in the data.",
+  "by_type": {
+    "volume": {
+      "prep": {"res": 320, "detail": 0.35, "texture": {"amount": 0.2, "size": 0.021, "octaves": 3, "stretch": 2.5}},
+      "material": {"type": "lit_dust", "opacity": 0.7, "contrast": 1.5, "glow": 0.045}
+    }
+  },
+  "lights": [
+    {"name": "Star", "type": "internal_star", "power": 17.0, "color": [1.0, 0.51, 0.21]},
+    {"name": "Rim", "type": "SUN", "energy": 5.0, "color": [0.27, 0.58, 1.0], "angle": 0.1, "rotation_deg": [63.8, 0, -116.6]}
+  ],
+  "world": {"stars": 1.0},
+  "render": {"samples": 64, "volume_bounces": 2, "view_transform": "AgX", "look": "AgX - High Contrast", "exposure": 0.15, "bloom": 0.2, "filepath": "Images/cinematic_"}
+}

@@ -107,6 +107,8 @@ into the **context**; later steps (and export objects) read it as `"context:<key
 `impact_center` is such a step: it needs the phases from `phase_fields` before it, and the deposits
 after it use its centre. The context is also stored in `sequence.json`.
 
+**`"only": "blender"`** on a step or an export object leaves it out of a viewer-only run (`export.blender` off).
+
 Built-in steps:
 
 **`deposit`**: particle field(s) onto a named grid. This is the only way particles reach a grid.
@@ -121,6 +123,19 @@ Built-in steps:
 | `where` | all | only particles where this boolean field is true |
 | `blur` | `0` | Gaussian blur, in cells |
 | `scale` | `1` | multiply the values (number or `"context:key"`, e.g. a unit factor) |
+
+**`flow_coordinates`**: the way from each particle back to where it was at two reference snapshots, found by its id. Blender uses it so that
+bumps on a surface move with the rock (`"follow"` in [blender.json](../Blender/blender_json.md#materials)), instead of the rock moving
+through them. It makes the particle fields `flow_ax`, `flow_ay`, `flow_az` (to the first reference), `flow_bx`, `flow_by`, `flow_bz`
+(to the second) and `flow_b` (weight of the second, 0 to 1). Deposit them on the surface's grid and list them in the `attributes` of the
+`isosurface` step. The two references take turns and each moves on while its weight is 0, so nothing jumps.
+`export.space` must keep the lengths of the data. Each snapshot also reads its two references (positions and ids only).
+
+| Option | Default | Meaning |
+|---|---|---|
+| `id_field` | `"ParticleIDs"` | particle field that names each particle; must be in `loading.fields` |
+| `period` | `40` | snapshots after which a reference moves on (even number). Less: the texture is stretched less; more: it stays the same for longer |
+| `as` | `"flow"` | prefix of the new fields |
 
 **`ridges`**: ridge detection on grid fields, shared by `bands` and `isosurface`. For each field `f` it adds
 `f_ridge` (f / the height of the nearest ridge, so 0.9 = 90 % of the local peak) and, with
