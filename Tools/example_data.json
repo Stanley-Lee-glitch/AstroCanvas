@@ -136,11 +136,11 @@
       "viewer": {
         "path": "Example/Stromgren_Ionization_Front/Viewer",
         "unzip_to": "Example/Stromgren_Ionization_Front",
-        "size": 12871400,
-        "sha256": "0f1b0aaf69ac2697ef1e3fa507adf852d52e97f9602f065a92840029e28353d3",
+        "size": 12910023,
+        "sha256": "27325fa865e618d2abc63b91725574420a1ab4c60d8cb4979917669e086eb553",
         "parts": [
-          {"id": "1wIm2a5O8bKe6Yt1K_IrSQQM2tei1fDl3", "size": 6800000},
-          {"id": "10bSGVpuDA3FVUoKrE5ssEpcMTAtk3s2l", "size": 6071400}
+          {"id": "1O4Mb7VJr7fh2mZDFIyfTJ5aQAF5f_w-S", "size": 6800000},
+          {"id": "1q5q_Tg_RnrY_K-VOVNqYI-8CcS-loadg", "size": 6110023}
         ]
       },
       "files": [
@@ -156,19 +156,41 @@
       "output": {
         "path": "Example/Stromgren_Ionization_Front/Output",
         "unzip_to": "Example/Stromgren_Ionization_Front",
-        "size": 67226649,
-        "sha256": "5224226f56e4cceb0bb8df38bcca6e85c401179370765888bd481b08daccf577",
+        "size": 213033652,
+        "sha256": "a43f19d776b2de16246d6e974ec2f39a4642ef3aa257634210fcfd3a91d21dec",
         "parts": [
-          {"id": "1sKOdF_O7iD1-Yj6SK02r4Q_aYolxD8jJ", "size": 6800000},
-          {"id": "18lmgpCzwbW-iW_UpGoHYLe0t3gMjTluv", "size": 6800000},
-          {"id": "1OZ4JLHsJlWZefSbHNIFwLhe1Qm6OVKq3", "size": 6800000},
-          {"id": "1YLvJnu0jYV0_iA3hIUCOllemxYgrVGvb", "size": 6800000},
-          {"id": "1w9j2e530G8wVMv33iKhFSJ3-wTs37HRC", "size": 6800000},
-          {"id": "1tCGwX1fLORig7ONg0WWVdok20R2LK44q", "size": 6800000},
-          {"id": "1CKAXjTkIcyDa2_TEov2c0-I7tTo-iPG9", "size": 6800000},
-          {"id": "1ny_U8SVbl_ukdxakKlG-LKHNuD6ly_KT", "size": 6800000},
-          {"id": "1IWKulygisnuIajv-_a6JyFvoXgnMa0Qc", "size": 6800000},
-          {"id": "1gocYWKlSQB-QYNdNep15fHGjTxoxtITk", "size": 6026649}
+          {"id": "1LImnY6XqSjFOhKZ0O47CCdUWz02EtjLC", "size": 6800000},
+          {"id": "1fu7SlKK1DnQmxKW_qEa3G59YNZJq3LUr", "size": 6800000},
+          {"id": "10ffv5TjZPHdWHPQZ2xK7-7QgHTIQvawm", "size": 6800000},
+          {"id": "1vZnbA6hMkUlQXrqqQaadAcAOpFs4mhtj", "size": 6800000},
+          {"id": "1QqwfcTxi8Lm9lTKk3h9Wg-KDZxuR_Z1C", "size": 6800000},
+          {"id": "1pUsjjFFZurJhQmSoAOS6E18y1mhGA4z2", "size": 6800000},
+          {"id": "1OIKIIuU1A3v830NrfSjpId9LhPyX8Qlh", "size": 6800000},
+          {"id": "1c4A-DTbus57W3vqPGGJxXrgK0h6jocGM", "size": 6800000},
+          {"id": "12rsUV8YFYe8kox5Z1Vyw2Zf2RDTalqCe", "size": 6800000},
+          {"id": "1nkwWe-9-hwTE62Gf5GfCSlAL7DPnnZN0", "size": 6800000},
+          {"id": "1IXFNSlvcKik3eySo6pVU7zdf9e8ZCVXD", "size": 6800000},
+          {"id": "1JZ4i7We1fvS_BxmUI4nOdCxiRj271U9o", "size": 6800000},
+          {"id": "1n_ErEm_ySB0IOyEsivv2GdrK2jC1015W", "size": 6800000},
+          {"id": "1F7kWmbocQ2SlR_-CQFesAnXyGnjGxEsn", "size": 6800000},
+          {"id": "12UBAr9jnZEwqdgstdyTsgSzxQBaMi_lD", "size": 6800000},
+          {"id": "1v-CbotSGoO-6ibH0uN1C8nfckBSSrymM", "size": 6800000},
+          {"id": "17kfKVmBDwhRiOskcp4Acq7ml21YiWATm", "size": 6800000},
+          {"id": "1Byeq__UPX7kA8aFeWCtEwaeGIfN95CIw", "size": 6800000},
+          {"id": "1ssr56Xm3yQrb_0UQz1NTdjdQN7wx6uUH", "size": 6800000},
+          {"id": "1uWckYRsgvBDYu2njWbbNjoO1fbi3535A", "size": 6800000},
+          {"id": "1sKJKc6fXNPPczFoeh7iLcDphtWzliGyH", "size": 6800000},
+          {"id": "1UxdX8o-Q6yYiWEPCKKPeuqK1c0ril7sY", "size": 6800000},
+          {"id": "1gF-9S8GklL6ulwfNr1CSOqXuy6us45_6", "size": 6800000},
+          {"id": "1u7L1rIei6ddl8N2VGlhvkp9q2W8p8X_L", "size": 6800000},
+          {"id": "1Nnu4Rqg-YCA3OTEVkk8qXFAwn4dwtwH0", "size": 6800000},
+          {"id": "1icAHOF78OAAVAjosNue9KWBZu2mYebsw", "size": 6800000},
+          {"id": "1C_S1SBMWkGsQrO7vQiDzNPlfcH3x-dAU", "size": 6800000},
+          {"id": "1s0VQ_xxW2Qip9gtLJWgNvJVe9y8vdIiB", "size": 6800000},
+          {"id": "1cOIkqlv3krsXl4L0LdNvcXgy_kYyQP41", "size": 6800000},
+          {"id": "1yK9Ic9Nu4OtStAaves3GT3N-w5ouxrrW", "size": 6800000},
+          {"id": "1Y17sAomjFnig7wm7Wfxd18u0oGNkjL4f", "size": 6800000},
+          {"id": "1tl2RCIJ1WHYaDJJs0wQ9tyx-UuRkIs3l", "size": 2233652}
         ]
       }
     },
