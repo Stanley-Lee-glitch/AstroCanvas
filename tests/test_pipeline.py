@@ -125,6 +125,64 @@ def test_surface_from_particles_with_gap_and_manifest_v2(tmp_path, snapshots):
     assert np.abs(v).max() <= 10.0 + 1e-6      # world units: centred box of side 2, times 10
 
 
+def test_only_blender_is_left_out_of_a_viewer_only_run(tmp_path):
+    (tmp_path / "Data").mkdir()
+    for blender in (True, False):
+        cfg = _cfg(tmp_path, calculation=[{"op": "deposit"}, {"op": "deposit", "grid": "b", "only": "blender"}],
+                   objects=[{"type": "volume", "grid": "grid", "name": "a"}, {"type": "volume", "grid": "b", "name": "b", "only": "blender"}],
+                   export_extra={"blender": {"enabled": blender, "dir": str(tmp_path / "Output")}, "viewer": {"dir": str(tmp_path / "V")}})
+        assert pipeline.check(cfg) == []
+        full = pipeline.load_config(cfg)
+        assert len(full["calculation"]) == len(full["export"]["objects"]) == (2 if blender else 1)
+
+
+def test_flow_references_never_jump():
+    """A reference only moves on while its weight is 0, and both weights change evenly."""
+    from astrocanvas.backend.calculate.steps import flow_references
+    last = None
+    for i in range(100):
+        a, b, w = flow_references(i, 20)
+        assert 0 <= a <= i and 0 <= b <= i and 0 <= w <= 1
+        if last:
+            assert abs(w - last[2]) <= 0.1 + 1e-9
+            assert a == last[0] or 1 - w == 0
+            assert b == last[1] or w == 0
+        last = (a, b, w)
+
+
+def test_flow_coordinates_follow_particles_by_id(tmp_path, monkeypatch):
+    """Particles written in another order each time: the way back is still the same particle's."""
+    (tmp_path / "Data").mkdir()
+    for n in range(6):
+        (tmp_path / "Data" / f"snap_{n:04d}.hdf5").write_text(str(n))
+    start = np.random.default_rng(0).uniform(-0.5, 0.5, (500, 3))
+
+    def fake_load(path, *a, **k):
+        i = int(open(path).read())
+        order = np.random.default_rng(i).permutation(500)
+        pos = start[order] + [0.01 * i, 0, 0]
+        return yt.load_particles({**{("io", f"particle_position_{x}"): pos[:, k] for k, x in enumerate("xyz")},
+                                  ("io", "particle_mass"): np.ones(500), ("io", "smoothing_length"): np.full(500, 0.1),
+                                  ("io", "density"): np.ones(500), ("io", "ids"): order.astype(float)},
+                                 bbox=np.array([[-1, 1]] * 3))
+    monkeypatch.setattr(yt, "load", fake_load)
+    cfg = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["ids"]},
+               calculation=[{"op": "flow_coordinates", "id_field": "ids", "period": 4}],
+               objects=[{"type": "particles", "fields": ["ids", "flow_ax", "flow_ay", "flow_bx", "flow_b"]}])
+    r = pipeline.run(cfg)
+    assert len(r["exports"]) == 6
+    assert "snapshots" not in json.load(open(tmp_path / "Output" / "sequence.json"))["context"]
+    p = load_h5(str(tmp_path / "Output" / "Obj" / "Obj_0005.h5"))["Obj"][0]
+    at = {k: np.asarray(v) for k, v in p.fields.items()}
+    assert np.allclose(at["flow_ax"], -0.01, atol=1e-5)       # snapshot 4
+    assert np.allclose(at["flow_ay"], 0, atol=1e-5)
+    assert np.allclose(at["flow_bx"], -0.03, atol=1e-5)       # snapshot 2
+    assert np.allclose(at["flow_b"], 0.5)
+    bad = pipeline.check(_cfg(tmp_path, loading={"type": "particles", "ptype": "io"},
+                              calculation=[{"op": "flow_coordinates", "period": 3}]))
+    assert any("even number" in p for p in bad) and any("ParticleIDs" in p for p in bad)
+
+
 def test_particles_layer_is_not_interpolated(tmp_path, snapshots):
     snapshots("par")
     r = pipeline.run(_cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["frac"]},
@@ -260,10 +318,9 @@ double_grid.options = {}
                             {"op": "double_grid"},
                             {"op": "isosurface", "grid": "g", "field": "density", "threshold": 0.5,
                              "attributes": {"twice": "twice", "frac_in": {"field": "frac", "inward": 1.0}}},
-                            {"op": "filter_particles", "as": "hot", "where": "hot", "origin": "context:middle",
-                             "fields": ["frac", "inner"]}],
+                            {"op": "filter_particles", "as": "hot", "where": "hot", "origin": "context:middle"}],
                objects=[{"type": "surface", "name": "Surf"},
-                        {"type": "particles", "name": "Hot", "particles": "hot"}],
+                        {"type": "particles", "name": "Hot", "particles": "hot", "fields": ["frac", "inner"]}],
                plugins=[str(plugin)])
     assert pipeline.check(cfg) == []
     r = pipeline.run(cfg)
@@ -540,36 +597,47 @@ def test_bands_isosurface_volume_particles_check_validations(tmp_path):
 
     # filter_particles & ParticlesObject: missing fields / where / particle set
     bad_filter = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["frac"]},
-                      calculation=[{"op": "filter_particles", "as": "hot", "fields": ["frac", "temp"], "where": "hot"}],
+                      calculation=[{"op": "filter_particles", "as": "hot", "where": "hot"}],
                       objects=[{"type": "particles", "particles": "missing"}])
     probs = pipeline.check(bad_filter)
-    assert any("temp" in p and "loading.fields" in p for p in probs)
     assert any("hot" in p and "loading.fields" in p for p in probs)
     assert any("missing" in p and "filter_particles" in p for p in probs)
 
+    # Bad thresholds rejected by check()
+    for bad in ("p200", "banana"):
+        bad_iso = _cfg(tmp_path, loading={"type": "volume", "layout": "levels"},
+                       calculation=[{"op": "isosurface", "field": "density", "threshold": bad}],
+                       objects=[{"type": "surface"}])
+        assert any("threshold" in p for p in pipeline.check(bad_iso))
+
 
 def test_isosurface_quantile_threshold(tmp_path, snapshots):
-    snapshots("amr", numbers=(0,))
+    snapshots("amr", numbers=(0, 1))
     cfg = _cfg(tmp_path, loading={"type": "volume", "layout": "levels"},
                calculation=[{"op": "isosurface", "field": "density", "threshold": "p90", "as": "q_shell"}],
                objects=[{"type": "surface", "surface": "q_shell"}])
     assert pipeline.check(cfg) == []
     r = pipeline.run(cfg)
-    assert r["exports"][0]["facts"]["Obj"]["threshold"] > 0
+    t0 = r["exports"][0]["facts"]["Obj"]["threshold"]
+    t1 = r["exports"][1]["facts"]["Obj"]["threshold"]
+    assert t0 > 0 and t0 == t1
 
 
 def test_bands_auto_levels(tmp_path, snapshots):
-    snapshots("sph", numbers=(0,))
+    snapshots("sph", numbers=(0, 1))
     cfg = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["frac"]},
                calculation=[{"op": "deposit", "grid": "g", "field": "frac", "res": 12},
                             {"op": "bands", "grid": "g", "bands": [{"field": "frac", "mode": "contour"}]}],
                objects=[{"type": "volume", "grid": "g"}])
+    cfg["export"]["blender"] = {"enabled": False}
+    cfg["export"]["viewer"] = {"enabled": True, "dir": "Viewer"}
     assert pipeline.check(cfg) == []
     r = pipeline.run(cfg)
-    sc = r["exports"][0]["files"][0] + ".json"
-    meta = json.load(open(sc))
-    layer = meta["extra"]["layers"][0]
-    assert layer["level"] > 0 and layer["width"] == 0.03
+    m0 = json.load(open(r["exports"][0]["files"][0] + ".json"))
+    m1 = json.load(open(r["exports"][1]["files"][0] + ".json"))
+    l0, l1 = m0["extra"]["layers"][0], m1["extra"]["layers"][0]
+    assert l0["level"] > 0 and l0["width"] > 0
+    assert l0["level"] == l1["level"] and l0["width"] == l1["width"]
 
 
 def test_isosurface_auto_threshold(tmp_path, snapshots):

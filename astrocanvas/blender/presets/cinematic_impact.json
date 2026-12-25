@@ -1,0 +1,14 @@
+{
+  "_help": "Rock and vapour in hard sunlight, like a planet seen from space: one warm key sun, a cool rim light, thin wisps of vapour. The wisps, the rock relief and the stars are not in the data.",
+  "by_type": {
+    "volume": {
+      "material": {"type": "glow_gas", "color": [0.72, 0.5, 0.36], "anisotropy": 0.4, "glow": 1.6, "wisps": {"scale": 0.22, "drift": 0.01}}
+    }
+  },
+  "lights": [
+    {"name": "Key", "type": "SUN", "energy": 9.0, "color": [1.0, 0.93, 0.85], "angle": 0.01, "rotation_deg": [70, 0, -70]},
+    {"name": "Rim", "type": "SUN", "energy": 2.5, "color": [0.4, 0.6, 1.0], "angle": 0.1, "rotation_deg": [100, 0, 150]}
+  ],
+  "world": {"stars": 0.6},
+  "render": {"samples": 64, "volume_bounces": 1, "view_transform": "AgX", "look": "AgX - High Contrast", "exposure": 0.55, "bloom": 0.3, "filepath": "Images/cinematic_"}
+}

@@ -179,6 +179,28 @@ def compositor_mix(nt: bpy.types.NodeTree, blend_type: str = "MIX", factor: floa
     return n, by_id["A_Color"], by_id["B_Color"], out
 
 
+def compositor_glare(nt: bpy.types.NodeTree, image_socket, strength: float, threshold: float = 0.8,
+                     kind: str = "Bloom"):
+    """A Glare node ("Bloom" or "Streaks") after image_socket; returns its image output. Its settings are node
+    properties in Blender 4.2 and input sockets in newer versions."""
+    n = nt.nodes.new("CompositorNodeGlare")
+    nt.links.new(image_socket, n.inputs["Image"])
+    if "Strength" in n.inputs:
+        if "Type" in n.inputs:
+            n.inputs["Type"].default_value, n.inputs["Quality"].default_value = kind, "High"
+        else:
+            n.glare_type, n.quality = kind.upper(), "HIGH"
+        n.inputs["Threshold"].default_value = threshold
+        n.inputs["Strength"].default_value = strength
+        n.inputs["Size"].default_value = 0.75
+        if kind == "Streaks":
+            n.inputs["Fade"].default_value, n.inputs["Color Modulation"].default_value = 0.88, 0.0
+    else:
+        n.glare_type, n.quality, n.threshold, n.size = kind.upper(), "HIGH", threshold, 8
+        n.mix = strength - 1.0            # -1: only the image, 0: image and glow added
+    return n.outputs[0]
+
+
 def compositor_output(nt: bpy.types.NodeTree, image_socket) -> bpy.types.Node:
     """
     Send image_socket to the final image (and the viewer): a Composite node in 4.x, the

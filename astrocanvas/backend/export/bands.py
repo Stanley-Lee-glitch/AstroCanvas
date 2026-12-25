@@ -51,7 +51,10 @@ def read_emission_bands(folder: str, obj: Optional[str] = None, override: Option
     out = {k: given.get(k, auto.get(k)) for k in ("levels", "width", "cmap")}
     out["amplitude"] = dict(auto.get("amplitude", {"base": 0.003, "slope": 0.55}), **given.get("amplitude", {}))
     out["levels"] = [float(x) for x in out["levels"]]
-    out["cmap_range"] = given.get("cmap_range") or [min(out["levels"]) - 0.3, max(out["levels"]) + 0.3]
+    linear = bool(dists) and not any(d.get("log", True) for d in dists)
+    margin = 0.05 * (max(out["levels"]) - min(out["levels"])) if linear else 0.3
+    out["cmap_range"] = (given.get("cmap_range") or (auto["cmap_range"] if linear and "levels" not in given else None)
+                         or [min(out["levels"]) - margin, max(out["levels"]) + margin])
     out["bands"] = band_list(out["levels"], out["width"], out["amplitude"], out["cmap"], out["cmap_range"],
                              given.get("cmap_start", 0.15))
     if "cmap_start" in given:

@@ -73,3 +73,10 @@ def test_species_fraction_plugin_entrypoint():
     fields = species_fraction(ds, {"element": "N"})
     expected = {f"{name}_fraction" for name, _ in ELEMENT_MAP["N"]}
     assert set(fields) == expected
+
+
+def test_free_electrons_are_read_as_they_are():
+    arr = np.zeros((2, 160))
+    arr[:, 0] = [0.1, 1.1]
+    fields = species_fraction(_FakeDS(arr), {"element": "elec"})
+    assert np.allclose(fields["elec_fraction"](), [0.1, 1.1])

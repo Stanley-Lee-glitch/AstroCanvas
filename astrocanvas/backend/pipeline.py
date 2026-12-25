@@ -121,7 +121,9 @@ class Frame(dict):
 
 def _load(cfg: dict, context: dict, path: str):
     loader = get_plugin("loader", cfg["loading"]["type"])
-    return loader(path, _options(loader, cfg["loading"], "loading", []), cfg, context)
+    data = loader(path, _options(loader, cfg["loading"], "loading", []), cfg, context)
+    data.snapshot = path
+    return data
 
 
 def load_frame(cfg: dict, context: dict, path: str) -> Frame:
@@ -165,10 +167,26 @@ def _first_snapshot(cfg):
 
 
 def _needs_auto_threshold(step: dict, context: dict) -> bool:
-    if step.get("op") != "isosurface" or step.get("threshold") is not None:
-        return False
-    key = f"{step.get('as', 'surface')}:{step.get('grid') or ''}:{step.get('field', 'density')}"
-    return key not in (context.get("auto_thresholds") or {})
+    op = step.get("op")
+    if op == "isosurface":
+        t = step.get("threshold")
+        if t is not None and t != "auto" and not (isinstance(t, str) and len(t) > 1 and t[0] in ("p", "P")):
+            return False
+        pct = float(t[1:]) if isinstance(t, str) and t != "auto" else float(step.get("percentile", 95.0))
+        key = f"{step.get('as', 'surface')}:{step.get('grid') or ''}:{step.get('field', 'density')}:p{pct:g}"
+        return key not in (context.get("auto_thresholds") or {})
+    if op == "bands":
+        grid = step.get("as") or step.get("grid", "grid")
+        if grid in (context.get("auto_bands") or {}):
+            return False
+        return any(
+            b.get("level") in (None, "auto")
+            or (isinstance(b.get("level"), str) and len(b["level"]) > 1 and b["level"][0] in ("p", "P"))
+            or b.get("width") in (None, "auto")
+            for b in (step.get("bands") or [])
+            if isinstance(b, dict)
+        )
+    return False
 
 
 def run_once_steps(cfg: dict, context: dict) -> None:
@@ -231,7 +249,9 @@ def run(config: Union[str, dict], **overrides) -> dict:
                 "\"viewer\" without \"blender\" (or set \"blender\": {\"enabled\": false}) under export in pipeline.json."
             ) from None
 
-    context = {"output_dir": out, "name": name, "base_dir": cfg["_base"], "space": cfg["export"]["space"]}
+    context = {"output_dir": out, "name": name, "base_dir": cfg["_base"], "space": cfg["export"]["space"],
+               "loading": cfg["loading"],
+               "snapshots": collect_snapshot_files(snap["input"]["dir"], patterns=snap["input"]["pattern"])}
     if cfg["export"]["resume"]:
         prev = read_sequence_manifest(out) or {}
         if prev.get("context", {}).get("auto_thresholds"):
@@ -281,7 +301,7 @@ def run(config: Union[str, dict], **overrides) -> dict:
         public["export"]["viewer"]["dir"] = rel(public["export"]["viewer"]["dir"])
     public["plugins"] = [rel(p) for p in public["plugins"]]
     static = {"kind": "pipeline", "object_name": name, "objects": objects,
-              "context": {k: v for k, v in context.items() if k not in ("output_dir", "base_dir", "space")},
+              "context": {k: v for k, v in context.items() if k not in ("output_dir", "base_dir", "space", "loading", "snapshots")},
               "export": export_info("astrocanvas.run", public)}
     result = export_sequence(
         snap["input"]["dir"], out,

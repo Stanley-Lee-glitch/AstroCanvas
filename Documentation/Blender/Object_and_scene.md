@@ -71,12 +71,13 @@ but keeps the open `.blend` and its script, so `blender.json` can be run again f
 
 The scene camera (made if there is none) at `location`, looking at `look_at`.
 
-### `set_world(color=(0, 0, 0, 1), strength=0.0)`
+### `set_world(color=(0, 0, 0, 1), strength=0.0, stars=0.0)`
 
 A plain background colour.
 
 ```python
-from astrocanvas.blender.scene import clear_scene, set_camera, set_world
+from astrocanvas.blender.scene import clear_scene, set_camera
+from astrocanvas.blender.world import set_world
 from astrocanvas.blender.objects import set_object_shader
 
 clear_scene()

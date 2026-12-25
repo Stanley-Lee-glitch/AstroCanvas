@@ -28,6 +28,54 @@ for ex in sys.argv[2:]:
             assert m is None or m["type"] in sc.MATERIALS, (ex, name)
     assert cfg.get("camera", {}).get("type", "look_at") in sc.CAMERAS
     print("ok", ex)
+path = os.path.join(sys.argv[1], "tests", "examples", "Star_Formation", "blender.json")
+kind = lambda c: c["objects"]["density"]["material"]["type"]
+look = sc.load_config(path, ["objects.density.material.opacity=2"])
+assert kind(look) == "lit_dust" and look["objects"]["density"]["material"]["opacity"] == 2
+assert "levels" not in look["objects"]["density"]["material"]        # another type: nothing left of the bands
+assert look["objects"]["density"]["prep"]["texture"]["amount"] > 0    # from the preset, through by_type
+assert look["lights"][0]["type"] == "internal_star" and look["lights"][0]["switch_on"] == [5.6, 6.3]
+assert look["camera"]["view"] == "track" and look["render"]["view_transform"] == "AgX" and look["world"]["stars"] == 1
+plain = sc.load_config(path, ["look=null"])
+assert kind(plain) == "amr_level_bands" and "stars" not in plain["world"] and "lights" not in plain
+
+path = path.replace("Star_Formation", "Stromgren_Ionization_Front")
+look, plain = sc.load_config(path), sc.load_config(path, ["look=null"])
+assert look["objects"]["gas"]["enabled"] and not look["objects"]["shells"]["enabled"] and kind(dict(objects={"density": look["objects"]["gas"]})) == "lit_dust"
+assert plain["objects"]["gas"] == {"type": "volume", "object": "Stromgren_gas", "enabled": False}
+path = path.replace("Stromgren_Ionization_Front", "Planet_Impact")
+look, plain = sc.load_config(path), sc.load_config(path, ["look=null"])
+gas = look["objects"]["gas"]["material"]
+assert gas["palette"] == "amber" and gas["wisps"] and gas["densities"] == {"vapour": 4.0, "spray": 4.0}
+assert look["palettes"]["amber"]["range"] == plain["palettes"]["amber"]["range"]
+assert plain["render"]["view_transform"] == "Standard" and look["render"]["view_transform"] == "AgX"
+assert plain["render"]["filepath"] != look["render"]["filepath"]     # one look does not overwrite the other
+assert plain["objects"]["debris"]["fragments"]["max_pieces"] == 1 and look["objects"]["debris"]["fragments"]["max_pieces"] == 4
+assert "wisps" not in plain["objects"]["gas"]["material"] and "relief" not in plain["objects"]["surface"]["material"]
+
+import tempfile
+from astrocanvas.blender import looks
+folder = tempfile.mkdtemp()
+def preset(name, **d):
+    with open(os.path.join(folder, name), "w") as fh:
+        json.dump(d, fh)
+preset("mine.json", extends="cinematic_impact", world={"stars": 3}, _note="a comment")
+preset("a.json", extends="b.json")
+preset("b.json", extends="a.json")
+cfg = {"look": "x", "looks": {"x": {"extends": "mine.json", "render": {"bloom": 0}}}, "objects": {"g": {"type": "volume"}}}
+c = looks.apply_look(cfg, folder)
+assert c["world"]["stars"] == 3 and c["render"]["bloom"] == 0 and c["render"]["volume_bounces"] == 1 and len(c["lights"]) == 2
+assert c["objects"]["g"]["material"]["type"] == "glow_gas" and cfg["objects"] == {"g": {"type": "volume"}}
+for bad in ("a.json", "nope"):
+    try:
+        looks.resolve({"extends": bad}, folder)
+    except ValueError as e:
+        assert "circle" in str(e) or "cinematic_nebula" in str(e), e
+    else:
+        raise AssertionError(bad)
+for name in looks.preset_names():
+    looks.resolve({"extends": name}, folder)
+print("ok looks")
 print(sc.describe())
 os._exit(0)
 """
@@ -51,6 +99,7 @@ def test_example_settings_load():
     assert res.returncode == 0, res.stdout + res.stderr
     for ex in EXAMPLES:
         assert f"ok {ex}" in res.stdout
+    assert "ok looks" in res.stdout
 
 
 CHECK_FOV = r"""

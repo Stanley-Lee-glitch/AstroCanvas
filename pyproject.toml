@@ -53,6 +53,7 @@ include = ["astrocanvas*"]
 
 [tool.setuptools.package-data]
 "astrocanvas.viewer" = ["viewer.html"]
+"astrocanvas.blender" = ["presets/*.json"]
 
 [tool.setuptools.dynamic]
 version = { attr = "astrocanvas.__version__" }

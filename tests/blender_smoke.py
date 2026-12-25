@@ -253,6 +253,92 @@ def field_lines_checks(tmp):
           f"field lines: tubes get thinner as the camera comes closer ({widths[0]:.3g}, {widths[1]:.3g})")
 
 
+def lit_dust_checks(tmp):
+    """A two-level export drawn as lit dust: merged grid, star, frame handler and a render."""
+    from astrocanvas.blender import scene, volume_prep as prep
+    try:
+        vdb = prep._openvdb()
+    except RuntimeError as e:
+        print("skipped lit_dust:", e)
+        return
+    # log density falls off with distance, sampled at the cell centres of a coarse and a fine box
+    def level(half, n, frame):
+        x = ((np.arange(n) + 0.5) / n * 2 - 1) * half
+        r = np.sqrt(x[:, None, None] ** 2 + x[None, :, None] ** 2 + x[None, None, :] ** 2)
+        a = (3.0 + frame - r).astype(np.float32)
+        path = os.path.join(tmp, f"dust_{half}_{frame}.vdb")
+        grid = vdb.FloatGrid(-20.0)
+        grid.name = "density"
+        grid.copyFromArray(a, tolerance=0)
+        vdb.write(path, grids=[grid])
+        meta = {"grids": [{"name": "density", "field": "density", "log": True, "dims": [n] * 3, "cell_size": [2 * half / n] * 3,
+                           "left_edge": [-half] * 3, "right_edge": [half] * 3}],
+                "bounds": {"left_edge": [-half] * 3, "right_edge": [half] * 3},
+                "extra": {"core": {"position": [0.0, 0.0, 0.0], "max": 3.0 + frame}}}
+        return (path, meta), (a, [-half] * 3, [half] * 3)
+
+    levels = [level(4.0, 16, 0)[1], level(1.0, 16, 0)[1]]
+    arrays, ref, _ = prep.prepare_view(levels, (0, 0, 0), 2.0, prep.options({"res": 32, "detail": 0}))
+    a = arrays[prep.GRID]
+    x = ((np.arange(32) + 0.5) / 32 * 2 - 1) * 2.0
+    want = 3.0 - np.sqrt(x ** 2 + 2 * x[16] ** 2)
+    seen = np.abs(x) < 1.9
+    check(np.abs(a[:, 16, 16] + ref - want)[seen].max() < 0.08, "lit_dust: merged levels follow the data, coarse and fine")
+    check(a[0, 0, 0] == prep.EMPTY, "lit_dust: empty outside the view")
+
+    # the texture is fixed in space: after a small zoom it is the same at the same places, though not in the picture
+    o = prep.options({"res": 48, "texture": {"amount": 0.3, "size": 0.1, "stretch": 1.0, "warp": 0.01}})
+    o0 = prep.options({"res": 48, "texture": {"amount": 0.0, "size": 0.1, "warp": 0.01}})
+    def texture(radius):
+        return np.subtract(*(prep.prepare_view(levels, (0, 0, 0), radius, k)[0][prep.GRID] for k in (o, o0)))
+    big, small = texture(2.0), texture(1.8)
+    x = ((np.arange(48) + 0.5) / 48 * 2 - 1)[14:34]
+    same_place = prep._resample(big, ((x * 0.9 + 1) / 2 * 48 - 0.5,) * 3)
+    corr = float(np.corrcoef(same_place.ravel(), small[14:34, 14:34, 14:34].ravel())[0, 1])
+    check(corr > 0.9, f"prep: the texture stays in place during a zoom ({corr:.2f})")
+    weights = [sum(w * w for _, w in prep.octaves(2.0 ** z, 8.0, 3)) for z in np.linspace(0, 1, 41)]
+    check(max(np.abs(np.diff(weights))) < 0.1 * max(weights) and abs(weights[0] - weights[-1]) < 1e-9,
+          "prep: octaves fade in and out smoothly, and a zoom by 2 comes back to the same weights")
+    box = (np.ones((16,) * 3, np.float32), [-4.0] * 3, [4.0] * 3)
+    ramp = (np.broadcast_to(np.linspace(0, 1, 16, dtype=np.float32)[:, None, None], (16,) * 3).copy(), *box[1:])
+    arrays, _, _ = prep.prepare_view([box], (0, 0, 0), 4.0,
+                                     prep.options({"res": 32, "ionized": {"fraction": "x", "warm": "w", "hot": "h"},
+                                                   "cutaway": {"direction": [0, 1, 0], "range": [0.0, 0.5]}}),
+                                     {"fraction": [ramp], "warm": [ramp], "hot": [ramp]})
+    front = arrays["front"][:, 10, 16]
+    check(12 <= int(front.argmax()) <= 20 and arrays["hot"][26, 10, 16] > 0.9, "prep: the ionization front lies between neutral and ionized")
+    check(arrays[prep.GRID][16, 28, 16] < -5 < arrays[prep.GRID][16, 10, 16], "prep: the cutaway takes one side away")
+
+    scene.clear_scene()
+    sc = bpy.context.scene
+    files = {f: [level(4.0, 16, f)[0], level(1.0, 16, f)[0]] for f in (0, 1)}
+    ctx = scene.Context({"_dir": tmp})
+    material = scene.make_material(ctx, {"type": "lit_dust"}, "gas")
+    ctx.views["gas"] = prep.ViewVolume(tmp, files, {"res": 32, "texture": {"size": 0.1}}, "gas", material,
+                                       frame_fade={0: ((0, 0, 0), (2.0, 4.0)), 1: ((0.5, 0, 0), (1.0, 2.0))})
+    scene.add_lights(ctx, [{"type": "internal_star", "name": "gas_star", "power": 30.0, "switch_on": [3.0, 4.0]}])
+    sc.frame_set(0)
+    star, gas = bpy.data.objects["gas_star"], bpy.data.objects["gas"]
+    check(star.data.energy == 0 and tuple(gas.scale) == (4.0, 4.0, 4.0), "lit_dust: star off, whole box in view")
+    sc.frame_set(1)
+    check(star.data.energy > 0 and tuple(gas.scale) == (2.0, 2.0, 2.0) and gas.location.x == 0.5, "lit_dust: star on, zoomed in")
+    check(gas.data.filepath.endswith("gas_view_0001.vdb") and os.path.isfile(gas.data.filepath), "lit_dust: view grid written")
+
+    scene.set_camera((0.0, -5.0, 0.0), (0.0, 0.0, 0.0))
+    scene.set_world(stars=1.0)
+    scene.apply_render(scene.Context({"_dir": tmp}), {"engine": "CYCLES", "device": "CPU", "samples": 4, "denoise": False,
+                                                      "resolution": [32, 32], "resolution_percentage": 100})
+    sc.render.image_settings.file_format = "OPEN_EXR"
+    sc.render.filepath = os.path.join(tmp, "dust.exr")
+    bpy.ops.render.render(write_still=True)
+    img = read_exr(sc.render.filepath)[..., :3].sum(-1)
+    check(img[12:20, 12:20].mean() > 5 * img[:4, :4].mean() > 0 or img[:4, :4].mean() == 0 < img[12:20, 12:20].mean(),
+          "lit_dust: brightest around the star")
+    n = len(bpy.app.handlers.frame_change_pre)
+    scene.clear_scene()
+    check(len(bpy.app.handlers.frame_change_pre) == n - 1, "lit_dust: its frame handler goes with the scene")
+
+
 def check(cond, msg):
     if not cond:
         raise AssertionError(msg)
@@ -324,6 +410,14 @@ def main():
     from astrocanvas.blender.glass_bands import GLASS_COMPOSITOR
     if has_glass:
         check(compat.compositor_enabled(bpy.context.scene, GLASS_COMPOSITOR), "glass compositor saved with the scene")
+
+    lit_dust_checks(tmp)
+    from astrocanvas.blender import scene
+    sc = bpy.context.scene
+    scene.set_glare(bloom=0.2, streaks=0.2)
+    check(compat.compositor_enabled(sc, "AstroCanvas Grade"), "bloom on")
+    scene.set_glare()
+    check(not compat.compositor_enabled(sc, "AstroCanvas Grade"), "bloom off")
     print("SMOKE TEST PASSED")
 
 

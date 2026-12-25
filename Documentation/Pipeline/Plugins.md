@@ -27,6 +27,7 @@ file per frame.
 | loader | `volume` | yt AMR or uniform-grid snapshot -> `FieldHierarchy`. Options: `fields`, `vtype`, `layout` (`"levels"`, `"blocks"`, `"auto"`), `levels`, `yt` (extra `yt.load` arguments) |
 | loader | `particles` | yt SPH snapshot -> `SPHParticleData`. Options: `ptype`, `fields`, `derived` (list of derived plugins), `yt` |
 | op | `deposit` | particle `field` (or a list) onto the named `grid`, as `as`: `intensive`, `res`, `box`, `kernel_scale`, `where` (a boolean particle field), `blur` (cells), `scale` (number or `"context:key"`). The first deposit into a grid sets its `res` and `box`; later ones add fields on the same cells. The only way particles reach a grid |
+| op | `flow_coordinates` | the way from each particle back to its place at two reference snapshots (`period`), so that a texture can move with the matter; fields `flow_ax` ... `flow_b` |
 | op | `ridges` | ridge detection on `grid` fields: adds `f_ridge` (fraction of the nearest ridge's height) and, with `surface`, `f_ridge_surface` (isosurface at 0 = ridge surface) |
 | op | `bands` | glass-shell band fields of a `grid`: `bands` [{`field`, `mode`, `level`, `width`}], `smooth`, `both_modes`, `as`; `"ridge"` bands use `f_ridge` |
 | op | `isosurface` | triangle mesh where a `grid` `field` equals `threshold` (marching cubes, normals outward); `attributes` samples grid fields onto the vertices (`{"logT": {"field": "logT", "inward": 1.5}}`); result `as` for a `surface` object |
@@ -188,7 +189,7 @@ exist), builds the grids with `deposit`, and declares each object under `export.
     {"type": "volume", "name": "Impact_gas", "grid": "gas", "fields": ["vapour", "spray", "logT"],
      "background": {"vapour": 0.0, "spray": 0.0, "logT": 3.0}},
     {"type": "surface", "name": "Impact_surface"},
-    {"type": "particles", "name": "Impact_debris", "where": "debris", "origin": "context:impact_center",
+    {"type": "particles", "name": "Impact_debris", "particles": "debris",
      "fields": ["T_K", "vel", "kernel", "melt", "fluidity", "pid"]}
   ]}
 }
