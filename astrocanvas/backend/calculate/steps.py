@@ -3,6 +3,7 @@ The calculation steps pipeline.json names under "calculation": [{"op": ...}] (se
 
     flow_coordinates   where each particle was at two reference snapshots (for textures that move with the matter)
     deposit       particle field(s) -> fields of a named grid (data.grids[grid])
+    filter_particles   a selection of the particles -> data.particle_sets[as]
     ridges        <f>_ridge (f / height of the nearest ridge) and optionally <f>_ridge_surface
     bands         glass-shell band fields of a grid
     isosurface    a triangle mesh where a grid field == threshold -> data.surfaces[as]

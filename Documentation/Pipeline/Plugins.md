@@ -27,6 +27,7 @@ file per frame.
 | loader | `volume` | yt AMR or uniform-grid snapshot -> `FieldHierarchy`. Options: `fields`, `vtype`, `layout` (`"levels"`, `"blocks"`, `"auto"`), `levels`, `yt` (extra `yt.load` arguments) |
 | loader | `particles` | yt SPH snapshot -> `SPHParticleData`. Options: `ptype`, `fields`, `derived` (list of derived plugins), `yt` |
 | op | `deposit` | particle `field` (or a list) onto the named `grid`, as `as`: `intensive`, `res`, `box`, `kernel_scale`, `where` (a boolean particle field), `blur` (cells), `scale` (number or `"context:key"`). The first deposit into a grid sets its `res` and `box`; later ones add fields on the same cells. The only way particles reach a grid |
+| op | `filter_particles` | a named set of particles for a `particles` object: only those `where` a boolean field is true, shifted by `origin`, inside `box`; result `as`. The loaded particles stay as they are |
 | op | `flow_coordinates` | the way from each particle back to its place at two reference snapshots (`period`), so that a texture can move with the matter; fields `flow_ax` ... `flow_b` |
 | op | `ridges` | ridge detection on `grid` fields: adds `f_ridge` (fraction of the nearest ridge's height) and, with `surface`, `f_ridge_surface` (isosurface at 0 = ridge surface) |
 | op | `bands` | glass-shell band fields of a `grid`: `bands` [{`field`, `mode`, `level`, `width`}], `smooth`, `both_modes`, `as`; `"ridge"` bands use `f_ridge` |
@@ -34,7 +35,7 @@ file per frame.
 | op | `field_lines` | magnetic field lines traced on the loaded `levels` grids using `magnetic_field`, `velocity` (for `track`) and `density`, `n_lines` over all scales; result `as` for a `lines` object |
 | object | `volume` | a named `grid` (or the loaded grids) written as `<name>/<name>_NNNN.vdb` with `fields`, `log`, `background`, `half_float`. AMR: `split` = `"single"` (one file) or `"levels"` (one file per level) |
 | object | `surface` | the mesh of an `isosurface` step, in world units, written as `<name>/<name>_NNNN.h5` |
-| object | `particles` | particle positions (world units) and `fields`, only those `where` a boolean field is true, shifted by `origin`, written as `<name>/<name>_NNNN.h5` |
+| object | `particles` | particle positions (world units) and `fields` of the loaded particles, or of a `filter_particles` set (`particles`), written as `<name>/<name>_NNNN.h5` |
 | object | `lines` | the lines of a `field_lines` step, written as `<name>/<name>_NNNN.h5` (`astrocanvas/backend/export/lines.py`) |
 
 The full option tables are in [pipeline.json](pipeline_json.md#exportobjects-the-full-object-settings).
@@ -182,6 +183,7 @@ exist), builds the grids with `deposit`, and declares each object under `export.
     {"op": "deposit", "grid": "gas", "field": "logT", "blur": 2.0},
     {"op": "gas_temperature"},
     {"op": "debris", "threshold": 1.0},
+    {"op": "filter_particles", "as": "debris", "where": "debris", "origin": "context:impact_center"},
     {"op": "isosurface", "grid": "planet", "field": "condensed", "threshold": 1.0,
      "attributes": {"logT": {"field": "logT", "inward": 1.5}, "melt": "melt", "vapour_fraction": "vapour_fraction"}}
   ],
