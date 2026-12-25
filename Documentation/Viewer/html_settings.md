@@ -124,10 +124,11 @@ astrocanvas.view("Example/Sedov_Blast/Data/sedov_hdf5_chk_0003")   # the path wo
 | `vtype`, `ptype` | `"gas"` | yt field type (grids), particle type (SPH) |
 | `layout` | `"auto"` | grids: `"levels"`, `"blocks"` or `"auto"`, as in `pipeline.json` |
 | `res` | `128` | cells per side of the volumes on the page; for SPH data also of the grid the particles go on |
-| `log` | automatic | show log10 of the field. Automatic: linear when it has negative values (a velocity) or spans less than 1 or more than 12 powers of ten. In `pipeline.json` you say it yourself, [field by field](../Pipeline/pipeline_json.md#exportobjects-the-full-object-settings) |
+| `log` | automatic | show log10 of the field. Automatic: as `yt` plots the field, but linear when it has negative values (a velocity) or spans less than 1 power of ten (for a field `yt` does not know, also more than 12). In `pipeline.json` you say it yourself, [field by field](../Pipeline/pipeline_json.md#exportobjects-the-full-object-settings) |
 | `center`, `size` | the whole box | only a cube of side `size` around `center`, in code units. Without `center`: the box centre (grids) or the centre of mass (SPH) |
 | `height` | `600` | height in the notebook, in pixels |
 | `out` | none | write this HTML file and return its path, instead of showing it |
 
-It shows one snapshot, with automatic bands and the automatic camera. For several snapshots, shells, surfaces or
+It shows one snapshot, with automatic bands and the automatic camera. Units (density in g/cm³, for example) and
+colours (the `arbre` colour map over the full range of values) are `yt`'s defaults for its own plots. For several snapshots, shells, surfaces or
 field lines, write a [`pipeline.json`](../Pipeline/pipeline_json.md).
