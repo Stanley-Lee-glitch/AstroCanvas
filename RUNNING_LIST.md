@@ -23,7 +23,7 @@ Take a line only when it is yours and its status is **Ready**.
 | Antigravity | Test PR 89 on full-size data, on its branch, before the merge | [D1](#d1-fix-the-crash-with-glass-shells) | Ready |
 | Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready |
 | Antigravity | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | Ready |
-| Antigravity | Write the Planet Impact density once | [R3](#r3-write-the-planet-impact-density-once) | Ready (one fix, then merge `main` into PR 92, see the comments) |
+| Antigravity | Write the Planet Impact density once | [R3](#r3-write-the-planet-impact-density-once) | Check |
 | Antigravity | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | Waits for the merge of PR 90 (D2) |
 | Antigravity | Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | Waits for R2 |
 | Antigravity | Correct the Readme and the documentation website | [W1](#w1-correct-the-readme-and-the-documentation) | Done (PR 93 merged) |
@@ -253,6 +253,7 @@ Check: run one snapshot (for example 150) with the old and the new files into tw
   1. In `bands()` (`astrocanvas/backend/calculate/steps.py`), change `_resolve_band_level(arrays[gname], mode, b.get("level"))` to `_resolve_band_level(arrays[gname], mode, from_context(b.get("level"), context))`.
   2. Add a test that a band level given as `"context:key"` gives the same level as the number, and add `"context:<key>"` to the `level` text of `bands` in `Documentation/Pipeline/pipeline_json.md`.
   3. PR 94 is merged, so you can merge `main` now.
+- 2026-12-26, Antigravity: merged `origin/main` into PR 92 (`feat/planet-impact-surface-density`), resolved `Tools/example_data.json` keeping `main`'s `blender.json` (5769) and `run.sh` (3976) and PR 92's `pipeline.json` (3787) and `planet_impact.py` (5544), added `allow_context=False` to `_validate_threshold` (with `allow_context=True` only in `_isosurface_validate`) so `bands` rejects `"context:<key>"` in `check()`, and added a test in `tests/test_pipeline.py` (33 passed). Pushed to PR 92.
 
 ### R2. Move the last calculations out of export
 Goal: files in `astrocanvas/backend/export/` only write. All arrays and numbers are made in `astrocanvas/backend/calculate/` before the writing starts. Nothing in the output changes. Start after D2 is merged.
