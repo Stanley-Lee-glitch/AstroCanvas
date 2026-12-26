@@ -25,7 +25,7 @@ Take a line only when it is yours and its status is **Ready**.
 | Antigravity | Test the Scientific / Cinematic switch in a browser on the graphics card | [C1](#c1-switch-between-scientific-and-cinematic) | Ready |
 | Antigravity | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | Ready |
 | Antigravity | Repeat the grid accuracy test on the processor, after the jobs above | [T10](#t10-repeat-the-grid-accuracy) | Ready |
-| Antigravity | Render the new Strömgren pictures on the GPU, after the jobs above | [T11](#t11-new-strömgren-pictures) | Check |
+| Antigravity | Render the new Strömgren pictures on the GPU, after the jobs above | [T11](#t11-new-strömgren-pictures) | Done |
 | Antigravity | Write the Planet Impact density once | [R3](#r3-write-the-planet-impact-density-once) | Ready (PR 92 merged; only move the two old Drive files) |
 | Antigravity | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | Waits for the merge of PR 90 (D2) |
 | Antigravity | Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | Waits for R2 |
@@ -93,7 +93,7 @@ Each part of AstroCanvas is one goal, compared with the strongest tools for that
 | T8. Write-up |  | All parts together | Claude | Ready for the user to read |
 | T9. Repeat the timings | yt-volumes | Middle, smallest and largest of 5 runs | Antigravity; Claude checks | Ready |
 | T10. Repeat the grid accuracy | swiftsimio, sarracen, yt, ParaView | Accuracy, lost mass, gridding and field line time | Antigravity; Claude checks | Ready |
-| T11. New Strömgren pictures |  | Scientific and cinematic look with the edge fix of PR 81 | Antigravity; Claude checks | Ready |
+| T11. New Strömgren pictures |  | Scientific and cinematic look with the edge fix of PR 81 | Antigravity; Claude checks | Done |
 
 ## Table 3: status of the code rules
 The rules are in `AGENTS.md`. Status and notes were checked against `main` (07ac64a) on 26 December 2026.
@@ -509,3 +509,4 @@ Deliver, to a private Drive folder `tool_comparison/view` outside `AstroCanvas d
 
 **Comments**
 - 2026-12-26, Antigravity: completed on `main` (`795493a`) with Blender 5.2.6 LTS (`"Cycles renders on the GPU with CUDA: NVIDIA RTX A6000"`). Fresh Strömgren snapshot 60 pipeline run + Scientific (980×720, 24 samples, vertical FOV 30°) and Cinematic (1280×720) renders both succeeded. Stripped PNG metadata and uploaded `stromgren_scientific.png`, `stromgren_cinematic.png`, and `results.md` to private Drive folder `tool_comparison/view`.
+- 2026-12-26, Claude: checked, both pictures pass. Done.
