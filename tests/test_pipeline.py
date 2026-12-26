@@ -372,6 +372,25 @@ def test_bands_step_gives_the_glass_band_volume(tmp_path, snapshots):
     assert side["extra"]["layout"] == "glass_bands" and side["extra"]["layers"][0]["grid"] == "frac"
 
 
+def test_page_builds_when_a_glass_shell_snapshot_is_interpolated(tmp_path, snapshots):
+    """Snapshot 2 is missing: its interpolated frame keeps the band list, the units and its own time."""
+    pytest.importorskip("PIL")
+    snapshots("par", numbers=(0, 1, 3))
+    r = pipeline.run(_cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["frac"]},
+                          calculation=[{"op": "deposit", "field": "frac", "res": 16},
+                                       {"op": "bands", "bands": [{"field": "frac", "mode": "contour", "level": 0.5, "width": 0.1}]}],
+                          objects=[{"type": "volume", "grid": "grid"}],
+                          export_extra={"blender": {"enabled": False}, "viewer": {"dir": str(tmp_path / "Viewer")}}))
+    assert r["interpolated_frames"] == [2]
+    side = [json.load(open(tmp_path / "Viewer_work" / "Obj" / f"Obj_{n:04d}.vdb.json")) for n in (1, 2, 3)]
+    extra = [s["extra"] for s in side]
+    assert extra[1]["layout"] == "glass_bands" and extra[1]["layers"] == extra[0]["layers"]
+    assert side[1]["grids"][0].get("units") == side[0]["grids"][0].get("units")
+    assert extra[1]["time"] == pytest.approx((extra[0]["time"] + extra[2]["time"]) / 2)
+    data = json.loads((tmp_path / "Viewer" / "data.json").read_text())
+    assert data["mode"] == "glass" and [f["frame"] for f in data["frames"]] == [0, 1, 2, 3]
+
+
 def test_bands_step_keeps_both_modes(tmp_path, snapshots):
     pytest.importorskip("openvdb")
     snapshots("par", numbers=(0,))
@@ -623,6 +642,39 @@ def test_isosurface_quantile_threshold(tmp_path, snapshots):
     assert t0 > 0 and t0 == t1
 
 
+def test_isosurface_context_threshold(tmp_path, snapshots):
+    import h5py
+    snapshots("amr", numbers=(0,))
+    plugin = tmp_path / "ctx_thresh.py"
+    plugin.write_text(
+        "from astrocanvas import register\n"
+        "@register('op', 'set_ctx_threshold')\n"
+        "def set_ctx_threshold(data, options, context):\n"
+        "    return {'iso_val': float(options['value'])}\n"
+        "set_ctx_threshold.options = {'value': 0.5}\n"
+    )
+    cfg_num = _cfg(tmp_path, loading={"type": "volume", "layout": "levels"},
+                   calculation=[{"op": "isosurface", "field": "density", "threshold": 0.5, "as": "shell"}],
+                   objects=[{"type": "surface", "surface": "shell"}])
+    cfg_num["export"]["blender"]["dir"] = str(tmp_path / "OutNum")
+    cfg_ctx = _cfg(tmp_path, plugins=[str(plugin)], loading={"type": "volume", "layout": "levels"},
+                   calculation=[{"op": "set_ctx_threshold", "once": True, "value": 0.5},
+                                {"op": "isosurface", "field": "density", "threshold": "context:iso_val", "as": "shell"}],
+                   objects=[{"type": "surface", "surface": "shell"}])
+    cfg_ctx["export"]["blender"]["dir"] = str(tmp_path / "OutCtx")
+    assert pipeline.check(cfg_ctx) == []
+    r_num = pipeline.run(cfg_num)
+    r_ctx = pipeline.run(cfg_ctx)
+    assert r_ctx["exports"][0]["facts"]["Obj"]["threshold"] == r_num["exports"][0]["facts"]["Obj"]["threshold"]
+    with h5py.File(r_num["exports"][0]["files"][0], "r") as f_num, h5py.File(r_ctx["exports"][0]["files"][0], "r") as f_ctx:
+        d_num, d_ctx = {}, {}
+        f_num.visititems(lambda n, o: d_num.__setitem__(n, o[:]) if isinstance(o, h5py.Dataset) else None)
+        f_ctx.visititems(lambda n, o: d_ctx.__setitem__(n, o[:]) if isinstance(o, h5py.Dataset) else None)
+        assert set(d_num) == set(d_ctx) and len(d_num) > 0
+        for k in d_num:
+            np.testing.assert_array_equal(d_num[k], d_ctx[k])
+
+
 def test_bands_auto_levels(tmp_path, snapshots):
     snapshots("sph", numbers=(0, 1))
     cfg = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["frac"]},
@@ -638,6 +690,12 @@ def test_bands_auto_levels(tmp_path, snapshots):
     l0, l1 = m0["extra"]["layers"][0], m1["extra"]["layers"][0]
     assert l0["level"] > 0 and l0["width"] > 0
     assert l0["level"] == l1["level"] and l0["width"] == l1["width"]
+
+    cfg_bad = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["frac"]},
+                   calculation=[{"op": "deposit", "grid": "g", "field": "frac", "res": 12},
+                                {"op": "bands", "grid": "g", "bands": [{"field": "frac", "mode": "contour", "level": "context:foo"}]}],
+                   objects=[{"type": "volume", "grid": "g"}])
+    assert any("band level" in e for e in pipeline.check(cfg_bad))
 
 
 def test_isosurface_auto_threshold(tmp_path, snapshots):

@@ -49,15 +49,15 @@ Planet Impact in full:
               "fields": ["InternalEnergies", "MaterialIDs", "Velocities", "ParticleIDs"]},
   "calculation": [
     {"op": "phase_fields", "eos_dir": "Data/EoS"},
-    {"op": "impact_center", "once": true},
-    {"op": "impact_fields", "spray_density": 1.0},
+    {"op": "impact_center", "once": true, "surface_density": 1.0},
+    {"op": "impact_fields", "spray_density": "context:surface_density"},
     {"op": "deposit", "grid": "planet", "field": "m_cond", "as": "condensed", "intensive": false,
      "res": 384, "box": {"center": "context:impact_center", "size": 110.0}, "scale": "context:density_unit_cgs", "blur": 1.5},
     {"op": "deposit", "grid": "gas", "field": "m_vap", "as": "vapour", "intensive": false, "res": 384,
      "box": {"center": "context:impact_center", "size": 110.0}, "kernel_scale": 2.5, "blur": 2.0},
-    {"op": "debris", "threshold": 1.0},
+    {"op": "debris", "threshold": "context:surface_density"},
     {"op": "filter_particles", "as": "debris", "where": "debris", "origin": "context:impact_center"},
-    {"op": "isosurface", "grid": "planet", "field": "condensed", "threshold": 1.0}
+    {"op": "isosurface", "grid": "planet", "field": "condensed", "threshold": "context:surface_density"}
   ],
   "export": {
     "blender": {"enabled": true, "dir": "Output"},
@@ -184,7 +184,7 @@ meshed and the faces a finer level covers are dropped.
 |---|---|---|
 | `grid` | the loaded grids | a grid made by `deposit` |
 | `field` | `"density"` | field of the surface |
-| `threshold` | `None` | surface value, in the field's own units, or a percentile of the positive values such as `"p90"`. When omitted or `"auto"`, chosen from `percentile`. Automatic values come from the first snapshot and are fixed for the whole sequence; override with a physical value. A ridge surface is `"field": "f_ridge_surface", "threshold": 0` after a `ridges` step with `surface: true` |
+| `threshold` | `None` | surface value, in the field's own units, a percentile of the positive values such as `"p90"`, or `"context:<key>"` (from a `"once"` step). When omitted or `"auto"`, chosen from `percentile`. Automatic values come from the first snapshot and are fixed for the whole sequence; override with a physical value. A ridge surface is `"field": "f_ridge_surface", "threshold": 0` after a `ridges` step with `surface: true` |
 | `percentile` | `95.0` | percentile of positive field values used when `threshold` is `None` or `"auto"` |
 | `attributes` | `{}` | uniform grid: per-vertex values from grid fields, `{name: field}` or `{name: {"field": f, "inward": cells}}` |
 | `as` | `"surface"` | name of the mesh, for a `surface` export object |

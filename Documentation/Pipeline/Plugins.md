@@ -133,7 +133,7 @@ happens on them); `write` writes one file for one frame. An optional `validate(o
 Each frame has three objects: a gas volume, the planet surface and debris particles.
 
 **A `"once"` step** picks one fixed box for the whole animation, centred on the target body at the first
-snapshot, and stores it (plus the density unit) in the context:
+snapshot, and stores it (plus the density unit and `surface_density`) in the context:
 
 ```python
 @register("op", "impact_center")
@@ -141,8 +141,9 @@ def impact_center(first, options, context):
     solid = first["phase_state"] == 0
     center = np.average(first.coordinates[solid], axis=0, weights=first.masses[solid])
     ...
-    return {"impact_center": center.tolist(), "density_unit_cgs": rho_cgs}
-impact_center.options = {}
+    return {"impact_center": center.tolist(), "density_unit_cgs": rho_cgs,
+            "surface_density": float(options["surface_density"])}
+impact_center.options = {"surface_density": 1.0}
 ```
 
 It is listed with `"once": true` after `phase_fields`, so the `phase_state` field from the `phase_fields` op (`astrocanvas/backend/plugin/aneos_phase.py`) is already there.
@@ -161,7 +162,8 @@ def impact_fields(p, o, context):
 def debris(p, o, context):
     g = p.grids["planet"]                          # made by "deposit" (see below)
     local = ...                                    # condensed density at each particle
-    return {"debris": (local < o["threshold"]) & (p["fv"] < 0.9)}
+    threshold = float(from_context(o["threshold"], context))
+    return {"debris": (local < threshold) & (p["fv"] < 0.9)}
 ```
 
 **pipeline.json** runs them in one `calculation` list (after `impact_center`, so `"context:..."` values
@@ -172,8 +174,8 @@ exist), builds the grids with `deposit`, and declares each object under `export.
   "plugins": ["aneos_phase", "planet_impact.py"],
   "calculation": [
     {"op": "phase_fields", "eos_dir": "Data/EoS"},
-    {"op": "impact_center", "once": true},
-    {"op": "impact_fields"},
+    {"op": "impact_center", "once": true, "surface_density": 1.0},
+    {"op": "impact_fields", "spray_density": "context:surface_density"},
     {"op": "deposit", "grid": "planet", "field": "m_cond", "as": "condensed", "intensive": false,
      "res": 384, "box": {"center": "context:impact_center", "size": 110.0},
      "scale": "context:density_unit_cgs", "blur": 1.5},
@@ -182,9 +184,9 @@ exist), builds the grids with `deposit`, and declares each object under `export.
     {"op": "deposit", "grid": "gas", "field": "m_cond", "as": "spray", "where": "spray", ...},
     {"op": "deposit", "grid": "gas", "field": "logT", "blur": 2.0},
     {"op": "gas_temperature"},
-    {"op": "debris", "threshold": 1.0},
+    {"op": "debris", "threshold": "context:surface_density"},
     {"op": "filter_particles", "as": "debris", "where": "debris", "origin": "context:impact_center"},
-    {"op": "isosurface", "grid": "planet", "field": "condensed", "threshold": 1.0,
+    {"op": "isosurface", "grid": "planet", "field": "condensed", "threshold": "context:surface_density",
      "attributes": {"logT": {"field": "logT", "inward": 1.5}, "melt": "melt", "vapour_fraction": "vapour_fraction"}}
   ],
   "export": {"blender": {"enabled": true, "dir": "Output"}, "objects": [
