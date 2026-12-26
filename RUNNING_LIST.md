@@ -16,7 +16,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | User | OK the merge of PR 90, the page for any surface or particle data | [D2](#d2-page-works-for-any-surface-or-particle-data) | Waits for the full-size test |
 | User | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | Open |
 | User | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
-| Antigravity | Fix the slow playback of the web page on the branch of PR 90, then measure again | [D3](#d3-speed-on-full-size-data) | Ready (two lines, see the comments) |
+| Antigravity | Fix the slow playback of the web page on the branch of PR 90, then measure again | [D3](#d3-speed-on-full-size-data) | Check |
 | Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready (report part A, then the browser checks, on the fixed commit) |
 | Antigravity | Correct the star's light in the Star Formation series: 3 test frames, then 37 frames and the video | [A2](#a2-a3-a4-cinematic-gpu-test) | Ready |
 | Antigravity | Render the three late Planet Impact snapshots again with the new settings, then a clip | [A3](#a2-a3-a4-cinematic-gpu-test) | Check |
@@ -434,6 +434,11 @@ with sync_playwright() as p:
   - Cinematic (report only): `full` `26.3 ms` (`34.5`, `26.3`, `25.9`), `mid` `30.7 ms` (`30.7` at 1026×648, `30.4`, `32.8`), `inner` `21.0 ms` (`20.6`, `21.0`, `22.0`).
   - Playback of 141 snapshots at 8 fps: **fail** — first pass `104.6 s` (`104.6`, `105.2`, `98.1 s`; limit ≤ 35 s), second pass `73.5 s` (`73.8`, `72.4`, `73.5 s`; limit ≤ 21 s).
   - Not tested: D2 part A pipeline wall time / peak memory under `/usr/bin/time -v`.
+- 2026-12-26, Antigravity: applied the 2-line playback fix (`getMesh` loop + `tick` `dt` clamp) on `claude/project-thread-i1faj9` (commit `7f6de7a`, `pytest tests -q`: `213 passed, 38 skipped`), updated `d2_test/A/Viewer/index.html` with `astrocanvas viewer --update`, and ran `speed.py` 3 times on `ANGLE (Microsoft Corporation, D3D12 (Intel(R) Arc(TM) 130V GPU (8GB)), OpenGL ES 3.1)`, Chromium `161.0.8219.4`. Results (middle of 3 runs):
+  - First picture: `6.84 s` (`6.86`, `5.70`, `6.84 s`).
+  - Scientific, everything on (1620×1023): `full` `55.6 ms` (`56.3`, `55.6`, `48.7`), `mid` `52.8 ms` (`52.8`, `54.4`, `46.3`), `inner` `33.4 ms` (`34.5`, `29.3`, `33.4`).
+  - Playback of 141 snapshots at 8 fps: **fail** — first time `146.1 s` (`143.2`, `153.5`, `146.1 s`), second time `93.6 s` (`90.6`, `93.6`, `94.6 s`).
+  - Browser errors: still saw 404 favicon and `Cannot read properties of undefined (reading 'label')` in all 3 runs.
 - 2026-12-26, Claude: checked. The first picture and the drawing speed pass. Playback needs a small fix.
   - Slow playback: the page unpacks each surface byte by byte through a slow call. That comes from PR 90. In a test with 24 snapshots, playback went from 14.9 s to 3.3 s with the fix (2.9 s is the shortest possible).
   - `reading 'label'`: a small error that is older than PR 90. When the page is busy as Play starts, time runs backwards for a moment and the page asks for snapshot -1. The fix removes it.
