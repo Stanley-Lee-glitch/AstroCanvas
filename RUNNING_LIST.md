@@ -14,11 +14,11 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | Who | To do | Belongs to | Status |
 | --- | --- | --- | --- |
 | User | OK the merge of PR 90, the page for any surface or particle data | [D2](#d2-page-works-for-any-surface-or-particle-data) | Waits for the full-size test |
+| User | OK the merge of PR 97 (the star stays lit), and choose the size and in-between frames of the final Star Formation series | [A2](#a2-a3-a4-cinematic-gpu-test) | Open |
 | User | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | Open |
 | User | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
 | Antigravity | Find out why the web page still plays slowly: update the page, then run `diagnose.py` once | [D3](#d3-speed-on-full-size-data) | Ready |
 | Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready (report part A, then the browser checks, on the fixed commit) |
-| Antigravity | Correct the star's light in the Star Formation series: 3 test frames, then 37 frames and the video | [A2](#a2-a3-a4-cinematic-gpu-test) | Check |
 | Antigravity | Render the late Planet Impact clip, snapshots 480 to 529 | [A3](#a2-a3-a4-cinematic-gpu-test) | Ready |
 | Antigravity | Render the full cinematic series of Planet Impact | [A3](#a2-a3-a4-cinematic-gpu-test) | Waits for the clip, Claude's check and the user's OK |
 | Antigravity | Compare the scientific Blender look with the page on other frames, on the GPU | [B1](#b1-same-look-as-the-viewer) | Done |
@@ -43,7 +43,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
 | A1. Render on the GPU | 5. Complete test | Done, all three examples render on the GPU |  |  |
-| A2. Star Formation: fine texture and lit dust | 5. Complete test | Correct the star's light, then render 37 frames and the video again | Antigravity; Claude checks |  |
+| A2. Star Formation: fine texture and lit dust | 5. Complete test | The series passed. Merge PR 97, then choose the size and in-between frames of the final series | User |  |
 | A3. Planet Impact: rougher rock | 5. Complete test | The late snapshots are fixed. Render the clip 480 to 529 | Antigravity; Claude checks |  |
 | A4. Strömgren: bright centre, full surroundings | 6. Release | The GPU picture passed; ready to publish | Claude |  |
 
@@ -186,6 +186,7 @@ When Claude has checked the result and the user has approved it, stage 6 is the 
   The full series still waits for Claude's check of that clip and the user's OK.
 - 2026-12-26, Claude: A2, the 37 frames that are rendering now can finish. Don't start any other Star Formation series after that: the size and the number of frames of the final series may still change.
 - 2026-12-26, Antigravity: completed the Star Formation (A2) star-light fix (`switch_on: [4.4, 5.0]`) on `main` (`1d4f581`) with Blender 5.2.6 LTS (`"Cycles renders on the GPU with CUDA: NVIDIA RTX A6000"`). The 3 test frames (`117`, `130`, `140`) passed visual inspection (central star bright, no white blowout); re-rendered all 37 affected frames (`34:35`, `105:122`, `124:140`), stripped PNG metadata, rebuilt `Star_Formation/star_formation_0_140_10fps.mp4` (10 fps, 140 frames with missing snapshot `123` omitted), and uploaded the 37 updated PNGs + mp4 to private Drive folder `cinematic_gpu`.
+- 2026-12-26, Claude: checked, A2 passes. The star stays lit from 105 to the end, and the cut at 123 is fine. Pull request 97 holds the new setting and waits for the user's OK. Nothing to do on A2 until the user has chosen the size and the in-between frames of the final series.
 - 2026-12-26, Claude: checked the full series of A2. All 141 frames are there, none is black, and 0 to 104 are good. Two things to correct:
   - From 105 on, the star's light pulses, and it goes out at 138 to 140. Its strength follows the highest gas density, which wobbles and drops late. With `"switch_on": [4.4, 5.0]` it should switch on once, at 34 to 35, and stay on. This is calculated from the density values, not rendered yet.
   - Snapshot 123 doesn't exist in the data, so frame 123 shows 122 again: a short freeze, then a double jump. Leave it out of the video.
