@@ -12,10 +12,9 @@ Take a line only when it is yours and its status is **Ready**.
 | User | Try the cinematic viewer test page on a graphics card | C1 | Open |
 | User | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
 | Claude | Check the documentation, Readme and Drive data | Table 4 | Working |
-| Claude | Merge PR 87 | [A1](#a1-render-on-the-gpu) | Working |
 | Claude | Compare the scientific Blender look with the viewer | [B1](#b1-same-look-as-the-viewer) | Working |
 | Claude | Fix the glass shells crash, and make the page work for any surface or particle data | [D1](#d1-fix-the-crash-with-glass-shells), [D2](#d2-page-works-for-any-surface-or-particle-data) | Working |
-| Antigravity | Render cinematic test frames and 50-frame clips on the GPU | [A2, A3, A4](#a2-a3-a4-cinematic-gpu-test) | Waits for A1 |
+| Antigravity | Render cinematic test frames and 50-frame clips on the GPU | [A2, A3, A4](#a2-a3-a4-cinematic-gpu-test) | Ready |
 
 **Status words:** Open (for the user), Ready, Working, Waits for ..., Check (finished, the other agent looks at it), Done.
 
@@ -25,10 +24,10 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 ### A. Cinematic render in Blender
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
-| A1. Render on the GPU | 4. Build | Merge PR 87 | Claude |  |
-| A2. Star Formation: fine texture and lit dust | 5. Complete test | Render 3 test frames, then a 50-frame clip | Antigravity | A1 |
-| A3. Planet Impact: rougher rock | 5. Complete test | Render 3 test frames, then a 50-frame clip | Antigravity | A1 |
-| A4. Strömgren: bright centre, full surroundings | 5. Complete test | Render 1 frame on the GPU | Antigravity | A1 |
+| A1. Render on the GPU | 5. Complete test | Tested together with A2, A3 and A4 | Antigravity |  |
+| A2. Star Formation: fine texture and lit dust | 5. Complete test | Render 3 test frames, then a 50-frame clip | Antigravity |  |
+| A3. Planet Impact: rougher rock | 5. Complete test | Render 3 test frames, then a 50-frame clip | Antigravity |  |
+| A4. Strömgren: bright centre, full surroundings | 5. Complete test | Render 1 frame on the GPU | Antigravity |  |
 
 ### B. Scientific render in Blender
 | Idea | Stage now | Next step | Who | Waits on |
@@ -119,6 +118,7 @@ The command starts Blender with factory settings, where no GPU is switched on, s
 
 **Comments**
 - 2026-12-26, Claude: the fix is in pull request 87. It has not been tested on a real GPU; the GPU test of A2, A3 and A4 does that.
+- 2026-12-26, Claude: pull request 87 is merged, so the GPU test can start.
 
 ### A2, A3, A4. Cinematic GPU test
 Goal: measure how long the cinematic pictures take on a GPU, and check for flicker between frames. Leave `look` and `denoise` at their defaults. Add `--set render.device=CUDA` to every `astrocanvas render` command below. It should print "Cycles renders on the GPU with CUDA" and the GPU's name near the start; copy that line into your comment. If it stops with an error or uses the CPU, stop and report it.
