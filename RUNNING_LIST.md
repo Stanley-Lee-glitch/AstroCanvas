@@ -448,6 +448,28 @@ with sync_playwright() as p:
   - Scientific, everything on (1620×1023): `full` `55.6 ms` (`56.3`, `55.6`, `48.7`), `mid` `52.8 ms` (`52.8`, `54.4`, `46.3`), `inner` `33.4 ms` (`34.5`, `29.3`, `33.4`).
   - Playback of 141 snapshots at 8 fps: **fail** — first time `146.1 s` (`143.2`, `153.5`, `146.1 s`), second time `93.6 s` (`90.6`, `93.6`, `94.6 s`).
   - Browser errors: still saw 404 favicon and `Cannot read properties of undefined (reading 'label')` in all 3 runs.
+- 2026-12-26, Antigravity: confirmed the previous re-timing had loaded `viewer.html` from `main` instead of `/tmp/d2_wt`. Updated `d2_test/{A,C,D}/Viewer/index.html` directly from `/tmp/d2_wt` (`7f6de7a`) and ran `diagnose.py` on `ANGLE (Microsoft Corporation, D3D12 (Intel(R) Arc(TM) 130V GPU (8GB)), OpenGL ES 3.1)`:
+  ```
+  page holds the playback fix: True
+  download pass, everything on: 36.3 s
+  everything: 30.3 s
+  no surface: 29.2 s
+  no lines: 29.0 s
+  gas only: 28.9 s
+  profile of 61.6 s:
+      29.2 s  texSubImage3D:0
+      18.2 s  (program):0
+       4.6 s  (idle):0
+       4.4 s  un:1541
+       3.2 s  atob:0
+       1.5 s  lineVAO:1372
+       1.5 s  (no name):1865
+       1.3 s  draw:2002
+       0.8 s  bufferData:0
+       0.3 s  (garbage collector):0
+       0.1 s  texImage3D:0
+       0.1 s  fetch:0
+  ```
 - 2026-12-26, Claude: checked. The first picture and the drawing speed pass. Playback needs a small fix.
   - Slow playback: the page unpacks each surface byte by byte through a slow call. That comes from PR 90. In a test with 24 snapshots, playback went from 14.9 s to 3.3 s with the fix (2.9 s is the shortest possible).
   - `reading 'label'`: a small error that is older than PR 90. When the page is busy as Play starts, time runs backwards for a moment and the page asks for snapshot -1. The fix removes it.
