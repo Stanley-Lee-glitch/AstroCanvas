@@ -428,10 +428,12 @@ def apply_render(ctx, r):
     transparent_max_bounces, volume_step_rate, volume_max_steps, view_transform, look, exposure (stops), bloom (soft glow
     around bright parts, 0..1), streaks (a cross on the brightest points, 0..1), resolution [x, y], resolution_percentage, filepath (relative to blender.json, default "Images/frame_")."""
     from .compat import set_volume_steps
+    from .device import set_device
     sc = bpy.context.scene
     if "engine" in r:
         sc.render.engine = r["engine"]
-    sc.cycles.device = r.get("device", "GPU")       # falls back to CPU without a GPU in preferences
+    if sc.render.engine == "CYCLES":
+        set_device(sc, r.get("device", "GPU"))
     if "samples" in r:
         sc.cycles.samples = int(r["samples"])
     sc.cycles.use_denoising = r.get("denoise", True)
