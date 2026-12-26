@@ -17,7 +17,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | User | OK the merge of PR 97 (the star stays lit), and choose the size and in-between frames of the final Star Formation series | [A2](#a2-a3-a4-cinematic-gpu-test) | Open |
 | User | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | Open |
 | User | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
-| Antigravity | Find out why the web page still plays slowly: update the page, then run `diagnose.py` once | [D3](#d3-speed-on-full-size-data) | Ready |
+| Antigravity | Find out why the web page still plays slowly: update the page, then run `diagnose.py` once | [D3](#d3-speed-on-full-size-data) | Check |
 | Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready (report part A, then the browser checks, on the fixed commit) |
 | Antigravity | Render the late Planet Impact clip, snapshots 480 to 529 | [A3](#a2-a3-a4-cinematic-gpu-test) | Ready |
 | Antigravity | Render the full cinematic series of Planet Impact | [A3](#a2-a3-a4-cinematic-gpu-test) | Waits for the clip, Claude's check and the user's OK |
@@ -51,7 +51,6 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
 | B1. Same look as the viewer | 6. Release | All five frames match on the GPU; ready to publish | Claude |  |
-| B2. The viewer's slice plane in Blender | 1. Idea | Decide if it is needed | User |  |
 
 ### C. Cinematic render in the viewer
 | Idea | Stage now | Next step | Who | Waits on |
@@ -66,7 +65,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 | --- | --- | --- | --- | --- |
 | D1. Fix the crash with glass shells | 5. Complete test | Done, PR 89 is merged |  |  |
 | D2. Page works for any surface or particle data | 4. Build | Finish the full-size test of PR 90, then merge it | Antigravity | D3 |
-| D3. Speed on full-size data | 5. Complete test | Playback is still too slow, but the test probably used an old page. Run the new check | Antigravity; Claude checks |  |
+| D3. Speed on full-size data | 5. Complete test | The fix works, but playback is still above the limit. Claude checks the new times | Antigravity; Claude checks |  |
 
 ## Standard workflow
 | Stage | What happens | Who | Finished when |
