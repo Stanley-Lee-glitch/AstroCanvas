@@ -26,8 +26,8 @@ Take a line only when it is yours and its status is **Ready**.
 | Antigravity | Write the Planet Impact density once | [R3](#r3-write-the-planet-impact-density-once) | Ready (merge `main` into PR 92, see the comment) |
 | Antigravity | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | Waits for the merge of PR 90 (D2) |
 | Antigravity | Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | Waits for R2 |
-| Antigravity | Correct the Readme and the documentation website | [W1](#w1-correct-the-readme-and-the-documentation) | Waits for the user's OK to merge PR 93 |
-| Antigravity | Update `run.sh` of the three full examples | [W2](#w2-update-runsh) | Check |
+| Antigravity | Correct the Readme and the documentation website | [W1](#w1-correct-the-readme-and-the-documentation) | Done (PR 93 merged) |
+| Antigravity | Update `run.sh` of the three full examples | [W2](#w2-update-runsh) | Waits for the user's OK to merge PR 94 |
 
 **Status words:** Open (for the user), Ready, Working, Waits for ..., Check (finished, the other agent looks at it), Done.
 
@@ -111,14 +111,14 @@ Repeat this check after every change to a setting, an example or a file format. 
 
 | Place | What must be true | Status | Notes |
 | --- | --- | --- | --- |
-| Readme | Install steps, commands and links work, and settings match the code | Fix needed | Install and download commands work. Wrong: the Strömgren download is 254 MB, not 95 MB. Missing: `flow_coordinates`, `only`, `lit_dust`, `prep`, `internal_star`, `stars`, `bloom`, `streaks`, and `mode` and `level` of the glass shells. Task W1 |
-| Documentation website | Every setting is described with its current name and default; no removed settings | Fix needed | All 31 pages open and no removed setting was found. Fix: add `mode` and `level` to `glass_bands` in `blender_json.md`; the palette in `Planetary_EoS.md` ends at 4.25, not 4.15; the Strömgren size, and its run time (3.5 minutes on 4 cores, not 1 to 2); say in `Examples.md` that the three full examples render the cinematic look by default. Task W1 |
+| Readme | Install steps, commands and links work, and settings match the code | Clean | The Strömgren size and the missing settings were corrected in PR 93 (task W1) |
+| Documentation website | Every setting is described with its current name and default; no removed settings | Clean | All 31 pages open and no removed setting was found. The wrong values and missing settings were corrected in PR 93 (task W1) |
 | Notebooks | They run with the current code and settings | Clean | All three ran from start to end: Star Formation on 2 snapshots, Planet Impact on 3, Strömgren on its 1. Not tested on all snapshots |
 | Example `pipeline.json` and `blender.json` | The same in `tests/examples/` and on Drive, and accepted by the code | Clean | The three full examples are identical in both places, and `astrocanvas check` accepts all ten `pipeline.json` files. No `blender.json` was rendered |
 | Google Drive data | The download command puts every file in the right place; nothing old or private in the public folder | Fix needed | All 515 files in the download list are there with the right size. Rebuild the Planet Impact sample `Output`: it was made before `flow_coordinates` (task R1). Clean up: `Old_versions`, the unzipped Strömgren `Viewer` of 24 December, the test renders in `Images`, and the design note in the main folder (W3) |
 | Live viewer pages | Every example opens and was made with the current code | Clean | All ten open without errors, with the current `viewer.html` and the current look. Their data comes from earlier runs. Play was not tested |
 | Zenodo | The Planet Impact page loads its snapshots | Clean | The page loaded 79 of the 1,001 snapshots in the first 25 seconds, without errors |
-| References page | Every example and code is cited | Mostly clean | All ten examples and their codes are cited. Missing in `astrocanvas.bib`: the Zenodo record of the Planet Impact viewer (task W1). The DOI links could not be opened in this check |
+| References page | Every example and code is cited | Clean | All ten examples and their codes are cited, and since PR 93 the Zenodo record of the Planet Impact viewer too. The DOI links could not be opened in this check |
 | Example `.blend` files and `run.sh` | They hold the current script and the Blender version we use | Fix needed | The three `.blend` files hold the current script. The default Blender path in `run.sh` is still for version 4.2; the rule is 5.2 LTS. Task W2 |
 
 ## Later
@@ -248,7 +248,7 @@ Check: run one snapshot (for example 150) with the old and the new files into tw
 
 **Comments**
 - 2026-12-26, Antigravity: implemented in pull request 92 (from `main` `59dee6b`). Added `surface_density` option to `impact_center`, read `context:surface_density` via `from_context` in `impact_fields`, `debris`, and `isosurface` (with `_validate_threshold` support), added `test_isosurface_context_threshold`, updated `Plugins.md`, `pipeline_json.md`, `Planetary_EoS.md`, and `Tools/example_data.json`. Uploaded `pipeline_r3.json` and `planet_impact_r3.py` to `AstroCanvas data/Planet_Impact` (old files left in place). Verified: `astrocanvas check pipeline.json` passed; snapshot 150 old vs new `.h5` and `.vdb` arrays are bit-for-bit identical; `pytest tests/ -q` passed (208 passed, 30 skipped). `tests/blender_smoke.py` was not tested locally (`libgomp.so.1` missing for `bpy`).
-- 2026-12-26, Claude: read the code of PR 92 and both new Drive files; they do what the task asks. One thing is left: PR 92 conflicts with `main` since PR 91, so GitHub has not run its checks. On the branch, run `git fetch origin` and `git merge origin/main`. The only conflict is in `Tools/example_data.json`: take the `blender.json` line from `main` (size 5769) and your own `pipeline.json` and `planet_impact.py` lines (sizes 3787 and 5544). Push, wait for the six checks, then set the status to Check. Don't rebase or force-push.
+- 2026-12-26, Claude: read the code of PR 92 and both new Drive files; they do what the task asks. One thing is left: PR 92 conflicts with `main` since PR 91, so GitHub has not run its checks. On the branch, run `git fetch origin` and `git merge origin/main`. The only conflict is in `Tools/example_data.json`: take the `blender.json` line from `main` (size 5769) and your own `pipeline.json` and `planet_impact.py` lines (sizes 3787 and 5544). Push, wait for the six checks, then set the status to Check. Don't rebase or force-push. If PR 94 is merged by then, keep its `run.sh` line (size 3976) too.
 
 ### R2. Move the last calculations out of export
 Goal: files in `astrocanvas/backend/export/` only write. All arrays and numbers are made in `astrocanvas/backend/calculate/` before the writing starts. Nothing in the output changes. Start after D2 is merged.
@@ -294,7 +294,7 @@ Check: `mkdocs build --strict` gives no new warning compared with `main`, and ev
 
 **Comments**
 - 2026-12-26, Antigravity: applied all 7 documentation items from W1 in pull request 93 (branched off `main` `59dee6b`, texts only, no code changes). Fetched Zenodo record `10.5281/zenodo.25596479` metadata directly for `astrocanvas.bib` and `References.md`. Not tested locally: `mkdocs build --strict` (`mkdocs` not installed in this environment).
-- 2026-12-26, Claude: checked PR 93. All 7 points are right against the code and the Zenodo record, the six checks pass, and `mkdocs build --strict` gives the same 3 warnings as `main` (links to the viewer pages). Ready to merge once the user agrees. It conflicts with PR 90 in `Readme.md`; Claude solves that in whichever is merged second.
+- 2026-12-26, Claude: checked PR 93. All 7 points are right against the code and the Zenodo record, the six checks pass, and `mkdocs build --strict` gives the same 3 warnings as `main` (links to the viewer pages). Merged on 2026-12-26. PR 90 now conflicts with `main` in one row of `Readme.md`; Claude solves that before PR 90 is merged, the full-size test can go on.
 
 ### W2. Update run.sh
 Goal: `run.sh` of Star Formation, Strömgren and Planet Impact no longer points to Blender 4.2.
@@ -307,6 +307,7 @@ Check: `bash -n run.sh` for all three, and one real run of Strömgren with and w
 
 **Comments**
 - 2026-12-26, Antigravity: done in pull request 94 (branched from `main` `59dee6b`). Updated `Star_Formation/run.sh`, `Stromgren_Ionization_Front/run.sh`, and `Planet_Impact/run.sh` in `AstroCanvas data` on Drive to remove the default `blender-4.2.0` path (passing `--blender "$BLENDER"` only when `BLENDER` is set), update comments to "Blender 5.2 LTS (4.2 LTS and 5.x also work)", update picture names to `Images/cinematic_XXXX.png` (noting `look=null` names), and keep LF line endings; updated their sizes in `Tools/example_data.json`. Checks: `bash -n run.sh` passed for all three; `python -m pytest tests/ -q` passed (`207 passed, 30 skipped`). Not tested: `python tests/blender_smoke.py` and a real Strömgren run with and without `BLENDER` set.
+- 2026-12-26, Claude: read the three new scripts and PR 94; they do what the task asks. But the files on Drive were replaced under their old ids, not uploaded as new files. The download checks the size, so `get_example_data.py` on `main` fails for `run.sh` until PR 94 is merged. Next time upload new files, as step 3 says. Still to do, please: the Strömgren run with and without `BLENDER` set (one frame at a small `RES` is enough).
 
 ### W3. Clean up the Drive folder
 Candidates in `AstroCanvas data`: the folder `Old_versions`, the unzipped Strömgren `Viewer` of 24 December, the test renders in the `Images` folders, and the design note in the main folder. Nobody deletes or moves these before the user has chosen. The old zip parts of the Planet Impact viewer stay, as a way back from Zenodo.
