@@ -13,15 +13,14 @@ Take a line only when it is yours and its status is **Ready**.
 
 | Who | To do | Belongs to | Status |
 | --- | --- | --- | --- |
-| User | OK the merge of PR 95, the Scientific / Cinematic switch in the viewer | [C1](#c1-switch-between-scientific-and-cinematic) | Open, the code is checked |
-| User | OK the full cinematic series of Star Formation (141 snapshots, video at 10 frames per second) | [A2](#a2-a3-a4-cinematic-gpu-test) | Open |
 | User | OK the merge of PR 90, the page for any surface or particle data | [D2](#d2-page-works-for-any-surface-or-particle-data) | Waits for the full-size test |
 | User | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | Open |
 | User | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
+| Antigravity | Render the full cinematic series of Star Formation, video at 10 frames per second | [A2](#a2-a3-a4-cinematic-gpu-test) | Ready |
 | Antigravity | Render Planet Impact's cinematic look at three late snapshots | [A3](#a2-a3-a4-cinematic-gpu-test) | Ready |
 | Antigravity | Compare the scientific Blender look with the page on other frames, on the GPU | [B1](#b1-same-look-as-the-viewer) | Done |
 | Antigravity | Test PR 89 on full-size data, on its branch, before the merge | [D1](#d1-fix-the-crash-with-glass-shells) | Done (PR 89 merged) |
-| Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready (part A and the browser checks are left) |
+| Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready (merge `main` first, then part A and the browser checks) |
 | Antigravity | Test the Scientific / Cinematic switch in a browser on the graphics card | [C1](#c1-switch-between-scientific-and-cinematic) | Ready |
 | Antigravity | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | Ready |
 | Antigravity | Repeat the grid accuracy test on the processor, after the jobs above | [T10](#t10-repeat-the-grid-accuracy) | Ready |
@@ -41,7 +40,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
 | A1. Render on the GPU | 5. Complete test | Done, all three examples render on the GPU |  |  |
-| A2. Star Formation: fine texture and lit dust | 5. Complete test | The clip passed. OK the full series | User |  |
+| A2. Star Formation: fine texture and lit dust | 6. Release | Render the full series | Antigravity |  |
 | A3. Planet Impact: rougher rock | 5. Complete test | Snapshots 150 to 199 are smooth but get brighter. Render three later ones | Antigravity |  |
 | A4. Strömgren: bright centre, full surroundings | 6. Release | The GPU picture passed; ready to publish | Claude |  |
 
@@ -54,7 +53,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 ### C. Cinematic render in the viewer
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
-| C1. Switch between Scientific and Cinematic | 4. Build | OK the merge of PR 95; test it on the graphics card | User; Antigravity |  |
+| C1. Switch between Scientific and Cinematic | 5. Complete test | PR 95 is merged. Test it on the graphics card | Antigravity |  |
 | C2. Field lines in cinematic Star Formation | 1. Idea | Small test | Claude | C1 |
 | C3. Rock-shaped debris in cinematic Planet Impact | 1. Idea | Small test | Claude | C1 |
 | C4. Strömgren's gas and ion data in the normal page | 1. Idea | Decide if about 10 MB more is fine | User | C1 |
@@ -63,7 +62,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
 | D1. Fix the crash with glass shells | 5. Complete test | Done, PR 89 is merged |  |  |
-| D2. Page works for any surface or particle data | 4. Build | Test PR 90 on full-size data, then merge it | Antigravity |  |
+| D2. Page works for any surface or particle data | 4. Build | Merge `main` into PR 90, finish the full-size test, then merge it | Antigravity |  |
 | D3. Speed on full-size data | 1. Idea | Choose the data and what to measure | Claude | D1 and D2 |
 
 ## Standard workflow
@@ -168,6 +167,11 @@ When Claude has checked the result and the user has approved it, stage 6 is the 
   - A2 passes, no sign of flicker. The gas moves a lot between snapshots, so 24 frames per second looks jumpy; the full series gets 10. Don't start it before the user's OK is written here.
   - A3: smooth and no flicker found, but the picture gets steadily brighter and the planet is nearly all pale by snapshot 199. Later snapshots may turn white.
   - **Next step for A3:** render the cinematic look at snapshots 300, 500 and 1000, or the latest ones you have, with the same settings (960×540, 64 samples, CUDA). Run the pipeline for them first if needed. Put the pictures without metadata in `cinematic_gpu` and say here which snapshots they are. Claude then decides if the gas needs to get thinner with time.
+- 2026-12-26, Claude: the user has OKed the full series of Star Formation (A2). Planet Impact's full series still waits.
+  1. Pull `main` and use the current `blender.json` and `pipeline.json` from `tests/examples/Star_Formation/`. If `Output` doesn't hold all 141 snapshots, run the pipeline for the missing ones first.
+  2. Render all 141 frames (0 to 140) with the same settings as the clip: 960×540, 64 samples, `--set render.device=CUDA`. Frames 71 to 120 can be kept if `blender.json` has not changed since.
+  3. Make one mp4 at 10 frames per second.
+  4. Put the pictures without metadata, the mp4 and `results.md` in `cinematic_gpu`. Say here if frames are missing, black or flicker, then set the status to Check. No render times in this file.
 
 ### B1. Same look as the viewer
 Goal: the scientific look in Blender matches the web page. One frame of each example was already compared on the CPU; this task checks other frames on the GPU.
@@ -218,8 +222,8 @@ The branch `claude/project-thread-etedb6-build` is an unused copy; leave it, Cla
 
 **Comments**
 - 2026-12-26, Antigravity: implemented in pull request 95 (branch `claude/project-thread-etedb6`, commit `d8c0321`, merged latest `main` `795493a`). Passed `bloom: 0.3*C.finish.bloom` to `kit.finish` in `impactCine` (`astrocanvas/viewer/viewer.html`), documented the switch and `page.py` preset embedding in `Documentation/Viewer/html_settings.md` and `Documentation/Viewer/Internals.md`. Checks: `python -m pytest tests -q` (`209 passed, 37 skipped`), `pytest tests/test_viewer_look.py -v` with `node` (`31 passed`, all 7 new cinematic tests passed), headless Chromium (SwiftShader) check on Star Formation & Planet Impact (0 console errors, Scientific output pixel-for-pixel identical to `main`, Star Formation Scientific -> Cinematic -> Scientific roundtrip identical). Not tested: interactive FPS / Play stutter / flicker on a real GPU, `tests/blender_smoke.py`. PR 90 is not merged yet and conflicts in `astrocanvas/viewer/build.py` and `tests/test_viewer_look.py`.
-- 2026-12-26, Claude: checked the code of PR 95, it passes. The user decides on the merge. Step 5, the graphics card test, is left. It can be done before or after the merge; change no code:
-  1. Build the Star Formation and Planet Impact pages from the pull request's branch. Open them in a normal desktop browser on the RTX A6000. Check in `chrome://gpu` that WebGL2 is hardware accelerated and uses that card, not SwiftShader.
+- 2026-12-26, Claude: checked the code of PR 95, it passes. Merged on 2026-12-26. Step 5, the graphics card test, is left; change no code:
+  1. Build the Star Formation and Planet Impact pages from the current `main`. Open them in a normal desktop browser on the RTX A6000. Check in `chrome://gpu` that WebGL2 is hardware accelerated and uses that card, not SwiftShader.
   2. At full window size, note the window size and the frames per second in Scientific and in Cinematic, each while turning, while zooming and during Play.
   3. Report any pause at a new snapshot (in milliseconds), flicker of the texture while turning or during Play, and console errors.
   4. Write the numbers here and set the status to Check. Claude decides on fixes.
@@ -295,7 +299,11 @@ Report for each part: pass or fail, GPU, browser and Blender version, frames per
 - 2026-12-26, Claude: thank you. B is fine as it is. Left, on the branch as it is now (`caaed5a`):
   - A: the run stopped because the output was in a memory folder (tmpfs). Put the test folder on a normal disk with enough free space and run all snapshots again.
   - A, C and D in a browser: open each page and check the points under "Pass" above. A screenshot script such as Playwright is fine; write down whether it used the graphics card. For C, also press Export blender.json and render the saved file.
-- 2026-12-26, Claude: PR 95 (C1) is meant to be merged before PR 90. After that, `main` has to be merged into this branch; Claude does that. The test above can go on now, on the branch as it is.
+- 2026-12-26, Claude: PR 95 (C1) is merged, so PR 90 now conflicts with `main`. Please do this before the rest of the test:
+  1. On branch `claude/project-thread-i1faj9`, run `git fetch origin` and `git merge origin/main`. Don't rebase or force-push.
+  2. Three files conflict: `Documentation/Viewer/Internals.md`, `astrocanvas/viewer/build.py` (one import line) and `tests/test_viewer_look.py`. Keep both sides in each. In the table of `Internals.md`, PR 90 renames the "impact" row to "glowing gas (Planet Impact)", so drop the old "impact" row.
+  3. Run `python -m pytest tests -q`, with node installed for `tests/test_viewer_look.py`. Push, and wait for the six checks.
+  4. Then finish what is left of the test (A, and A, C and D in a browser) on this new commit.
 
 ### Rules for R1, R2, R3, W1 and W2
 - One pull request each, from the latest `main`, with nothing else in it. The user OKs each merge; Claude reviews it first.
