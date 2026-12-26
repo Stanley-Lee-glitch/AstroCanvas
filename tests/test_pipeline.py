@@ -623,6 +623,39 @@ def test_isosurface_quantile_threshold(tmp_path, snapshots):
     assert t0 > 0 and t0 == t1
 
 
+def test_isosurface_context_threshold(tmp_path, snapshots):
+    import h5py
+    snapshots("amr", numbers=(0,))
+    plugin = tmp_path / "ctx_thresh.py"
+    plugin.write_text(
+        "from astrocanvas import register\n"
+        "@register('op', 'set_ctx_threshold')\n"
+        "def set_ctx_threshold(data, options, context):\n"
+        "    return {'iso_val': float(options['value'])}\n"
+        "set_ctx_threshold.options = {'value': 0.5}\n"
+    )
+    cfg_num = _cfg(tmp_path, loading={"type": "volume", "layout": "levels"},
+                   calculation=[{"op": "isosurface", "field": "density", "threshold": 0.5, "as": "shell"}],
+                   objects=[{"type": "surface", "surface": "shell"}])
+    cfg_num["export"]["blender"]["dir"] = str(tmp_path / "OutNum")
+    cfg_ctx = _cfg(tmp_path, plugins=[str(plugin)], loading={"type": "volume", "layout": "levels"},
+                   calculation=[{"op": "set_ctx_threshold", "once": True, "value": 0.5},
+                                {"op": "isosurface", "field": "density", "threshold": "context:iso_val", "as": "shell"}],
+                   objects=[{"type": "surface", "surface": "shell"}])
+    cfg_ctx["export"]["blender"]["dir"] = str(tmp_path / "OutCtx")
+    assert pipeline.check(cfg_ctx) == []
+    r_num = pipeline.run(cfg_num)
+    r_ctx = pipeline.run(cfg_ctx)
+    assert r_ctx["exports"][0]["facts"]["Obj"]["threshold"] == r_num["exports"][0]["facts"]["Obj"]["threshold"]
+    with h5py.File(r_num["exports"][0]["files"][0], "r") as f_num, h5py.File(r_ctx["exports"][0]["files"][0], "r") as f_ctx:
+        d_num, d_ctx = {}, {}
+        f_num.visititems(lambda n, o: d_num.__setitem__(n, o[:]) if isinstance(o, h5py.Dataset) else None)
+        f_ctx.visititems(lambda n, o: d_ctx.__setitem__(n, o[:]) if isinstance(o, h5py.Dataset) else None)
+        assert set(d_num) == set(d_ctx) and len(d_num) > 0
+        for k in d_num:
+            np.testing.assert_array_equal(d_num[k], d_ctx[k])
+
+
 def test_bands_auto_levels(tmp_path, snapshots):
     snapshots("sph", numbers=(0, 1))
     cfg = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["frac"]},

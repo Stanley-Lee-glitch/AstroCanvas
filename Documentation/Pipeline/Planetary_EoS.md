@@ -68,11 +68,11 @@ a condensed part, m (1 − x_v), and a vapour part, m x_v, and puts them on a gr
 
 | Material | Criterion | Drawn as | Look (`blender.json`) |
 |---|---|---|---|
-| condensed, solid | condensed density ≥ `threshold` of the `isosurface` step (1 g/cm³), after the `blur` of its `deposit` (1.5 cells), `melt` ≈ 0 | **surface mesh** `Impact_surface`: isosurface of the condensed density | rough (`rough_solid`), dark, faint glow (`solid_glow`), colour from T |
+| condensed, solid | condensed density ≥ `threshold` of the `isosurface` step (`"context:surface_density"`, set once to 1 g/cm³ on `impact_center`), after the `blur` of its `deposit` (1.5 cells), `melt` ≈ 0 | **surface mesh** `Impact_surface`: isosurface of the condensed density | rough (`rough_solid`), dark, faint glow (`solid_glow`), colour from T |
 | condensed, partial melt or liquid | as above, `melt` 0.5 to 1 | same mesh; `melt` is a vertex attribute | glossy (`rough_melt`), brighter glow (+ `melt_glow` x melt) |
 | vapour (incl. vapour part of liquid+vapour and of supercritical) | vapour mass m x_v, `deposit` with `kernel_scale` 2.5 and `blur` 2 | **volume** grid `vapour` in `Impact_gas` | glowing gas, colour and glow from the `logT` grid |
-| low-density condensed ejecta | condensed particles with ρ < `spray_density` of `impact_fields` (1 g/cm³) | **volume** grid `spray` | faint haze |
-| debris | condensed particles where the condensed density is below `threshold` of the `debris` step (outside the surface) and x_v < 0.9 | **fragments** `Impact_debris` (`particle_fragments`) | size from the smoothing length, trail length from the speed, stretch from `fluidity`, colour from T |
+| low-density condensed ejecta | condensed particles with ρ < `spray_density` of `impact_fields` (`"context:surface_density"`, 1 g/cm³) | **volume** grid `spray` | faint haze |
+| debris | condensed particles where the condensed density is below `threshold` of the `debris` step (`"context:surface_density"`, outside the surface) and x_v < 0.9 | **fragments** `Impact_debris` (`particle_fragments`) | size from the smoothing length, trail length from the speed, stretch from `fluidity`, colour from T |
 
 All three use the same amber palette: `log10 T` from 3.35 to 4.15 (about 2200 to 14100 K) maps
 from near black through red to white (`palettes.amber` in `blender.json`). The mesh takes `logT` 1.5 cells inside the surface,
