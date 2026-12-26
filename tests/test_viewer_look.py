@@ -365,7 +365,7 @@ def test_page_and_blender_put_a_look_on_top_the_same_way(name):
 def test_cinematic_star_formation():
     C = cinematic(VOLUME, look("Star_Formation"))
     assert C["material"]["opacity"] == 0.7 and C["material"]["edge"] == [0.69, 1]          # the preset, and Blender's defaults
-    assert C["star"]["power"] == 17 and C["star"]["switch_on"] == [5.6, 6.3]
+    assert C["star"]["power"] == 17 and C["star"]["switch_on"] == [4.4, 5.0]
     assert C["texture"]["stretch"] == 2.5 and C["finish"]["bloom"] == 0.2
     assert C["sun"]["color"] == pytest.approx([1.35, 2.9, 5.0]) and math.hypot(*C["sun"]["dir"]) == pytest.approx(1)
     assert C["fov"] == pytest.approx(22.9, abs=0.1)                                        # Blender's 50 mm lens
