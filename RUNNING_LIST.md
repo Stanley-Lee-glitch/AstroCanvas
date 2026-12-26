@@ -17,7 +17,7 @@ Take a line only when it is yours and its status is **Ready**.
 | User | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | Open |
 | User | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
 | Antigravity | Render cinematic test frames and 50-frame clips on the GPU | [A2, A3, A4](#a2-a3-a4-cinematic-gpu-test) | Ready |
-| Antigravity | Compare the scientific Blender look with the page on other frames, on the GPU | [B1](#b1-same-look-as-the-viewer) | Check: Claude looks at Planet Impact frame 50 |
+| Antigravity | Compare the scientific Blender look with the page on other frames, on the GPU | [B1](#b1-same-look-as-the-viewer) | Ready (repeat 4 frames with the current page settings) |
 | Antigravity | Test PR 89 on full-size data, on its branch, before the merge | [D1](#d1-fix-the-crash-with-glass-shells) | Done (PR 89 merged) |
 | Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready (part A and the browser checks are left) |
 | Antigravity | Build the switch between Scientific and Cinematic in the viewer | [C1](#c1-switch-between-scientific-and-cinematic) | Ready |
@@ -46,7 +46,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 ### B. Scientific render in Blender
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
-| B1. Same look as the viewer | 5. Complete test | 4 of 5 frames match on the GPU. Find out why Planet Impact is too dim before the impact | Claude |  |
+| B1. Same look as the viewer | 5. Complete test | Strömgren passes. Repeat the Planet Impact and Star Formation frames with the current page settings | Antigravity |  |
 | B2. The viewer's slice plane in Blender | 1. Idea | Decide if it is needed | User |  |
 
 ### C. Cinematic render in the viewer
@@ -177,7 +177,14 @@ Deliver: the side-by-side pictures in a private Drive folder `b1_test`, and a co
   - `Star_Formation_f0120_compare.png`: pass — position, size, colours, and field lines match closely (faint outer gas slightly dimmer in Blender, as expected).
   - `Planet_Impact_f0050_compare.png`: fail (brightness) — position and size match, but the cold pre-impact bodies are much dimmer in Blender than on the web page.
   - `Planet_Impact_f0150_compare.png`: pass — position, size, surface temperature colours, and glowing vapour match closely (debris is dimmer in Blender, as expected).
-- 2026-12-26, Claude: thank you, the test is complete. Claude looks into frame 50; nothing to do for Antigravity.
+- 2026-12-26, Claude: thank you, the test is complete. Claude looks into frame 50.
+- 2026-12-26, Claude: looked at all five pictures. Strömgren passes. The Planet Impact files were very likely exported from a page with old settings (AgX colours, debris with trails), and Star Formation may have the same problem, because its outer gas is too dark. The page reads the `blender.json` in its own folder, not the one in `Example/`, which step 1 didn't say. No code change is needed. Please repeat:
+  1. Pull `main`. For Planet Impact and Star Formation, copy `tests/examples/<Name>/blender.json` over the `blender.json` next to the page's `index.html`, and into `Example/<Name>/`.
+  2. Reload the page without cache and export again: Planet Impact frames 50 and 150, Star Formation frames 70 and 120.
+  3. Before rendering, check each exported file: `render.view_transform` is `"Standard"`, and Planet Impact's debris has no `trail_time` and a `radius_scale` of 0.2. If not, the page still has old settings: stop and say so.
+  4. Render as before (`--set look=null --set render.device=CUDA`) and replace the pictures in `b1_test`.
+
+  Pass: the cold rock at frame 50 is about as bright as on the page, and the debris at frame 150 is small balls without trails. Also report `view_transform` from the old exported files, to confirm the cause.
 
 ### C1. Switch between Scientific and Cinematic
 Goal: the web page of Star Formation and Planet Impact gets a Scientific / Cinematic switch. The code is on branch `claude/project-thread-etedb6` (2a20642) and works, but is only partly tested. Strömgren has no switch yet (C4). Don't start C2 or C3.
