@@ -20,7 +20,7 @@ Take a line only when it is yours and its status is **Ready**.
 | User | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
 | Claude | Compare the scientific Blender look with the viewer | [B1](#b1-same-look-as-the-viewer) | Working |
 | Antigravity | Render cinematic test frames and 50-frame clips on the GPU | [A2, A3, A4](#a2-a3-a4-cinematic-gpu-test) | Ready |
-| Antigravity | Test PR 89 on full-size data, on its branch, before the merge | [D1](#d1-fix-the-crash-with-glass-shells) | Waits for the exact steps from Claude |
+| Antigravity | Test PR 89 on full-size data, on its branch, before the merge | [D1](#d1-fix-the-crash-with-glass-shells) | Ready |
 | Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready |
 | Antigravity | Write the Planet Impact density once | [R3](#r3-write-the-planet-impact-density-once) | Ready |
 | Antigravity | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | Waits for the merge of PR 90 (D2) |
@@ -58,7 +58,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 ### D. Scientific render in the viewer
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
-| D1. Fix the crash with glass shells | 4. Build | Test PR 89 on full-size data, then merge it | Antigravity | Exact steps from Claude |
+| D1. Fix the crash with glass shells | 4. Build | Test PR 89 on full-size data, then merge it | Antigravity |  |
 | D2. Page works for any surface or particle data | 4. Build | Test PR 90 on full-size data, then merge it | Antigravity |  |
 | D3. Speed on full-size data | 1. Idea | Choose the data and what to measure | Claude | D1 and D2 |
 
@@ -161,8 +161,40 @@ Render one frame of each example with the scientific look and compare it with th
 ### D1. Fix the crash with glass shells
 Building the page crashes for glass shell output when a missing snapshot has to be interpolated. Fix it and add a test.
 
+**Full-size test of PR 89**
+
+The Strömgren example has one snapshot, so copies of it stand in for a series. Numbers 60, 61 and 63 make the pipeline see 62 as missing. Three files are needed: with only two, the gap between them is taken as the normal step and nothing is missing.
+
+1. Check out the branch of the pull request: `git fetch origin && git checkout claude/project-thread-2wzy6u`. Use numpy 2.2 (yt's SWIFT loader fails with 2.4) and an environment with `openvdb`.
+2. Make a new, empty test folder outside the repository. Copy `pipeline.json` and `blender.json` into it from `tests/examples/Stromgren_Ionization_Front/`, and add the `check.py` below.
+3. In its `Data` subfolder, put three copies of `output_7bin_HHeZdust_real_0060.hdf5`, with the numbers `0060`, `0061` and `0063` at the end of the name. Don't touch the example's own `Data` folder.
+4. In the test folder, run `astrocanvas run pipeline.json` without `--resume`, and measure the time and peak memory. Leave Blender output on.
+5. Run `python check.py` in the test folder.
+6. Open the page through a local web server (`python -m http.server` in `Viewer`), step through all four snapshots, and switch each shell between contour and ridge on snapshot 62.
+
+**Pass**
+- The run ends with `4 frame(s)` and `interpolated [2]`, without an error.
+- `check.py` prints `interpolated: [2]`, `mode: glass N: 256`, snapshots 60 to 63, `same shells: True`, four equal sizes and `filled-in frame = neighbour: True`. The neighbours are copies, so the filled-in one must be identical to them.
+- Snapshot 62 looks the same as 61 on the page, and there are no errors in the browser console.
+
+Report the commit, time, peak memory, the output of `check.py`, and anything that failed. Optional: the same run on `main` should stop with `KeyError: 'layers'`.
+
+`check.py`:
+
+```python
+import json, os
+d = json.load(open("Viewer/data.json"))
+s = json.load(open("Output/sequence.json"))
+size = [sum(os.path.getsize("Viewer/" + p) for p in f["parts"]) for f in d["frames"]]
+same = [open("Viewer/" + a, "rb").read() == open("Viewer/" + b, "rb").read() for a, b in zip(d["frames"][1]["parts"], d["frames"][2]["parts"])]
+e = [json.load(open(f"Output/Stromgren/Stromgren_{n:04d}.vdb.json"))["extra"] for n in range(4)]
+print("interpolated:", [f["frame"] for f in s["frames"] if f["interpolated"]], "| mode:", d["mode"], "N:", d["N"], "| frames:", [f["label"] for f in d["frames"]])
+print("shells:", [l["label"] for l in d["layers"]], "| same shells:", all(x["layers"] == e[0]["layers"] for x in e), "| sizes:", size, "| filled-in frame = neighbour:", all(same))
+```
+
 **Comments**
 - 2026-12-26, Claude: fixed in pull request 89, with a test. It waits for the user's OK to merge. Not tested on full-size data.
+- 2026-12-26, Claude: the steps above pass here at the full 256 resolution for the web page only, in about 6 minutes on 4 CPU cores. Not tested: the run with `.vdb` files, the page in a real browser, and peak memory.
 
 ### D2. Page works for any surface or particle data
 Remove what only fits Planet Impact, so the page can be built from any surface or particle output.
