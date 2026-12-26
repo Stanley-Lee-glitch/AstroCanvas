@@ -17,6 +17,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | User | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | Open |
 | User | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
 | Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready (part A and the browser checks are left) |
+| Antigravity | Measure the speed of the web page on full-size data, right after part A of D2 | [D3](#d3-speed-on-full-size-data) | Ready |
 | Antigravity | Render the full cinematic series of Star Formation, video at 10 frames per second | [A2](#a2-a3-a4-cinematic-gpu-test) | Working |
 | Antigravity | Render Planet Impact's cinematic look at three late snapshots | [A3](#a2-a3-a4-cinematic-gpu-test) | Check |
 | Antigravity | Render the full cinematic series of Planet Impact | [A3](#a2-a3-a4-cinematic-gpu-test) | Waits for the three late snapshots and Claude's check of the brightness |
@@ -65,7 +66,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 | --- | --- | --- | --- | --- |
 | D1. Fix the crash with glass shells | 5. Complete test | Done, PR 89 is merged |  |  |
 | D2. Page works for any surface or particle data | 4. Build | Finish the full-size test of PR 90, then merge it | Antigravity |  |
-| D3. Speed on full-size data | 1. Idea | Choose the data and what to measure | Claude | D1 and D2 |
+| D3. Speed on full-size data | 5. Complete test | Measure the page of D2 part A on the graphics card | Antigravity; Claude checks | D2 part A |
 
 ## Standard workflow
 | Stage | What happens | Who | Finished when |
@@ -305,6 +306,107 @@ Report for each part: pass or fail, GPU, browser and Blender version, frames per
   - A, C and D in a browser: open each page and check the points under "Pass" above. A screenshot script such as Playwright is fine; write down whether it used the graphics card. For C, also press Export blender.json and render the saved file.
 - 2026-12-26, Claude: PR 95 (C1) is merged, and Claude has merged `main` into this branch (`b0e0910`). If you started that merge yourself, throw it away and pull the branch. Finish what is left of the test on `b0e0910`: A with all snapshots on a normal disk, and A, C and D in a browser, with Export blender.json and its render for C.
   - One more check for A: the page now has the Scientific / Cinematic switch. In Cinematic only the gas is drawn, and the field lines and the Surfaces & particles panels disappear. Switching back to Scientific must bring the Dense gas surface back.
+
+### D3. Speed on full-size data
+
+**When:** right after part A of D2, on the same branch and commit (`b0e0910` or newer). It does not wait for the merge of PR 90: the page that part A builds is the test page, so nothing is built twice. No code changes.
+
+**Data:** Star Formation, all 141 snapshots, with the `Dense_gas` surface and the field lines (the `Viewer` folder of D2 part A). It is the largest example and has everything the page can draw at once: AMR gas, field lines, a surface and the cinematic mode. Planet Impact is left out: its page has no timing function.
+
+**What is measured:** size of the page, time until the first picture, time per picture at 1080p for each view and each thing switched on, and whether playback keeps up.
+
+**Steps**
+
+1. Use a free graphics card (check with `nvidia-smi`) and run nothing else on it. Write down the card, the browser version and the commit.
+2. If part A was run under `/usr/bin/time -v`, copy its wall time and peak memory. If not, write "not measured"; don't run the pipeline again for it.
+3. In the `Viewer` folder, write down `du -sh data` and the number of files in `data`. Then start `python -m http.server 8000`.
+4. Install Playwright if needed (`pip install playwright`, `playwright install chromium`). Save the script below as `speed.py` in the test folder and run `python speed.py` three times.
+5. Look at the first line of the output. If the renderer says SwiftShader or llvmpipe, the graphics card was not used: add `--use-angle=vulkan` to `ARGS`, or run with `headless=False` on a desktop. If it still is not used, stop and report that. Numbers without the graphics card don't count.
+6. Report the whole output of the three runs. Don't leave out slow ones.
+
+**Pass, on the middle value of the three runs**
+
+| Measure | Pass |
+|---|---|
+| Errors in the browser | none |
+| First picture | 5 s or less |
+| Each view in Scientific, with everything switched on | 33 ms or less per picture (30 per second) |
+| Cinematic | no limit, only report it |
+| Playback of 141 snapshots at 8 per second, first time | 35 s or less (17.5 s is the shortest possible) |
+| The same, second time | 21 s or less |
+
+A measure that fails is a result, not a mistake: report it and change nothing. Claude decides what to speed up from the "gas only", "+ lines" and "+ surface" rows.
+
+The files come from the same computer, so download time over the internet is not in these numbers. The size of `data` tells us that part.
+
+**speed.py**
+
+Claude wrote this from the page's code and has not run it. If it stops with an error, fix the script (not the page) and say what you changed.
+
+```python
+import time
+from playwright.sync_api import sync_playwright
+
+URL = "http://localhost:8000/index.html"
+ARGS = ["--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=gl-egl"]
+errors = []
+
+with sync_playwright() as p:
+    browser = p.chromium.launch(headless=True, args=ARGS)
+    page = browser.new_page(viewport={"width": 1920, "height": 1080})
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    t = time.time()
+    page.goto(URL)
+    page.wait_for_function("window.__ready", timeout=120000)
+    page.evaluate("window.__draw()")
+    first = time.time() - t
+    print("renderer:", page.evaluate("""() => { const g = document.createElement('canvas').getContext('webgl2');
+        const e = g.getExtension('WEBGL_debug_renderer_info'); return g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER); }"""))
+    print("browser:", browser.version)
+    print(f"first picture: {first:.2f} s")
+
+    def switch(selector, on):
+        box = page.locator(selector)
+        if box.is_checked() != on:
+            box.evaluate("e => e.click()")
+
+    def measure(name):
+        page.wait_for_timeout(1500)
+        page.evaluate("window.__draw()")          # full resolution
+        ms = page.evaluate("window.__bench(30)")
+        size = page.evaluate("() => { const c = document.querySelector('canvas'); return c.width + 'x' + c.height; }")
+        print(f"{name}: {ms:.1f} ms per picture, {size}")
+
+    for view in ("full", "mid", "inner"):
+        page.evaluate("v => window.__view(v)", view)
+        page.wait_for_timeout(2500)
+        for name, lines, surface in (("gas only", False, False), ("+ lines", True, False), ("+ surface", False, True), ("everything", True, True)):
+            switch("#lshow", lines)
+            switch("#ms_0", surface)
+            measure(f"{view}, {name}")
+        if page.evaluate("!!window.__cine"):
+            page.evaluate("window.__cine(true)")
+            measure(f"{view}, cinematic")
+            page.evaluate("window.__cine(false)")
+
+    switch("#lshow", True)
+    switch("#ms_0", True)
+    page.select_option("#speed", "8")
+    for name in ("first", "second"):
+        page.evaluate("window.__setTime(0); document.querySelector('#t').value = 0")
+        page.wait_for_timeout(3000)
+        t = time.time()
+        page.evaluate("document.querySelector('#play').click()")
+        page.wait_for_function("() => { const t = document.querySelector('#t'); return +t.value >= +t.max; }", timeout=600000)
+        print(f"playback, {name} time: {time.time() - t:.1f} s")
+        page.wait_for_timeout(1000)
+    print("errors:", errors or "none")
+    browser.close()
+```
+
+**Comments**
+- (none yet)
 
 ### Rules for R1, R2, R3, W1 and W2
 - One pull request each, from the latest `main`, with nothing else in it. The user OKs each merge; Claude reviews it first.
