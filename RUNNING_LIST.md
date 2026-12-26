@@ -26,6 +26,7 @@ Take a line only when it is yours and its status is **Ready**.
 | Antigravity | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | Ready |
 | Antigravity | Repeat the grid accuracy test on the processor, after the jobs above | [T10](#t10-repeat-the-grid-accuracy) | Ready |
 | Antigravity | Render the new Strömgren pictures on the GPU, after the jobs above | [T11](#t11-new-strömgren-pictures) | Done |
+| Antigravity | Take a new picture of the live Strömgren web page (short, low priority) | [T12](#t12-new-picture-of-the-strömgren-page) | Ready |
 | Antigravity | Write the Planet Impact density once | [R3](#r3-write-the-planet-impact-density-once) | Ready (PR 92 merged; only move the two old Drive files) |
 | Antigravity | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | Waits for the merge of PR 90 (D2) |
 | Antigravity | Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | Waits for R2 |
@@ -94,6 +95,7 @@ Each part of AstroCanvas is one goal, compared with the strongest tools for that
 | T9. Repeat the timings | yt-volumes | Middle, smallest and largest of 5 runs | Antigravity; Claude checks | Ready |
 | T10. Repeat the grid accuracy | swiftsimio, sarracen, yt, ParaView | Accuracy, lost mass, gridding and field line time | Antigravity; Claude checks | Ready |
 | T11. New Strömgren pictures |  | Scientific and cinematic look with the edge fix of PR 81 | Antigravity; Claude checks | Done |
+| T12. New picture of the Strömgren page |  | The live page with the edge fix of PR 81 | Antigravity; Claude checks | Ready |
 
 ## Table 3: status of the code rules
 The rules are in `AGENTS.md`. Status and notes were checked against `main` (07ac64a) on 26 December 2026.
@@ -510,3 +512,15 @@ Deliver, to a private Drive folder `tool_comparison/view` outside `AstroCanvas d
 **Comments**
 - 2026-12-26, Antigravity: completed on `main` (`795493a`) with Blender 5.2.6 LTS (`"Cycles renders on the GPU with CUDA: NVIDIA RTX A6000"`). Fresh Strömgren snapshot 60 pipeline run + Scientific (980×720, 24 samples, vertical FOV 30°) and Cinematic (1280×720) renders both succeeded. Stripped PNG metadata and uploaded `stromgren_scientific.png`, `stromgren_cinematic.png`, and `results.md` to private Drive folder `tool_comparison/view`.
 - 2026-12-26, Claude: checked, both pictures pass. Done.
+
+### T12. New picture of the Strömgren page
+Goal: the picture of the web page in the comparison is from before the edge fix (PR 81). Take it again. Low priority.
+
+1. Open https://stanley-lee-glitch.github.io/AstroCanvas/viewer/stromgren/ in a browser with a graphics card.
+2. Keep the opening view and the default settings: camera direction (1.05, -1.45, 0.9), distance 2, vertical field of view 30°. Make the drawing area 980 x 720 pixels.
+3. Wait until the page has fully loaded, then save only the drawing area as PNG, without panels, buttons or text.
+
+Deliver: `stromgren_page.png` without metadata, in the private Drive folder `tool_comparison/view`. In the comment here, give only the file name and whether it worked.
+
+**Comments**
+- (none yet)
