@@ -15,15 +15,16 @@ Take a line only when it is yours and its status is **Ready**.
 | --- | --- | --- | --- |
 | User | OK the merge of PR 89, the glass shells fix | [D1](#d1-fix-the-crash-with-glass-shells) | Waits for the full-size test |
 | User | OK the merge of PR 90, the page for any surface or particle data | [D2](#d2-page-works-for-any-surface-or-particle-data) | Waits for the full-size test |
-| User | Try the cinematic viewer test page on a graphics card | C1 | Open |
+| User | OK the merge of PR 92, the Planet Impact density set once | [R3](#r3-write-the-planet-impact-density-once) | Open |
 | User | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | Open |
 | User | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
 | Antigravity | Render cinematic test frames and 50-frame clips on the GPU | [A2, A3, A4](#a2-a3-a4-cinematic-gpu-test) | Ready |
 | Antigravity | Compare the scientific Blender look with the page on other frames, on the GPU | [B1](#b1-same-look-as-the-viewer) | Ready |
 | Antigravity | Test PR 89 on full-size data, on its branch, before the merge | [D1](#d1-fix-the-crash-with-glass-shells) | Ready |
 | Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready |
+| Antigravity | Build the switch between Scientific and Cinematic in the viewer | [C1](#c1-switch-between-scientific-and-cinematic) | Ready |
 | Antigravity | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | Ready |
-| Antigravity | Write the Planet Impact density once | [R3](#r3-write-the-planet-impact-density-once) | Check |
+| Antigravity | Write the Planet Impact density once | [R3](#r3-write-the-planet-impact-density-once) | Waits for the user's OK to merge PR 92 |
 | Antigravity | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | Waits for the merge of PR 90 (D2) |
 | Antigravity | Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | Waits for R2 |
 | Antigravity | Correct the Readme and the documentation website | [W1](#w1-correct-the-readme-and-the-documentation) | Done (PR 93 merged) |
@@ -51,7 +52,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 ### C. Cinematic render in the viewer
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
-| C1. Switch between Scientific and Cinematic | 3. User's check | Try the test page on a graphics card: turn, zoom and Play | User |  |
+| C1. Switch between Scientific and Cinematic | 4. Build | Finish the branch, test it on the GPU, open a pull request | Antigravity; Claude checks |  |
 | C2. Field lines in cinematic Star Formation | 1. Idea | Small test | Claude | C1 |
 | C3. Rock-shaped debris in cinematic Planet Impact | 1. Idea | Small test | Claude | C1 |
 | C4. Strömgren's gas and ion data in the normal page | 1. Idea | Decide if about 10 MB more is fine | User | C1 |
@@ -169,6 +170,21 @@ Deliver: the side-by-side pictures in a private Drive folder `b1_test`, and a co
 **Comments**
 - 2026-12-26, Claude: pull request 91 is merged (`cc30c0c`). One frame of each example matches the page closely, in Blender 5.2.6 on the CPU. It corrected Planet Impact's rock colour and debris size. Not tested: other frames, a GPU.
 
+### C1. Switch between Scientific and Cinematic
+Goal: the web page of Star Formation and Planet Impact gets a Scientific / Cinematic switch. The code is on branch `claude/project-thread-etedb6` (2a20642) and works, but is only partly tested. Strömgren has no switch yet (C4). Don't start C2 or C3.
+
+1. Merge `main` into the branch. Run `python -m pytest tests -q` and fix what fails because of this branch. The new tests are at the end of `tests/test_viewer_look.py` and need node.
+2. In `viewer.html`, function `finish`: the red glow around Planet Impact is too strong since the bloom of the preset became 1.0. In the call of `kit.finish` in `impactCine`, pass `bloom: 0.3*C.finish.bloom`. Leave the preset as it is.
+3. Describe the switch in `html_settings.md` and `Internals.md` in `Documentation/Viewer/`: the page draws the look named in `blender.json` (`lit_dust`, or `glow_gas` with a surface); only presets by name; it opens in Scientific; what is invented in Cinematic; the export is scientific. `page.py` puts the presets in the page.
+4. Build both pages with `main` and with the branch. Check that the Scientific pictures are identical, that there are no console errors, and that going to Cinematic and back gives the same picture.
+5. On the GPU, in Cinematic: turn, zoom and Play. Report the frames per second at full window size, any stutter at a new snapshot, and any flicker.
+6. Open a pull request to `main`, don't merge it. Say if it conflicts with PR 89 or PR 90 (PR 90 changes the same draw function). Set the status to Check.
+
+The branch `claude/project-thread-etedb6-build` is an unused copy; leave it, Claude cleans it up.
+
+**Comments**
+- (none yet)
+
 ### D1. Fix the crash with glass shells
 Building the page crashes for glass shell output when a missing snapshot has to be interpolated. Fix it and add a test.
 
@@ -254,6 +270,7 @@ Check: run one snapshot (for example 150) with the old and the new files into tw
   2. Add a test that a band level given as `"context:key"` gives the same level as the number, and add `"context:<key>"` to the `level` text of `bands` in `Documentation/Pipeline/pipeline_json.md`.
   3. PR 94 is merged, so you can merge `main` now.
 - 2026-12-26, Antigravity: merged `origin/main` into PR 92 (`feat/planet-impact-surface-density`), resolved `Tools/example_data.json` keeping `main`'s `blender.json` (5769) and `run.sh` (3976) and PR 92's `pipeline.json` (3787) and `planet_impact.py` (5544), added `allow_context=False` to `_validate_threshold` (with `allow_context=True` only in `_isosurface_validate`) so `bands` rejects `"context:<key>"` in `check()`, and added a test in `tests/test_pipeline.py` (33 passed). Pushed to PR 92.
+- 2026-12-26, Claude: checked. Refusing `"context:<key>"` for band levels in `astrocanvas check` is a good, simpler solution. No conflict is left and the six checks pass. Ready to merge once the user agrees.
 
 ### R2. Move the last calculations out of export
 Goal: files in `astrocanvas/backend/export/` only write. All arrays and numbers are made in `astrocanvas/backend/calculate/` before the writing starts. Nothing in the output changes. Start after D2 is merged.
