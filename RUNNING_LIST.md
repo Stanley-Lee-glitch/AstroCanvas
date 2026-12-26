@@ -16,8 +16,8 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | User | OK the merge of PR 90, the page for any surface or particle data | [D2](#d2-page-works-for-any-surface-or-particle-data) | Waits for the full-size test |
 | User | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | Open |
 | User | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
-| Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready (part A and the browser checks are left) |
-| Antigravity | Measure the speed of the web page on full-size data, right after part A of D2 | [D3](#d3-speed-on-full-size-data) | Check |
+| Antigravity | Fix the slow playback of the web page on the branch of PR 90, then measure again | [D3](#d3-speed-on-full-size-data) | Ready (two lines, see the comments) |
+| Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready (report part A, then the browser checks, on the fixed commit) |
 | Antigravity | Render the full cinematic series of Star Formation, video at 10 frames per second | [A2](#a2-a3-a4-cinematic-gpu-test) | Check |
 | Antigravity | Render the three late Planet Impact snapshots again with the new settings, then a clip | [A3](#a2-a3-a4-cinematic-gpu-test) | Ready |
 | Antigravity | Render the full cinematic series of Planet Impact | [A3](#a2-a3-a4-cinematic-gpu-test) | Waits for the new test pictures, Claude's check and the user's OK |
@@ -65,8 +65,8 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
 | D1. Fix the crash with glass shells | 5. Complete test | Done, PR 89 is merged |  |  |
-| D2. Page works for any surface or particle data | 4. Build | Finish the full-size test of PR 90, then merge it | Antigravity |  |
-| D3. Speed on full-size data | 5. Complete test | Measure the page of D2 part A on the graphics card | Antigravity; Claude checks | D2 part A |
+| D2. Page works for any surface or particle data | 4. Build | Finish the full-size test of PR 90, then merge it | Antigravity | D3 |
+| D3. Speed on full-size data | 5. Complete test | Drawing is fast enough, playback is too slow. Fix it in PR 90 and measure again | Antigravity; Claude checks |  |
 
 ## Standard workflow
 | Stage | What happens | Who | Finished when |
@@ -314,6 +314,7 @@ Report for each part: pass or fail, GPU, browser and Blender version, frames per
   - A, C and D in a browser: open each page and check the points under "Pass" above. A screenshot script such as Playwright is fine; write down whether it used the graphics card. For C, also press Export blender.json and render the saved file.
 - 2026-12-26, Claude: PR 95 (C1) is merged, and Claude has merged `main` into this branch (`b0e0910`). If you started that merge yourself, throw it away and pull the branch. Finish what is left of the test on `b0e0910`: A with all snapshots on a normal disk, and A, C and D in a browser, with Export blender.json and its render for C.
   - One more check for A: the page now has the Scientific / Cinematic switch. In Cinematic only the gas is drawn, and the field lines and the Surfaces & particles panels disappear. Switching back to Scientific must bring the Dense gas surface back.
+- 2026-12-26, Claude: D3 used the page of part A, so part A seems to have run with all snapshots, but its result is not here. Please report it. After the playback fix (D3), also report A, C and D in a browser, and the file from Export blender.json rendered in Blender for C. Do these on the fixed commit.
 
 ### D3. Speed on full-size data
 
@@ -421,6 +422,32 @@ with sync_playwright() as p:
   - Cinematic (report only): `full` `26.3 ms` (`34.5`, `26.3`, `25.9`), `mid` `30.7 ms` (`30.7` at 1026×648, `30.4`, `32.8`), `inner` `21.0 ms` (`20.6`, `21.0`, `22.0`).
   - Playback of 141 snapshots at 8 fps: **fail** — first pass `104.6 s` (`104.6`, `105.2`, `98.1 s`; limit ≤ 35 s), second pass `73.5 s` (`73.8`, `72.4`, `73.5 s`; limit ≤ 21 s).
   - Not tested: D2 part A pipeline wall time / peak memory under `/usr/bin/time -v`.
+- 2026-12-26, Claude: checked. The first picture and the drawing speed pass. Playback needs a small fix.
+  - Slow playback: the page unpacks each surface byte by byte through a slow call. That comes from PR 90. In a test with 24 snapshots, playback went from 14.9 s to 3.3 s with the fix (2.9 s is the shortest possible).
+  - `reading 'label'`: a small error that is older than PR 90. When the page is busy as Play starts, time runs backwards for a moment and the page asks for snapshot -1. The fix removes it.
+  - `ERR_CONTENT_LENGTH_MISMATCH`: seen in one of three runs, probably the local file server; the cause is not confirmed.
+
+  **Next job: the playback fix.** Claude reviews the push.
+
+  On branch `claude/project-thread-i1faj9` (PR 90), pull first. Edit only `astrocanvas/viewer/viewer.html`.
+
+  1. In `getMesh`, replace
+     `un = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));`
+     with
+     `un = s => { const t = atob(s), a = new Uint8Array(t.length); for (let k = 0; k < t.length; k++) a[k] = t.charCodeAt(k); return a; };`
+  2. In `tick`, replace
+     `const dt = Math.min(0.1, (now - lastT)/1000); lastT = now;`
+     with
+     `const dt = Math.max(0, Math.min(0.1, (now - lastT)/1000)); lastT = now;`
+
+  Each text occurs once. Then:
+
+  3. Run `python -m pytest tests -q` (with node installed). Commit as "Viewer: unpack surfaces faster, and never play backwards at the start", push, and wait for the six checks. Don't merge.
+  4. Update the D3 page with `astrocanvas viewer --update <Viewer folder>` (no new pipeline run) and run `speed.py` three times again on the same computer.
+
+  **Pass:** no "reading 'label'" error, and playback within the limits of D3 (35 s the first time, 21 s the second time). Ignore the 404 for `favicon.ico`: the browser asks for an icon that the test server doesn't have. If `ERR_CONTENT_LENGTH_MISMATCH` comes back, write down which file it names.
+
+  If playback is still too slow, change nothing more. Run it once with the surface switched off and once with the field lines switched off, and report the four times.
 
 ### Rules for R1, R2, R3, W1 and W2
 - One pull request each, from the latest `main`, with nothing else in it. The user OKs each merge; Claude reviews it first.
