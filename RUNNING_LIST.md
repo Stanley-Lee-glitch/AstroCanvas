@@ -56,7 +56,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 ### D. Scientific render in the viewer
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
-| D1. Fix the crash with glass shells | 4. Build | Fix it and add a test | Claude |  |
+| D1. Fix the crash with glass shells | 4. Build | Test PR 89 on full-size data, then merge it | Antigravity | Exact steps from Claude |
 | D2. Page works for any surface or particle data | 4. Build | Remove what only fits Planet Impact | Claude |  |
 | D3. Speed on full-size data | 1. Idea | Choose the data and what to measure | Claude | D1 and D2 |
 
