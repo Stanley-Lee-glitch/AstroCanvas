@@ -342,6 +342,34 @@ def lit_dust_checks(tmp):
     check(len(bpy.app.handlers.frame_change_pre) == n - 1, "lit_dust: its frame handler goes with the scene")
 
 
+def test_device():
+    """render.device: which GPUs are switched on, with made-up devices (no computer here has a GPU)."""
+    from types import SimpleNamespace as NS
+    from unittest import mock
+    from astrocanvas.blender import device
+
+    def choose(ask, has, chosen="NONE"):
+        gpus = [NS(name=k, type=k, use=k == chosen) for k in (*has, "CPU")]
+        prefs = NS(compute_device_type=chosen, devices=gpus, refresh_devices=lambda: None,
+                   get_device_types=lambda _: [(k,) for k in ("NONE", "CUDA", "OPTIX", "HIP", "ONEAPI")])
+        sc = NS(cycles=NS(device=None))
+        with mock.patch.object(device, "bpy", NS(context=NS(preferences=NS(addons={"cycles": NS(preferences=prefs)})))):
+            device.set_device(sc, ask)
+        return sc.cycles.device, [d.name for d in gpus if d.use]
+
+    check(choose("GPU", ["CUDA", "OPTIX"]) == ("GPU", ["CUDA"]), "device: GPU takes CUDA first, without the CPU")
+    check(choose("OPTIX", ["CUDA", "OPTIX"]) == ("GPU", ["OPTIX"]), "device: OptiX when asked for")
+    check(choose("GPU", ["CUDA", "OPTIX"], "OPTIX") == ("GPU", ["OPTIX"]), "device: the choice in the preferences is kept")
+    check(choose("GPU", [])[0] == "CPU", "device: CPU without a GPU")
+    try:
+        choose("CUDA", ["HIP"])
+        check(False, "device: a missing kind is an error")
+    except RuntimeError:
+        check(True, "device: a missing kind is an error")
+    device.set_device(bpy.context.scene, "GPU")          # Blender's real preferences
+    check(bpy.context.scene.cycles.device in ("CPU", "GPU"), "device: works with Blender's own preferences")
+
+
 def check(cond, msg):
     if not cond:
         raise AssertionError(msg)
@@ -349,6 +377,7 @@ def check(cond, msg):
 
 
 def main():
+    test_device()
     print("Blender", bpy.app.version_string)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
