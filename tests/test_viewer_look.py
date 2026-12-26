@@ -1,5 +1,6 @@
 """The look of the web page and the blender.json it exports: compose() and the export functions of
 astrocanvas/viewer/viewer.html, run in node on the examples' blender.json."""
+import importlib.util
 import json
 import math
 import pathlib
@@ -8,7 +9,12 @@ import subprocess
 
 import pytest
 
+from astrocanvas.viewer.page import page_html
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+_spec = importlib.util.spec_from_file_location("looks", ROOT / "astrocanvas" / "blender" / "looks.py")     # the package needs bpy
+looks = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(looks)
 NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(NODE is None, reason="node is not installed")
 
@@ -338,3 +344,48 @@ const fetch = async () => { const r = replies[Math.min(calls++, replies.length -
     res = subprocess.run([NODE, "-"], input=body, capture_output=True, text=True, encoding="utf-8")
     assert res.returncode == 0, res.stderr
     assert json.loads(res.stdout) == [[1, 3], ["x HTTP 404", 1], ["x HTTP 503", 5], ["error", 1]]
+
+
+# ---------------------------------------------------------------- the cinematic mode
+PRESETS = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in (ROOT / "astrocanvas" / "blender" / "presets").glob("*.json")}
+
+
+def cinematic(D, V):
+    return run("Object.assign(PRESETS, FILES); return cinematicLook(V, compose(D, V));", D=D, V=V, FILES=PRESETS)
+
+
+@pytest.mark.parametrize("name", ["Star_Formation", "Planet_Impact", "Stromgren_Ionization_Front"])
+def test_page_and_blender_put_a_look_on_top_the_same_way(name):
+    V = look(name)
+    page = run("Object.assign(PRESETS, FILES); return applyLook(V);", V=V, FILES=PRESETS)
+    blender = looks.apply_look(looks.strip_comments(V))
+    assert page == looks.strip_comments(blender)
+
+
+def test_cinematic_star_formation():
+    C = cinematic(VOLUME, look("Star_Formation"))
+    assert C["material"]["opacity"] == 0.7 and C["material"]["edge"] == [0.69, 1]          # the preset, and Blender's defaults
+    assert C["star"]["power"] == 17 and C["star"]["switch_on"] == [5.6, 6.3]
+    assert C["texture"]["stretch"] == 2.5 and C["finish"]["bloom"] == 0.2
+    assert C["sun"]["color"] == pytest.approx([1.35, 2.9, 5.0]) and math.hypot(*C["sun"]["dir"]) == pytest.approx(1)
+    assert C["fov"] == pytest.approx(22.9, abs=0.1)                                        # Blender's 50 mm lens
+
+
+def test_cinematic_planet_impact():
+    C = cinematic(IMPACT, look("Planet_Impact"))
+    assert C["gas"]["densities"] == {"vapour": 4, "spray": 4} and C["gas"]["wisps"]["density"] == [0.04, 2.4]
+    assert C["surface"]["relief"] == {"scale": 0.9, "height": 1} and C["surface"]["speckle_scale"] == 1.2
+    assert C["palette"][0] == [0, [0.055, 0.04, 0.034]] and C["camera"]["dist"] == 62 and C["camera"]["az"] == -90
+
+
+def test_no_cinematic_mode_without_a_look_the_page_can_draw():
+    V = look("Star_Formation")
+    assert cinematic(VOLUME, {}) is None and cinematic(VOLUME, dict(V, look=None)) is None
+    assert cinematic(VOLUME, dict(V, looks={"cinematic": {"extends": "my_own.json"}})) is None    # the page has no such file
+    assert cinematic(dict(VOLUME, log=False), V) is None
+    assert cinematic(GLASS, look("Stromgren_Ionization_Front")) is None         # its density and ions are not on the page
+
+
+def test_page_holds_the_presets():
+    line = next(x for x in page_html().splitlines() if x.startswith("const PRESETS = "))
+    assert json.loads(line[len("const PRESETS = "):-1]) == PRESETS

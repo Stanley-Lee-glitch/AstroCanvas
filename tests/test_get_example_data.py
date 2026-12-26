@@ -2,6 +2,8 @@ import hashlib, importlib.util, io, json, os, pathlib, tarfile
 
 import pytest
 
+from astrocanvas.viewer.page import page_html
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("get_example_data", ROOT / "Tools" / "get_example_data.py")
 ged = importlib.util.module_from_spec(spec); spec.loader.exec_module(ged)
@@ -18,7 +20,7 @@ def viewer_folder(root):
 def test_refresh_viewer_uses_repo_page_and_example_look(tmp_path):
     folder = viewer_folder(tmp_path)
     assert ged.refresh_viewer(VIEWER, str(tmp_path)) == ["index.html"]            # only the viewer downloaded: look from the zip
-    assert (folder / "index.html").read_text() == (ROOT / "astrocanvas" / "viewer" / "viewer.html").read_text()
+    assert (folder / "index.html").read_text(encoding="utf-8") == page_html()
     assert json.loads((folder / "blender.json").read_text()) == {"from": "zip"}
     (folder.parent / "blender.json").write_text('{"from": "example"}')
     assert ged.refresh_viewer(VIEWER, str(tmp_path)) == ["index.html", "blender.json"]

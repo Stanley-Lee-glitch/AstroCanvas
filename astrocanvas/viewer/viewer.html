@@ -251,6 +251,10 @@ function joinBalls(a, b){ if (!a || !b) return a || b;
   const d = Math.hypot(...a[0].map((x, k) => b[0][k] - x)); if (d + b[1] <= a[1]) return a; if (d + a[1] <= b[1]) return b;
   const R = (a[1] + b[1] + d) / 2; return [a[0].map((x, k) => x + (b[0][k] - x) * (R - a[1]) / d), R]; }
 const VIEW_MARGIN = 1.08;           // room around the ball that a view frames
+// a number, or [[hours, value], ...]: linear in between, held outside
+function overTime(r, h){ if (!Array.isArray(r)) return r; let k = 0; while (k < r.length - 1 && r[k + 1][0] <= h) k++;
+  if (k >= r.length - 1 || h <= r[0][0]) return r[h <= r[0][0] ? 0 : r.length - 1][1];
+  const [h0, a] = r[k], [h1, b] = r[k + 1]; return a + (b - a) * (h - h0) / (h1 - h0); }
 function compose(D, V){
   const M = JSON.parse(JSON.stringify(D)), W = V.html || {}, objs = V.objects || {}, h = D.autobox ?? D.half;
   // the box that holds data: the drawn cubes reach past it where a grid is coarser than N cells or not a cube
@@ -284,11 +288,8 @@ function compose(D, V){
     M.fov = cam.fov ?? 25;
     M.views = normViews(cam.views) ?? {Default: 1.64*h, Close: 0.82*h, Wide: 3.1*h};
     // vapour density / emission over time: [[hours, value], ...], linear in between, held outside
-    const ramp = (r, h) => { if (!Array.isArray(r)) return r; let k = 0; while (k < r.length - 1 && r[k + 1][0] <= h) k++;
-      if (k >= r.length - 1 || h <= r[0][0]) return r[h <= r[0][0] ? 0 : r.length - 1][1];
-      const [h0, a] = r[k], [h1, b] = r[k + 1]; return a + (b - a) * (h - h0) / (h1 - h0); };
     const vd = lk.vapour_density ?? vap, ve = lk.vapour_emission, glow = gas.glow ?? 4;
-    M.frames.forEach(f => { f.vap_d = ramp(vd, f.hours ?? 0); f.vap_e = ve != null ? ramp(ve, f.hours ?? 0) : ramp(vap, f.hours ?? 0) * ramp(glow, f.hours ?? 0); });
+    M.frames.forEach(f => { f.vap_d = overTime(vd, f.hours ?? 0); f.vap_e = ve != null ? overTime(ve, f.hours ?? 0) : overTime(vap, f.hours ?? 0) * overTime(glow, f.hours ?? 0); });
     M.sprayD = lk.spray_density ?? gd.spray ?? 4;
     M.look = {t_range: lk.t_range ?? pal.range ?? [3.25, 4.1], stops: pal.stops ?? AMBER, point_radius: lk.point_radius ?? 0.04,
               solid_glow: surf.solid_glow ?? 1.5, melt_glow: surf.melt_glow ?? 4, rough_solid: surf.rough_solid ?? 0.85, rough_melt: surf.rough_melt ?? 0.25,
@@ -515,6 +516,39 @@ function exportImpact(V, M, S){
   out.render.exposure = rnd((out.render.exposure ?? 0) + S.expo - (V.html?.sliders?.expo ?? 0));
   return out;
 }
+// The look that blender.json names ("look": "cinematic"), as blender/looks.py puts it on top of the plain settings; PRESETS: the
+// files of blender/presets/, filled in when the page is written. null without a look, or with a preset of your own.
+const PRESETS = {};
+function mergeLook(a, b){ const d = x => x && typeof x === 'object' && !Array.isArray(x); if (!d(a) || !d(b) || (b.type ?? a.type) !== a.type) return b;
+  const o = {...a}; for (const k in b) o[k] = mergeLook(a[k], b[k]); return o; }
+function applyLook(V){
+  let L = V.looks?.[V.look]; if (!L) return null;
+  const chain = []; for (;;){ chain.unshift(L); if (!L.extends) break; L = PRESETS[L.extends]; if (!L || chain.includes(L)) return null; }
+  const {by_type = {}, extends: _, ...look} = chain.map(noComments).reduce(mergeLook), O = noComments(V.objects || {}), objects = {};
+  for (const [k, o] of Object.entries(mergeLook(O, look.objects || {}))) if (o.enabled !== false && by_type[o.type]) objects[k] = mergeLook(O[k] ?? {type: o.type}, by_type[o.type]);
+  return mergeLook(mergeLook(noComments(V), {objects}), look); }
+// What the cinematic mode draws: gas as lit dust (material lit_dust), or rock and vapour in sunlight (glow_gas with a surface).
+// null: the page has no such mode for this look. Defaults as in blender/media.py, volume_prep.py and lights.py.
+function cinematicLook(V, M){
+  const X = applyLook(V); if (!X) return null;
+  const [w, h] = X.render?.resolution ?? [16, 9], cam = X.camera || {}, suns = (X.lights || []).filter(l => (l.type ?? 'SUN') === 'SUN').map(l => { const s = sunLight(Object.assign({energy: 1}, l)); return {dir: s.dir, color: s.color}; });
+  const dark = {dir: [0, 0, 1], color: [0, 0, 0]}, r = X.render || {}, over = (a, b) => ({...a, ...Object.fromEntries(Object.entries(b || {}).filter(([, v]) => v != null))});
+  const out = {fov: 2 * Math.atan(18 / (cam.lens ?? 50) * h / w) * 180 / Math.PI, finish: {exposure: r.exposure ?? 0, bloom: r.bloom ?? 0, streaks: r.streaks ?? 0, stars: X.world?.stars ?? 0}};
+  const gas = Object.values(X.objects || {}).find(o => o?.type === 'volume' && o.enabled !== false), m = gas?.material;
+  if (M.renderer !== 'impact'){
+    if (M.mode !== 'amr' || M.log === false || m?.type !== 'lit_dust' || !gas.prep || gas.prep.ionized || gas.prep.cutaway) return null;
+    const star = (X.lights || []).find(l => l.type === 'internal_star');
+    return Object.assign(out, {note: 'The light, the fine texture and the background stars are not in the data.', sun: suns[0] ?? dark, detail: gas.prep.detail ?? 0.35,
+      texture: over({amount: 0.2, size: 0.02, octaves: 3, stretch: 0, warp: 0}, gas.prep.texture ?? {amount: 0}),
+      material: over({opacity: 0.7, contrast: 1.5, max_opacity: 330, color: [0.7, 0.7, 0.7], extinction: [0.54, 0.71, 1], anisotropy: 0.35, edge: [0.69, 1],
+        glow: 0.045, glow_color: [1, 0.3, 0.07], glow_contrast: 1.2, glow_max: 3, glow_radius: 0.45}, m),
+      star: over({power: 17, color: [1, 0.51, 0.21], size: 0.012, hole: [0.015, 0.045], switch_on: null, disc: 0}, star ?? {power: 0, hole: [0, 1e-4]})}); }
+  const s = Object.values(X.objects).find(o => o?.type === 'mesh_sequence' && !o.fragments)?.material;
+  if (m?.type !== 'glow_gas' || !s) return null;
+  return Object.assign(out, {note: 'The rock relief, the wisps in the vapour and the background stars are not in the data.', key: suns[0] ?? dark, rim: suns[1] ?? dark,
+    palette: X.palettes?.[s.palette]?.stops ?? M.look.stops, camera: Object.assign({}, M.look.camera, cam),
+    gas: {densities: over({vapour: 1, spray: 4}, m.densities), glow: m.glow ?? 4, color: m.color ?? [0.25, 0.08, 0.02], anisotropy: m.anisotropy ?? 0, wisps: m.wisps ? over({scale: 0.22, range: [0.36, 0.68], density: [0.04, 2.4], drift: 0.01}, m.wisps) : null},
+    surface: {relief: s.relief ? over({scale: 0.9, height: 1}, s.relief) : null, speckle_scale: s.speckle_scale ?? 30, melt_glow: s.melt_glow ?? 4, solid_glow: s.solid_glow ?? 1.5, rough_solid: s.rough_solid ?? 0.85, rough_melt: s.rough_melt ?? 0.25, specular: s.specular ?? 0.2}}); }
 function saveJson(obj){
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([jsonText(obj)], {type: 'application/json'}));
   a.download = 'blender.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
@@ -526,6 +560,173 @@ const jsonText = obj => JSON.stringify(obj, null, 2).replace(/\[\s*(-?[\d.eE+-]+
 const EXPORT_UI = anim => `<div class="views" style="margin-top:6px"><button id="export_blender" title="Download a blender.json that renders this view of this snapshot in Blender. Put it next to pipeline.json: Blender renders it, and the page opens with it after the next build.">Export blender.json${anim ? ' (this view)' : ''}</button>`
   + (anim ? '<button id="export_anim" title="Download a blender.json that renders all snapshots with the moving camera">Export blender.json (animation)</button>' : '')
   + '<button id="copy_blender" title="Copy the blender.json of this view to the clipboard">Copy JSON</button></div><p class="note" id="export_note" hidden></p>';
+
+// ================= cinematic mode: gas and rock lit by lights, for beauty and not for reading values =================
+// For gas: 1. bake: one cube around the view, with the
+// thickness of the gas and invented fine texture on it; 2. light: how much gas lies
+// between each cell and the star, and the outside light; 3. march: scattered light along each ray; 4. finish: stars,
+// bloom, streaks and the AgX tone curve. Steps 1 and 2 are kept until the snapshot or the zoom changes, so turning the
+// view costs step 3 and 4 only. The settings come from the look that blender.json names (cinematicLook).
+const CINE_GLSL = {
+  head: `#version 300 es
+precision highp float; precision highp sampler3D; precision highp sampler2D;
+in vec2 uv; `,
+  noise: `uniform sampler3D nz;
+float n1(vec3 p){ vec3 i = floor(p), f = p - i; f = f*f*(3.0 - 2.0*f); return (textureLod(nz, (i + f + 0.5)/64.0, 0.0).r - 0.5) * 6.0; }
+float fbmC(vec3 p, int n, float g){ float s = 0.0, a = 1.0, w = 0.0; for (int k = 0; k < n; k++){ s += a*n1(p); w += a*a; p = p*2.03 + 17.3; a *= g; } return s/sqrt(w); }
+`,
+  agx: `vec3 agx(vec3 c){      // Blender's AgX with its High Contrast look (polynomial fit of the curve)
+  const mat3 A = mat3(0.6274,0.0691,0.0164, 0.3293,0.9195,0.0880, 0.0433,0.0113,0.8956), B = mat3(1.6605,-0.1246,-0.0182, -0.5876,1.1329,-0.1006, -0.0728,-0.0083,1.1187);
+  const mat3 I = mat3(0.856627153,0.137318973,0.111898213, 0.095121241,0.761241991,0.076799419, 0.048251606,0.101439036,0.811302368);
+  const mat3 O = mat3(1.127100582,-0.141329763,-0.141329763, -0.110606643,1.157823702,-0.110606643, -0.016493939,-0.016493939,1.251936407);
+  c = clamp((log2(max(I*(A*c), 1e-10)) + 12.47393)/16.5, 0.0, 1.0); vec3 x2 = c*c, x4 = x2*x2;
+  c = 15.5*x4*x2 - 40.14*x4*c + 31.96*x4 - 6.868*x2*c + 0.4298*x2 + 0.1191*c - 0.00232;
+  c = pow(max(c, 0.0), vec3(1.25)); float l = dot(c, vec3(0.2126,0.7152,0.0722)); c = l + (c - l)*1.35;
+  c = clamp(B*pow(max(O*c, 0.0), vec3(2.2)), 0.0, 1.0);
+  return mix(1.055*pow(c, vec3(1.0/2.4)) - 0.055, 12.92*c, vec3(lessThan(c, vec3(0.0031308)))); }
+`};
+const v3 = a => `vec3(${a.map(x => (+x).toFixed(5)).join(',')})`;
+function cineKit(gl, program, quadVAO){
+  if (!gl.getExtension('EXT_color_buffer_float')) return null;
+  gl.getExtension('OES_texture_float_linear');
+  const H = CINE_GLSL.head, tex = (target, lin = true) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE15); gl.bindTexture(target, t); const f = lin ? gl.LINEAR : gl.NEAREST;
+    gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, f); gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, f);
+    for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) if (p !== gl.TEXTURE_WRAP_R || target === gl.TEXTURE_3D) gl.texParameteri(target, p, gl.CLAMP_TO_EDGE); return t; };
+  const quad = () => { gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.bindVertexArray(quadVAO); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); };
+  const bind = (u, name, unit, target, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(target, t); gl.uniform1i(u(name), unit); };
+  // smooth random numbers on a 64^3 grid that repeats; the same ones every time
+  const noise = tex(gl.TEXTURE_3D); { let s = 12345; const r = () => ((s = Math.imul(s ^ s >>> 15, s | 1), s ^= s + Math.imul(s ^ s >>> 7, s | 61), s = s + 0x6D2B79F5 | 0, ((s ^ s >>> 14) >>> 0) / 4294967296));
+    const d = new Uint8Array(64**3); for (let i = 0; i < d.length; i++){ const g = (r() + r() + r() + r() - 2) * 1.73; d[i] = Math.max(0, Math.min(255, Math.round((g/6 + 0.5)*255))); }
+    for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, p, gl.REPEAT);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, 64, 64, 64, 0, gl.RED, gl.UNSIGNED_BYTE, d); }
+  // a cube of n^3 cells that is filled by a shader, one slice after the other (uv and `slice` give the place, -1..1)
+  const fb3 = gl.createFramebuffer(), fbVol = (n, ifmt, fmt) => { const t = tex(gl.TEXTURE_3D); gl.texImage3D(gl.TEXTURE_3D, 0, ifmt, n, n, n, 0, fmt, gl.HALF_FLOAT, null); return {tex: t, n}; };
+  const fill = (vol, u) => { gl.bindFramebuffer(gl.FRAMEBUFFER, fb3); gl.viewport(0, 0, vol.n, vol.n);
+    for (let k = 0; k < vol.n; k++){ gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, vol.tex, 0, k); gl.uniform1f(u('slice'), (k + 0.5)/vol.n*2 - 1); quad(); }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); };
+  const rt = {}, target = (name, w, h, depth) => { const o = rt[name]; if (o && o.w === w && o.h === h) return o;
+    if (o){ gl.deleteTexture(o.tex); gl.deleteFramebuffer(o.fb); if (o.rb) gl.deleteRenderbuffer(o.rb); }
+    const t = tex(gl.TEXTURE_2D), fb = gl.createFramebuffer(); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    let rb; if (depth){ rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb); }
+    return rt[name] = {tex: t, fb, w, h, rb}; };
+  // ---- finish ----
+  const PB = program(H + `out vec4 o; uniform sampler2D src; uniform vec2 px; uniform float first;
+void main(){ vec3 s = vec3(0); vec2 q = uv*0.5 + 0.5;
+  for (int i = 0; i < 4; i++){ vec3 c = textureLod(src, q + px*(vec2(i & 1, i >> 1) - 0.5)*first, 0.0).rgb; s += first > 1.5 ? clamp(c - 0.8, 0.0, 12.0) : c; }
+  o = vec4(s*0.25, 1); }`);
+  const PG = program(H + `out vec4 o; uniform sampler2D src; uniform vec2 d;
+void main(){ vec2 q = uv*0.5 + 0.5; vec3 s = vec3(0); float n = 0.0; for (int i = -6; i <= 6; i++){ float w = exp(-float(i*i)/12.0); s += w*textureLod(src, q + d*float(i), 0.0).rgb; n += w; } o = vec4(s/n, 1); }`);
+  const PF = program(H + `out vec4 o; uniform sampler2D src, b0, b1, b2; uniform float expo, bloom, stars, aspect, tanf, streak, pxr; uniform vec3 fw, rt, up; uniform vec2 star; uniform vec3 starC;
+` + CINE_GLSL.agx + `
+vec3 h33(vec3 p){ p = fract(p*vec3(0.1031,0.1030,0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx)*p.zyx); }
+vec3 sky(vec3 d){                       // fixed stars: at most one per cell of a grid on the six faces of a cube
+  vec3 a = abs(d); float f; vec2 q; if (a.x > a.y && a.x > a.z){ f = d.x > 0.0 ? 0.0 : 1.0; q = d.yz/a.x; } else if (a.y > a.z){ f = d.y > 0.0 ? 2.0 : 3.0; q = d.xz/a.y; } else { f = d.z > 0.0 ? 4.0 : 5.0; q = d.xy/a.z; }
+  const float K = 60.0; vec2 c = floor(q*K); vec3 h = h33(vec3(c, f + 7.0)); if (h.z > 0.07) return vec3(0);
+  float b = 0.07*pow(h.z/0.07 + 0.01, -0.8), r = length((q*K - c - 0.15 - 0.7*h.xy))/K/pxr;
+  return b*exp(-r*r*1.1)*mix(vec3(1.0,0.82,0.65), vec3(0.75,0.87,1.0), fract(h.x*17.0)); }
+void main(){ vec2 q = uv*0.5 + 0.5; vec4 s = textureLod(src, q, 0.0); vec3 c = s.rgb;
+  c += stars*s.a*s.a*sky(normalize(fw + uv.x*aspect*tanf*rt + uv.y*tanf*up));
+  c += bloom*(textureLod(b0, q, 0.0).rgb + textureLod(b1, q, 0.0).rgb + textureLod(b2, q, 0.0).rgb)*0.45;
+  if (streak > 0.0){ vec2 d = abs((uv - star)*vec2(aspect, 1.0)); c += streak*starC*(exp(-d.x*14.0)*exp(-d.y*d.y*9e4) + exp(-d.y*14.0)*exp(-d.x*d.x*9e4)); }
+  c = agx(c*exp2(expo)); float n = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); o = vec4(c + (n - 0.5)/255.0, 1); }`);
+  // hdr: rgb = light, a = how much of the sky behind is seen. p: {expo, bloom, stars, streak, star: [x, y] on the screen, starC}
+  function finish(hdr, w, h, b, tanf, p){
+    const lv = [4, 12, 36].map((k, i) => { const W = Math.max(2, Math.ceil(w/k)), Hh = Math.max(2, Math.ceil(h/k)); return [target('ba' + i, W, Hh), target('bb' + i, W, Hh)]; });
+    lv.forEach(([A, B], i) => { const from = i ? lv[i-1][0] : hdr;
+      gl.useProgram(PB.p); bind(PB.u, 'src', 0, gl.TEXTURE_2D, from.tex); gl.uniform2f(PB.u('px'), 1/from.w, 1/from.h); gl.uniform1f(PB.u('first'), i ? 1.4 : 2);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, A.fb); gl.viewport(0, 0, A.w, A.h); quad();
+      gl.useProgram(PG.p); for (const [s, d, x, y] of [[A, B, 1/A.w, 0], [B, A, 0, 1/A.h]]){ bind(PG.u, 'src', 0, gl.TEXTURE_2D, s.tex); gl.uniform2f(PG.u('d'), x, y); gl.bindFramebuffer(gl.FRAMEBUFFER, d.fb); quad(); } });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.useProgram(PF.p); const u = PF.u;
+    bind(u, 'src', 0, gl.TEXTURE_2D, hdr.tex); lv.forEach((l, i) => bind(u, 'b' + i, 1 + i, gl.TEXTURE_2D, l[0].tex));
+    for (const k of ['expo', 'bloom', 'stars']) gl.uniform1f(u(k), p[k] ?? 0);
+    gl.uniform1f(u('streak'), p.star ? p.streak ?? 0 : 0); gl.uniform2fv(u('star'), p.star ?? [9, 9]); gl.uniform3fv(u('starC'), p.starC ?? [1, 1, 1]);
+    gl.uniform1f(u('aspect'), w/h); gl.uniform1f(u('tanf'), tanf); gl.uniform1f(u('pxr'), Math.max(2*tanf/h, 1.6*tanf/720)); gl.uniform3fv(u('fw'), b.fw); gl.uniform3fv(u('rt'), b.rt); gl.uniform3fv(u('up'), b.up); quad(); }
+  return {tex, quad, bind, noise, fbVol, fill, target, finish}; }
+
+// gas as dust, lit by a star inside and a light from outside. src: {glsl: "float gas(vec3 p)" at a world position:
+// log10 density, set(u, bind): its uniforms, cell(p) in GLSL: the data's cell size}
+function cineGas(gl, kit, program, C, src){
+  const M = C.material, T = C.texture, st = C.star, sun = C.sun, k = Math.max(...M.extinction), RES = 256, LRES = 80;
+  const H = CINE_GLSL.head, ext = v3(M.extinction.map(e => e/k));
+  const G = kit.fbVol(RES, gl.R16F, gl.RED), L = kit.fbVol(LRES, gl.RG16F, gl.RG);
+  const PK = program(H + `out vec4 o; uniform float slice, R, ref, amount; uniform vec3 fc; uniform vec4 oct;
+` + src.glsl + CINE_GLSL.noise + `
+const mat3 RM = mat3(0.0,0.8,0.6, -0.8,0.36,-0.48, -0.6,-0.48,0.64);
+float ridge(vec3 p){ p = RM*p; return (0.8 - abs(n1(p)))/0.6; }
+float threads(vec3 p){ float s = 0.0; for (int i = 0; i < ${T.octaves + 1}; i++){ float w = i == 0 ? oct.y : i == ${T.octaves} ? (1.0 - oct.y) : 1.0; s += w*pow(0.58, float(i))*ridge(p*oct.x*exp2(float(i)) + float(i)*9.7); p = RM*p; } return s; }
+void main(){
+  vec3 q = vec3(uv, slice), p = fc + q*R; float r = length(q); if (r > 1.0){ o = vec4(-12.0); return; }
+  ${T.warp ? `p += ${T.warp.toFixed(4)}*2.0*R*vec3(fbmC(p/R*4.5, 3, 0.58), fbmC(p/R*4.5 + 31.0, 3, 0.58), fbmC(p/R*4.5 + 67.0, 3, 0.58));` : ''}
+  float g = gas(p), d = max(cell(p)*2.0, 2.0*R/85.0); vec3 ex = vec3(d, 0, 0);
+  float a = gas(p + ex.xyy), b = gas(p - ex.xyy), c = gas(p + ex.yxy), e = gas(p - ex.yxy), f = gas(p + ex.yyx), h = gas(p - ex.yyx);
+  float x = g + ${C.detail.toFixed(3)}*(g - (a + b + c + e + f + h)/6.0) - ref;
+  if (amount > 0.0){ float n = 0.0;
+    ${T.stretch ? `vec3 s = cross(vec3(a - b, c - e, f - h)/(length(vec3(a - b, c - e, f - h)) + 0.04), vec3(0.25, 0.35, 0.9))*2.0*R/256.0*${(T.stretch*0.62).toFixed(3)};   // threads along the gas streams
+    for (int i = -6; i <= 6; i++) n += threads(p + s*float(i)); n = n/13.0*2.2 - 1.1;` : 'n = threads(p)*1.7 - 1.0;'}
+    x += amount*clamp((x + 2.2)/1.2, 0.0, 1.0)*clamp((1.6 - x)/0.6, 0.6, 1.0)*clamp(n, -3.0, 2.0); }
+  o = vec4(max(x, -12.0)); }`);
+  const SIG = `uniform sampler3D G; uniform float opac; uniform vec3 core; uniform vec3 hole;   // hole: on, from, to
+float sig(vec3 p, float x){ return min(opac*pow(10.0, x*${M.contrast.toFixed(3)}), ${M.max_opacity.toFixed(1)})*smoothstep(${M.edge[1].toFixed(3)}, ${M.edge[0].toFixed(3)}, length(p))*(1.0 - hole.x*(1.0 - smoothstep(hole.y, hole.z, length(p - core)))); }
+`, S3 = v3(sun.dir);
+  const PL = program(H + `out vec4 o; uniform float slice;
+` + SIG + `
+float dep(vec3 p, vec3 d, float len){ float n = clamp(ceil(len*56.0), 4.0, 90.0), ds = len/n, s = 0.0, j = fract(52.98*fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)) + slice*7.3));
+  for (float i = 0.0; i < n; i++){ vec3 q = p + d*ds*(i + j); if (dot(q, q) > 1.0 && dot(q, d) > 0.0) break; s += sig(q, textureLod(G, q*0.5 + 0.5, 0.0).r); if (s*ds > 40.0) break; } return s*ds; }
+void main(){ vec3 p = vec3(uv, slice), v = core - p; float l = length(v); o = dot(p, p) > 1.1 ? vec4(0) : vec4(dep(p, v/max(l, 1e-4), l), dep(p, ${S3}, 1.8), 0, 1); }`);
+  const PM = program(H + `out vec4 o; uniform vec3 eye, fw, rt, up; uniform float aspect, tanf, qual, on, starK, sunK; uniform sampler3D L; uniform vec2 disc; const vec3 starCol = ${v3(st.color)}, sunCol = ${v3(sun.color)};
+` + SIG + `
+float hg(float m, float g){ return (1.0 - g*g)/pow(1.0 + g*g - 2.0*g*m, 1.5)/12.566; }
+void main(){
+  vec3 d = normalize(fw + uv.x*aspect*tanf*rt + uv.y*tanf*up); float b = dot(eye, d), q = b*b - dot(eye, eye) + 1.0;
+  if (q <= 0.0){ o = vec4(0, 0, 0, 1); return; }
+  float t = max(0.0, -b - sqrt(q)), z = -b + sqrt(q), ds0 = 2.0/${RES}.0*1.1/qual, ms = dot(d, ${S3}); t += ds0*fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  const vec3 X = ${ext}; vec3 acc = vec3(0), Tr = vec3(1); float gA = ${M.anisotropy.toFixed(3)};
+  vec3 ps; { float p0 = hg(ms, gA), p1 = hg(ms, gA*0.5), p2 = hg(ms, gA*0.25); ps = vec3(p0, p1, p2); }
+  vec3 toS = core - eye; float ts = dot(toS, d), off = length(toS - ts*d); bool star = disc.x > 0.0 && off < disc.x*1.6;
+  for (int i = 0; i < 1600; i++){
+    if (t >= z) break; vec3 p = eye + d*t; float g = textureLod(G, p*0.5 + 0.5, 0.0).r, S = sig(p, g), ds = S < 0.02 ? ds0*2.0 : ds0;
+    if (star && t >= ts){ acc += Tr*disc.y*starCol*smoothstep(disc.x*1.6, disc.x*0.7, off); star = false; }
+    if (S > 1e-3){
+      vec2 l = textureLod(L, p*0.5 + 0.5, 0.0).rg; vec3 v = p - core; float r2 = dot(v, v) + 6e-4, r = sqrt(r2), mu = -dot(v, d)/r;
+      vec3 li = vec3(0); float w = 1.0, a = 1.0, gg = gA;      // light that bounces more often: softer copies of the light
+      for (int n = 0; n < 3; n++){ li += w*(on*starK*starCol*hg(mu, gg)/(12.566*r2)*exp(-l.x*a*X*${k.toFixed(3)}) + sunK*sunCol*ps[n]*exp(-l.y*a*X*${k.toFixed(3)})); w *= 0.5; a *= 0.4; gg *= 0.5; }
+      vec3 sg = S*X*${k.toFixed(3)}, e = exp(-sg*ds);
+      vec3 em3 = S*${M.glow.toFixed(4)}*min(pow(10.0, ${M.glow_contrast.toFixed(2)}*(g - 0.66)), ${M.glow_max.toFixed(1)})*exp(-r/${M.glow_radius.toFixed(3)})*${v3(M.glow_color)};
+      acc += Tr*(${v3(M.color)}*li*(1.0 - e) + em3*ds*(1.0 - 0.5*(1.0 - e))); Tr *= e; if (Tr.r < 0.003) break; }
+    t += ds; }
+  if (star && ts > 0.0) acc += Tr*disc.y*starCol*smoothstep(disc.x*1.6, disc.x*0.7, off);
+  o = vec4(acc, Tr.g); }`);
+  let key = '';
+  // V: {key, center, R, ref, core, on, moving, basis, w, h, tanf, qual, ui: {expo, texture, star, sun}}
+  return function draw(V){
+    const u0 = V.ui, id = [V.key, V.center, V.R, u0.texture, u0.opacity].join(), near = key && V.moving && draw.v && V.key === draw.v.key
+      && Math.hypot(...V.center.map((c, i) => c - draw.v.center[i])) < 0.12*draw.v.R && V.R/draw.v.R < 1.15 && V.R/draw.v.R > 0.85;
+    if (id !== key && !near){ key = id; draw.v = {key: V.key, center: V.center.slice(), R: V.R, core: V.core.map((c, i) => (c - V.center[i])/V.R)}; draw.bakes = (draw.bakes || 0) + 1;
+      gl.useProgram(PK.p); let u = PK.u; src.set(u, kit.bind); kit.bind(u, 'nz', 9, gl.TEXTURE_3D, kit.noise);
+      const top = Math.log2(T.size*2*V.R), kk = Math.ceil(top);       // threads have fixed sizes in space; sizes fade in and out with the zoom
+      gl.uniform4f(u('oct'), 2**-kk, 1 - (kk - top), 0, 0); gl.uniform1f(u('R'), V.R); gl.uniform1f(u('ref'), V.ref); gl.uniform1f(u('amount'), T.amount*u0.texture); gl.uniform3fv(u('fc'), V.center); kit.fill(G, u);
+      gl.useProgram(PL.p); u = PL.u; common(u); kit.fill(L, u); }
+    function common(u){ kit.bind(u, 'G', 0, gl.TEXTURE_3D, G.tex); gl.uniform1f(u('opac'), M.opacity*u0.opacity); gl.uniform3fv(u('core'), draw.v.core); gl.uniform3f(u('hole'), V.on, ...st.hole); }
+    const hdr = kit.target('hdr', V.w, V.h), v = draw.v, b = V.basis, eye = b.eye.map((e, i) => (e - v.center[i])/v.R);
+    gl.useProgram(PM.p); const u = PM.u; common(u); kit.bind(u, 'L', 1, gl.TEXTURE_3D, L.tex);
+    gl.uniform3fv(u('eye'), eye); for (const n of ['fw', 'rt', 'up']) gl.uniform3fv(u(n), b[n]); gl.uniform1f(u('aspect'), V.w/V.h); gl.uniform1f(u('tanf'), V.tanf); gl.uniform1f(u('qual'), V.qual*(V.moving ? 0.6 : 1));
+    gl.uniform1f(u('on'), V.on); gl.uniform1f(u('starK'), st.power*u0.star); gl.uniform1f(u('sunK'), u0.sun); gl.uniform2f(u('disc'), st.disc ? st.size : 0, (st.disc || 0)*V.on);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, hdr.fb); gl.viewport(0, 0, V.w, V.h); kit.quad();
+    const s = v.core.map((c, i) => c - eye[i]), dt = a => a.reduce((t, x, i) => t + x*s[i], 0), z = dt(b.fw);
+    kit.finish(hdr, V.w, V.h, b, V.tanf, {...C.finish, expo: C.finish.exposure + u0.expo, star: st.disc && z > 0 ? [dt(b.rt)/z/V.tanf/(V.w/V.h), dt(b.up)/z/V.tanf] : null, streak: (C.finish.streaks || 0)*8*V.on, starC: st.color}); }; }
+
+// the switch between the two modes and the sliders of the cinematic one; hide: page parts that belong to the scientific mode
+function cineSwitch(C, hide, sliders, change){
+  const box = document.createElement('div'); box.innerHTML = `<h2>Mode</h2><div class="views" id="modes" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button data-m="0">Scientific</button><button data-m="1">Cinematic</button></div>
+    <div id="cinep" hidden><p class="note" style="margin:10px 0">For beauty, not for reading values. ${C.note}</p>${sliders.map(([id, name, lo, hi, v]) => `<label>${name} <output id="o_c_${id}"></output><input id="c_${id}" type="range" min="${lo}" max="${hi}" step="0.05" value="${v}"></label>`).join('')}</div>`;
+  $('aside').prepend(box); const S = {on: false, ui: {}};
+  const read = () => sliders.forEach(([id]) => { S.ui[id] = parseFloat($('c_' + id).value); $('o_c_' + id).textContent = S.ui[id].toFixed(2); });
+  sliders.forEach(([id]) => $('c_' + id).addEventListener('input', () => { read(); change(false); })); read();
+  let other = null;     // each mode keeps its own field of view
+  S.set = on => { if (on !== S.on && $('fov')){ const f = $('fov'), was = f.value; f.value = other ?? C.fov ?? was; other = was; f.dispatchEvent(new Event('input')); } S.on = on; box.querySelectorAll('[data-m]').forEach(b => b.classList.toggle('on', !!+b.dataset.m === on)); $('cinep').hidden = !on;
+    for (const e of hide()) if (e) e.style.display = on ? 'none' : ''; change(true); };
+  box.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', () => S.set(!!+b.dataset.m))); return S; }
 
 async function boot(){
   let D, V = {};
@@ -1668,11 +1869,41 @@ function common(prog, w, h){
 function adaptMove(){ const now = performance.now(), dt = now - lastMove; lastMove = now;
   if (dt > 250) return; moveMs = moveMs ? 0.85*moveMs + 0.15*dt : dt;
   if (moveMs > 50) moveScale = Math.max(0.25, moveScale*0.94); else if (moveMs < 22) moveScale = Math.min(0.75, moveScale*1.03); }
+// ---------- cinematic mode ----------
+let cine = null;
+{ const C = cinematicLook(V, META); if (C) try { cine = volumeCine(C); } catch (e){ console.error('No cinematic mode: ' + e.message); } }
+function volumeCine(C){
+  const kit = cineKit(gl, program, quadVAO); if (!kit) return null; const N = META.N;
+  const src = {glsl: `uniform sampler3D vA; uniform vec4 bA[8]; uniform float NLA; const float LO = ${META.lo.toFixed(4)}, HI = ${META.hi.toFixed(4)}, N = ${N}.0;
+float qbox(vec3 p, vec4 b){ vec3 a = abs(p - b.xyz); return max(max(a.x,a.y),a.z)/b.w; }
+float cell(vec3 p){ for (int l = 7; l >= 0; l--) if (float(l) < NLA && qbox(p, bA[l]) < 0.9) return 2.0*bA[l].w/N; return 2.0*bA[0].w/N; }
+float gas(vec3 p){ float e = 0.0, mn = 0.0;
+  for (int l = 7; l >= 0; l--) if (float(l) < NLA){ float ml = l == 0 ? 1.0 : 1.0 - smoothstep(0.80, 0.95, qbox(p, bA[l])), w = ml - mn; mn = max(mn, ml);
+    if (w > 1e-3){ vec3 t = (p - bA[l].xyz)/(2.0*bA[l].w) + 0.5; t.z = (float(l) + clamp(t.z, 0.5/N, 1.0 - 0.5/N))/NLA; e += w*textureLod(vA, t, 0.0).r; } if (mn > 0.999) break; }
+  return LO + e*(HI - LO); }\n`, set(u, bind){ const f = slot[0].frame, b = F[f].boxes.flat(); while (b.length < 32) b.push(0,0,0,1); bind(u, 'vA', 8, gl.TEXTURE_3D, slot[0].tex); gl.uniform4fv(u('bA'), b); gl.uniform1f(u('NLA'), F[f].boxes.length); }};
+  const render = cineGas(gl, kit, program, C, src);
+  // log10 density at a point, and the 95th percentile in view: the look does not depend on zoom or units
+  const at = p => {
+    const B = F[slot[0].frame].boxes; for (let l = B.length - 1; l >= 0; l--){ const b = B[l], t = p.map((x, k) => ((x - b[k])/(2*b[3]) + 0.5)*N | 0), ok = p.every((x, k) => Math.abs(x - b[k]) < b[3]);
+      if (ok) return META.lo + slot[0].raw[((l*N + t[2])*N + t[1])*N + t[0]]/255*(META.hi - META.lo); } return -99; };
+  const p95 = (c, R) => { const n = 40, v = []; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) for (let k = 0; k < n; k++){ const q = [i, j, k].map(x => (x + 0.5)/n*2 - 1); if (q[0]**2 + q[1]**2 + q[2]**2 < 1) v.push(at(q.map((x, a) => c[a] + x*R))); }
+    return Float32Array.from(v).sort()[Math.floor(0.95*v.length)]; };
+  let ref = 0, refKey = '';
+  const me = cineSwitch(C, () => [$('panel'), $('spanel'), $('lpanel')],
+    [['expo', 'Exposure', -3, 3, 0], ['star', 'Star light ×', 0, 4, 1], ['sun', 'Outside light ×', 0, 4, 1], ['opacity', 'Thickness of the gas ×', 0.2, 4, 1], ['texture', 'Invented fine texture ×', 0, 2, 1]],
+    first => req(!first));
+  me.draw = (w, h) => { const i = slot[0].frame, R = Math.min(META.half, fadeRadii()[1]*1.35), c = cam.target.slice(), moving = scale < 1;
+    const v = moving && render.v?.key === i ? render.v : null, rk = [i, c, R].join();
+    if (rk !== refKey && !(v && Math.abs(Math.log(R/v.R)) < 0.14 && Math.hypot(...c.map((x, k) => x - v.center[k])) < 0.12*v.R)){ refKey = rk; ref = p95(c, R); }
+    const s = C.star.switch_on, t = s ? Math.max(0, Math.min(1, ((F[i].peak ?? 99) - s[0])/(s[1] - s[0]))) : 1;
+    render({key: i, center: c, R, ref, core: coreOf(i), on: t*t*(3 - 2*t), moving, basis: basis(), w, h, tanf: Math.tan(val('fov')*Math.PI/360), qual: val('qual'), ui: me.ui}); };
+  me.set(false); window.__cine = on => me.set(on); return me; }
 function draw(){
   if (slot[0].frame < 0) return;
   if (scale < 1) adaptMove();
   const w = Math.max(1, Math.round(cv.clientWidth*devicePixelRatio*scale)), h = Math.max(1, Math.round(cv.clientHeight*devicePixelRatio*scale));
   if (cv.width !== w || cv.height !== h){ cv.width = w; cv.height = h; }
+  if (cine?.on){ cine.draw(w, h); return; }
   gl.useProgram(P.p); common(P, w, h); const u = P.u;
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_3D, slot[0].tex); gl.uniform1i(u('vA'), 0);
   if (GLASS){
@@ -1866,6 +2097,7 @@ function exportNote(animation){
   if (!GLASS && val('edge') > 0) n.push('Edge highlight is not in Blender: the shells there have no bright rim.');
   if ($('sl_on')?.checked) n.push('The slice plane is not in Blender.');
   if (!animation && $('blend')?.checked && Math.abs(tcur - Math.round(tcur)) > 0.01) n.push('You are between two snapshots; the file renders the nearest one (' + F[Math.round(tcur)].label.split(' ·')[0] + ').');
+  if (cine?.on) n.push('The file holds the scientific look. For the cinematic one in Blender, render your own blender.json, which names it.');
   $('export_note').textContent = n.join(' '); $('export_note').hidden = !n.length; }
 $('export_blender').addEventListener('click', () => { exportNote(false); saveJson(buildBlenderJson()); });
 $('export_anim')?.addEventListener('click', () => { exportNote(true); saveJson(buildBlenderJson(true)); });
@@ -1905,6 +2137,8 @@ $('aside').innerHTML = `  <h2>Views</h2>
   <label>Field of view <output id="o_fov"></output><input id="fov" type="range" min="10" max="80" step="1" value="${META.fov}"></label>
   ${EXPORT_UI(false)}
   ${META.note ? `<p class="note">${META.note}</p>` : ''}`;
+// the sliders and switches of the scientific look, which the cinematic mode hides
+const LOOK = [...['expo', 'vd', 've', 'se', 'pr', 'spk'].map(id => $(id)?.closest('label'))].filter(Boolean);
 const cv = $('c'), gl = cv.getContext('webgl2', {antialias: false});
 if (!gl || !gl.getExtension('EXT_color_buffer_float')) { $('load').textContent = 'This viewer needs WebGL2 with float render targets.'; return; }
 const TLO = META.look.t_range[0].toFixed(4), THI = META.look.t_range[1].toFixed(4), PT_R = META.look.point_radius.toFixed(5);
@@ -2110,6 +2344,74 @@ function ensureFB(w, h){ if (fbo && fbW === w && fbH === h) return; fbW = w; fbH
   const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
   fbo = {tex, depth, fb}; }
+// ---------- cinematic mode: hard sunlight with shadows, rock relief, wisps of lit vapour ----------
+function impactCine(C){
+  const kit = cineKit(gl, (fs, vs) => program(vs ?? Q_VS, fs, ['p']), quad); if (!kit) return null;
+  const S = C.surface, K = C.key, R = C.rim, W = C.gas.wisps ?? {scale: 1, range: [0, 1], density: [1, 1], drift: 0}, E = S.relief ?? {scale: 1, height: 0}, SM = 2048, B = 62, H = META.half, D = [-14, -2, 0];      // B: half-width of the shadow map, around D; 0.6 x the vapour of Blender, by eye
+  const PALC = PAL.replace(/vec3 pal\(float x\)\{[\s\S]*?return c; \}/, `vec3 pal(float x){ x = clamp(x, 0.0, 1.0); vec3 c = ${v3(C.palette[0][1])};
+  ${C.palette.slice(1).map(([p, col], i) => `c = mix(c, ${v3(col)}, smoothstep(${G(C.palette[i][0])}, ${G(p)}, x));`).join('\n  ')} return c; }`);
+  // the light's own view: x and y across, z towards the sun
+  const kz = K.dir, kx = (a => { const n = Math.hypot(...a); return a.map(x => x/n); })([-kz[1], kz[0], 0]), ky = [kz[1]*kx[2] - kz[2]*kx[1], kz[2]*kx[0] - kz[0]*kx[2], kz[0]*kx[1] - kz[1]*kx[0]];
+  const LIGHT = `vec3 toL(vec3 p){ p -= ${v3(D)}; return vec3(dot(p, ${v3(kx)}), dot(p, ${v3(ky)}), dot(p, ${v3(kz)}))/${B}.0; }\n`;
+  const smT = kit.tex(gl.TEXTURE_2D), smF = gl.createFramebuffer(); gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, SM, SM, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, smF); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, smT, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  const PD = program(`#version 300 es
+in vec3 pos; ${LIGHT} void main(){ vec3 l = toL(pos); gl_Position = vec4(l.xy, -l.z, 1.0); }`, `#version 300 es
+precision highp float; void main(){}`, ['pos', 'nrm', 'lt', 'melt']);
+  const SH = LIGHT + `uniform highp sampler2DShadow sm; float lit(vec3 p){ vec3 l = toL(p); if (max(abs(l.x), abs(l.y)) > 0.99) return 1.0; float s = 0.0;
+  for (int i = 0; i < 4; i++) s += textureLod(sm, vec3(l.xy*0.5 + 0.5 + (vec2(i & 1, i >> 1) - 0.5)*1.4/${SM}.0, 0.5 - 0.5*l.z - 0.0016), 0.0); return s*0.25; }\n`;
+  const PR = program(MESH_VS, `#version 300 es
+precision highp float; precision highp sampler3D;
+in vec3 wp; in vec3 wn; in float vt; in float vm; out vec4 o; uniform vec3 eye; uniform float relief, glow;
+` + CINE_GLSL.noise + SH + PALC + `
+float bump(vec3 p, float px){ float s = 0.0, a = 1.0, f = ${E.scale.toFixed(3)}*2.6; for (int k = 0; k < 7; k++){ s += a*n1(p*f + float(k)*13.7)*smoothstep(0.7, 0.25, px*f); f *= 2.03; a *= 0.56; } return s; }
+vec3 bend(vec3 N, vec3 p, float px, float h){ vec3 a = normalize(cross(N, abs(N.z) < 0.9 ? vec3(0,0,1) : vec3(1,0,0))), b = cross(N, a); float e = max(0.02, px*0.7), c = bump(p, px);
+  return normalize(N - h*((bump(p + a*e, px) - c)/e*a + (bump(p + b*e, px) - c)/e*b)); }
+void main(){
+  vec3 V = normalize(eye - wp), N = normalize(wn); if (dot(N, V) < 0.0) N = -N; float px = length(fwidth(wp)), t = tn(vt), melt = clamp(vm, 0.0, 1.0); vec3 base = pal(t), N0 = N;
+  N = bend(N, wp, px, ${G(0.05*E.height)}*relief*(1.0 - 0.75*melt)); float cav = 1.0 + ${G(0.1*E.height)}*relief*bump(wp, px);
+  float rough = mix(${G(S.rough_solid)}, ${G(S.rough_melt)}, melt), a2 = max(pow(rough, 4.0), 1e-3); vec3 c = vec3(0);
+  for (int i = 0; i < 2; i++){ vec3 L = i == 0 ? ${v3(K.dir)} : ${v3(R.dir)}, s = i == 0 ? ${v3(K.color)} : ${v3(R.color)}; float nl = max(dot(N, L), 0.0)*smoothstep(-0.05, 0.12, dot(N0, L));
+    if (i == 0) s *= lit(wp + N0*0.12); vec3 h = normalize(L + V); float nh = max(dot(N, h), 0.0), sp = nh*nh*(a2 - 1.0) + 1.0; sp = a2/(3.14159*sp*sp)*mix(${G(0.08*S.specular)}, 1.0, pow(1.0 - max(dot(V, h), 0.0), 5.0))*0.25/mix(max(nl, dot(N, V)), 1.0, sqrt(a2));
+    c += s*nl*(base*cav/3.14159 + sp); }
+  float patchy = ${S.speckle_scale ? `pow(max(0.5 + 0.17*fbmC(wp*${G(S.speckle_scale)}, 6, 0.55), 0.0), 3.0)*4.0 + 0.15` : '1.0'}; c += base*t*t*(melt*${G(S.melt_glow)} + ${G(S.solid_glow)})*glow*patchy;
+  o = vec4(c, length(eye - wp)); }`, ['pos', 'nrm', 'lt', 'melt']);
+  const VAP = `uniform sampler3D vol; uniform float dV, dS, vtlo, vthi, wisp, time;
+vec2 vap(vec3 p, float od){ vec3 s = textureLod(vol, p/${(2*H).toFixed(3)} + 0.5, 0.0).rgb; float d = s.r*s.r*dV + s.b*s.b*dS; if (d < 1e-4) return vec2(0);
+  vec3 q = p*${(W.scale*1.5).toFixed(3)}; q += 0.55*vec3(n1(q*0.8 + time), n1(q*0.8 + 21.0), n1(q*0.8 + 43.0)); float n = 0.5 + 0.13*fbmC(q + time, int(od), 0.6);
+  return vec2(d*mix(1.0, mix(${W.density.map(G).join(', ')}, smoothstep(${W.range.map(G).join(', ')}, n)), wisp), vtlo + (vthi - vtlo)*s.g); }\n`;
+  const LV = kit.fbVol(72, gl.RG16F, gl.RG), PLV = program(Q_VS, CINE_GLSL.head + 'out vec4 o; uniform float slice;\n' + CINE_GLSL.noise + VAP + SH + `
+void main(){ vec3 p = vec3(uv, slice)*${H.toFixed(3)}; float s = 0.0; for (int i = 0; i < 30; i++){ vec3 q = p + ${v3(K.dir)}*(float(i) + 0.5)*1.6; if (max(abs(q.x), max(abs(q.y), abs(q.z))) > ${H.toFixed(3)}) break; s += vap(q, 2.0).x*1.6; } o = vec4(s, lit(p), 0, 1); }`, ['p']);
+  const PVC = program(Q_VS, CINE_GLSL.head + `out vec4 o; uniform sampler2D scene; uniform sampler3D L; uniform vec3 eye, fw, rt, up; uniform float aspect, tanf, qual, showV, gasGlow;
+` + CINE_GLSL.noise + VAP + PALC + `
+float hg(float m, float g){ return (1.0 - g*g)/pow(1.0 + g*g - 2.0*g*m, 1.5)/12.566; }
+void main(){ vec4 sc = textureLod(scene, uv*0.5 + 0.5, 0.0); vec3 d = normalize(fw + uv.x*aspect*tanf*rt + uv.y*tanf*up), inv = 1.0/d, a = (-${H.toFixed(3)} - eye)*inv, b = (${H.toFixed(3)} - eye)*inv, n = min(a, b), x = max(a, b);
+  float t = max(max(n.x, n.y), max(n.z, 0.0)), z = min(min(min(x.x, x.y), x.z), sc.a), T = 1.0, ds = ${(2*H/META.N*1.1).toFixed(4)}/qual; vec3 acc = vec3(0); t += ds*fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  float pk = hg(dot(d, ${v3(K.dir)}), ${G(C.gas.anisotropy)}), pr = hg(dot(d, ${v3(R.dir)}), ${G(C.gas.anisotropy)});
+  if (showV > 0.5) for (int i = 0; i < 1200; i++){ if (t >= z || T < 0.004) break; vec3 p = eye + d*t; vec2 v = vap(p, 5.0);
+    if (v.x > 1e-3){ float tt = tn(v.y), e = exp(-v.x*ds); vec2 l = textureLod(L, p/${(2*H).toFixed(3)} + 0.5, 0.0).rg;
+      vec3 li = ${v3(C.gas.color)}*(${v3(K.color)}*l.y*(pk*exp(-l.x) + 0.04*exp(-0.35*l.x)) + ${v3(R.color)}*(pr + 0.02));
+      acc += T*(1.0 - e)*(li + pal(tt)*gasGlow*tt*tt); T *= e; }
+    t += ds; }
+  o = vec4(acc + T*sc.rgb, sc.a > 5e3 ? T : 0.0); }`, ['p']);
+  let key = '';
+  const me = cineSwitch(C, () => LOOK, [['expo', 'Exposure', -3, 3, 0], ['vap', 'Vapour ×', 0, 4, 1], ['glow', 'Glow of the melt ×', 0, 4, 1], ['relief', 'Invented rock relief ×', 0, 2, 1], ['wisp', 'Invented wisps', 0, 1, 1]],
+    first => { if (first && me.on && !me.seen){ me.seen = true; cam.target = C.camera.target.slice(); cam.dist = C.camera.dist; cam.pitch = C.camera.elev*Math.PI/180; cam.yaw = C.camera.az*Math.PI/180; } req(!first); });
+  me.draw = (w, h, b, tanf, VP, f) => { const U = me.ui;
+    const vapU = u => { kit.bind(u, 'vol', 8, gl.TEXTURE_3D, volTex); kit.bind(u, 'nz', 9, gl.TEXTURE_3D, kit.noise); gl.uniform1f(u('dV'), META.dmax.vapour*overTime(C.gas.densities.vapour, f.hours ?? 0)*0.6*U.vap); gl.uniform1f(u('dS'), META.dmax.spray*overTime(C.gas.densities.spray, f.hours ?? 0)*0.6*U.vap);
+      gl.uniform1f(u('vtlo'), f.tlo); gl.uniform1f(u('vthi'), f.thi); gl.uniform1f(u('wisp'), U.wisp); gl.uniform1f(u('time'), f.frame*W.drift); }, elements = () => gl.drawElements(gl.TRIANGLES, geo.nf*3, geo.big ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, 0);
+    const id = [cur, U.vap, U.wisp, $('sm').checked].join();
+    if (id !== key){ key = id; gl.bindFramebuffer(gl.FRAMEBUFFER, smF); gl.viewport(0, 0, SM, SM); gl.enable(gl.DEPTH_TEST); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(PD.p); gl.bindVertexArray(meshVAO); if ($('sm').checked) elements();
+      gl.useProgram(PLV.p); vapU(PLV.u); kit.bind(PLV.u, 'sm', 10, gl.TEXTURE_2D, smT); kit.fill(LV, PLV.u); }
+    const s = kit.target('scene', w, h, true); gl.bindFramebuffer(gl.FRAMEBUFFER, s.fb); gl.viewport(0, 0, w, h); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 1e4]); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
+    if ($('sm').checked){ gl.useProgram(PR.p); const u = PR.u; gl.uniformMatrix4fv(u('vp'), false, VP); gl.uniform3fv(u('eye'), b.eye); gl.uniform1f(u('relief'), U.relief); gl.uniform1f(u('glow'), U.glow);
+      kit.bind(u, 'nz', 9, gl.TEXTURE_3D, kit.noise); kit.bind(u, 'sm', 10, gl.TEXTURE_2D, smT); gl.bindVertexArray(meshVAO); elements(); }
+    if ($('sd').checked && geo.np) points(VP, h, tanf);
+    const o = kit.target('hdr', w, h); gl.bindFramebuffer(gl.FRAMEBUFFER, o.fb); gl.useProgram(PVC.p); const u = PVC.u; vapU(u); kit.bind(u, 'scene', 0, gl.TEXTURE_2D, s.tex); kit.bind(u, 'L', 1, gl.TEXTURE_3D, LV.tex);
+    for (const n of ['eye', 'fw', 'rt', 'up']) gl.uniform3fv(u(n), b[n]); gl.uniform1f(u('aspect'), w/h); gl.uniform1f(u('tanf'), tanf); gl.uniform1f(u('qual'), val('qual')*(scale < 1 ? 0.6 : 1)); gl.uniform1f(u('gasGlow'), overTime(C.gas.glow, f.hours ?? 0)); gl.uniform1f(u('showV'), $('sv').checked ? 1 : 0); kit.quad();
+    kit.finish(o, w, h, b, tanf, {...C.finish, expo: C.finish.exposure + U.expo}); };
+  me.set(false); window.__cine = on => me.set(on); return me; }
 // moving frames at moveScale of full resolution, adapted to the GPU (as in runVolume)
 let scale = 1, idle, pending = false, moveScale = 0.5, lastMove = 0, moveMs = 0;
 function req(moving){ if (moving){ scale = moveScale; clearTimeout(idle); idle = setTimeout(() => { scale = 1; req(); }, 200); }
@@ -2117,12 +2419,22 @@ function req(moving){ if (moving){ scale = moveScale; clearTimeout(idle); idle =
 function adaptMove(){ const now = performance.now(), dt = now - lastMove; lastMove = now;
   if (dt > 250) return; moveMs = moveMs ? 0.85*moveMs + 0.15*dt : dt;
   if (moveMs > 50) moveScale = Math.max(0.25, moveScale*0.94); else if (moveMs < 22) moveScale = Math.min(0.75, moveScale*1.03); }
+function points(VP, h, tanf){
+  gl.useProgram(PP.p); const u = PP.u; gl.uniformMatrix4fv(u('vp'), false, VP);
+  gl.uniform1f(u('pxScale'), h / (2*tanf)); gl.uniform1f(u('minPx'), val('pr') * devicePixelRatio * scale);
+  gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE); gl.depthMask(false);
+  gl.bindVertexArray(ptVAO); gl.drawArrays(gl.POINTS, 0, geo.np);
+  gl.disable(gl.BLEND); gl.depthMask(true);
+}
+let cine = null;
+{ const C = cinematicLook(V, META); if (C) try { cine = impactCine(C); } catch (e){ console.error('No cinematic mode: ' + e.message); } }
 function draw(){
   if (!geo) return;
   if (scale < 1) adaptMove();
   const w = Math.max(1, Math.round(cv.clientWidth*devicePixelRatio*scale)), h = Math.max(1, Math.round(cv.clientHeight*devicePixelRatio*scale));
   if (cv.width !== w || cv.height !== h){ cv.width = w; cv.height = h; }
   const b = basis(), tanf = Math.tan(val('fov')*Math.PI/360), VP = viewProj(b, w/h, tanf), f = F[cur];
+  if (cine?.on){ cine.draw(w, h, b, tanf, VP, f); return; }
   ensureFB(w, h); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo.fb); gl.viewport(0, 0, w, h);
   gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 1e4]); gl.clear(gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST);
@@ -2132,11 +2444,7 @@ function draw(){
     gl.bindVertexArray(meshVAO); gl.drawElements(gl.TRIANGLES, geo.nf*3, geo.big ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, 0);
   }
   if ($('sd').checked && geo.np){
-    gl.useProgram(PP.p); const u = PP.u; gl.uniformMatrix4fv(u('vp'), false, VP);
-    gl.uniform1f(u('pxScale'), h / (2*tanf)); gl.uniform1f(u('minPx'), val('pr') * devicePixelRatio * scale);
-    gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE); gl.depthMask(false);
-    gl.bindVertexArray(ptVAO); gl.drawArrays(gl.POINTS, 0, geo.np);
-    gl.disable(gl.BLEND); gl.depthMask(true);
+    points(VP, h, tanf);
   }
   gl.disable(gl.DEPTH_TEST);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h);

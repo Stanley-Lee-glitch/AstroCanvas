@@ -51,14 +51,13 @@ import numpy as np
 from scipy import ndimage
 
 from .close_views import add_close_views, close_views, gas
+from .page import page_html
 from ..backend.calculate.camera_path import TRACK_KEYS, read_camera_track
 from ..backend.export.bands import read_emission_bands
 from ..backend.export.h5 import load
 from ..backend.export.lines import colour_range, read_frame
 from ..backend.export.manifest import read_sequence_manifest
 from ..backend.export.vdb import read_vdb_metadata, read_volume_arrays
-
-VIEWER_HTML = pathlib.Path(__file__).resolve().with_name("viewer.html")
 
 b64 = lambda a: base64.b64encode(np.ascontiguousarray(a).tobytes()).decode()
 
@@ -452,7 +451,7 @@ def write_folder(out, data, view, inline=False):
             (out / "data").mkdir(exist_ok=True)
             for k, v in fa.items():
                 (out / s["files"][k]).write_text(json.dumps(v))
-    html = VIEWER_HTML.read_text()
+    html = page_html()
     if inline:
         blob = json.dumps(dict(data=data, view=view)).replace("</", "<\\/")
         html = html.replace("<script>\n'use strict';", f"<script>window.ASTROVIS_INLINE = {blob};</script>\n<script>\n'use strict';", 1)
@@ -465,7 +464,7 @@ def write_folder(out, data, view, inline=False):
             (out / "blender.json").write_text(dump_view(view))
         elif (out / "blender.json").exists():        # the look of an earlier build
             (out / "blender.json").unlink()
-    (out / "index.html").write_text(html)
+    (out / "index.html").write_text(html, encoding="utf-8")
     return out / "index.html"
 
 
@@ -509,5 +508,5 @@ def update_folder(out):
     out = pathlib.Path(out)
     if (out / "data.json").is_file():
         add_close_views(out)
-    (out / "index.html").write_text(VIEWER_HTML.read_text())
+    (out / "index.html").write_text(page_html(), encoding="utf-8")
     return out / "index.html"
