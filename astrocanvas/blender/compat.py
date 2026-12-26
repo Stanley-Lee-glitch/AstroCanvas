@@ -197,6 +197,8 @@ def compositor_glare(nt: bpy.types.NodeTree, image_socket, strength: float, thre
             n.inputs["Fade"].default_value, n.inputs["Color Modulation"].default_value = 0.88, 0.0
     else:
         n.glare_type, n.quality, n.threshold, n.size = kind.upper(), "HIGH", threshold, 8
+        if kind == "Bloom":
+            strength *= 0.127             # this version's bloom is 7.9 times as bright as in newer ones
         n.mix = strength - 1.0            # -1: only the image, 0: image and glow added
     return n.outputs[0]
 
