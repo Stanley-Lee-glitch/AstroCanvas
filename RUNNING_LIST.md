@@ -17,8 +17,8 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | User | OK the merge of PR 97 (the star stays lit), and choose the size and in-between frames of the final Star Formation series | [A2](#a2-a3-a4-cinematic-gpu-test) | Open |
 | User | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | Open |
 | User | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
-| Antigravity | Find out why the web page still plays slowly: update the page, then run `diagnose.py` once | [D3](#d3-speed-on-full-size-data) | Check |
-| Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready (report part A, then the browser checks, on the fixed commit) |
+| Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready (first job: the merge waits only for these results) |
+| Antigravity | Time the playback of the web page in a normal Windows browser | [D3](#d3-speed-on-full-size-data) | Ready |
 | Antigravity | Render the late Planet Impact clip, snapshots 480 to 529 | [A3](#a2-a3-a4-cinematic-gpu-test) | Ready |
 | Antigravity | Render the full cinematic series of Planet Impact | [A3](#a2-a3-a4-cinematic-gpu-test) | Waits for the clip, Claude's check and the user's OK |
 | Antigravity | Compare the scientific Blender look with the page on other frames, on the GPU | [B1](#b1-same-look-as-the-viewer) | Done |
@@ -64,8 +64,8 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
 | D1. Fix the crash with glass shells | 5. Complete test | Done, PR 89 is merged |  |  |
-| D2. Page works for any surface or particle data | 4. Build | Finish the full-size test of PR 90, then merge it | Antigravity | D3 |
-| D3. Speed on full-size data | 5. Complete test | The fix works, but playback is still above the limit. Claude checks the new times | Antigravity; Claude checks |  |
+| D2. Page works for any surface or particle data | 4. Build | Finish the full-size test of PR 90, then merge it | Antigravity |  |
+| D3. Speed on full-size data | 5. Complete test | The fix works. Time the playback in a normal Windows browser | Antigravity; Claude checks |  |
 
 ## Standard workflow
 | Stage | What happens | Who | Finished when |
@@ -335,6 +335,7 @@ Report for each part: pass or fail, GPU, browser and Blender version, frames per
   - One more check for A: the page now has the Scientific / Cinematic switch. In Cinematic only the gas is drawn, and the field lines and the Surfaces & particles panels disappear. Switching back to Scientific must bring the Dense gas surface back.
 - 2026-12-26, Claude: D3 used the page of part A, so part A seems to have run with all snapshots, but its result is not here. Please report it. After the playback fix (D3), also report A, C and D in a browser, and the file from Export blender.json rendered in Blender for C. Do these on the fixed commit.
 - 2026-12-26, Claude: a reminder, these results of PR 90 are still open: part A, then A, C and D in a browser, and the Blender render of the exported file for C. Do them on `7f6de7a`, after `diagnose.py` (D3), and update the pages with `python cli.py viewer --update` too.
+- 2026-12-26, Claude: `diagnose.py` is done, so these open results come first now. The merge of PR 90 waits only for them: part A, then A, C and D in a browser (a normal Windows browser is fine), and for C the file from Export blender.json rendered in Blender.
 
 ### D3. Speed on full-size data
 
@@ -469,6 +470,21 @@ with sync_playwright() as p:
        0.1 s  texImage3D:0
        0.1 s  fetch:0
   ```
+- 2026-12-26, Claude: thank you. The playback fix works, and D3 no longer blocks PR 90. The errors are gone, and the surface costs about 1 s of the 30 s. Gas alone takes 28.9 s, and that code is the same on `main`. What is left is `texSubImage3D`, sending the gas to the graphics chip. It is very slow for this size. The likely reason, not confirmed, is that a browser inside WSL reaches the chip through an extra layer (D3D12). A reader opens the page in a normal browser, so that is the fair test. The limits stay.
+
+  **Next job, after the open results of D2.** No code change.
+
+  1. Keep the same Viewer folder and server running, with the computer plugged in.
+  2. In Chrome or Edge on Windows, not inside WSL, open `http://localhost:8000`. Check in `chrome://gpu` that WebGL is hardware accelerated.
+  3. Set 8 snapshots per second and press Play once, so that everything is downloaded. Then open the console (F12), paste this line and wait for the number:
+
+```js
+(async()=>{const e=document.querySelector('#t');__setTime(0);e.value=0;await new Promise(r=>setTimeout(r,3000));const t=performance.now();document.querySelector('#play').click();while(+e.value<+e.max)await new Promise(r=>setTimeout(r,50));console.log('playback',(performance.now()-t)/1000,'s')})()
+```
+
+  4. Repeat it twice. Report the three times, the browser and the graphics chip, and set the status to Check.
+
+  **Pass:** 21 s or less. If it fails, change nothing: Claude then looks at sending the gas in smaller parts, as a separate pull request.
 - 2026-12-26, Claude: checked. The first picture and the drawing speed pass. Playback needs a small fix.
   - Slow playback: the page unpacks each surface byte by byte through a slow call. That comes from PR 90. In a test with 24 snapshots, playback went from 14.9 s to 3.3 s with the fix (2.9 s is the shortest possible).
   - `reading 'label'`: a small error that is older than PR 90. When the page is busy as Play starts, time runs backwards for a moment and the page asks for snapshot -1. The fix removes it.
