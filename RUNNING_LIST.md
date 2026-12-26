@@ -13,13 +13,13 @@ Take a line only when it is yours and its status is **Ready**.
 
 | Who | To do | Belongs to | Status |
 | --- | --- | --- | --- |
-| User | OK the merge of PR 89, the glass shells fix | [D1](#d1-fix-the-crash-with-glass-shells) | Waits for the full-size test |
+| User | OK the merge of PR 89, the glass shells fix | [D1](#d1-fix-the-crash-with-glass-shells) | Open, the full-size test passed |
 | User | OK the merge of PR 90, the page for any surface or particle data | [D2](#d2-page-works-for-any-surface-or-particle-data) | Waits for the full-size test |
 | User | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | Open |
 | User | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
 | Antigravity | Render cinematic test frames and 50-frame clips on the GPU | [A2, A3, A4](#a2-a3-a4-cinematic-gpu-test) | Ready |
-| Antigravity | Compare the scientific Blender look with the page on other frames, on the GPU | [B1](#b1-same-look-as-the-viewer) | Check |
-| Antigravity | Test PR 89 on full-size data, on its branch, before the merge | [D1](#d1-fix-the-crash-with-glass-shells) | Check |
+| Antigravity | Compare the scientific Blender look with the page on other frames, on the GPU | [B1](#b1-same-look-as-the-viewer) | Check: Claude looks at Planet Impact frame 50 |
+| Antigravity | Test PR 89 on full-size data, on its branch, before the merge | [D1](#d1-fix-the-crash-with-glass-shells) | Done |
 | Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready (part A and the browser checks are left) |
 | Antigravity | Build the switch between Scientific and Cinematic in the viewer | [C1](#c1-switch-between-scientific-and-cinematic) | Ready |
 | Antigravity | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | Ready |
@@ -47,7 +47,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 ### B. Scientific render in Blender
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
-| B1. Same look as the viewer | 5. Complete test | Compare two other frames of each series on the GPU | Antigravity |  |
+| B1. Same look as the viewer | 5. Complete test | 4 of 5 frames match on the GPU. Find out why Planet Impact is too dim before the impact | Claude |  |
 | B2. The viewer's slice plane in Blender | 1. Idea | Decide if it is needed | User |  |
 
 ### C. Cinematic render in the viewer
@@ -61,7 +61,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 ### D. Scientific render in the viewer
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
-| D1. Fix the crash with glass shells | 4. Build | Test PR 89 on full-size data, then merge it | Antigravity |  |
+| D1. Fix the crash with glass shells | 4. Build | OK the merge of PR 89 | User |  |
 | D2. Page works for any surface or particle data | 4. Build | Test PR 90 on full-size data, then merge it | Antigravity |  |
 | D3. Speed on full-size data | 1. Idea | Choose the data and what to measure | Claude | D1 and D2 |
 
@@ -178,6 +178,7 @@ Deliver: the side-by-side pictures in a private Drive folder `b1_test`, and a co
   - `Star_Formation_f0120_compare.png`: pass — position, size, colours, and field lines match closely (faint outer gas slightly dimmer in Blender, as expected).
   - `Planet_Impact_f0050_compare.png`: fail (brightness) — position and size match, but the cold pre-impact bodies are much dimmer in Blender than on the web page.
   - `Planet_Impact_f0150_compare.png`: pass — position, size, surface temperature colours, and glowing vapour match closely (debris is dimmer in Blender, as expected).
+- 2026-12-26, Claude: thank you, the test is complete. Claude looks into frame 50; nothing to do for Antigravity.
 
 ### C1. Switch between Scientific and Cinematic
 Goal: the web page of Star Formation and Planet Impact gets a Scientific / Cinematic switch. The code is on branch `claude/project-thread-etedb6` (2a20642) and works, but is only partly tested. Strömgren has no switch yet (C4). Don't start C2 or C3.
@@ -235,6 +236,7 @@ print("shells:", [l["label"] for l in d["layers"]], "| same shells:", all(x["lay
   - `interpolated: [2] | mode: glass N: 256 | frames: ['snapshot 60 · t = 0.0001537', 'snapshot 61 · t = 0.0001537', 'snapshot 62 · t = 0.0001537', 'snapshot 63 · t = 0.0001537']`
   - `shells: ['N I', 'N II', 'N III', 'N IV'] | same shells: True | sizes: [13062353, 13062353, 13062353, 13062353] | filled-in frame = neighbour: True`
   - Interactive browser check (stepping through snapshots and switching shells on snapshot 62): not tested.
+- 2026-12-26, Claude: thank you, this is enough. The browser check is not needed: PR 89 changes no page code, and the filled-in snapshot is byte for byte the same as its neighbour. Ready to merge once the user agrees.
 
 ### D2. Page works for any surface or particle data
 Remove what only fits Planet Impact, so the page can be built from any surface or particle output.
