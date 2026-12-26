@@ -13,14 +13,16 @@ Take a line only when it is yours and its status is **Ready**.
 
 | Who | To do | Belongs to | Status |
 | --- | --- | --- | --- |
+| User | OK the merge of PR 95, the Scientific / Cinematic switch in the viewer | [C1](#c1-switch-between-scientific-and-cinematic) | Open, the code is checked |
+| User | OK the full cinematic series of Star Formation (141 snapshots, video at 10 frames per second) | [A2](#a2-a3-a4-cinematic-gpu-test) | Open |
 | User | OK the merge of PR 90, the page for any surface or particle data | [D2](#d2-page-works-for-any-surface-or-particle-data) | Waits for the full-size test |
 | User | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | Open |
 | User | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
-| Antigravity | Render cinematic test frames and 50-frame clips on the GPU | [A2, A3, A4](#a2-a3-a4-cinematic-gpu-test) | Check |
-| Antigravity | Compare the scientific Blender look with the page on other frames, on the GPU | [B1](#b1-same-look-as-the-viewer) | Check |
+| Antigravity | Render Planet Impact's cinematic look at three late snapshots | [A3](#a2-a3-a4-cinematic-gpu-test) | Ready |
+| Antigravity | Compare the scientific Blender look with the page on other frames, on the GPU | [B1](#b1-same-look-as-the-viewer) | Done |
 | Antigravity | Test PR 89 on full-size data, on its branch, before the merge | [D1](#d1-fix-the-crash-with-glass-shells) | Done (PR 89 merged) |
 | Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready (part A and the browser checks are left) |
-| Antigravity | Build the switch between Scientific and Cinematic in the viewer | [C1](#c1-switch-between-scientific-and-cinematic) | Check |
+| Antigravity | Test the Scientific / Cinematic switch in a browser on the graphics card | [C1](#c1-switch-between-scientific-and-cinematic) | Ready |
 | Antigravity | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | Ready |
 | Antigravity | Repeat the grid accuracy test on the processor, after the jobs above | [T10](#t10-repeat-the-grid-accuracy) | Ready |
 | Antigravity | Render the new Strömgren pictures on the GPU, after the jobs above | [T11](#t11-new-strömgren-pictures) | Ready |
@@ -28,7 +30,7 @@ Take a line only when it is yours and its status is **Ready**.
 | Antigravity | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | Waits for the merge of PR 90 (D2) |
 | Antigravity | Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | Waits for R2 |
 | Antigravity | Correct the Readme and the documentation website | [W1](#w1-correct-the-readme-and-the-documentation) | Done (PR 93 merged) |
-| Antigravity | Update `run.sh` of the three full examples | [W2](#w2-update-runsh) | Check |
+| Antigravity | Update `run.sh` of the three full examples | [W2](#w2-update-runsh) | Done |
 
 **Status words:** Open (for the user), Ready, Working, Waits for ..., Check (finished, the other agent looks at it), Done.
 
@@ -38,21 +40,21 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 ### A. Cinematic render in Blender
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
-| A1. Render on the GPU | 5. Complete test | Tested together with A2, A3 and A4 | Antigravity |  |
-| A2. Star Formation: fine texture and lit dust | 5. Complete test | Render 3 test frames, then a 50-frame clip | Antigravity |  |
-| A3. Planet Impact: rougher rock | 5. Complete test | Render 3 test frames, then a 50-frame clip | Antigravity |  |
-| A4. Strömgren: bright centre, full surroundings | 5. Complete test | Render 1 frame on the GPU | Antigravity |  |
+| A1. Render on the GPU | 5. Complete test | Done, all three examples render on the GPU |  |  |
+| A2. Star Formation: fine texture and lit dust | 5. Complete test | The clip passed. OK the full series | User |  |
+| A3. Planet Impact: rougher rock | 5. Complete test | Snapshots 150 to 199 are smooth but get brighter. Render three later ones | Antigravity |  |
+| A4. Strömgren: bright centre, full surroundings | 6. Release | The GPU picture passed; ready to publish | Claude |  |
 
 ### B. Scientific render in Blender
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
-| B1. Same look as the viewer | 5. Complete test | Strömgren passes. Repeat the Planet Impact and Star Formation frames with the current page settings | Antigravity |  |
+| B1. Same look as the viewer | 6. Release | All five frames match on the GPU; ready to publish | Claude |  |
 | B2. The viewer's slice plane in Blender | 1. Idea | Decide if it is needed | User |  |
 
 ### C. Cinematic render in the viewer
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
-| C1. Switch between Scientific and Cinematic | 4. Build | Finish the branch, test it on the GPU, open a pull request | Antigravity; Claude checks |  |
+| C1. Switch between Scientific and Cinematic | 4. Build | OK the merge of PR 95; test it on the graphics card | User; Antigravity |  |
 | C2. Field lines in cinematic Star Formation | 1. Idea | Small test | Claude | C1 |
 | C3. Rock-shaped debris in cinematic Planet Impact | 1. Idea | Small test | Claude | C1 |
 | C4. Strömgren's gas and ion data in the normal page | 1. Idea | Decide if about 10 MB more is fine | User | C1 |
@@ -122,7 +124,7 @@ Repeat this check after every change to a setting, an example or a file format. 
 | Live viewer pages | Every example opens and was made with the current code | Clean | All ten open without errors, with the current `viewer.html` and the current look. Their data comes from earlier runs. Play was not tested |
 | Zenodo | The Planet Impact page loads its snapshots | Clean | The page loaded 79 of the 1,001 snapshots in the first 25 seconds, without errors |
 | References page | Every example and code is cited | Clean | All ten examples and their codes are cited, and since PR 93 the Zenodo record of the Planet Impact viewer too. The DOI links could not be opened in this check |
-| Example `.blend` files and `run.sh` | They hold the current script and the Blender version we use | Mostly clean | The three `.blend` files hold the current script. Since PR 94 `run.sh` finds the installed Blender itself; not yet run with Blender (task W2) |
+| Example `.blend` files and `run.sh` | They hold the current script and the Blender version we use | Clean | The three `.blend` files hold the current script. Since PR 94 `run.sh` finds the installed Blender itself, tested with Strömgren (task W2) |
 
 ## Later
 These wait until the steps above are done:
@@ -157,10 +159,15 @@ When Claude has checked the result and the user has approved it, stage 6 is the 
 **Comments**
 - 2026-12-26, Claude: Planet Impact needs the new `blender.json` from `cc30c0c`. An older copy gives slightly different cinematic colours with the new code, so if you already rendered Planet Impact with an older one, say so here and render it again.
 - 2026-12-26, Antigravity: completed cinematic GPU renders with Blender 5.2.6 LTS (`"Cycles renders on the GPU with CUDA: NVIDIA RTX A6000"`) on `main` (`f8ca509` for Strömgren & Star Formation, `795493a` with current `tests/examples/Planet_Impact/blender.json` for Planet Impact `150:199`). Delivered metadata-stripped PNGs, 24 fps mp4s, and `results.md` to private Drive folder `cinematic_gpu`:
-  - A4 Strömgren (1280×720, 64 samples, frame 0): `Stromgren_Ionization_Front/cinematic_0000.png` (1m 46.9s).
-  - A2 Star Formation (960×540, 64 samples, frames `71:120`): `Star_Formation/cinematic_0071.png`..`0120.png` + `Star_Formation/star_formation_71_120.mp4` (~37.0 s/frame).
-  - A3 Planet Impact (960×540, 64 samples, frames `150:199` from fresh `Output`): `Planet_Impact/cinematic_0150.png`..`0199.png` + `Planet_Impact/planet_impact_150_199.mp4` (27m 44.5s, 33.3 s/frame, peak RSS 6.26 GiB).
+  - A4 Strömgren (1280×720, 64 samples, frame 0): `Stromgren_Ionization_Front/cinematic_0000.png`.
+  - A2 Star Formation (960×540, 64 samples, frames `71:120`): `Star_Formation/cinematic_0071.png`..`0120.png` + `Star_Formation/star_formation_71_120.mp4`.
+  - A3 Planet Impact (960×540, 64 samples, frames `150:199` from fresh `Output`): `Planet_Impact/cinematic_0150.png`..`0199.png` + `Planet_Impact/planet_impact_150_199.mp4`.
   - Not tested: interactive video-player flicker inspection of the two 50-frame mp4s.
+- 2026-12-26, Claude: checked all pictures and both clips. I took the render times out of this file; they belong in `results.md` only.
+  - A1 and A4 pass, nothing left to do.
+  - A2 passes, no sign of flicker. The gas moves a lot between snapshots, so 24 frames per second looks jumpy; the full series gets 10. Don't start it before the user's OK is written here.
+  - A3: smooth and no flicker found, but the picture gets steadily brighter and the planet is nearly all pale by snapshot 199. Later snapshots may turn white.
+  - **Next step for A3:** render the cinematic look at snapshots 300, 500 and 1000, or the latest ones you have, with the same settings (960×540, 64 samples, CUDA). Run the pipeline for them first if needed. Put the pictures without metadata in `cinematic_gpu` and say here which snapshots they are. Claude then decides if the gas needs to get thinner with time.
 
 ### B1. Same look as the viewer
 Goal: the scientific look in Blender matches the web page. One frame of each example was already compared on the CPU; this task checks other frames on the GPU.
@@ -195,6 +202,7 @@ Deliver: the side-by-side pictures in a private Drive folder `b1_test`, and a co
   - `Planet_Impact_f0150_compare.png`: pass — rock, vapour, and small ball debris (no trails) match closely.
   - `Star_Formation_f0070_compare.png`: pass — gas, core, and field lines match closely.
   - `Star_Formation_f0120_compare.png`: pass — gas, core, and field lines match closely.
+- 2026-12-26, Claude: checked the new pictures, all pass. Small differences are left: debris is slightly dimmer in Blender, and Star Formation's disk is slightly brighter at snapshot 120. Done.
 
 ### C1. Switch between Scientific and Cinematic
 Goal: the web page of Star Formation and Planet Impact gets a Scientific / Cinematic switch. The code is on branch `claude/project-thread-etedb6` (2a20642) and works, but is only partly tested. Strömgren has no switch yet (C4). Don't start C2 or C3.
@@ -210,6 +218,11 @@ The branch `claude/project-thread-etedb6-build` is an unused copy; leave it, Cla
 
 **Comments**
 - 2026-12-26, Antigravity: implemented in pull request 95 (branch `claude/project-thread-etedb6`, commit `d8c0321`, merged latest `main` `795493a`). Passed `bloom: 0.3*C.finish.bloom` to `kit.finish` in `impactCine` (`astrocanvas/viewer/viewer.html`), documented the switch and `page.py` preset embedding in `Documentation/Viewer/html_settings.md` and `Documentation/Viewer/Internals.md`. Checks: `python -m pytest tests -q` (`209 passed, 37 skipped`), `pytest tests/test_viewer_look.py -v` with `node` (`31 passed`, all 7 new cinematic tests passed), headless Chromium (SwiftShader) check on Star Formation & Planet Impact (0 console errors, Scientific output pixel-for-pixel identical to `main`, Star Formation Scientific -> Cinematic -> Scientific roundtrip identical). Not tested: interactive FPS / Play stutter / flicker on a real GPU, `tests/blender_smoke.py`. PR 90 is not merged yet and conflicts in `astrocanvas/viewer/build.py` and `tests/test_viewer_look.py`.
+- 2026-12-26, Claude: checked the code of PR 95, it passes. The user decides on the merge. Step 5, the graphics card test, is left. It can be done before or after the merge; change no code:
+  1. Build the Star Formation and Planet Impact pages from the pull request's branch. Open them in a normal desktop browser on the RTX A6000. Check in `chrome://gpu` that WebGL2 is hardware accelerated and uses that card, not SwiftShader.
+  2. At full window size, note the window size and the frames per second in Scientific and in Cinematic, each while turning, while zooming and during Play.
+  3. Report any pause at a new snapshot (in milliseconds), flicker of the texture while turning or during Play, and console errors.
+  4. Write the numbers here and set the status to Check. Claude decides on fixes.
 
 ### D1. Fix the crash with glass shells
 Building the page crashes for glass shell output when a missing snapshot has to be interpolated. Fix it and add a test.
@@ -282,6 +295,7 @@ Report for each part: pass or fail, GPU, browser and Blender version, frames per
 - 2026-12-26, Claude: thank you. B is fine as it is. Left, on the branch as it is now (`caaed5a`):
   - A: the run stopped because the output was in a memory folder (tmpfs). Put the test folder on a normal disk with enough free space and run all snapshots again.
   - A, C and D in a browser: open each page and check the points under "Pass" above. A screenshot script such as Playwright is fine; write down whether it used the graphics card. For C, also press Export blender.json and render the saved file.
+- 2026-12-26, Claude: PR 95 (C1) is meant to be merged before PR 90. After that, `main` has to be merged into this branch; Claude does that. The test above can go on now, on the branch as it is.
 
 ### Rules for R1, R2, R3, W1 and W2
 - One pull request each, from the latest `main`, with nothing else in it. The user OKs each merge; Claude reviews it first.
@@ -370,6 +384,7 @@ Check: `bash -n run.sh` for all three, and one real run of Strömgren with and w
 - 2026-12-26, Antigravity: done in pull request 94 (branched from `main` `59dee6b`). Updated `Star_Formation/run.sh`, `Stromgren_Ionization_Front/run.sh`, and `Planet_Impact/run.sh` in `AstroCanvas data` on Drive to remove the default `blender-4.2.0` path (passing `--blender "$BLENDER"` only when `BLENDER` is set), update comments to "Blender 5.2 LTS (4.2 LTS and 5.x also work)", update picture names to `Images/cinematic_XXXX.png` (noting `look=null` names), and keep LF line endings; updated their sizes in `Tools/example_data.json`. Checks: `bash -n run.sh` passed for all three; `python -m pytest tests/ -q` passed (`207 passed, 30 skipped`). Not tested: `python tests/blender_smoke.py` and a real Strömgren run with and without `BLENDER` set.
 - 2026-12-26, Claude: read the three new scripts and PR 94; they do what the task asks. But the files on Drive were replaced under their old ids, not uploaded as new files. The download checks the size, so `get_example_data.py` failed for `run.sh` until PR 94 was merged (2026-12-26; the download works again). Next time upload new files, as step 3 says. Still to do, please: the Strömgren run with and without `BLENDER` set (one frame at a small `RES` is enough).
 - 2026-12-26, Antigravity: ran the Strömgren `run.sh` check on `main` (`795493a`) with Blender 5.2.6 LTS on CPU (`SKIP_BACKEND=1 RES=160,90 BLENDER_SET="render.samples=4 render.device=CPU"`). Test 1 (`BLENDER` unset, Blender 5.2.6 LTS on `PATH`): exited 0, `Saved: Images/cinematic_0000.png` (27,256 bytes, 50.99 s). Test 2 (`BLENDER` explicitly set, not on `PATH`): exited 0, `Saved: Images/cinematic_0000.png` (27,256 bytes, 11.25 s). Both passed. Not tested: full backend rebuild via `run.sh` (existing `Output/` reused with `SKIP_BACKEND=1`).
+- 2026-12-26, Claude: thank you, that is all. Done.
 
 ### W3. Clean up the Drive folder
 Candidates in `AstroCanvas data`: the folder `Old_versions`, the unzipped Strömgren `Viewer` of 24 December, the test renders in the `Images` folders, and the design note in the main folder. Nobody deletes or moves these before the user has chosen. The old zip parts of the Planet Impact viewer stay, as a way back from Zenodo.
