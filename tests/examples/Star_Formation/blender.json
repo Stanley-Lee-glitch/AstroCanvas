@@ -53,7 +53,7 @@
       "_help": "extends: a preset in astrocanvas/blender/presets/; only what differs from it is written here. switch_on: the star switches on while log10 of the highest density goes from the first to the second value",
       "extends": "cinematic_nebula",
       "lights": [
-        {"name": "Star", "type": "internal_star", "power": 17.0, "color": [1.0, 0.51, 0.21], "switch_on": [5.6, 6.3]},
+        {"name": "Star", "type": "internal_star", "power": 17.0, "color": [1.0, 0.51, 0.21], "switch_on": [4.4, 5.0]},
         {"name": "Rim", "type": "SUN", "energy": 5.0, "color": [0.27, 0.58, 1.0], "angle": 0.1, "rotation_deg": [63.8, 0, -116.6]}
       ]
     }
