@@ -27,7 +27,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | Antigravity | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | Ready |
 | Antigravity | Repeat the grid accuracy test on the processor, after the jobs above | [T10](#t10-repeat-the-grid-accuracy) | Ready |
 | Antigravity | Render the new Strömgren pictures on the GPU, after the jobs above | [T11](#t11-new-strömgren-pictures) | Done |
-| Antigravity | Take a new picture of the live Strömgren web page (short, low priority) | [T12](#t12-new-picture-of-the-strömgren-page) | Ready |
+| Antigravity | Take a new picture of the live Strömgren web page (short, low priority) | [T12](#t12-new-picture-of-the-strömgren-page) | Check |
 | Antigravity | Write the Planet Impact density once | [R3](#r3-write-the-planet-impact-density-once) | Ready (PR 92 merged; only move the two old Drive files) |
 | Antigravity | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | Waits for the merge of PR 90 (D2) |
 | Antigravity | Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | Waits for R2 |
@@ -626,4 +626,4 @@ Goal: the picture of the web page in the comparison is from before the edge fix 
 Deliver: `stromgren_page.png` without metadata, in the private Drive folder `tool_comparison/view`. In the comment here, give only the file name and whether it worked.
 
 **Comments**
-- (none yet)
+- 2026-12-26, Antigravity: captured `stromgren_page.png` (`980 × 720`, drawing area only, default opening view, PNG metadata stripped, 0 console/page errors) on `main` (`fe510d9`) via Chromium `161.0.8219.4` (headless WebGL) and uploaded it to private Drive folder `tool_comparison/view`. Worked.
