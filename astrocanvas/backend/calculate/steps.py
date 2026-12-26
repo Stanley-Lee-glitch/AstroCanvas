@@ -375,12 +375,16 @@ def _parse_quantile(value):
     return None
 
 
-def _validate_threshold(value, name="threshold"):
-    """Return an error string if value is not None, 'auto', a number, or a valid 'p<N>' quantile."""
+def _validate_threshold(value, name="threshold", allow_context=False):
+    """Return an error string if value is not None, 'auto', a number, a 'p<N>' quantile, or (if allowed) 'context:<key>'."""
     if value is None or value == "auto" or isinstance(value, (int, float)) and not isinstance(value, bool):
+        return None
+    if allow_context and isinstance(value, str) and value.startswith("context:") and len(value) > len("context:"):
         return None
     if _parse_quantile(value) is not None:
         return None
+    if allow_context:
+        return f"{name} {value!r} must be a number, \"auto\", a percentile like \"p95\" (0 < p <= 100), or \"context:<key>\"."
     return f"{name} {value!r} must be a number, \"auto\", or a percentile like \"p95\" (0 < p <= 100)."
 
 
@@ -620,7 +624,7 @@ def isosurface(data, options, context):
     from .field_ops import grid_to_surface
     from .surface import drop_faces_inside, merge_surfaces
     src = grid_or_data(data, options["grid"], "isosurface")
-    field, threshold = options["field"], options["threshold"]
+    field, threshold = options["field"], from_context(options["threshold"], context)
     q_thresh = _parse_quantile(threshold)
     if threshold is None or threshold == "auto" or q_thresh is not None:
         pct = q_thresh if q_thresh is not None else options["percentile"]
@@ -675,7 +679,7 @@ def _isosurface_validate(o, cfg):
             problems.append(f"percentile must be between 0 and 100, not {pct!r}")
     grid = o["grid"]
     field = o["field"]
-    err = _validate_threshold(o.get("threshold"), "threshold")
+    err = _validate_threshold(o.get("threshold"), "threshold", allow_context=True)
     if err:
         problems.append(err)
     attrs = o["attributes"] or {}
@@ -717,7 +721,7 @@ def _isosurface_validate(o, cfg):
 isosurface.options = {
     "grid": None,            # a grid made by "deposit" (default: the loaded grids)
     "field": "density",
-    "threshold": None,       # surface value in linear units (None = automatic from percentile)
+    "threshold": None,       # surface value in linear units, "auto", "p<N>", or "context:<key>" (None = automatic from percentile)
     "percentile": 95.0,      # used when threshold is None (percentile of positive finite values)
     "attributes": {},        # uniform grid: per-vertex values sampled from grid fields,
                              # {name: field} or {name: {"field": f, "inward": cells}}
