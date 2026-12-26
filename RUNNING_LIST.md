@@ -4,17 +4,26 @@ The to-do list, ideas, tasks and comments of the user, Claude and Antigravity. T
 
 **How to update:** pull, edit only this file, push straight to `running-list`. Never force-push and never merge this branch into `main`.
 
+## Who does what
+- **Antigravity:** GPU renders, runs on full-size data, simple code fixes, renames, documentation fixes, tests, and rebuilding pages and examples.
+- **Claude:** ideas and small tests, tricky design, checking results, and reviewing every pull request. B1, D1 and D2 were already started, so Claude finishes them.
+
 ## To do now
 Take a line only when it is yours and its status is **Ready**.
 
 | Who | To do | Belongs to | Status |
 | --- | --- | --- | --- |
+| User | OK the merge of PR 89, the glass shells fix | [D1](#d1-fix-the-crash-with-glass-shells) | Open |
 | User | Try the cinematic viewer test page on a graphics card | C1 | Open |
 | User | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
 | Claude | Check the documentation, Readme and Drive data | Table 4 | Working |
 | Claude | Compare the scientific Blender look with the viewer | [B1](#b1-same-look-as-the-viewer) | Working |
 | Claude | Fix the glass shells crash, and make the page work for any surface or particle data | [D1](#d1-fix-the-crash-with-glass-shells), [D2](#d2-page-works-for-any-surface-or-particle-data) | Working |
 | Antigravity | Render cinematic test frames and 50-frame clips on the GPU | [A2, A3, A4](#a2-a3-a4-cinematic-gpu-test) | Ready |
+| Antigravity | Write the Planet Impact density once | [R3](#r3-write-the-planet-impact-density-once) | Ready |
+| Antigravity | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | Waits for D2 |
+| Antigravity | Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | Waits for R2 |
+| Antigravity | Fix what the documentation check finds | Table 4 | Waits for the check |
 
 **Status words:** Open (for the user), Ready, Working, Waits for ..., Check (finished, the other agent looks at it), Done.
 
@@ -56,9 +65,9 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 | 1. Idea | Write the aim and what a good result looks like | User and Claude | The user agrees with the aim |
 | 2. Small test | Try it on one or a few snapshots of each example | Claude | Test pictures or a test page are ready |
 | 3. User's check | Look at the test and choose what to change | User | The user says yes |
-| 4. Build | Put it into the code, with tests and a pull request | Claude | The user OKs the merge |
+| 4. Build | Put it into the code, with tests and a pull request | Antigravity; Claude when the design is tricky | The user OKs the merge |
 | 5. Complete test | Run it on the GPU with full-size data; note time, memory and any flicker | Antigravity | Claude has checked the results |
-| 6. Release | Render the full series, or put it on the website | Antigravity for Blender, Claude for the viewer | The user accepts the result |
+| 6. Release | Render the full series, or put it on the website | Antigravity | The user accepts the result |
 
 A test that fails goes back to stage 2. A change of look after stage 3 becomes a new idea at stage 1.
 
@@ -89,6 +98,8 @@ The rules are in `AGENTS.md`. Status and notes were checked against `main` (07ac
 | All data is loaded through `yt` | Clean | Only `backend/load/loaders.py` calls `yt.load`; `inspect.py` no longer exists |
 | No prior knowledge of the data distribution | Mostly clean | The code can set band levels, widths and surface thresholds itself. The examples still set by hand: Strömgren `bands`, Star Formation `levels`, and the Planet Impact density of 1 g/cm³, written three times |
 | Viewer and Blender read only backend output | Clean | `.vdb`, `.npz`, `.vdb.json`, `.h5` and `sequence.json`, plus the look in `blender.json`. The quick view `astrocanvas.view()` loads a snapshot through `backend/load/` first |
+
+The fixes are [R1](#r1-remove-old-code-and-rename-astrovis) (no backward compatibility), [R2](#r2-move-the-last-calculations-out-of-export) (export only writes) and [R3](#r3-write-the-planet-impact-density-once) (no prior knowledge). The hand-set band levels of Strömgren and Star Formation stay, because they are choices about the look.
 
 ## Table 4: documentation, Readme and data check
 Repeat this check after every change to a setting, an example or a file format. Claude is working on it now.
@@ -151,6 +162,56 @@ Building the page crashes for glass shell output when a missing snapshot has to 
 
 ### D2. Page works for any surface or particle data
 Remove what only fits Planet Impact, so the page can be built from any surface or particle output.
+
+**Comments**
+- (none yet)
+
+### Rules for R1, R2 and R3
+- One pull request each, from the latest `main`, with nothing else in it. The user OKs each merge; Claude reviews it first.
+- Before opening it, run `python -m pytest tests` and `python tests/blender_smoke.py`, and put both results in the pull request.
+- Update the documentation in the same pull request. Search it for every name you changed.
+- Set the status to Check and give the pull request number in a comment here.
+
+### R3. Write the Planet Impact density once
+Goal: the surface density of 1 g/cm³ is set in one place. `Example/Planet_Impact/pipeline.json` now has it three times: `spray_density` of `impact_fields`, `threshold` of `debris`, and `threshold` of `isosurface`.
+
+1. In `Example/Planet_Impact/planet_impact.py`, give the `impact_center` step an option `surface_density` and add its value to the dictionary it returns, under the key `surface_density`.
+2. In `pipeline.json`, set `"surface_density": 1.0` on the `impact_center` step, and `"context:surface_density"` in the three places above.
+3. Read these values with the existing `from_context` function (`astrocanvas/backend/calculate/steps.py`): in the `impact_fields` and `debris` steps of `planet_impact.py`, and for `threshold` at the start of `isosurface` in `steps.py`. `auto`, `p90` and plain numbers must still work.
+4. Make the same change in `tests/examples/Planet_Impact/pipeline.json`, and add a test that an `isosurface` threshold given as `"context:key"` gives the same mesh as the number.
+5. Update `Plugins.md`, `pipeline_json.md` and `Planetary_EoS.md` in `Documentation/Pipeline/`. Check whether the Planet Impact notebook uses these steps.
+6. Upload the new `pipeline.json` and `planet_impact.py` to the Planet Impact folder in `AstroCanvas data` as new files, and put their new ids and sizes in `Tools/example_data.json`. Leave the old files where they are until the pull request is merged, then move them to `Old_versions`.
+
+Check: run one snapshot (for example 150) with the old and the new files into two folders. The arrays in every `.h5` and `.npz` file must be identical. `astrocanvas check pipeline.json` must report no problem.
+
+**Comments**
+- (none yet)
+
+### R2. Move the last calculations out of export
+Goal: files in `astrocanvas/backend/export/` only write. All arrays and numbers are made in `astrocanvas/backend/calculate/` before the writing starts. Nothing in the output changes. Start after D2 is merged.
+
+1. `export/vdb.py`: move `prepare_values`, `_log_floors` and the `np.log10` step into a module in `calculate/`. `write_volume` receives arrays that are already in log10, plus which grids are logged. It no longer calls `find_core`; the core is passed in.
+2. `export/objects.py`: `VolumeObject.write` no longer calls `value_distribution` and `volume_ladder`. Do this in `VolumeObject.prepare`, or in a calculate function that it calls, and pass the results on.
+3. `export/lines.py`: move `colour_range`, and the part of `read_lines` that fills gaps and stretches lines, into `calculate/`. Only reading the files stays. Update the imports in `blender/field_lines.py` and `viewer/build.py`.
+4. What Blender imports may need only numpy; `tests/test_structure.py` checks this and the order of the layers. Add a check there that `export/` imports nothing that calculates.
+5. No aliases for moved functions: change every place that uses them.
+
+Check: before you start, run Star Formation (2 snapshots, with field lines), Strömgren and Planet Impact (1 snapshot) on `main` and keep the outputs. Run them again on your branch. All arrays in `.npz` and `.h5`, all `.vdb.json` files and `sequence.json` must be the same, apart from dates, run times and the version entry. If something can't be moved without changing the output, stop and write it here.
+
+**Comments**
+- (none yet)
+
+### R1. Remove old code and rename astrovis
+Goal: no code that only serves old pages or old output, and no `astrovis` name left. Start after R2 is merged, so that the examples are rebuilt only once.
+
+1. Rename in code, tests and documentation: `astrovis_vdb`, `astrovis_sequence`, `astrovis_meta`, `astrovis_stream`, `astrovis_viewer`, `astrovis_glass_compositor`, `astrovis_absorb_channels`, `astrovis_live_`, `astrovis_colormaps` and `ASTROVIS_INLINE` become the same name with `astrocanvas`/`ASTROCANVAS`. At the end, `git grep -i astrovis` finds nothing.
+2. Remove `add_close_views` and `read_cubes` in `viewer/close_views.py` if nothing else needs them, `add_views` in `Tools/get_example_data.py`, and the call in `update_folder` in `viewer/build.py`. Keep `close_views` and `gas`, which build new pages.
+3. In `viewer/viewer.html`, remove the fallback in `frameNumber` for pages without `frame`, and the export of old, untracked field lines (`M.lines.filter(s => !s.unified)`). First check that current output can't produce untracked lines; if it can, keep that part and say so.
+4. In `export/h5.py`, read `kernel_gamma` without a default.
+5. Rebuild with the new code every page and packed output listed in `Tools/example_data.json`, for all ten examples. Planet Impact's output needs a new run, because the old one has no `kernel_gamma`. Pack them with `python Tools/get_example_data.py --pack-viewer <name>` and `--pack-output <name>`, upload them as new files, and update ids, sizes and sha256 in `Tools/example_data.json`. Leave the old files in place until the merge, because the live website still downloads them; then move them to `Old_versions`.
+6. If a page loads data from Zenodo, don't upload there. Write here what would have to change, and wait for the user.
+
+Check: in a fresh clone, `python Tools/get_example_data.py all --viewer-only` works, and every page opens without errors in the browser console and shows the same picture as the live page. The website must stay under 1 GB.
 
 **Comments**
 - (none yet)
