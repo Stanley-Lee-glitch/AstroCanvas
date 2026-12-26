@@ -375,15 +375,17 @@ def _parse_quantile(value):
     return None
 
 
-def _validate_threshold(value, name="threshold"):
-    """Return an error string if value is not None, 'auto', a number, a 'p<N>' quantile, or 'context:<key>'."""
+def _validate_threshold(value, name="threshold", allow_context=False):
+    """Return an error string if value is not None, 'auto', a number, a 'p<N>' quantile, or (if allowed) 'context:<key>'."""
     if value is None or value == "auto" or isinstance(value, (int, float)) and not isinstance(value, bool):
         return None
-    if isinstance(value, str) and value.startswith("context:") and len(value) > len("context:"):
+    if allow_context and isinstance(value, str) and value.startswith("context:") and len(value) > len("context:"):
         return None
     if _parse_quantile(value) is not None:
         return None
-    return f"{name} {value!r} must be a number, \"auto\", a percentile like \"p95\" (0 < p <= 100), or \"context:<key>\"."
+    if allow_context:
+        return f"{name} {value!r} must be a number, \"auto\", a percentile like \"p95\" (0 < p <= 100), or \"context:<key>\"."
+    return f"{name} {value!r} must be a number, \"auto\", or a percentile like \"p95\" (0 < p <= 100)."
 
 
 def _auto_band_width(arr):
@@ -677,7 +679,7 @@ def _isosurface_validate(o, cfg):
             problems.append(f"percentile must be between 0 and 100, not {pct!r}")
     grid = o["grid"]
     field = o["field"]
-    err = _validate_threshold(o.get("threshold"), "threshold")
+    err = _validate_threshold(o.get("threshold"), "threshold", allow_context=True)
     if err:
         problems.append(err)
     attrs = o["attributes"] or {}

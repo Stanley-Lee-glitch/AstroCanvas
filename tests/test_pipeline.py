@@ -672,6 +672,12 @@ def test_bands_auto_levels(tmp_path, snapshots):
     assert l0["level"] > 0 and l0["width"] > 0
     assert l0["level"] == l1["level"] and l0["width"] == l1["width"]
 
+    cfg_bad = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["frac"]},
+                   calculation=[{"op": "deposit", "grid": "g", "field": "frac", "res": 12},
+                                {"op": "bands", "grid": "g", "bands": [{"field": "frac", "mode": "contour", "level": "context:foo"}]}],
+                   objects=[{"type": "volume", "grid": "g"}])
+    assert any("band level" in e for e in pipeline.check(cfg_bad))
+
 
 def test_isosurface_auto_threshold(tmp_path, snapshots):
     snapshots("amr", numbers=(0, 1))
