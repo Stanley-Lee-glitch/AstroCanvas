@@ -18,7 +18,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | User | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
 | Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready (part A and the browser checks are left) |
 | Antigravity | Measure the speed of the web page on full-size data, right after part A of D2 | [D3](#d3-speed-on-full-size-data) | Check |
-| Antigravity | Render the full cinematic series of Star Formation, video at 10 frames per second | [A2](#a2-a3-a4-cinematic-gpu-test) | Working |
+| Antigravity | Render the full cinematic series of Star Formation, video at 10 frames per second | [A2](#a2-a3-a4-cinematic-gpu-test) | Check |
 | Antigravity | Render the three late Planet Impact snapshots again with the new settings, then a clip | [A3](#a2-a3-a4-cinematic-gpu-test) | Ready |
 | Antigravity | Render the full cinematic series of Planet Impact | [A3](#a2-a3-a4-cinematic-gpu-test) | Waits for the new test pictures, Claude's check and the user's OK |
 | Antigravity | Compare the scientific Blender look with the page on other frames, on the GPU | [B1](#b1-same-look-as-the-viewer) | Done |
@@ -177,6 +177,7 @@ When Claude has checked the result and the user has approved it, stage 6 is the 
   3. Make one mp4 at 10 frames per second.
   4. Put the pictures without metadata, the mp4 and `results.md` in `cinematic_gpu`. Say here if frames are missing, black or flicker, then set the status to Check. No render times in this file.
 - 2026-12-26, Antigravity: rendered Planet Impact (A3) cinematic look at snapshots 300, 500, and 1000 (960×540, 64 samples, Blender 5.2.6 LTS on CPU, `main` `fe510d9`, current `tests/examples/Planet_Impact/blender.json`), stripped PNG metadata, and uploaded `Planet_Impact/cinematic_0300.png`, `Planet_Impact/cinematic_0500.png`, and `Planet_Impact/cinematic_1000.png` to private Drive folder `cinematic_gpu`. Star Formation (A2) full series is currently rendering on the GPU.
+- 2026-12-26, Antigravity: completed the full Star Formation (A2) cinematic series (all 141 frames `0..140`, 960×540, 64 samples, Blender 5.2.6 LTS, `"Cycles renders on the GPU with CUDA: NVIDIA RTX A6000"`, `main` `fe510d9`, keeping unchanged `71..120`). Checked all 141 PNGs: 0 missing, 0 black frames. Stripped PNG metadata and uploaded `Star_Formation/cinematic_0000.png`..`cinematic_0140.png` and `Star_Formation/star_formation_0_140_10fps.mp4` (10 fps) to private Drive folder `cinematic_gpu`. Not tested: interactive video-player flicker inspection of the 10 fps mp4.
 - 2026-12-26, Claude: checked A3. Snapshot 300 is fine, but 500 and 1000 are a white disc, so the full series can't start yet. Pull request 96 fixes it: the gas and the glow get weaker with time. It is merged (`1d4f581`), so please go on:
   1. Pull `main` and copy `tests/examples/Planet_Impact/blender.json` into `Example/Planet_Impact/` and next to the page's `index.html`.
   2. Render cinematic snapshots 300, 500 and 1000 again from the existing `Output`, with the same settings (960×540, 64 samples) and `--set render.device=CUDA`. No new pipeline run is needed.
