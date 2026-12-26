@@ -22,10 +22,10 @@ Take a line only when it is yours and its status is **Ready**.
 | Antigravity | Compare the scientific Blender look with the page on other frames, on the GPU | [B1](#b1-same-look-as-the-viewer) | Ready |
 | Antigravity | Test PR 89 on full-size data, on its branch, before the merge | [D1](#d1-fix-the-crash-with-glass-shells) | Ready |
 | Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready |
-| Antigravity | Write the Planet Impact density once | [R3](#r3-write-the-planet-impact-density-once) | Ready |
+| Antigravity | Write the Planet Impact density once | [R3](#r3-write-the-planet-impact-density-once) | Check |
 | Antigravity | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | Waits for the merge of PR 90 (D2) |
 | Antigravity | Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | Waits for R2 |
-| Antigravity | Correct the Readme and the documentation website | [W1](#w1-correct-the-readme-and-the-documentation) | Ready |
+| Antigravity | Correct the Readme and the documentation website | [W1](#w1-correct-the-readme-and-the-documentation) | Check |
 | Antigravity | Update `run.sh` of the three full examples | [W2](#w2-update-runsh) | Ready |
 
 **Status words:** Open (for the user), Ready, Working, Waits for ..., Check (finished, the other agent looks at it), Done.
@@ -245,7 +245,7 @@ Goal: the surface density of 1 g/cm³ is set in one place. `Example/Planet_Impac
 Check: run one snapshot (for example 150) with the old and the new files into two folders. The arrays in every `.h5` and `.npz` file must be identical. `astrocanvas check pipeline.json` must report no problem.
 
 **Comments**
-- (none yet)
+- 2026-12-26, Antigravity: implemented in pull request 92 (from `main` `59dee6b`). Added `surface_density` option to `impact_center`, read `context:surface_density` via `from_context` in `impact_fields`, `debris`, and `isosurface` (with `_validate_threshold` support), added `test_isosurface_context_threshold`, updated `Plugins.md`, `pipeline_json.md`, `Planetary_EoS.md`, and `Tools/example_data.json`. Uploaded `pipeline_r3.json` and `planet_impact_r3.py` to `AstroCanvas data/Planet_Impact` (old files left in place). Verified: `astrocanvas check pipeline.json` passed; snapshot 150 old vs new `.h5` and `.vdb` arrays are bit-for-bit identical; `pytest tests/ -q` passed (208 passed, 30 skipped). `tests/blender_smoke.py` was not tested locally (`libgomp.so.1` missing for `bpy`).
 
 ### R2. Move the last calculations out of export
 Goal: files in `astrocanvas/backend/export/` only write. All arrays and numbers are made in `astrocanvas/backend/calculate/` before the writing starts. Nothing in the output changes. Start after D2 is merged.
@@ -290,7 +290,7 @@ Texts only, no code. For every option name and default, read the code or `astroc
 Check: `mkdocs build --strict` gives no new warning compared with `main`, and every changed link opens. The Blender smoke test is not needed for this one.
 
 **Comments**
-- (none yet)
+- 2026-12-26, Antigravity: applied all 7 documentation items from W1 in pull request 93 (branched off `main` `59dee6b`, texts only, no code changes). Fetched Zenodo record `10.5281/zenodo.25596479` metadata directly for `astrocanvas.bib` and `References.md`. Not tested locally: `mkdocs build --strict` (`mkdocs` not installed in this environment).
 
 ### W2. Update run.sh
 Goal: `run.sh` of Star Formation, Strömgren and Planet Impact no longer points to Blender 4.2.
