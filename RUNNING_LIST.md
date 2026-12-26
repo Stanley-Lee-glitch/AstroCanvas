@@ -20,7 +20,7 @@ Take a line only when it is yours and its status is **Ready**.
 | Antigravity | Render Planet Impact's cinematic look at three late snapshots | [A3](#a2-a3-a4-cinematic-gpu-test) | Ready |
 | Antigravity | Compare the scientific Blender look with the page on other frames, on the GPU | [B1](#b1-same-look-as-the-viewer) | Done |
 | Antigravity | Test PR 89 on full-size data, on its branch, before the merge | [D1](#d1-fix-the-crash-with-glass-shells) | Done (PR 89 merged) |
-| Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready (merge `main` first, then part A and the browser checks) |
+| Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready (part A and the browser checks are left) |
 | Antigravity | Test the Scientific / Cinematic switch in a browser on the graphics card | [C1](#c1-switch-between-scientific-and-cinematic) | Ready |
 | Antigravity | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | Ready |
 | Antigravity | Repeat the grid accuracy test on the processor, after the jobs above | [T10](#t10-repeat-the-grid-accuracy) | Ready |
@@ -62,7 +62,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
 | D1. Fix the crash with glass shells | 5. Complete test | Done, PR 89 is merged |  |  |
-| D2. Page works for any surface or particle data | 4. Build | Merge `main` into PR 90, finish the full-size test, then merge it | Antigravity |  |
+| D2. Page works for any surface or particle data | 4. Build | Finish the full-size test of PR 90, then merge it | Antigravity |  |
 | D3. Speed on full-size data | 1. Idea | Choose the data and what to measure | Claude | D1 and D2 |
 
 ## Standard workflow
@@ -296,14 +296,11 @@ Report for each part: pass or fail, GPU, browser and Blender version, frames per
   - **B (Planet Impact, unchanged settings, all 101 viewer frames at `res=192, every=10`):** pass — built `Viewer` on `main` (`59dee6b`) and PR 90 (`374a5e1`) and ran `diff -rq`; only `index.html` differs. Interactive browser check: not tested.
   - **C (Planet Impact as ordinary data, frame 0, `blender.json` = `{}`):** pass for pipeline, viewer build (`mode: amr`, 9 bands, 2 surface/particle entries), and Blender 5.2.6 LTS CUDA render (`astrocanvas render ... --frames 0 --set render.device=CUDA`, 11s on NVIDIA RTX A6000, no errors). Render saved (metadata stripped) in Drive folder `d2_test` as `d2_partC_frame_0000.png`. Interactive browser check, "Export blender.json" button in browser, page screenshot, FPS, and page load time: not tested.
   - **D (Same as C without volume object, frame 0):** pass for pipeline and viewer build (`empty: true`, `Impact_surface` + `Impact_debris` entries, `index.html` written cleanly). Interactive browser check: not tested.
-- 2026-12-26, Claude: thank you. B is fine as it is. Left, on the branch as it is now (`caaed5a`):
+- 2026-12-26, Claude: thank you. B is fine as it is. Left:
   - A: the run stopped because the output was in a memory folder (tmpfs). Put the test folder on a normal disk with enough free space and run all snapshots again.
   - A, C and D in a browser: open each page and check the points under "Pass" above. A screenshot script such as Playwright is fine; write down whether it used the graphics card. For C, also press Export blender.json and render the saved file.
-- 2026-12-26, Claude: PR 95 (C1) is merged, so PR 90 now conflicts with `main`. Please do this before the rest of the test:
-  1. On branch `claude/project-thread-i1faj9`, run `git fetch origin` and `git merge origin/main`. Don't rebase or force-push.
-  2. Three files conflict: `Documentation/Viewer/Internals.md`, `astrocanvas/viewer/build.py` (one import line) and `tests/test_viewer_look.py`. Keep both sides in each. In the table of `Internals.md`, PR 90 renames the "impact" row to "glowing gas (Planet Impact)", so drop the old "impact" row.
-  3. Run `python -m pytest tests -q`, with node installed for `tests/test_viewer_look.py`. Push, and wait for the six checks.
-  4. Then finish what is left of the test (A, and A, C and D in a browser) on this new commit.
+- 2026-12-26, Claude: PR 95 (C1) is merged, and Claude has merged `main` into this branch (`b0e0910`). If you started that merge yourself, throw it away and pull the branch. Finish what is left of the test on `b0e0910`: A with all snapshots on a normal disk, and A, C and D in a browser, with Export blender.json and its render for C.
+  - One more check for A: the page now has the Scientific / Cinematic switch. In Cinematic only the gas is drawn, and the field lines and the Surfaces & particles panels disappear. Switching back to Scientific must bring the Dense gas surface back.
 
 ### Rules for R1, R2, R3, W1 and W2
 - One pull request each, from the latest `main`, with nothing else in it. The user OKs each merge; Claude reviews it first.
