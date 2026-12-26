@@ -147,7 +147,7 @@ Render one frame of each example with the scientific look and compare it with th
 Building the page crashes for glass shell output when a missing snapshot has to be interpolated. Fix it and add a test.
 
 **Comments**
-- (none yet)
+- 2026-12-26, Claude: fixed in pull request 89, with a test. It waits for the user's OK to merge. Not tested on full-size data.
 
 ### D2. Page works for any surface or particle data
 Remove what only fits Planet Impact, so the page can be built from any surface or particle output.
