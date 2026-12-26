@@ -67,8 +67,10 @@
       },
       "camera": {"target": [-13, -2, 0], "dist": 62, "elev": 24},
       "objects": {
-        "gas": {"material": {"densities": {"vapour": 4.0, "spray": 4.0}}},
-        "surface": {"material": {"solid_glow": 0.7, "melt_glow": 8.0, "speckle_scale": 1.2, "relief": {"scale": 0.9}, "follow": "flow"}},
+        "gas": {"material": {"densities": {"vapour": [[2.9, 4.0], [5.8, 2.0], [10.0, 0.7], [20.0, 0.4]], "spray": 4.0},
+                             "glow": [[2.9, 1.6], [5.8, 1.0], [10.0, 0.8], [20.0, 0.7]],
+                             "_comment": "[[hours, value], ...]: thinner and dimmer with time, so that the hot late planet does not turn white; melt_glow does the same"}},
+        "surface": {"material": {"solid_glow": 0.7, "melt_glow": [[2.9, 8.0], [5.8, 4.0], [10.0, 1.6], [20.0, 0.9]], "speckle_scale": 1.2, "relief": {"scale": 0.9}, "follow": "flow"}},
         "debris": {
           "fragments": {
             "radius_scale": 0.07, "size_spread": 1.7, "max_pieces": 4, "trail_time": 260.0, "trail_samples": 24,

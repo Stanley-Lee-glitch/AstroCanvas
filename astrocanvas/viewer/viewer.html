@@ -2363,7 +2363,7 @@ precision highp float; void main(){}`, ['pos', 'nrm', 'lt', 'melt']);
   for (int i = 0; i < 4; i++) s += textureLod(sm, vec3(l.xy*0.5 + 0.5 + (vec2(i & 1, i >> 1) - 0.5)*1.4/${SM}.0, 0.5 - 0.5*l.z - 0.0016), 0.0); return s*0.25; }\n`;
   const PR = program(MESH_VS, `#version 300 es
 precision highp float; precision highp sampler3D;
-in vec3 wp; in vec3 wn; in float vt; in float vm; out vec4 o; uniform vec3 eye; uniform float relief, glow;
+in vec3 wp; in vec3 wn; in float vt; in float vm; out vec4 o; uniform vec3 eye; uniform float relief, glow, meltGlow;
 ` + CINE_GLSL.noise + SH + PALC + `
 float bump(vec3 p, float px){ float s = 0.0, a = 1.0, f = ${E.scale.toFixed(3)}*2.6; for (int k = 0; k < 7; k++){ s += a*n1(p*f + float(k)*13.7)*smoothstep(0.7, 0.25, px*f); f *= 2.03; a *= 0.56; } return s; }
 vec3 bend(vec3 N, vec3 p, float px, float h){ vec3 a = normalize(cross(N, abs(N.z) < 0.9 ? vec3(0,0,1) : vec3(1,0,0))), b = cross(N, a); float e = max(0.02, px*0.7), c = bump(p, px);
@@ -2375,7 +2375,7 @@ void main(){
   for (int i = 0; i < 2; i++){ vec3 L = i == 0 ? ${v3(K.dir)} : ${v3(R.dir)}, s = i == 0 ? ${v3(K.color)} : ${v3(R.color)}; float nl = max(dot(N, L), 0.0)*smoothstep(-0.05, 0.12, dot(N0, L));
     if (i == 0) s *= lit(wp + N0*0.12); vec3 h = normalize(L + V); float nh = max(dot(N, h), 0.0), sp = nh*nh*(a2 - 1.0) + 1.0; sp = a2/(3.14159*sp*sp)*mix(${G(0.08*S.specular)}, 1.0, pow(1.0 - max(dot(V, h), 0.0), 5.0))*0.25/mix(max(nl, dot(N, V)), 1.0, sqrt(a2));
     c += s*nl*(base*cav/3.14159 + sp); }
-  float patchy = ${S.speckle_scale ? `pow(max(0.5 + 0.17*fbmC(wp*${G(S.speckle_scale)}, 6, 0.55), 0.0), 3.0)*4.0 + 0.15` : '1.0'}; c += base*t*t*(melt*${G(S.melt_glow)} + ${G(S.solid_glow)})*glow*patchy;
+  float patchy = ${S.speckle_scale ? `pow(max(0.5 + 0.17*fbmC(wp*${G(S.speckle_scale)}, 6, 0.55), 0.0), 3.0)*4.0 + 0.15` : '1.0'}; c += base*t*t*(melt*meltGlow + ${G(S.solid_glow)})*glow*patchy;
   o = vec4(c, length(eye - wp)); }`, ['pos', 'nrm', 'lt', 'melt']);
   const VAP = `uniform sampler3D vol; uniform float dV, dS, vtlo, vthi, wisp, time;
 vec2 vap(vec3 p, float od){ vec3 s = textureLod(vol, p/${(2*H).toFixed(3)} + 0.5, 0.0).rgb; float d = s.r*s.r*dV + s.b*s.b*dS; if (d < 1e-4) return vec2(0);
@@ -2405,7 +2405,7 @@ void main(){ vec4 sc = textureLod(scene, uv*0.5 + 0.5, 0.0); vec3 d = normalize(
     if (id !== key){ key = id; gl.bindFramebuffer(gl.FRAMEBUFFER, smF); gl.viewport(0, 0, SM, SM); gl.enable(gl.DEPTH_TEST); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(PD.p); gl.bindVertexArray(meshVAO); if ($('sm').checked) elements();
       gl.useProgram(PLV.p); vapU(PLV.u); kit.bind(PLV.u, 'sm', 10, gl.TEXTURE_2D, smT); kit.fill(LV, PLV.u); }
     const s = kit.target('scene', w, h, true); gl.bindFramebuffer(gl.FRAMEBUFFER, s.fb); gl.viewport(0, 0, w, h); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 1e4]); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
-    if ($('sm').checked){ gl.useProgram(PR.p); const u = PR.u; gl.uniformMatrix4fv(u('vp'), false, VP); gl.uniform3fv(u('eye'), b.eye); gl.uniform1f(u('relief'), U.relief); gl.uniform1f(u('glow'), U.glow);
+    if ($('sm').checked){ gl.useProgram(PR.p); const u = PR.u; gl.uniformMatrix4fv(u('vp'), false, VP); gl.uniform3fv(u('eye'), b.eye); gl.uniform1f(u('relief'), U.relief); gl.uniform1f(u('glow'), U.glow); gl.uniform1f(u('meltGlow'), overTime(S.melt_glow, f.hours ?? 0));
       kit.bind(u, 'nz', 9, gl.TEXTURE_3D, kit.noise); kit.bind(u, 'sm', 10, gl.TEXTURE_2D, smT); gl.bindVertexArray(meshVAO); elements(); }
     if ($('sd').checked && geo.np) points(VP, h, tanf);
     const o = kit.target('hdr', w, h); gl.bindFramebuffer(gl.FRAMEBUFFER, o.fb); gl.useProgram(PVC.p); const u = PVC.u; vapU(u); kit.bind(u, 'scene', 0, gl.TEXTURE_2D, s.tex); kit.bind(u, 'L', 1, gl.TEXTURE_3D, LV.tex);
