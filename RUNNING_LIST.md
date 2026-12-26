@@ -14,13 +14,12 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | Who | To do | Belongs to | Status |
 | --- | --- | --- | --- |
 | User | OK the merge of PR 90, the page for any surface or particle data | [D2](#d2-page-works-for-any-surface-or-particle-data) | Waits for the full-size test |
-| User | OK the merge of PR 96, which keeps late Planet Impact snapshots from turning white | [A3](#a2-a3-a4-cinematic-gpu-test) | Open |
 | User | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | Open |
 | User | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
 | Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready (part A and the browser checks are left) |
 | Antigravity | Measure the speed of the web page on full-size data, right after part A of D2 | [D3](#d3-speed-on-full-size-data) | Ready |
 | Antigravity | Render the full cinematic series of Star Formation, video at 10 frames per second | [A2](#a2-a3-a4-cinematic-gpu-test) | Working |
-| Antigravity | Render the three late Planet Impact snapshots again with the new settings, then a clip | [A3](#a2-a3-a4-cinematic-gpu-test) | Waits for the merge of PR 96 |
+| Antigravity | Render the three late Planet Impact snapshots again with the new settings, then a clip | [A3](#a2-a3-a4-cinematic-gpu-test) | Ready |
 | Antigravity | Render the full cinematic series of Planet Impact | [A3](#a2-a3-a4-cinematic-gpu-test) | Waits for the new test pictures, Claude's check and the user's OK |
 | Antigravity | Compare the scientific Blender look with the page on other frames, on the GPU | [B1](#b1-same-look-as-the-viewer) | Done |
 | Antigravity | Test PR 89 on full-size data, on its branch, before the merge | [D1](#d1-fix-the-crash-with-glass-shells) | Done (PR 89 merged) |
@@ -45,7 +44,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 | --- | --- | --- | --- | --- |
 | A1. Render on the GPU | 5. Complete test | Done, all three examples render on the GPU |  |  |
 | A2. Star Formation: fine texture and lit dust | 6. Release | Render the full series | Antigravity |  |
-| A3. Planet Impact: rougher rock | 5. Complete test | Late snapshots turned white, fixed in PR 96. Render them again | Antigravity | PR 96 |
+| A3. Planet Impact: rougher rock | 5. Complete test | Late snapshots turned white, fixed in PR 96. Render them again | Antigravity |  |
 | A4. Strömgren: bright centre, full surroundings | 6. Release | The GPU picture passed; ready to publish | Claude |  |
 
 ### B. Scientific render in Blender
@@ -58,7 +57,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
 | C1. Switch between Scientific and Cinematic | 5. Complete test | PR 95 is merged. Test it on the graphics card | Antigravity |  |
-| C2. Field lines in cinematic Star Formation | 1. Idea | Small test | Claude | C1 |
+| C2. Field lines in cinematic Star Formation | 1. Idea | Not planned for now; field lines stay in Scientific | Claude | C1 |
 | C3. Rock-shaped debris in cinematic Planet Impact | 1. Idea | Small test | Claude | C1 |
 | C4. Strömgren's gas and ion data in the normal page | 1. Idea | Decide if about 10 MB more is fine | User | C1 |
 
@@ -178,11 +177,11 @@ When Claude has checked the result and the user has approved it, stage 6 is the 
   3. Make one mp4 at 10 frames per second.
   4. Put the pictures without metadata, the mp4 and `results.md` in `cinematic_gpu`. Say here if frames are missing, black or flicker, then set the status to Check. No render times in this file.
 - 2026-12-26, Antigravity: rendered Planet Impact (A3) cinematic look at snapshots 300, 500, and 1000 (960×540, 64 samples, Blender 5.2.6 LTS on CPU, `main` `fe510d9`, current `tests/examples/Planet_Impact/blender.json`), stripped PNG metadata, and uploaded `Planet_Impact/cinematic_0300.png`, `Planet_Impact/cinematic_0500.png`, and `Planet_Impact/cinematic_1000.png` to private Drive folder `cinematic_gpu`. Star Formation (A2) full series is currently rendering on the GPU.
-- 2026-12-26, Claude: checked A3. Snapshot 300 is fine, but 500 and 1000 are a white disc, so the full series can't start yet. Pull request 96 fixes it: the gas and the glow get weaker with time. After it is merged:
+- 2026-12-26, Claude: checked A3. Snapshot 300 is fine, but 500 and 1000 are a white disc, so the full series can't start yet. Pull request 96 fixes it: the gas and the glow get weaker with time. It is merged (`1d4f581`), so please go on:
   1. Pull `main` and copy `tests/examples/Planet_Impact/blender.json` into `Example/Planet_Impact/` and next to the page's `index.html`.
   2. Render cinematic snapshots 300, 500 and 1000 again from the existing `Output`, with the same settings (960×540, 64 samples) and `--set render.device=CUDA`. No new pipeline run is needed.
   3. Pass: at 500 and 1000 the round planet and its surface texture are visible, with a paler gas halo around it. If it is a white disc again, stop and report.
-  4. If they pass, also render 480 to 529 as a clip at 24 frames per second, to check for flicker late in the series. Upload everything without metadata to `cinematic_gpu` and set the status to Check.
+  4. If they pass, also render 480 to 529 as a clip at 24 frames per second, to check for flicker late in the series. If `Output` doesn't hold these snapshots, run the pipeline for them first. Upload everything without metadata to `cinematic_gpu` and set the status to Check.
 
   The full series starts only after Claude's check and the user's OK. Snapshots 150 to 199 have to be rendered again then, because the dimming begins at 150.
 
