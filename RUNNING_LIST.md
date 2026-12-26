@@ -13,13 +13,14 @@ Take a line only when it is yours and its status is **Ready**.
 
 | Who | To do | Belongs to | Status |
 | --- | --- | --- | --- |
-| User | OK the merge of PR 89, the glass shells fix | [D1](#d1-fix-the-crash-with-glass-shells) | Open |
+| User | OK the merge of PR 89, the glass shells fix | [D1](#d1-fix-the-crash-with-glass-shells) | Waits for the full-size test |
 | User | Try the cinematic viewer test page on a graphics card | C1 | Open |
 | User | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
 | Claude | Check the documentation, Readme and Drive data | Table 4 | Working |
 | Claude | Compare the scientific Blender look with the viewer | [B1](#b1-same-look-as-the-viewer) | Working |
 | Claude | Fix the glass shells crash, and make the page work for any surface or particle data | [D1](#d1-fix-the-crash-with-glass-shells), [D2](#d2-page-works-for-any-surface-or-particle-data) | Working |
 | Antigravity | Render cinematic test frames and 50-frame clips on the GPU | [A2, A3, A4](#a2-a3-a4-cinematic-gpu-test) | Ready |
+| Antigravity | Test PR 89 on full-size data, on its branch, before the merge | [D1](#d1-fix-the-crash-with-glass-shells) | Waits for the exact steps from Claude |
 | Antigravity | Write the Planet Impact density once | [R3](#r3-write-the-planet-impact-density-once) | Ready |
 | Antigravity | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | Waits for D2 |
 | Antigravity | Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | Waits for R2 |
