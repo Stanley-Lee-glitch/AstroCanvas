@@ -101,7 +101,7 @@ folder. Run the following from the root of the cloned repo to put them into `Exa
 ```bash
 python Tools/get_example_data.py --list               # all examples, their sizes, and what you already have
 python Tools/get_example_data.py sedov_blast          # 40 MB: four snapshots of a point explosion
-python Tools/get_example_data.py stromgren            # 95 MB: one SPH snapshot
+python Tools/get_example_data.py stromgren            # 254 MB: one SPH snapshot
 python Tools/get_example_data.py planet_impact        # 3.9 GB: 300 SPH snapshots
 python Tools/get_example_data.py star_formation       # 9.8 GB: 29 Athena++ snapshots
 python Tools/get_example_data.py all --settings-only  # the JSON files, notebooks and scripts of every example
@@ -184,6 +184,8 @@ into the **context**; later steps (and export objects) read it as `"context:<key
 `impact_center` is such a step: it needs the phases from `phase_fields` before it, and the deposits
 after it use its centre. The context is also stored in `sequence.json`.
 
+**`"only": "blender"`** on a step or an export object leaves it out of a viewer-only run (`export.blender` off).
+
 Built-in steps:
 
 **`deposit`**: particle field(s) onto a named grid. This is the only way particles reach a grid.
@@ -198,6 +200,8 @@ Built-in steps:
 | `where` | all | only particles where this boolean field is true |
 | `blur` | `0` | Gaussian blur, in cells |
 | `scale` | `1` | multiply the values (number or `"context:key"`, e.g. a unit factor) |
+
+**`flow_coordinates`**: the way from each particle back to where it was at two reference snapshots, so bumps on a surface move with the matter (`"follow"` in `blender.json`). Options: `id_field` (`"ParticleIDs"`), `period` (`40`), `as` (`"flow"`).
 
 **`filter_particles`**: a named set of particles for a `particles` export object. The loaded particles
 stay as they are, with all their fields, so later steps still see every particle.
@@ -386,8 +390,8 @@ Keys starting with `_` are comments; paths are relative to `blender.json`.
 | `output` | the backend's output folder (`"Output"`) |
 | `frames` | `start`, `end`: which frames to import |
 | `palettes` | named colour maps: `{"range": [lo, hi], "stops": [[position, [r, g, b]], ...]}` |
-| `world` | background `color` and `strength` |
-| `lights` | list of lights: `type` (`SUN`, `POINT`, `AREA`, ...), `name`, `energy`, `color`, `angle`, `rotation_deg`, `location` |
+| `world` | background `color`, `strength` and `stars` |
+| `lights` | list of lights: `type` (`SUN`, `POINT`, `AREA`, `internal_star`, ...), `name`, `energy`, `color`, `angle`, `rotation_deg`, `location`; `internal_star` is a star at the core of a `volume` with `prep` |
 
 **`camera`** (`"type"` picks it; all take `lens` in mm or `fov` in vertical degrees, and `clip_start`, `clip_end`)
 
@@ -401,9 +405,9 @@ Keys starting with `_` are comments; paths are relative to `blender.json`.
 
 | Type | Imports | Keys |
 |---|---|---|
-| `volume` | the VDB sequence in `Output/` (one object per AMR level for level exports) | `material` |
+| `volume` | the VDB sequence in `Output/` (one object per AMR level for level exports) | `material`, `prep` (merge levels into one grid, for `lit_dust`) |
 | `mesh_sequence` | per-frame meshes from `Output/<object>/<object>_NNNN.h5` | `object` (the export object's name in pipeline.json), `material`, `fragments` (debris fragments with their own `material`) |
-| `glass_bands` | the VDB as glass-like shells | `layers` (per field: `color`, `gain`, `fade_faces`, `width`, `enabled`), `tone`, `live`, `fade`, `absorption`, `samples`, `render` (`none` / `live` / `composite`), `reuse_layers`, `render_dir`, `prefix` |
+| `glass_bands` | the VDB as glass-like shells | `layers` (per field: `color`, `gain`, `fade_faces`, `mode`, `level`, `width`, `enabled`), `tone`, `live`, `fade`, `absorption`, `samples`, `render` (`none` / `live` / `composite`), `reuse_layers`, `render_dir`, `prefix` |
 | `field_lines` | the magnetic field lines of a pipeline `lines` object, as glowing tubes | `object` (default `B_lines`), `sets` (list, or `{set: {radius, bmin, bmax}}` for the look), `frames_per_snapshot`, `scale`, `strength`, `radius_scale`, `resolution`, `colors` (`[[0-1, [r, g, b]], ...]` over log \|B\|), `opacity`, `fade` (`[r0, r1]` or `"camera"`), `fade_center`, `r_bands`, `min_separation`, `density` (the page's export writes these) |
 
 **Materials** (`"type"` picks it; every material takes `name`)
@@ -411,12 +415,13 @@ Keys starting with `_` are comments; paths are relative to `blender.json`.
 | Type | Look | Keys |
 |---|---|---|
 | `amr_level_bands` | Gaussian bands in log density across AMR levels. Bands are automatic from the data in the sidecars (or `emission_bands` in pipeline.json); override with `levels`, `count`, `width`, `cmap`, `cmap_range`, `cmap_start` (where on the colour map the range begins, default `0.15`; the web page `0`), `amplitude` (`{"base", "slope"}`) | `fade` (`[r0, r1]` or `"camera"`), `fade_center`, `absorption`, `blend`, `object` (export object to take the bands from) |
+| `lit_dust` | gas as dust that scatters and blocks light, lit by the `lights` (for `volume` with `prep`) | `opacity`, `contrast`, `glow`, `glow_color`, `extinction`, `color`, `anisotropy`, `lines`, `ionized_dust` |
 | `glow_gas` | emitting volume coloured by a palette | `densities` (`{grid: weight}`), `glow`, `color`, `attribute`, `log10`, `palette` |
 | `glow_surface` | glowing surface coloured by a palette | `attribute`, `log10`, `palette`, `melt`, `solid_glow`, `melt_glow`, `rough_solid`, `rough_melt` (or `roughness`, `glow`), `specular`, `speckle_scale` |
 
 **`render`**: `engine`, `device` (`GPU`, `CUDA`, `OPTIX`, `HIP`, `METAL`, `ONEAPI` or `CPU`; `GPU` falls back to the CPU with a warning), `samples`, `denoise`, `volume_bounces`,
 `max_bounces`, `transparent_max_bounces`, `volume_step_rate`, `volume_max_steps`, `view_transform`,
-`look`, `exposure` (stops), `resolution`, `resolution_percentage`, `filepath`.
+`look`, `exposure` (stops), `bloom` (soft glow around bright parts, `0` to `1`), `streaks` (cross on the brightest points, `0` to `1`), `resolution`, `resolution_percentage`, `filepath`.
 
 **Looks.** The three examples hold a cinematic look next to their plain settings: `"look": "cinematic"` with
 `"looks": {"cinematic": {"extends": "cinematic_nebula", ...}}`, where the preset lies in `astrocanvas/blender/presets/`.
@@ -434,7 +439,7 @@ The page reads the same `blender.json`, so bands and shells are set once.
 | Page | From `blender.json` |
 |---|---|
 | density bands | the `material` of the first `volume` object: `levels`, `count`, `width`, `cmap`, `cmap_range`, `cmap_start`, `amplitude {base, slope}`; a missing key is automatic from the data |
-| glass shells | the `glass_bands` object: `layers` (`color`, `gain`, `fade_faces`, `width`, `enabled`), `tone`, `fade` |
+| glass shells | the `glass_bands` object: `layers` (`color`, `gain`, `fade_faces`, `mode`, `level`, `width`, `enabled`), `tone`, `fade` |
 | moving camera | `camera`: `views`, `direction`, `fov`, `far`, `near`, `keyframes`, and `form_value`, `zoom_snapshots`, `smooth_snapshots` (these three need a rebuild). With none of `views`, `far`, `near`, `keyframes` or these three: the automatic camera, with `zoom` (times its distance) and `track` (`"auto"` / `"core"`) |
 
 **The `html` block** (only for the page; Blender ignores it; where both say something, `html` wins)
