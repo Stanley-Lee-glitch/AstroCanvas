@@ -33,7 +33,7 @@ Without it you can still build web pages (`export.viewer` without `export.blende
 
 ## 3. Set up Blender
 
-AstroCanvas supports **Blender 4.2 LTS and 5.x**. Use 4.4 or newer for the cinematic Planet Impact look: older versions draw the rock bumps much stronger. Get it from [blender.org](https://www.blender.org/download/): the one in Ubuntu's own packages
+AstroCanvas supports **Blender 4.2 LTS and 5.x**. Get it from [blender.org](https://www.blender.org/download/): the one in Ubuntu's own packages
 uses an old OpenVDB and shows our volumes as black. Blender has its own Python, so two small steps:
 
 **Make `astrocanvas` importable in Blender.** `astrocanvas render` and the example `.blend`

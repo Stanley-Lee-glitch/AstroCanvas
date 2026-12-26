@@ -131,7 +131,7 @@
         {"name": "Fill", "type": "SUN", "energy": 2.5, "color": [1.0, 0.72, 0.6], "angle": 0.6, "rotation_deg": [48, 0, 85]}
       ],
       "world": {"stars": 2.5},
-      "render": {"engine": "CYCLES", "max_bounces": 8, "resolution": [1280, 720], "exposure": -0.3, "bloom": 0.35, "streaks": 0.3}
+      "render": {"engine": "CYCLES", "max_bounces": 8, "resolution": [1280, 720], "exposure": -0.3, "bloom": 2.8, "streaks": 0.3}
     }
   },
   "html": {

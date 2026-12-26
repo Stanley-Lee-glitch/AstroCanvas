@@ -113,6 +113,8 @@ def _relief(nt, r, follow=None):
         bump = nt.nodes.new("ShaderNodeBump")
         bump.inputs["Strength"].default_value = 1.0
         bump.inputs["Distance"].default_value = depth * r["height"]
+        if "Filter Width" in bump.inputs:                # Blender >= 4.4; older ones always compare whole pixels
+            bump.inputs["Filter Width"].default_value = 1.0
         nt.links.new(_math(nt, "DIVIDE", height, size), bump.inputs["Height"])
         if normal is not None:
             nt.links.new(normal, bump.inputs["Normal"])
