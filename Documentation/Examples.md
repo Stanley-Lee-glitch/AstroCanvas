@@ -31,7 +31,7 @@ These come with a notebook that walks through the example, a `.blend` that runs 
 | Example | Input | Shows | Size |
 |---|---|---|---|
 | [Star Formation](#star-formation) | Athena++ AMR, 29 snapshots | one VDB per AMR level, Gaussian density bands, a camera that follows the collapsing core, magnetic field lines | 9.8 GB |
-| [Strömgren ionisation front](#stromgren-ionisation-front) | SWIFT SPH with CHIMES chemistry, 1 snapshot | ion fractions deposited on a grid, glass-like shells (one per ion) | 95 MB |
+| [Strömgren ionisation front](#stromgren-ionisation-front) | SWIFT SPH with CHIMES chemistry, 1 snapshot | ion fractions deposited on a grid, glass-like shells (one per ion) | 254 MB |
 | [Planet Impact](#planet-impact) | SWIFT planetary SPH, 300 snapshots | material states from ANEOS tables, gas volume + surface mesh + debris fragments, a custom plugin | 3.9 GB |
 
 ## Small examples from public datasets
@@ -68,6 +68,8 @@ astrocanvas render blender.json     # 2. render -> Images/
 For the three full examples, `bash run.sh` (`sbatch run.sh` on a cluster) does both and renders each frame as soon as the backend has
 written it. Its settings are environment variables listed at the top of each `run.sh`
 (`FRAME_START`, `FRAME_END`, `SKIP_BACKEND=1`, `BLENDER_SET="key=value ..."`, ...).
+
+For the three full examples, `astrocanvas render` draws the cinematic look by default; pass `--set look=null` for the scientific look of the web page.
 
 ## Star Formation
 
