@@ -29,7 +29,7 @@ def _palette(nt, value, pal):
     mr.inputs["From Min"].default_value, mr.inputs["From Max"].default_value = pal["range"]
     nt.links.new(value, mr.inputs["Value"])
     ramp = nt.nodes.new("ShaderNodeValToRGB")
-    ramp.color_ramp.interpolation = pal.get("interpolation", "B_SPLINE")
+    ramp.color_ramp.interpolation = pal.get("interpolation", "EASE")      # EASE: as on the web page
     els = ramp.color_ramp.elements
     for i, (pos, col) in enumerate(pal["stops"]):
         el = els[i] if i < len(els) else els.new(pos)

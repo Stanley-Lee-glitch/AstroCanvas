@@ -98,7 +98,7 @@ All take `lens` (mm) or `fov` (vertical, degrees), `clip_start` and `clip_end`. 
 |---|---|---|
 | `volume` | the VDB sequence in `Output/` (one object per AMR level for level exports) | `object`: the name of a volume object in pipeline.json (default: every volume), `material`, `prep` (merge the levels into one grid, for `lit_dust`; see [Volume prep](#volume-prep)) |
 | `mesh_sequence` | per-frame meshes from `Output/<object>/<object>_NNNN.h5` | `object`: the name of a surface or particles object in pipeline.json's `export.objects` (default: this object's name), `material`, `fragments` (`particle_fragments` options plus their own `material`) |
-| `glass_bands` | the VDB sequence as glass-like shells (`glass_bands.py`) | `object` (as for `volume`), `layers` (per field: `color`, `gain`, `fade_faces`, `width`, `enabled`), `tone`, `live`, `fade`, `absorption`, `samples`, `render` (`none` / `live` / `composite`), `reuse_layers`, `render_dir`, `prefix` |
+| `glass_bands` | the VDB sequence as glass-like shells (`glass_bands.py`) | `object` (as for `volume`), `layers` (per field: `color`, `gain`, `fade_faces`, `mode`, `level`, `width`, `enabled`), `tone`, `live`, `fade`, `absorption`, `samples`, `render` (`none` / `live` / `composite`), `reuse_layers`, `render_dir`, `prefix` |
 | `field_lines` | the magnetic field lines of a pipeline `lines` object, as glowing tubes | `object` (default `B_lines`), `sets` (list, or `{set: {radius, bmin, bmax}}` for the look), `frames_per_snapshot`, `scale`, `strength`, `radius_scale`, `resolution`, `colors` (`[[0-1, [r, g, b]], ...]` over log \|B\|), `opacity`, `fade` (`[r0, r1]` or `"camera"`), `fade_center`, `r_bands`, `min_separation`, `density` (the page's export writes these) |
 
 Every object takes `"enabled": false` to leave it out.
@@ -112,7 +112,7 @@ Every object takes `"enabled": false` to leave it out.
 | `glow_gas` | emitting volume, coloured by a palette | `densities` (`{grid: weight}`) and `glow` (each a number, or `[[hours, value], ...]` over time), `color`, `anisotropy`, `attribute`, `log10`, `palette`, `wisps` (thins the gas into wisps: `scale` per length unit, `range` and `density` of the noise, `drift` per frame) |
 | `glow_surface` | Principled surface coloured and glowing by a palette | `attribute`, `log10`, `palette`, `melt` (attribute: solid → melt), `solid_glow`, `melt_glow`, `rough_solid`, `rough_melt`, or without `melt`: `roughness`, `glow`; `specular`, `speckle_scale`; `relief` (bumps: `scale` per length unit, `height`); `follow`: prefix of a [`flow_coordinates`](../Pipeline/pipeline_json.md) step, so that speckle and bumps move with the matter (`speckle_scale` is then per length unit) |
 
-`palette` is a name from `palettes` or an inline `{"range", "stops"}`. Every material takes `name`.
+`palette` is a name from `palettes` or an inline `{"range", "stops"}`. `"interpolation"` says how Blender mixes neighbouring stops: `"EASE"` (default, as on the web page) or another colour ramp mode of Blender, such as `"B_SPLINE"` or `"LINEAR"`. Every material takes `name`.
 
 ### `lights` and `world`
 

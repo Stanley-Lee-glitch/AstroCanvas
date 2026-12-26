@@ -64,7 +64,7 @@ Google Drive folder. One command puts them into `Example/` of your clone:
 ```bash
 python Tools/get_example_data.py --list               # all examples, their sizes, and what you already have
 python Tools/get_example_data.py sedov_blast          # 40 MB: four snapshots of a point explosion
-python Tools/get_example_data.py stromgren            # 95 MB: one SPH snapshot
+python Tools/get_example_data.py stromgren            # 254 MB: one SPH snapshot
 python Tools/get_example_data.py planet_impact        # 3.9 GB: 300 SPH snapshots
 python Tools/get_example_data.py star_formation       # 9.8 GB: 29 Athena++ snapshots
 python Tools/get_example_data.py all --settings-only  # the JSON files, notebooks and scripts of every example
@@ -87,7 +87,7 @@ astrocanvas run pipeline.json          # snapshot -> Output/ (.vdb, sequence.jso
                                        # (without pip install: python ../../cli.py run pipeline.json)
 ```
 
-This takes one to two minutes. Strömgren ships its `Output/` precomputed, so you can skip `run` if you only want to render.
+This takes about 3.5 minutes on 4 cores. Strömgren ships its `Output/` precomputed, so you can skip `run` if you only want to render.
 
 Then build the Blender scene from `blender.json`, either from the command line (it looks for Blender on the PATH, in the usual install folder and in the `BLENDER` variable; or give `--blender PATH`):
 
