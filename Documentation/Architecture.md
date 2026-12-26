@@ -69,6 +69,7 @@ astrocanvas/backend/
 astrocanvas/viewer/
 ├── viewer.html        the web page: drawing code only, the same file for every dataset
 ├── build.py           pipeline output -> the page's data folder
+├── surfaces.py        surfaces and particles of any data for the page
 ├── close_views.py     the Mid and Inner buttons (needs only numpy and Pillow)
 └── quick_view.py      astrocanvas.view(ds)
 

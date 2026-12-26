@@ -338,3 +338,21 @@ const fetch = async () => { const r = replies[Math.min(calls++, replies.length -
     res = subprocess.run([NODE, "-"], input=body, capture_output=True, text=True, encoding="utf-8")
     assert res.returncode == 0, res.stderr
     assert json.loads(res.stdout) == [[1, 3], ["x HTTP 404", 1], ["x HTTP 503", 5], ["error", 1]]
+
+
+def test_export_keeps_surfaces_of_any_data():
+    """A surface blender.json does not have yet is added with the page's colours; one it has keeps its own."""
+    D = {**VOLUME, "surfaces": [{"name": "Skin", "type": "surface", "field": "speed", "log": False, "lo": -5, "hi": 5}]}
+    out = export("Volume", D, {}, {**VOLUME_STATE, "surfaces": [True]})
+    o = out["objects"]["Skin"]
+    assert o["type"] == "mesh_sequence" and o["enabled"] and o["material"]["attribute"] == "speed"
+    assert out["palettes"]["Skin"]["range"] == [-5, 5] and out["lights"]
+    V = {"palettes": {"own": {"range": [-1, 1], "stops": [[0, [0, 0, 0]], [1, [1, 1, 1]]]}},
+         "objects": {"s": {"type": "mesh_sequence", "object": "Skin", "material": {"type": "glow_surface", "attribute": "speed", "palette": "own"}}}}
+    s = compose(D, V)["surfaces"][0]
+    assert (s["lo"], s["hi"]) == (-1, 1) and s["stops"] == V["palettes"]["own"]["stops"]
+    out = export("Volume", D, V, {**VOLUME_STATE, "surfaces": [False]})
+    assert "Skin" not in out["objects"] and out["objects"]["s"]["enabled"] is False
+    # no volume in the output: the file does not ask Blender for one
+    out = export("Volume", {**D, "empty": True}, {}, {**VOLUME_STATE, "surfaces": [True]})
+    assert [o["type"] for o in out["objects"].values() if o["enabled"]] == ["mesh_sequence"]

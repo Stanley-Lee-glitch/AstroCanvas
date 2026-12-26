@@ -402,3 +402,89 @@ def test_yt_log_field_stays_log_over_many_powers_of_ten():
     assert _volume_distribution(vol, "f", None)["log"] is False
     vol.fields["f"][0, 0, 0] = -1.0
     assert _volume_distribution(vol, "f", None, yt_log=True)["log"] is False        # a signed field, e.g. radial_velocity
+
+
+def _surface_output(out, volume=True, fields=None):
+    """Two snapshots of a ball: a surface with a "speed" attribute and 300 particles; the volume holds plain density."""
+    from skimage.measure import marching_cubes
+    from astrocanvas.backend.calculate.surface import SurfaceData
+    from astrocanvas.backend.export.h5 import save
+    from astrocanvas.backend.load.particle_data import SPHFields, SPHParticleData
+    c = np.linspace(-9.375, 9.375, 16)
+    r = np.sqrt(sum(x ** 2 for x in np.meshgrid(c, c, c, indexing="ij")))
+    frames, rng = [], np.random.default_rng(0)
+    for k in range(2):
+        files = []
+        if volume:
+            a = (-r / 5 + k).astype(np.float32)
+            _grid(out / f"Box/Box_{k:04d}.vdb", {"density": (a, [-10.0] * 3, 1.25, {})},
+                  dict(distribution=dict(field="density", log=True, min=-3.3, max=1.0, percentiles={"1": -3.0})), ([-10.0] * 3, [10.0] * 3))
+            files.append(f"Box/Box_{k:04d}.vdb")
+        v, f, n, _ = marching_cubes(-r, -(5.0 + k), spacing=(1.25,) * 3)
+        v = v - 9.375
+        surface = SurfaceData(vertices=v, faces=f, normals=n, attributes={"speed": v[:, 0], "zmetal": 10 ** (v[:, 2] / 3)})
+        p = rng.uniform(-9, 9, (300, 3))
+        points = SPHParticleData(coordinates=p, smoothing_lengths=np.ones(300), masses=np.ones(300), densities=10 ** (p[:, 1] / 3),
+                                 fields=SPHFields(data=fields or {}), time=0.0, units={}, left_edge=np.full(3, -10.0), right_edge=np.full(3, 10.0))
+        for name, item in (("Skin", surface), ("Dust", points)):
+            path = out / name / f"{name}_{k:04d}.h5"; path.parent.mkdir(parents=True, exist_ok=True)
+            save(str(path), {name: item}); files.append(f"{name}/{name}_{k:04d}.h5")
+        frames.append(dict(frame=k, snapshot_number=k, time=float(k), files=files))
+    objects = ([dict(name="Box", type="volume")] if volume else []) + [dict(name="Skin", type="surface"), dict(name="Dust", type="particles")]
+    (out / "sequence.json").write_text(json.dumps(dict(astrovis_sequence=2, frames=frames, objects=objects, object_name="Ball",
+                                                       field_ranges={"Box": {"density": [-3.3, 1.0]}} if volume else {})))
+
+
+@pytest.mark.parametrize("volume", [True, False])
+def test_surfaces_and_particles_of_any_data(tmp_path, volume):
+    """Not only Planet Impact: any fields, with a volume of any field or none."""
+    pytest.importorskip("skimage"); pytest.importorskip("h5py")
+    _surface_output(tmp_path / "Output", volume)
+    mv.build(tmp_path / "Output", tmp_path / "viewer", res=16)
+    data = json.loads((tmp_path / "viewer/data.json").read_text())
+    assert data["renderer"] == "volume" and data.get("empty", False) is not volume and len(data["frames"]) == 2
+    skin, dust = data["surfaces"]
+    assert (skin["field"], skin["log"]) == ("speed", False) and skin["lo"] < -4 and skin["hi"] > 4      # signed: linear
+    assert (dust["field"], dust["log"]) == ("density", True) and -3 < dust["lo"] < dust["hi"] < 3
+    mesh = json.loads((tmp_path / "viewer" / data["frames"][1]["mesh"]).read_text())
+    assert mesh["Dust"]["count"] == 300 and set(mesh["Skin"]) == {"v", "f", "n", "c", "count"}
+    lo, hi = data["frames"][0]["box"]
+    assert lo[0] < -8 and hi[0] > 8
+
+    # the material in blender.json picks the field
+    look = {"objects": {"skin": {"type": "mesh_sequence", "object": "Skin", "material": {"attribute": "zmetal", "log10": True}}}}
+    (tmp_path / "blender.json").write_text(json.dumps(look))
+    mv.build(tmp_path / "Output", tmp_path / "inline", res=16, inline=True)
+    text = (tmp_path / "inline/index.html").read_text()
+    start = text.index("window.ASTROVIS_INLINE = ") + len("window.ASTROVIS_INLINE = ")
+    page = json.JSONDecoder().raw_decode(text[start:])[0]["data"]
+    assert (page["surfaces"][0]["field"], page["surfaces"][0]["log"]) == ("zmetal", True)
+    assert json.loads(page["frames"][0]["mesh"])["Skin"]["count"] > 100
+
+
+def test_many_particles_are_thinned_out(tmp_path, monkeypatch):
+    pytest.importorskip("skimage"); pytest.importorskip("h5py")
+    from astrocanvas.viewer import surfaces
+    monkeypatch.setattr(surfaces, "MAX_POINTS", 100)
+    _surface_output(tmp_path / "Output", fields={"flat": np.ones(300), "heat": np.arange(300.0), "vel": np.zeros((300, 3))})
+    mv.build(tmp_path / "Output", tmp_path / "viewer", res=16)
+    dust = json.loads((tmp_path / "viewer/data/mesh_0000.json").read_text())["Dust"]
+    import base64
+    data = json.loads((tmp_path / "viewer/data.json").read_text())
+    assert data["surfaces"][1]["field"] == "heat"                      # a field of the particles comes before their density
+    assert dust["count"] == 300 and len(base64.b64decode(dust["v"])) == 100 * 12
+
+
+def test_glowing_gas_page_is_for_its_three_grids(tmp_path):
+    """vapour, spray and logT with a surface: the Planet Impact page, as before."""
+    pytest.importorskip("skimage"); pytest.importorskip("h5py")
+    out = tmp_path / "Output"
+    _surface_output(out)
+    seq = json.loads((out / "sequence.json").read_text())
+    a = np.ones((16,) * 3, np.float32)
+    for f in seq["frames"]:
+        _grid(out / f["files"][0], {k: (a, [-10.0] * 3, 1.25, {}) for k in ("vapour", "spray", "logT")}, {}, ([-10.0] * 3, [10.0] * 3))
+    seq["field_ranges"] = {"Box": {k: [0, 1] for k in ("vapour", "spray", "logT")}}
+    (out / "sequence.json").write_text(json.dumps(seq))
+    mv.build(out, tmp_path / "viewer")
+    assert json.loads((tmp_path / "viewer/data.json").read_text())["renderer"] == "impact"

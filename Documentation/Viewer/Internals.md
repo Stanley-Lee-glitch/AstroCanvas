@@ -22,7 +22,8 @@ Written by the builder; rebuild rather than edit.
 
 | Holds | For example |
 |---|---|
-| the kind of scene | volume with AMR levels, glass shells, impact (mesh + volume + points) |
+| the kind of scene | volume with AMR levels, glass shells, glowing gas (`vapour`, `spray`, `logT`) with a surface and debris |
+| surfaces and particles | per object: field, value range, log10 or not; the meshes and points are in one JSON file per snapshot |
 | frames | snapshot numbers and times, one entry per animation frame |
 | boxes | the box of every AMR level per frame, and the core position for the moving camera |
 | quantisation | the value range each 8-bit PNG maps back to |
@@ -44,7 +45,8 @@ A single file of WebGL 2 code, in parts:
 | download | fetches frames in the background with a progress bar; decodes PNG mosaics into 3D textures |
 | volume ray marcher | marches every AMR level in one pass, finest level wins; maps log value to the density band look (`bands`) |
 | glass shells | renders each shell and combines them with the `tone` settings, like Blender's composite |
-| impact | surface mesh, vapour/spray volume and debris points, coloured by temperature |
+| surfaces and particles | meshes and points of any data, opaque, drawn before the volume with their distance, so they hide the gas, lines and slice behind them; the nearest snapshot is shown, not a blend |
+| glowing gas (Planet Impact) | surface mesh, vapour/spray volume and debris points, coloured by temperature |
 | field lines | tubes per line set, coloured by log \|B\|; tracked lines move smoothly between snapshots |
 | camera | orbit, pan, zoom, fly; named views; moving camera that follows the time slider, or the keyframe table |
 | export | the page's state written into the loaded `blender.json` (`exportVolume`, `exportGlass`, `exportImpact`; plain functions, tested in node by `tests/test_viewer_look.py`) |
@@ -70,8 +72,11 @@ The builder calculates nothing from the data. Everything comes from the pipeline
 |---|---|---|---|
 | volume, AMR `levels` | nested levels with density bands (Star Formation) | one `.vdb` per level, its box, `extra.core`, `extra.distribution` (bands), `field_ranges`, `camera_track` | each level resampled onto a cube around its box (box-averaged where coarser; outside the level's data, the coarser cube), 8 bits over the whole run's value range. Blocks in one file (layout `blocks`) are joined to one grid per level first |
 | volume from a `bands` step | glass shells (Strömgren) | the shell fields and `extra.layers` (field, mode, level, width) | one 8-bit channel per shell |
-| volume + surface + particles | Planet Impact | `vapour`, `spray`, `logT` grids, the surface mesh with its `logT` / `melt` attributes, the debris | grids halved, vapour and spray as two channels (the page mixes them with `html.impact`), temperatures in 8 bits over the gas cells' range |
+| surface, particles | meshes and points of any data, over a volume or on their own | `<name>/<name>_NNNN.h5` and one field of each | positions and values as 32-bit floats, normals in 8 bits; above 500,000 particles per snapshot an even sample is drawn, and the page says so |
+| volume with `vapour`, `spray` and `logT` grids + surface or particles | Planet Impact | `vapour`, `spray`, `logT` grids, the surface mesh with its `logT` / `melt` attributes, the debris | grids halved, vapour and spray as two channels (the page mixes them with `html.impact`), temperatures in 8 bits over the gas cells' range |
 | lines | field lines over a volume | `<name>/<name>_NNNN.h5` | points as int16 in units of each set's radius |
+
+Surfaces and particles are not drawn with glass shells yet; the builder says so.
 
 Volumes are read with `openvdb` (`read_volume_arrays` in `astrocanvas/backend/export/vdb.py`); without it, from the `.npz`
 copies the pipeline writes in a viewer-only run or when the volume object has `"npz": true`.
