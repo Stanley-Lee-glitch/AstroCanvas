@@ -24,6 +24,8 @@ Take a line only when it is yours and its status is **Ready**.
 | Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready |
 | Antigravity | Build the switch between Scientific and Cinematic in the viewer | [C1](#c1-switch-between-scientific-and-cinematic) | Ready |
 | Antigravity | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | Ready |
+| Antigravity | Repeat the grid accuracy test on the processor, after the jobs above | [T10](#t10-repeat-the-grid-accuracy) | Ready |
+| Antigravity | Render the new Strömgren pictures on the GPU, after the jobs above | [T11](#t11-new-strömgren-pictures) | Ready |
 | Antigravity | Write the Planet Impact density once | [R3](#r3-write-the-planet-impact-density-once) | Waits for the user's OK to merge PR 92 |
 | Antigravity | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | Waits for the merge of PR 90 (D2) |
 | Antigravity | Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | Waits for R2 |
@@ -90,6 +92,8 @@ Each part of AstroCanvas is one goal, compared with the strongest tools for that
 | T7. Cinematic Blender render | Mitsuba 3, ParaView with OSPRay | Look, light and shadows, speed | Claude; Antigravity for GPU tests | First test done; repeat with the new looks |
 | T8. Write-up |  | All parts together | Claude | Ready for the user to read |
 | T9. Repeat the timings | yt-volumes | Middle, smallest and largest of 5 runs | Antigravity; Claude checks | Ready |
+| T10. Repeat the grid accuracy | swiftsimio, sarracen, yt, ParaView | Accuracy, lost mass, gridding and field line time | Antigravity; Claude checks | Ready |
+| T11. New Strömgren pictures |  | Scientific and cinematic look with the edge fix of PR 81 | Antigravity; Claude checks | Ready |
 
 ## Table 3: status of the code rules
 The rules are in `AGENTS.md`. Status and notes were checked against `main` (07ac64a) on 26 December 2026.
@@ -409,6 +413,42 @@ json.dump(b, open("blender.json", "w"), indent=2)
 - The slowest run of a part is at most 1.5 times the fastest. If not, check what else was running and repeat that part once; report both sets.
 
 Deliver, to a new private Drive folder `tool_comparison/timing` outside `AstroCanvas data`: `timings.csv` with one line per run (part, camera or example, run number, whole time, render time, peak memory, graphics memory), `results.md` with card, driver, processor, versions, commit and anything that failed, the pictures without metadata, and the settings files without local paths. The timings are unpublished: in the comment here, give only file names and whether each part passed.
+
+**Comments**
+- (none yet)
+
+### T10. Repeat the grid accuracy
+Goal: how exactly each tool puts particles onto a grid, and how long it takes, all measured on one computer. Measure only; change no code. No graphics card needed, but run it when nothing else uses the processor.
+
+Tools: AstroCanvas (`main`), swiftsimio, sarracen, yt (once with its defaults, once with `ds.use_sph_normalization = False`), and ParaView's SPH Volume Interpolator.
+
+1. **Known density**, 128³ grid, box from 0 to 1, particles of equal mass:
+   - a uniform periodic box: 64³ particles on a regular lattice with small random shifts;
+   - a sphere with density `1/(1 + (r/0.05)²)`, cut off at r = 0.4.
+
+   Take the smoothing length from the formula density, for about 48 neighbours. Make the particles once with a fixed random seed, save them, and give every tool the same file. Compare each grid with the formula averaged over each cell.
+2. **Strömgren**, snapshot 60, 128³, periodic. The reference is swiftsimio at 640³, averaged down to 128³.
+3. For each tool in parts 1 and 2 report:
+   - the summed absolute difference divided by the summed reference;
+   - the total mass on the grid divided by the true mass;
+   - the time of the gridding step alone, without reading files, 5 times: middle, smallest and largest;
+   - which smoothing length it was given. SWIFT's `h` times 1.936 is the radius where the kernel ends; some tools expect that radius, others `h`.
+4. **Field lines**, Star Formation snapshot 140: trace from the same 204 seeds with AstroCanvas and with ParaView. Report the tracing time alone, 5 runs each: middle, smallest and largest.
+
+Deliver, to a private Drive folder `tool_comparison/accuracy` outside `AstroCanvas data`: the results as `.csv`, the scripts without local paths, and `results.md` with versions, commands, processor, commit and anything that failed. In the comment here, give only file names and whether each part worked, no numbers.
+
+**Comments**
+- (none yet)
+
+### T11. New Strömgren pictures
+Goal: the Strömgren pictures of the comparison were made before the edge fix (PR 81). Make them again with `main`. Change no code.
+
+1. Run the pipeline again for snapshot 60, in a copy of the example folder, with an empty `Output`.
+2. Scientific look: `--set look=null`, camera at (1.04804, -1.44729, 0.89832) looking at (0, 0, 0), vertical field of view 30°, 980 x 720 pixels, 24 samples.
+3. Cinematic look with its own settings, 1280 x 720 pixels.
+4. Use `--set render.device=CUDA`. The log must say "Cycles renders on the GPU with CUDA".
+
+Deliver, to a private Drive folder `tool_comparison/view` outside `AstroCanvas data`: the two pictures without file paths in their metadata, and `results.md` with versions, commands, commit and anything that failed. In the comment here, give only file names and whether it worked.
 
 **Comments**
 - (none yet)
