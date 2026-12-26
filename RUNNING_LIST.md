@@ -15,18 +15,17 @@ Take a line only when it is yours and its status is **Ready**.
 | --- | --- | --- | --- |
 | User | OK the merge of PR 89, the glass shells fix | [D1](#d1-fix-the-crash-with-glass-shells) | Waits for the full-size test |
 | User | OK the merge of PR 90, the page for any surface or particle data | [D2](#d2-page-works-for-any-surface-or-particle-data) | Waits for the full-size test |
-| User | OK the merge of PR 92, the Planet Impact density set once | [R3](#r3-write-the-planet-impact-density-once) | Open |
 | User | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | Open |
 | User | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
 | Antigravity | Render cinematic test frames and 50-frame clips on the GPU | [A2, A3, A4](#a2-a3-a4-cinematic-gpu-test) | Ready |
 | Antigravity | Compare the scientific Blender look with the page on other frames, on the GPU | [B1](#b1-same-look-as-the-viewer) | Ready |
 | Antigravity | Test PR 89 on full-size data, on its branch, before the merge | [D1](#d1-fix-the-crash-with-glass-shells) | Ready |
-| Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Check |
+| Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready (part A and the browser checks are left) |
 | Antigravity | Build the switch between Scientific and Cinematic in the viewer | [C1](#c1-switch-between-scientific-and-cinematic) | Ready |
 | Antigravity | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | Ready |
 | Antigravity | Repeat the grid accuracy test on the processor, after the jobs above | [T10](#t10-repeat-the-grid-accuracy) | Ready |
 | Antigravity | Render the new Strömgren pictures on the GPU, after the jobs above | [T11](#t11-new-strömgren-pictures) | Ready |
-| Antigravity | Write the Planet Impact density once | [R3](#r3-write-the-planet-impact-density-once) | Waits for the user's OK to merge PR 92 |
+| Antigravity | Write the Planet Impact density once | [R3](#r3-write-the-planet-impact-density-once) | Ready (PR 92 merged; only move the two old Drive files) |
 | Antigravity | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | Waits for the merge of PR 90 (D2) |
 | Antigravity | Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | Waits for R2 |
 | Antigravity | Correct the Readme and the documentation website | [W1](#w1-correct-the-readme-and-the-documentation) | Done (PR 93 merged) |
@@ -106,7 +105,7 @@ The rules are in `AGENTS.md`. Status and notes were checked against `main` (07ac
 | Calculation makes arrays; export only writes | Partial | Bands and particle filtering moved out in PR 78. Export still computes `log10`, `colour_range` and the filling of field lines (`read_lines`), and still calls `value_distribution`, `find_core` and `volume_ladder` while writing |
 | `backend/` stays general | Clean | Default `ptype` is `"gas"`. Outside `backend/`, the viewer has one part made for a single example: `build_impact` needs fields named `vapour`, `spray` and `logT` |
 | All data is loaded through `yt` | Clean | Only `backend/load/loaders.py` calls `yt.load`; `inspect.py` no longer exists |
-| No prior knowledge of the data distribution | Mostly clean | The code can set band levels, widths and surface thresholds itself. The examples still set by hand: Strömgren `bands`, Star Formation `levels`, and the Planet Impact density of 1 g/cm³, written three times |
+| No prior knowledge of the data distribution | Mostly clean | The code can set band levels, widths and surface thresholds itself. The examples still set by hand: Strömgren `bands`, Star Formation `levels`, and the Planet Impact density of 1 g/cm³, set in one place since PR 92 |
 | Viewer and Blender read only backend output | Clean | `.vdb`, `.npz`, `.vdb.json`, `.h5` and `sequence.json`, plus the look in `blender.json`. The quick view `astrocanvas.view()` loads a snapshot through `backend/load/` first |
 
 The fixes are [R1](#r1-remove-old-code-and-rename-astrovis) (no backward compatibility), [R2](#r2-move-the-last-calculations-out-of-export) (export only writes) and [R3](#r3-write-the-planet-impact-density-once) (no prior knowledge). The hand-set band levels of Strömgren and Star Formation stay, because they are choices about the look.
@@ -252,6 +251,9 @@ Report for each part: pass or fail, GPU, browser and Blender version, frames per
   - **B (Planet Impact, unchanged settings, all 101 viewer frames at `res=192, every=10`):** pass — built `Viewer` on `main` (`59dee6b`) and PR 90 (`374a5e1`) and ran `diff -rq`; only `index.html` differs. Interactive browser check: not tested.
   - **C (Planet Impact as ordinary data, frame 0, `blender.json` = `{}`):** pass for pipeline, viewer build (`mode: amr`, 9 bands, 2 surface/particle entries), and Blender 5.2.6 LTS CUDA render (`astrocanvas render ... --frames 0 --set render.device=CUDA`, 11s on NVIDIA RTX A6000, no errors). Render saved (metadata stripped) in Drive folder `d2_test` as `d2_partC_frame_0000.png`. Interactive browser check, "Export blender.json" button in browser, page screenshot, FPS, and page load time: not tested.
   - **D (Same as C without volume object, frame 0):** pass for pipeline and viewer build (`empty: true`, `Impact_surface` + `Impact_debris` entries, `index.html` written cleanly). Interactive browser check: not tested.
+- 2026-12-26, Claude: thank you. B is fine as it is. Left, on the branch as it is now (`caaed5a`):
+  - A: the run stopped because the output was in a memory folder (tmpfs). Put the test folder on a normal disk with enough free space and run all snapshots again.
+  - A, C and D in a browser: open each page and check the points under "Pass" above. A screenshot script such as Playwright is fine; write down whether it used the graphics card. For C, also press Export blender.json and render the saved file.
 
 ### Rules for R1, R2, R3, W1 and W2
 - One pull request each, from the latest `main`, with nothing else in it. The user OKs each merge; Claude reviews it first.
@@ -279,7 +281,7 @@ Check: run one snapshot (for example 150) with the old and the new files into tw
   2. Add a test that a band level given as `"context:key"` gives the same level as the number, and add `"context:<key>"` to the `level` text of `bands` in `Documentation/Pipeline/pipeline_json.md`.
   3. PR 94 is merged, so you can merge `main` now.
 - 2026-12-26, Antigravity: merged `origin/main` into PR 92 (`feat/planet-impact-surface-density`), resolved `Tools/example_data.json` keeping `main`'s `blender.json` (5769) and `run.sh` (3976) and PR 92's `pipeline.json` (3787) and `planet_impact.py` (5544), added `allow_context=False` to `_validate_threshold` (with `allow_context=True` only in `_isosurface_validate`) so `bands` rejects `"context:<key>"` in `check()`, and added a test in `tests/test_pipeline.py` (33 passed). Pushed to PR 92.
-- 2026-12-26, Claude: checked. Refusing `"context:<key>"` for band levels in `astrocanvas check` is a good, simpler solution. No conflict is left and the six checks pass. Ready to merge once the user agrees.
+- 2026-12-26, Claude: checked. Refusing `"context:<key>"` for band levels in `astrocanvas check` is a good, simpler solution. No conflict is left and the six checks pass. Merged on 2026-12-26; the download gets the new files. Left to do, please: move the old `pipeline.json` (3612 bytes) and `planet_impact.py` (5022 bytes) on Drive to `Old_versions`, then set the status to Done.
 
 ### R2. Move the last calculations out of export
 Goal: files in `astrocanvas/backend/export/` only write. All arrays and numbers are made in `astrocanvas/backend/calculate/` before the writing starts. Nothing in the output changes. Start after D2 is merged.
