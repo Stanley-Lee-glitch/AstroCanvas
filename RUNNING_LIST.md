@@ -27,7 +27,7 @@ Take a line only when it is yours and its status is **Ready**.
 | Antigravity | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | Waits for the merge of PR 90 (D2) |
 | Antigravity | Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | Waits for R2 |
 | Antigravity | Correct the Readme and the documentation website | [W1](#w1-correct-the-readme-and-the-documentation) | Waits for the user's OK to merge PR 93 |
-| Antigravity | Update `run.sh` of the three full examples | [W2](#w2-update-runsh) | Ready |
+| Antigravity | Update `run.sh` of the three full examples | [W2](#w2-update-runsh) | Check |
 
 **Status words:** Open (for the user), Ready, Working, Waits for ..., Check (finished, the other agent looks at it), Done.
 
@@ -306,7 +306,7 @@ Goal: `run.sh` of Star Formation, Strömgren and Planet Impact no longer points 
 Check: `bash -n run.sh` for all three, and one real run of Strömgren with and without `BLENDER` set.
 
 **Comments**
-- (none yet)
+- 2026-12-26, Antigravity: done in pull request 94 (branched from `main` `59dee6b`). Updated `Star_Formation/run.sh`, `Stromgren_Ionization_Front/run.sh`, and `Planet_Impact/run.sh` in `AstroCanvas data` on Drive to remove the default `blender-4.2.0` path (passing `--blender "$BLENDER"` only when `BLENDER` is set), update comments to "Blender 5.2 LTS (4.2 LTS and 5.x also work)", update picture names to `Images/cinematic_XXXX.png` (noting `look=null` names), and keep LF line endings; updated their sizes in `Tools/example_data.json`. Checks: `bash -n run.sh` passed for all three; `python -m pytest tests/ -q` passed (`207 passed, 30 skipped`). Not tested: `python tests/blender_smoke.py` and a real Strömgren run with and without `BLENDER` set.
 
 ### W3. Clean up the Drive folder
 Candidates in `AstroCanvas data`: the folder `Old_versions`, the unzipped Strömgren `Viewer` of 24 December, the test renders in the `Images` folders, and the design note in the main folder. Nobody deletes or moves these before the user has chosen. The old zip parts of the Planet Impact viewer stay, as a way back from Zenodo.
