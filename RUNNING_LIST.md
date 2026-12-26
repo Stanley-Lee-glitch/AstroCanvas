@@ -16,7 +16,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | User | OK the merge of PR 90, the page for any surface or particle data | [D2](#d2-page-works-for-any-surface-or-particle-data) | Waits for the full-size test |
 | User | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | Open |
 | User | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
-| Antigravity | Fix the slow playback of the web page on the branch of PR 90, then measure again | [D3](#d3-speed-on-full-size-data) | Check |
+| Antigravity | Find out why the web page still plays slowly: update the page, then run `diagnose.py` once | [D3](#d3-speed-on-full-size-data) | Ready |
 | Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready (report part A, then the browser checks, on the fixed commit) |
 | Antigravity | Correct the star's light in the Star Formation series: 3 test frames, then 37 frames and the video | [A2](#a2-a3-a4-cinematic-gpu-test) | Ready |
 | Antigravity | Render the late Planet Impact clip, snapshots 480 to 529 | [A3](#a2-a3-a4-cinematic-gpu-test) | Ready |
@@ -66,7 +66,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 | --- | --- | --- | --- | --- |
 | D1. Fix the crash with glass shells | 5. Complete test | Done, PR 89 is merged |  |  |
 | D2. Page works for any surface or particle data | 4. Build | Finish the full-size test of PR 90, then merge it | Antigravity | D3 |
-| D3. Speed on full-size data | 5. Complete test | Drawing is fast enough, playback is too slow. Fix it in PR 90 and measure again | Antigravity; Claude checks |  |
+| D3. Speed on full-size data | 5. Complete test | Playback is still too slow, but the test probably used an old page. Run the new check | Antigravity; Claude checks |  |
 
 ## Standard workflow
 | Stage | What happens | Who | Finished when |
@@ -333,6 +333,7 @@ Report for each part: pass or fail, GPU, browser and Blender version, frames per
 - 2026-12-26, Claude: PR 95 (C1) is merged, and Claude has merged `main` into this branch (`b0e0910`). If you started that merge yourself, throw it away and pull the branch. Finish what is left of the test on `b0e0910`: A with all snapshots on a normal disk, and A, C and D in a browser, with Export blender.json and its render for C.
   - One more check for A: the page now has the Scientific / Cinematic switch. In Cinematic only the gas is drawn, and the field lines and the Surfaces & particles panels disappear. Switching back to Scientific must bring the Dense gas surface back.
 - 2026-12-26, Claude: D3 used the page of part A, so part A seems to have run with all snapshots, but its result is not here. Please report it. After the playback fix (D3), also report A, C and D in a browser, and the file from Export blender.json rendered in Blender for C. Do these on the fixed commit.
+- 2026-12-26, Claude: a reminder, these results of PR 90 are still open: part A, then A, C and D in a browser, and the Blender render of the exported file for C. Do them on `7f6de7a`, after `diagnose.py` (D3), and update the pages with `python cli.py viewer --update` too.
 
 ### D3. Speed on full-size data
 
@@ -449,6 +450,77 @@ with sync_playwright() as p:
   - Slow playback: the page unpacks each surface byte by byte through a slow call. That comes from PR 90. In a test with 24 snapshots, playback went from 14.9 s to 3.3 s with the fix (2.9 s is the shortest possible).
   - `reading 'label'`: a small error that is older than PR 90. When the page is busy as Play starts, time runs backwards for a moment and the page asks for snapshot -1. The fix removes it.
   - `ERR_CONTENT_LENGTH_MISMATCH`: seen in one of three runs, probably the local file server; the cause is not confirmed.
+- 2026-12-26, Claude: these numbers can't be used yet. With `7f6de7a` the page time can't go below 0, and that is the only cause of the `reading 'label'` error in the code. So the tested page probably did not hold the fix, for example because `astrocanvas` was an older installed copy and `--update` wrote the old page. Drawing was slower too, and the fix doesn't touch drawing, so the computer may have been busy or saving power. Neither is confirmed.
+
+  **Next job: one run of `diagnose.py`.** No code change and no pipeline run.
+
+  1. Plug the computer in, use the best-performance power mode and close other programs.
+  2. In the repository, on `claude/project-thread-i1faj9` at `7f6de7a`, run `python cli.py viewer --update <Viewer folder>`. Use `cli.py`, not the `astrocanvas` command.
+  3. Start the server in the Viewer folder. Save the script below as `diagnose.py` in the test folder, outside the repository, and run it once: `python diagnose.py`.
+  4. Its first line must be `page holds the playback fix: True`. If not, stop and report the output.
+  5. Report the whole output here and set the status to Check. The script times playback with everything on, without the surface, without the lines and with gas only, then lists the page functions that use the most time.
+
+  **Pass:** no `ERROR` line, "download pass" 35 s or less, "everything" 21 s or less. If it fails, change nothing: the output shows Claude what to fix.
+
+```python
+import sys, time
+from collections import Counter
+from playwright.sync_api import sync_playwright
+
+URL = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8000/index.html"
+HEADLESS = "--headless" in sys.argv
+ARGS = ["--enable-gpu", "--ignore-gpu-blocklist"]
+SLIDER_AT_END = "() => { const t = document.querySelector('#t'); return +t.value >= +t.max; }"
+
+with sync_playwright() as p:
+    browser = p.chromium.launch(headless=HEADLESS, args=ARGS)
+    page = browser.new_page(viewport={"width": 1920, "height": 1080})
+    page.on("pageerror", lambda e: print("  ERROR:", (e.stack or str(e))[:400]))
+    page.goto(URL)
+    page.wait_for_function("window.__ready", timeout=120000)
+    html = page.evaluate("async () => (await fetch(location.href, {cache: 'no-store'})).text()")
+    fixed = "Math.max(0, Math.min(0.1, (now - lastT)/1000))" in html and "a[k] = t.charCodeAt(k)" in html
+    print("page holds the playback fix:", fixed)
+    if not fixed:
+        sys.exit("STOP: this page is an old one. Update it from the repository folder and start again.")
+
+    def switch(selector, on):
+        page.evaluate("([s, on]) => { const e = document.querySelector(s); if (e && e.checked !== on) e.click(); }", [selector, on])
+
+    def play():
+        page.evaluate("window.__setTime(0); document.querySelector('#t').value = 0")
+        page.wait_for_timeout(3000)
+        t = time.time()
+        page.evaluate("document.querySelector('#play').click()")
+        page.wait_for_function(SLIDER_AT_END, timeout=600000)
+        t = time.time() - t
+        page.wait_for_timeout(1000)
+        return t
+
+    page.select_option("#speed", "8")
+    print(f"download pass, everything on: {play():.1f} s")
+    for name, lines, surface in (("everything", True, True), ("no surface", True, False), ("no lines", False, True), ("gas only", False, False)):
+        switch("#lshow", lines)
+        switch("#ms_0", surface)
+        print(f"{name}: {play():.1f} s")
+
+    # which functions of the page use the time, with everything on
+    switch("#lshow", True)
+    switch("#ms_0", True)
+    cdp = page.context.new_cdp_session(page)
+    cdp.send("Profiler.enable")
+    cdp.send("Profiler.start")
+    seconds = play()
+    prof = cdp.send("Profiler.stop")["profile"]
+    names = {n["id"]: f'{n["callFrame"]["functionName"] or "(no name)"}:{n["callFrame"]["lineNumber"] + 1}' for n in prof["nodes"]}
+    use = Counter()
+    for node, dt in zip(prof["samples"], prof["timeDeltas"]):
+        use[names[node]] += dt / 1e6
+    print(f"profile of {seconds:.1f} s:")
+    for name, s in use.most_common(12):
+        print(f"  {s:6.1f} s  {name}")
+    browser.close()
+```
 
   **Next job: the playback fix.** Claude reviews the push.
 
