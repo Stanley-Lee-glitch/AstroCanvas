@@ -2410,7 +2410,7 @@ void main(){ vec4 sc = textureLod(scene, uv*0.5 + 0.5, 0.0); vec3 d = normalize(
     if ($('sd').checked && geo.np) points(VP, h, tanf);
     const o = kit.target('hdr', w, h); gl.bindFramebuffer(gl.FRAMEBUFFER, o.fb); gl.useProgram(PVC.p); const u = PVC.u; vapU(u); kit.bind(u, 'scene', 0, gl.TEXTURE_2D, s.tex); kit.bind(u, 'L', 1, gl.TEXTURE_3D, LV.tex);
     for (const n of ['eye', 'fw', 'rt', 'up']) gl.uniform3fv(u(n), b[n]); gl.uniform1f(u('aspect'), w/h); gl.uniform1f(u('tanf'), tanf); gl.uniform1f(u('qual'), val('qual')*(scale < 1 ? 0.6 : 1)); gl.uniform1f(u('gasGlow'), overTime(C.gas.glow, f.hours ?? 0)); gl.uniform1f(u('showV'), $('sv').checked ? 1 : 0); kit.quad();
-    kit.finish(o, w, h, b, tanf, {...C.finish, expo: C.finish.exposure + U.expo}); };
+    kit.finish(o, w, h, b, tanf, {...C.finish, expo: C.finish.exposure + U.expo, bloom: 0.3*C.finish.bloom}); };
   me.set(false); window.__cine = on => me.set(on); return me; }
 // moving frames at moveScale of full resolution, adapted to the GPU (as in runVolume)
 let scale = 1, idle, pending = false, moveScale = 0.5, lastMove = 0, moveMs = 0;
