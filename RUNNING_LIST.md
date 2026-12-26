@@ -9,19 +9,19 @@ The to-do list, ideas, tasks and comments of the user, Claude and Antigravity. T
 - **Claude:** ideas and small tests, tricky design, checking results, and reviewing every pull request. B1, D1 and D2 were already started, so Claude finishes them.
 
 ## To do now
-Take a line only when it is yours and its status is **Ready**.
+Take a line only when it is yours and its status is **Ready**. Take the lines in the order of the table: goal D comes first. A job that is already running can finish.
 
 | Who | To do | Belongs to | Status |
 | --- | --- | --- | --- |
 | User | OK the merge of PR 90, the page for any surface or particle data | [D2](#d2-page-works-for-any-surface-or-particle-data) | Waits for the full-size test |
 | User | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | Open |
 | User | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
+| Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready (part A and the browser checks are left) |
 | Antigravity | Render the full cinematic series of Star Formation, video at 10 frames per second | [A2](#a2-a3-a4-cinematic-gpu-test) | Ready |
 | Antigravity | Render Planet Impact's cinematic look at three late snapshots | [A3](#a2-a3-a4-cinematic-gpu-test) | Ready |
 | Antigravity | Render the full cinematic series of Planet Impact | [A3](#a2-a3-a4-cinematic-gpu-test) | Waits for the three late snapshots and Claude's check of the brightness |
 | Antigravity | Compare the scientific Blender look with the page on other frames, on the GPU | [B1](#b1-same-look-as-the-viewer) | Done |
 | Antigravity | Test PR 89 on full-size data, on its branch, before the merge | [D1](#d1-fix-the-crash-with-glass-shells) | Done (PR 89 merged) |
-| Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready (part A and the browser checks are left) |
 | Antigravity | Test the Scientific / Cinematic switch in a browser on the graphics card | [C1](#c1-switch-between-scientific-and-cinematic) | Ready |
 | Antigravity | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | Ready |
 | Antigravity | Repeat the grid accuracy test on the processor, after the jobs above | [T10](#t10-repeat-the-grid-accuracy) | Ready |
