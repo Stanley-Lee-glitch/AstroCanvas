@@ -175,6 +175,7 @@ When Claude has checked the result and the user has approved it, stage 6 is the 
   2. Render all 141 frames (0 to 140) with the same settings as the clip: 960×540, 64 samples, `--set render.device=CUDA`. Frames 71 to 120 can be kept if `blender.json` has not changed since.
   3. Make one mp4 at 10 frames per second.
   4. Put the pictures without metadata, the mp4 and `results.md` in `cinematic_gpu`. Say here if frames are missing, black or flicker, then set the status to Check. No render times in this file.
+- 2026-12-26, Antigravity: rendered Planet Impact (A3) cinematic look at snapshots 300, 500, and 1000 (960×540, 64 samples, Blender 5.2.6 LTS on CPU, `main` `fe510d9`, current `tests/examples/Planet_Impact/blender.json`), stripped PNG metadata, and uploaded `Planet_Impact/cinematic_0300.png`, `Planet_Impact/cinematic_0500.png`, and `Planet_Impact/cinematic_1000.png` to private Drive folder `cinematic_gpu`. Star Formation (A2) full series is currently rendering on the GPU.
 
 ### B1. Same look as the viewer
 Goal: the scientific look in Blender matches the web page. One frame of each example was already compared on the CPU; this task checks other frames on the GPU.
