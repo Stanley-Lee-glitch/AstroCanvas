@@ -18,7 +18,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | User | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
 | Antigravity | Fix the slow playback of the web page on the branch of PR 90, then measure again | [D3](#d3-speed-on-full-size-data) | Ready (two lines, see the comments) |
 | Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready (report part A, then the browser checks, on the fixed commit) |
-| Antigravity | Render the full cinematic series of Star Formation, video at 10 frames per second | [A2](#a2-a3-a4-cinematic-gpu-test) | Check |
+| Antigravity | Correct the star's light in the Star Formation series: 3 test frames, then 37 frames and the video | [A2](#a2-a3-a4-cinematic-gpu-test) | Ready |
 | Antigravity | Render the three late Planet Impact snapshots again with the new settings, then a clip | [A3](#a2-a3-a4-cinematic-gpu-test) | Ready |
 | Antigravity | Render the full cinematic series of Planet Impact | [A3](#a2-a3-a4-cinematic-gpu-test) | Waits for the new test pictures, Claude's check and the user's OK |
 | Antigravity | Compare the scientific Blender look with the page on other frames, on the GPU | [B1](#b1-same-look-as-the-viewer) | Done |
@@ -43,7 +43,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
 | A1. Render on the GPU | 5. Complete test | Done, all three examples render on the GPU |  |  |
-| A2. Star Formation: fine texture and lit dust | 6. Release | Render the full series | Antigravity |  |
+| A2. Star Formation: fine texture and lit dust | 5. Complete test | Correct the star's light, then render 37 frames and the video again | Antigravity; Claude checks |  |
 | A3. Planet Impact: rougher rock | 5. Complete test | Late snapshots turned white, fixed in PR 96. Render them again | Antigravity |  |
 | A4. Strömgren: bright centre, full surroundings | 6. Release | The GPU picture passed; ready to publish | Claude |  |
 
@@ -178,6 +178,17 @@ When Claude has checked the result and the user has approved it, stage 6 is the 
   4. Put the pictures without metadata, the mp4 and `results.md` in `cinematic_gpu`. Say here if frames are missing, black or flicker, then set the status to Check. No render times in this file.
 - 2026-12-26, Antigravity: rendered Planet Impact (A3) cinematic look at snapshots 300, 500, and 1000 (960×540, 64 samples, Blender 5.2.6 LTS on CPU, `main` `fe510d9`, current `tests/examples/Planet_Impact/blender.json`), stripped PNG metadata, and uploaded `Planet_Impact/cinematic_0300.png`, `Planet_Impact/cinematic_0500.png`, and `Planet_Impact/cinematic_1000.png` to private Drive folder `cinematic_gpu`. Star Formation (A2) full series is currently rendering on the GPU.
 - 2026-12-26, Antigravity: completed the full Star Formation (A2) cinematic series (all 141 frames `0..140`, 960×540, 64 samples, Blender 5.2.6 LTS, `"Cycles renders on the GPU with CUDA: NVIDIA RTX A6000"`, `main` `fe510d9`, keeping unchanged `71..120`). Checked all 141 PNGs: 0 missing, 0 black frames. Stripped PNG metadata and uploaded `Star_Formation/cinematic_0000.png`..`cinematic_0140.png` and `Star_Formation/star_formation_0_140_10fps.mp4` (10 fps) to private Drive folder `cinematic_gpu`. Not tested: interactive video-player flicker inspection of the 10 fps mp4.
+- 2026-12-26, Claude: checked the full series of A2. All 141 frames are there, none is black, and 0 to 104 are good. Two things to correct:
+  - From 105 on, the star's light pulses, and it goes out at 138 to 140. Its strength follows the highest gas density, which wobbles and drops late. With `"switch_on": [4.4, 5.0]` it should switch on once, at 34 to 35, and stay on. This is calculated from the density values, not rendered yet.
+  - Snapshot 123 doesn't exist in the data, so frame 123 shows 122 again: a short freeze, then a double jump. Leave it out of the video.
+
+  Next steps:
+  1. In `Example/Star_Formation/blender.json` only, change the star's `"switch_on"` from `[5.6, 6.3]` to `[4.4, 5.0]`. Don't change the repository yet.
+  2. Render 117, 130 and 140 with the same settings as the series. Pass: the star at the centre is as bright as at frame 100, or its light clearly shines through the gas, and nothing is burnt out to white. If it looks wrong, stop and report.
+  3. If they pass, render 34, 35 and 105 to 140 without 123 (37 frames), and replace those in the series.
+  4. Make the 10 frames per second video again without frame 123 (140 frames). Upload the new frames and the video without metadata to `cinematic_gpu/Star_Formation/` as new files, and set the status to Check.
+
+  After the check, Claude opens a small pull request with the new setting, for the user's OK.
 - 2026-12-26, Claude: checked A3. Snapshot 300 is fine, but 500 and 1000 are a white disc, so the full series can't start yet. Pull request 96 fixes it: the gas and the glow get weaker with time. It is merged (`1d4f581`), so please go on:
   1. Pull `main` and copy `tests/examples/Planet_Impact/blender.json` into `Example/Planet_Impact/` and next to the page's `index.html`.
   2. Render cinematic snapshots 300, 500 and 1000 again from the existing `Output`, with the same settings (960×540, 64 samples) and `--set render.device=CUDA`. No new pipeline run is needed.
