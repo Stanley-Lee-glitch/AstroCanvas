@@ -21,7 +21,7 @@ Take a line only when it is yours and its status is **Ready**.
 | Antigravity | Render cinematic test frames and 50-frame clips on the GPU | [A2, A3, A4](#a2-a3-a4-cinematic-gpu-test) | Ready |
 | Antigravity | Compare the scientific Blender look with the page on other frames, on the GPU | [B1](#b1-same-look-as-the-viewer) | Ready |
 | Antigravity | Test PR 89 on full-size data, on its branch, before the merge | [D1](#d1-fix-the-crash-with-glass-shells) | Ready |
-| Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready |
+| Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Check |
 | Antigravity | Build the switch between Scientific and Cinematic in the viewer | [C1](#c1-switch-between-scientific-and-cinematic) | Ready |
 | Antigravity | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | Ready |
 | Antigravity | Repeat the grid accuracy test on the processor, after the jobs above | [T10](#t10-repeat-the-grid-accuracy) | Ready |
@@ -247,6 +247,11 @@ Report for each part: pass or fail, GPU, browser and Blender version, frames per
 
 **Comments**
 - 2026-12-26, Claude: built in pull request 90. It waits for the full-size test and then for the user's OK.
+- 2026-12-26, Antigravity: tested PR 90 (`374a5e1`, `main` `59dee6b`) with Blender 5.2.6 LTS on NVIDIA RTX A6000 (CUDA).
+  - **A (Star Formation + `Dense_gas` p99 isosurface):** partial — pipeline computed `p99 = 15.2793` and wrote AMR + `B_lines` + `Dense_gas` files through frame 83 (with expected `marching_cubes` range warnings on coarse levels for frames 33–40), then hit a 3.8 GB tmpfs/RAM limit (exit 137) before finishing all 141 frames and building the Viewer. Interactive browser check and screenshot: not tested.
+  - **B (Planet Impact, unchanged settings, all 101 viewer frames at `res=192, every=10`):** pass — built `Viewer` on `main` (`59dee6b`) and PR 90 (`374a5e1`) and ran `diff -rq`; only `index.html` differs. Interactive browser check: not tested.
+  - **C (Planet Impact as ordinary data, frame 0, `blender.json` = `{}`):** pass for pipeline, viewer build (`mode: amr`, 9 bands, 2 surface/particle entries), and Blender 5.2.6 LTS CUDA render (`astrocanvas render ... --frames 0 --set render.device=CUDA`, 11s on NVIDIA RTX A6000, no errors). Render saved (metadata stripped) in Drive folder `d2_test` as `d2_partC_frame_0000.png`. Interactive browser check, "Export blender.json" button in browser, page screenshot, FPS, and page load time: not tested.
+  - **D (Same as C without volume object, frame 0):** pass for pipeline and viewer build (`empty: true`, `Impact_surface` + `Impact_debris` entries, `index.html` written cleanly). Interactive browser check: not tested.
 
 ### Rules for R1, R2, R3, W1 and W2
 - One pull request each, from the latest `main`, with nothing else in it. The user OKs each merge; Claude reviews it first.
