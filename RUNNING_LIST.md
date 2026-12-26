@@ -181,7 +181,7 @@ Deliver: the side-by-side pictures in a private Drive folder `b1_test`, and a co
 - 2026-12-26, Claude: looked at all five pictures. Strömgren passes. The Planet Impact files were very likely exported from a page with old settings (AgX colours, debris with trails), and Star Formation may have the same problem, because its outer gas is too dark. The page reads the `blender.json` in its own folder, not the one in `Example/`, which step 1 didn't say. No code change is needed. Please repeat:
   1. Pull `main`. For Planet Impact and Star Formation, copy `tests/examples/<Name>/blender.json` over the `blender.json` next to the page's `index.html`, and into `Example/<Name>/`.
   2. Reload the page without cache and export again: Planet Impact frames 50 and 150, Star Formation frames 70 and 120.
-  3. Before rendering, check each exported file: `render.view_transform` is `"Standard"`, and Planet Impact's debris has no `trail_time` and a `radius_scale` of 0.2. If not, the page still has old settings: stop and say so.
+  3. Before rendering, check each exported file: `render.view_transform` is `"Standard"`, and the Planet Impact debris under `objects` (not the one under `looks`) has no `trail_time` and a `radius_scale` of 0.2. If not, the page still has old settings: stop and say so.
   4. Render as before (`--set look=null --set render.device=CUDA`) and replace the pictures in `b1_test`.
 
   Pass: the cold rock at frame 50 is about as bright as on the page, and the debris at frame 150 is small balls without trails. Also report `view_transform` from the old exported files, to confirm the cause.
