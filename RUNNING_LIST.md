@@ -22,6 +22,7 @@ Take a line only when it is yours and its status is **Ready**.
 | Antigravity | Compare the scientific Blender look with the page on other frames, on the GPU | [B1](#b1-same-look-as-the-viewer) | Ready |
 | Antigravity | Test PR 89 on full-size data, on its branch, before the merge | [D1](#d1-fix-the-crash-with-glass-shells) | Ready |
 | Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready |
+| Antigravity | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | Ready |
 | Antigravity | Write the Planet Impact density once | [R3](#r3-write-the-planet-impact-density-once) | Check |
 | Antigravity | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | Waits for the merge of PR 90 (D2) |
 | Antigravity | Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | Waits for R2 |
@@ -87,6 +88,7 @@ Each part of AstroCanvas is one goal, compared with the strongest tools for that
 | T6. Scientific Blender render | yt-volumes, BSpace | Look, features, GPU speed | Claude; Antigravity for GPU tests | yt-volumes speed done; the rest can start, B1 is built |
 | T7. Cinematic Blender render | Mitsuba 3, ParaView with OSPRay | Look, light and shadows, speed | Claude; Antigravity for GPU tests | First test done; repeat with the new looks |
 | T8. Write-up |  | All parts together | Claude | Ready for the user to read |
+| T9. Repeat the timings | yt-volumes | Middle, smallest and largest of 5 runs | Antigravity; Claude checks | Ready |
 
 ## Table 3: status of the code rules
 The rules are in `AGENTS.md`. Status and notes were checked against `main` (07ac64a) on 26 December 2026.
@@ -338,3 +340,50 @@ Check the numbers of the GPU tests and add what holds up to the private write-up
 
 **Comments**
 - 2026-12-26, Claude: the numbers of the yt-volumes GPU rerun (T6) are in the write-up. It is private, so the user checks it; nothing to do for Antigravity.
+
+### T9. Repeat the timings with a spread
+Goal: every time in the comparison is a middle value of 5 runs with its smallest and largest value, on one computer and one graphics card. Measure only; change no code.
+
+**For all parts**
+- Use one graphics card that nothing else uses. Check with `nvidia-smi` before and after each part and write down the memory in use and the load. If no card is free, stop and say so.
+- Pull `main` and write down the commit. Use Blender 5.2 LTS, and the same `yt-volumes` version and environment as in T6.
+- Run one thing at a time. For each part, do one extra run first and don't count it, so that the files are already in the disk cache every time.
+- Put `/usr/bin/time -v` in front of each command. Keep "Elapsed (wall clock) time" and "Maximum resident set size".
+- Graphics memory: run `nvidia-smi pmon -s m -d 1 -o T` in a second terminal and keep the highest value of the render process. It lists both Cycles and OpenGL programs. If it shows no value, write "not tested".
+- Don't leave out slow runs. If one failed, say why and repeat it.
+
+**Set-up.** Make a new, empty test folder outside the repository. Put only `DiskForm.hydro.00070.athdf` in its `Data` subfolder (a link is fine). Save the script below as `make_settings.py` in the test folder and run `python make_settings.py <repository folder>`. Then `astrocanvas check pipeline.json` must say OK.
+
+```python
+import json, sys
+example = sys.argv[1] + "/tests/examples/Star_Formation/"
+p = json.load(open(example + "pipeline.json"))
+p["loading"]["fields"] = ["density"]
+p["calculation"] = []
+p["export"]["viewer"]["enabled"] = False
+p["export"]["objects"] = [o for o in p["export"]["objects"] if o["type"] == "volume"]
+json.dump(p, open("pipeline.json", "w"), indent=2)
+b = json.load(open(example + "blender.json"))
+b["look"] = None
+b["camera"] = {"type": "look_at", "location": [0, -140, 50], "look_at": [0, 0, 0], "lens": 35}
+b["render"].update(resolution=[960, 540], resolution_percentage=100, samples=32, device="CUDA")
+json.dump(b, open("blender.json", "w"), indent=2)
+```
+
+- **A. AstroCanvas, preparing the files.** 5 times: delete `Output`, then `astrocanvas run pipeline.json`. It reads and writes only the density, because yt-volumes reads only the density too.
+- **B. AstroCanvas, drawing.** 5 times each for three camera positions, 15 runs in all:
+  `astrocanvas render blender.json --frames 0 --out Images/cam1_ --set 'camera.location=[0,-140,50]'`, then the same with `cam2_` and `[15,-139,50]`, and `cam3_` and `[30,-137,50]`.
+  Give the whole time and the render time that Blender prints for each run. The log must say "Cycles renders on the GPU with CUDA".
+- **C. yt-volumes, same picture as in T6.** 5 separate starts with the TOML file of T6 (3 frames with the same three camera positions). For each start, give the time of the first frame with loading, and of frames 2 and 3.
+- **D. yt-volumes, layered colours.** As C, with `mode = "YT_IDV_TRANSFER_FUNCTION"` under `[render]`. AstroCanvas draws layered bands, so this mode is closer to it than the highest density along each line.
+- **E. AstroCanvas, complete normal run.** The three full examples with their own `pipeline.json` from `tests/examples/`, in copies of the example folders, Blender files and web page both on. 3 times each: Star Formation with `--start 70 --end 70`, Planet Impact with `--start 150 --end 150`, Strömgren as it is. Delete `Output` and `Viewer` before every run.
+
+**Pass**
+- The three AstroCanvas pictures and the three yt-volumes pictures show the whole cloud from the same three sides.
+- A has 5 counted runs, B 15, C 5, D 5, E 9.
+- The slowest run of a part is at most 1.5 times the fastest. If not, check what else was running and repeat that part once; report both sets.
+
+Deliver, to a new private Drive folder `tool_comparison/timing` outside `AstroCanvas data`: `timings.csv` with one line per run (part, camera or example, run number, whole time, render time, peak memory, graphics memory), `results.md` with card, driver, processor, versions, commit and anything that failed, the pictures without metadata, and the settings files without local paths. The timings are unpublished: in the comment here, give only file names and whether each part passed.
+
+**Comments**
+- (none yet)
