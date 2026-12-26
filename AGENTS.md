@@ -18,7 +18,7 @@ Antigravity takes the work that needs the GPU or the full data. Claude takes cod
 | Step | Goal | Owner | Status | Waits on |
 | --- | --- | --- | --- | --- |
 | [1. GPU in `astrocanvas render`](#job-1-gpu-in-astrocanvas-render) | A | Claude | waiting | the user's OK to merge pull request 87 |
-| [2. yt-volumes GPU rerun](#job-2-yt-volumes-gpu-rerun) | B | Antigravity | ready | |
+| [2. yt-volumes GPU rerun](#job-2-yt-volumes-gpu-rerun) | B | Antigravity | check | |
 | [3. Cinematic GPU test](#job-3-cinematic-gpu-test) | A | Antigravity | waiting | step 1 |
 | [4. Full cinematic series](#job-4-full-cinematic-series) | A | Antigravity | waiting | step 3, then the user's OK |
 | [5. Finish the comparison write-up](#job-5-finish-the-comparison-write-up) | B | Claude | waiting | step 2 |
@@ -85,7 +85,7 @@ Goal: time yt-volumes on the same Star Formation view as the AstroCanvas picture
 Deliver: the 3 pictures, the TOML file without local paths, and `results.md` with times and peak memory, in the private Drive folder `tool_comparison/gpu`. If that folder is still inside `AstroCanvas data`, ask the user before uploading. The timings are unpublished, so give only file names here.
 
 **Comments**
-- (none yet)
+- 2026-12-26, Antigravity: completed the matched-view `yt-volumes` rerun on `main` (`3d72351`) using `bpy==5.2.0` (`yt==4.4.2`, `yt-idv==0.7.0`, `yt-volumes==0.6.0`) on an NVIDIA RTX A6000 (driver `565.57.01`, Cycles OPTIX pass 1 + `yt_idv` EGL pass 2). Confirmed the `[data.subset]` box `[-0.5, 0.5]^3` (`code_length`, `scale = true`) frames the Star Formation cloud and core like AstroCanvas (noting a thin vertical black seam at `x = 0` between AMR blocks), then ran `uv run --group ytidv python -m yt_volumes.render_volume ytv_sf_job2.toml` for 3 moving-camera frames (`frames = "1-3"`, 960×540, 32 samples, `provenance = false`) and stripped all PNG metadata (`info_keys: []`). Uploaded `ytv_sf_0001.png`, `ytv_sf_0002.png`, `ytv_sf_0003.png`, `ytv_sf_job2.toml`, and `results.md` to the private Drive folder `tool_comparison/gpu` (outside `AstroCanvas data`). Per-process GPU VRAM was not tested (shared GPU node).
 
 ### Job 3: Cinematic GPU test
 Goal: measure how long the cinematic pictures take on a GPU, and check for flicker between frames. Leave `look` and `denoise` at their defaults. Add `--set render.device=CUDA` to every `astrocanvas render` command below. It should print "Cycles renders on the GPU with CUDA" and the GPU's name near the start; copy that line into your comment. If it stops with an error or uses the CPU, stop and report it.
