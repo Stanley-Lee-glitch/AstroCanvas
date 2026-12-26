@@ -439,6 +439,7 @@ The page reads the same `blender.json`, so bands and shells are set once.
 | Page | From `blender.json` |
 |---|---|
 | density bands | the `material` of the first `volume` object: `levels`, `count`, `width`, `cmap`, `cmap_range`, `cmap_start`, `amplitude {base, slope}`; a missing key is automatic from the data |
+| surfaces and particles | the `mesh_sequence` object that shows them: `enabled`, and in its `material` (for particles, `fragments.material`) `attribute`, `log10` and `palette`. Without one: the first field in alphabetical order that has one number per point and is not the same everywhere, in log10 when positive and spanning more than a factor of 10, from its 1st to its 99th percentile over all snapshots |
 | glass shells | the `glass_bands` object: `layers` (`color`, `gain`, `fade_faces`, `mode`, `level`, `width`, `enabled`), `tone`, `fade` |
 | moving camera | `camera`: `views`, `direction`, `fov`, `far`, `near`, `keyframes`, and `form_value`, `zoom_snapshots`, `smooth_snapshots` (these three need a rebuild). With none of `views`, `far`, `near`, `keyframes` or these three: the automatic camera, with `zoom` (times its distance) and `track` (`"auto"` / `"core"`) |
 
@@ -459,7 +460,7 @@ The page reads the same `blender.json`, so bands and shells are set once.
 | `impact.t_range` | the surface palette's `range` | log10 T range of the colours |
 | `impact.vapour_density`, `impact.vapour_emission` | the `glow_gas` material's vapour density, and that x its `glow` | vapour opacity and glow: a number, or `[[hours, value], ...]` over time, linear in between |
 | `impact.spray_density` | the `glow_gas` material's spray density | how much denser spray looks than vapour |
-| `sliders` | none | page-only sliders (quality, fade radius, edge highlight, line width, ...). Written by the export |
+| `sliders` | none | page-only sliders (quality, fade radius, edge highlight, line width, particle size, ...). Written by the export |
 | `bands`, `shells`, `tone`, `fade`, `lines` | the Blender objects | make the page differ from Blender: the keys of the volume material, a list of `{field, color, gain, ...}`, the glass `tone` and `fade`, and a list of `{id, radius, bmin, bmax}` |
 
 For Planet Impact, the palette, surface glow and roughness, debris glow, gas densities and `SUN` lights come from the

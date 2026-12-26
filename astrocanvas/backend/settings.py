@@ -265,8 +265,9 @@ def check(config: Union[str, dict], raise_on_error: bool = False) -> List[str]:
                 problems.append(f"calculation[{i}] {step.get('op')}: \"once\" must be true or false.")
         if not exp["objects"]:
             problems.append("\"export.objects\" is empty: say what to write, e.g. [{\"type\": \"volume\"}].")
-        elif v_on and not any(o.get("type") == "volume" for o in exp["objects"]):
-            problems.append("export.viewer is enabled, but the web viewer needs a \"volume\" object in export.objects.")
+        elif v_on and not any(o.get("type") in ("volume", "surface", "particles") for o in exp["objects"]):
+            problems.append("export.viewer is enabled, but the web viewer needs a \"volume\", \"surface\" or \"particles\" "
+                            "object in export.objects.")
         names = set()
         for i, obj in enumerate(exp["objects"]):
             try:
