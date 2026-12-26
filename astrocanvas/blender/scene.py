@@ -90,6 +90,7 @@ class Context:
         frames = cfg.get("frames", {})
         self.frame_start = int(frames.get("start", 0))
         self.frame_end = None if frames.get("end") is None else int(frames["end"])
+        self.step = 1 + int(frames.get("in_between", 0))      # scene frames per snapshot
         self.fade = None            # set by a "views" camera; volumes with "fade": "camera" use it
         self.frame_fade = None
         self.objects = {}           # name -> what its builder returned
@@ -293,7 +294,7 @@ def object_volume(ctx, o, name):
     if not files:
         raise SystemExit(f"{name}: no frames of volume {o.get('object') or ''} in {ctx.output}. Run the pipeline again "
                          f"(`astrocanvas run pipeline.json`), or render without a look (--set look=null).")
-    bpy.context.scene.frame_start, bpy.context.scene.frame_end = ctx.frame_start, max(files)
+    bpy.context.scene.frame_start, bpy.context.scene.frame_end = ctx.frame_start * ctx.step, max(files) * ctx.step
     ctx.views[name] = ViewVolume(ctx.output, files, o["prep"], name, make_material(ctx, m, name),
                                  fade=ctx.fade, frame_fade=ctx.frame_fade)
     return ctx.views[name]
@@ -457,12 +458,25 @@ def apply_render(ctx, r):
 # --------------------------------------------------------------------------------------------
 # entry points
 # --------------------------------------------------------------------------------------------
+def _set_in_between(ctx):
+    """Blender's own time stretching: scene frame N shows time N / step, so keyframes stay counted in snapshots."""
+    if not 1 <= ctx.step <= 9:
+        raise ValueError(f"frames.in_between must be 0 to 8, got {ctx.step - 1}")
+    other = [n for n, o in ctx.cfg.get("objects", {}).items()
+             if o.get("enabled", True) and (o.get("type") != "volume" or o.get("prep") is None)]
+    if ctx.step > 1 and other:
+        raise ValueError(f"frames.in_between works for volume objects with a \"prep\" block only, not for {other}")
+    r = bpy.context.scene.render
+    r.frame_map_old, r.frame_map_new = 100, 100 * ctx.step
+
+
 def build_scene(cfg) -> Context:
     """Clear the scene and build it from a loaded blender.json (see load_config)."""
     if isinstance(cfg, str):
         cfg = load_config(cfg)
     clear_scene()
     ctx = Context(cfg)
+    _set_in_between(ctx)
 
     cam = cfg.get("camera") or ({"type": "views"} if _auto_camera(ctx, {}) else None)
     if cam:
@@ -488,7 +502,7 @@ def build_scene(cfg) -> Context:
         set_world(tuple(w.get("color", (0, 0, 0, 1))), w.get("strength", 0.0), w.get("stars", 0.0))
     apply_render(ctx, cfg.get("render", {}))
     if ctx.glass is None:
-        bpy.context.scene.frame_set(ctx.frame_start)
+        bpy.context.scene.frame_set(ctx.frame_start * ctx.step)
     print(f"Scene ready from blender.json: frames {ctx.frame_start}..{bpy.context.scene.frame_end}")
     return ctx
 
@@ -506,17 +520,19 @@ def frame_range(spec):
 
 
 def render_frames(ctx, render=False, frames=None, out=None):
-    """Render the frames to files. With ``render``: every frame, or those in ``frames`` ("20" or "0:28").
+    """Render the frames to files. With ``render``: every frame, or those in ``frames`` ("20" or "0:28"; counted in
+    snapshots, so with in-between frames "0:28" also renders the ones between, and the files are numbered on).
     Without it: only what blender.json asks for itself (glass_bands "render": "live" / "composite").
     ``out``: start of the file names, instead of the settings' own place."""
     g = ctx.glass
     if g is None or (render and _glass_mode(ctx) == "none"):
         if render:
             sc = bpy.context.scene
-            first, last = frame_range(frames) if frames else (sc.frame_start, sc.frame_end)
-            if first < sc.frame_start or last > sc.frame_end:
-                raise ValueError(f"frames {first}..{last}: the scene has {sc.frame_start}..{sc.frame_end}")
-            sc.frame_start, sc.frame_end = first, last
+            has = sc.frame_start // ctx.step, sc.frame_end // ctx.step
+            first, last = frame_range(frames) if frames else has
+            if first < has[0] or last > has[1]:
+                raise ValueError(f"frames {first}..{last}: the scene has {has[0]}..{has[1]}")
+            sc.frame_start, sc.frame_end = first * ctx.step, last * ctx.step
             if out:
                 sc.render.filepath = out
             bpy.ops.render.render(animation=True)

@@ -50,8 +50,10 @@
   "_look": "Blender only: puts looks.cinematic on top of the settings above. null: the density bands above (scientific), as on the web page",
   "looks": {
     "cinematic": {
-      "_help": "extends: a preset in astrocanvas/blender/presets/; only what differs from it is written here. switch_on: the star switches on while log10 of the highest density goes from the first to the second value",
+      "_help": "extends: a preset in astrocanvas/blender/presets/; only what differs from it is written here. switch_on: the star switches on while log10 of the highest density goes from the first to the second value. frames.in_between: extra frames between two snapshots",
       "extends": "cinematic_nebula",
+      "frames": {"in_between": 2},
+      "objects": {"density": {"prep": {"res": 200}}},
       "lights": [
         {"name": "Star", "type": "internal_star", "power": 17.0, "color": [1.0, 0.51, 0.21], "switch_on": [4.4, 5.0]},
         {"name": "Rim", "type": "SUN", "energy": 5.0, "color": [0.27, 0.58, 1.0], "angle": 0.1, "rotation_deg": [63.8, 0, -116.6]}

@@ -172,6 +172,14 @@ A preset does not know the names of your objects, so it can hold `"by_type": {"v
 Cinematic looks are for beauty, not for reading values: the shapes come from the data, but the light, the glow, the background stars
 and the fine texture (`texture`, `wisps`, `relief`) do not.
 
+### In-between frames
+
+`"frames": {"in_between": 2}` renders two extra frames between every two snapshots, for a smooth video. The gas of both snapshots is
+blended around the camera's target, and texture and light are added afterwards. This is not simulated motion: gas that moves far
+between two snapshots fades from one place to the other. A missing snapshot is bridged the same way. It works when every enabled
+object is a `volume` with a `prep` block. `--frames 100:120` still counts snapshots; the pictures are numbered on (snapshot 100 is
+picture 300 with two in-between frames).
+
 ### Volume prep
 
 A `volume` with a `prep` block (`{}` for the defaults) becomes one grid around the camera's target per frame. Blender makes it the first time it shows a frame
