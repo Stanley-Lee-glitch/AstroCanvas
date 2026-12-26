@@ -5,16 +5,17 @@
 ## One page, many data folders
 
 ```text
-pipeline Output/ ──astrocanvas viewer──► <folder>/index.html   copy of viewer.html (drawing code only)
+pipeline Output/ ──astrocanvas viewer──► <folder>/index.html   viewer.html with Blender's look presets embedded (page.py)
                                                   data.json    what the data is (written by the builder)
                                                   blender.json how it looks (edit and reload)
                                                   data/        volumes as PNG mosaics, lines and meshes as JSON
 ```
 
-`viewer.html` holds no data and no settings. When it opens it reads `data.json` and `blender.json` from
-its own folder (or from `?data=`), fills every missing key with a default computed from the
-data, and draws. So the same page works for every dataset, and a newer page can be dropped into old
-folders with `astrocanvas viewer --update`.
+`viewer.html` holds no data and no settings. `astrocanvas/viewer/page.py` (`page_html()`) embeds the JSON presets from
+`astrocanvas/blender/presets/` into `index.html` when the page is built or updated, so a `look` in `blender.json` that
+`"extends"` a preset by name works in the standalone page. When the page opens it reads `data.json` and `blender.json`
+from its own folder (or from `?data=`), fills every missing key with a default computed from the data, and draws. So the
+same page works for every dataset, and a newer page can be dropped into old folders with `astrocanvas viewer --update`.
 
 ## `data.json`
 
@@ -47,6 +48,7 @@ A single file of WebGL 2 code, in parts:
 | glass shells | renders each shell and combines them with the `tone` settings, like Blender's composite |
 | surfaces and particles | meshes and points of any data, opaque, drawn before the volume with their distance, so they hide the gas, lines and slice behind them; the nearest snapshot is shown, not a blend |
 | glowing gas (Planet Impact) | surface mesh, vapour/spray volume and debris points, coloured by temperature |
+| cinematic | optional Scientific / Cinematic switch when `blender.json` names a supported `look` (`lit_dust` on a log volume, or `glow_gas` with a surface) using built-in presets by name; opens in Scientific, adds procedural wisps/relief, starfield, AgX tone mapping and bloom in Cinematic; on a volume page it draws only the gas, without field lines, surfaces and particles; export stays scientific |
 | field lines | tubes per line set, coloured by log \|B\|; tracked lines move smoothly between snapshots |
 | camera | orbit, pan, zoom, fly; named views; moving camera that follows the time slider, or the keyframe table |
 | export | the page's state written into the loaded `blender.json` (`exportVolume`, `exportGlass`, `exportImpact`; plain functions, tested in node by `tests/test_viewer_look.py`) |

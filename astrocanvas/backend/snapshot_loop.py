@@ -248,13 +248,16 @@ def _interpolate_grid_block(b0, b1, field: Optional[str], t: float):
             logger.warning(f"  Shape mismatch {b0.fields[name].shape} vs {b1.fields[name].shape} -- skipped.")
             return None
         new_fields[name] = (1 - t) * b0.fields[name] + t * b1.fields[name]
-    try:
-        return dataclass_replace(b0, fields=new_fields)
-    except TypeError:
-        # not a dataclass / doesn't support replace -- fall back to shallow copy + mutate
-        new_obj = copy.copy(b0)
-        new_obj.fields = new_fields
-        return new_obj
+    # a copy, not dataclasses.replace(): steps also set attributes that are not dataclass fields
+    # (units, the band list of glass shells), and the writer needs them
+    out = copy.copy(b0)
+    out.fields = new_fields
+    t0, t1 = getattr(b0, "time", None), getattr(b1, "time", None)
+    if t0 is not None and t1 is not None:
+        out.time = (1 - t) * t0 + t * t1
+        if "time" in (getattr(b0, "extra", None) or {}):
+            out.extra = dict(b0.extra, time=float(out.time))
+    return out
 
 
 def _interpolate_field_hierarchy(h_before, h_after, field: Optional[str], t: float):

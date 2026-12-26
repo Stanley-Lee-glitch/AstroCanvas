@@ -50,9 +50,23 @@ something. (`data.json` there describes the data: rebuild it rather than edit it
 For Planet Impact, the palette, surface glow and roughness, debris glow, gas densities and `SUN` lights come from the
 Blender part of the same `blender.json`, so a change there changes both. `html.impact` is only for making the page differ.
 
-The page always draws with the Standard colour tone (plain sRGB), whatever `render.view_transform` says; that key is
-Blender's. The plain settings of the examples use Standard too, so `--set look=null` renders what the page shows; their
-cinematic looks, which only Blender draws, use AgX. An exported `blender.json` is always Standard.
+The Scientific mode always draws with the Standard colour tone (plain sRGB), whatever `render.view_transform` says; that key is
+Blender's. The plain settings of the examples use Standard too, so `--set look=null` renders what the page shows. An exported `blender.json` is always Scientific and Standard.
+
+## Scientific and Cinematic
+
+When `blender.json` names a `look` whose material the page can draw — `lit_dust` on a log-scaled volume (Star Formation),
+or `glow_gas` with a surface (Planet Impact) — the side panel shows a **Mode** switch between **Scientific** and
+**Cinematic**. The page always opens in **Scientific**.
+
+- **Only presets by name:** a look that `"extends"` one of Blender's built-in presets in `astrocanvas/blender/presets/`
+  works on the page; `astrocanvas/viewer/page.py` embeds those presets into `index.html` when the page is built. A look
+  that points to a local file path is ignored by the page (no switch is shown).
+- **What is invented in Cinematic:** Cinematic mode is for beauty, not for reading values. It adds procedural 3D noise
+  for dust wisps or rock relief, a background starfield, AgX tone mapping with bloom (and star streaks where configured),
+  and hard sunlight or an internal star light.
+- **Export is scientific:** **Export blender.json** always writes the scientific view (Standard tone, no `look` active),
+  even if exported while viewing Cinematic mode.
 
 ## Export to Blender
 

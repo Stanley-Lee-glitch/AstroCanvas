@@ -165,7 +165,11 @@ def refresh_viewer(viewer, root):
     if not os.path.isfile(os.path.join(folder, "data.json")):       # nothing there, or a self-contained (inline) page
         return []
     done = ["index.html"]
-    shutil.copyfile(os.path.join(REPO, "astrocanvas", "viewer", "viewer.html"), os.path.join(folder, "index.html"))
+    if REPO not in sys.path:
+        sys.path.insert(0, REPO)
+    from astrocanvas.viewer.page import page_html
+    with open(os.path.join(folder, "index.html"), "w", encoding="utf-8") as fh:
+        fh.write(page_html())
     look = os.path.join(root, viewer["unzip_to"], "blender.json")
     if os.path.isfile(look):
         shutil.copyfile(look, os.path.join(folder, "blender.json"))

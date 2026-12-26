@@ -16,8 +16,8 @@
 
   "calculation": [
     {"op": "phase_fields", "eos_dir": "Data/EoS"},
-    {"op": "impact_center", "once": true, "_comment": "first snapshot only: box centred on the target body (needs the phases above)"},
-    {"op": "impact_fields", "spray_density": 1.0},
+    {"op": "impact_center", "once": true, "surface_density": 1.0, "_comment": "first snapshot only: box centred on the target body (needs the phases above) and surface density (g/cm3)"},
+    {"op": "impact_fields", "spray_density": "context:surface_density"},
     {"op": "flow_coordinates", "period": 40, "as": "flow",
      "_comment": "where each particle was at two earlier or later snapshots, so that the rock relief in Blender moves with the rock"},
     {"op": "deposit", "grid": "planet", "field": "m_cond", "as": "condensed", "intensive": false,
@@ -34,9 +34,9 @@
      "kernel_scale": 2.5, "scale": "context:density_unit_cgs", "blur": 2.0},
     {"op": "deposit", "grid": "gas", "field": "logT", "blur": 2.0},
     {"op": "gas_temperature"},
-    {"op": "debris", "threshold": 1.0},
+    {"op": "debris", "threshold": "context:surface_density"},
     {"op": "filter_particles", "as": "debris", "where": "debris", "origin": "context:impact_center"},
-    {"op": "isosurface", "grid": "planet", "field": "condensed", "threshold": 1.0, "as": "surface",
+    {"op": "isosurface", "grid": "planet", "field": "condensed", "threshold": "context:surface_density", "as": "surface",
      "attributes": {"logT": {"field": "logT", "inward": 1.5}, "melt": "melt", "vapour_fraction": "vapour_fraction",
                     "flow_ax": "flow_ax", "flow_ay": "flow_ay", "flow_az": "flow_az",
                     "flow_bx": "flow_bx", "flow_by": "flow_by", "flow_bz": "flow_bz", "flow_b": "flow_b"},
