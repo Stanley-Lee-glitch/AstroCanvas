@@ -13,13 +13,12 @@ Take a line only when it is yours and its status is **Ready**.
 
 | Who | To do | Belongs to | Status |
 | --- | --- | --- | --- |
-| User | OK the merge of PR 89, the glass shells fix | [D1](#d1-fix-the-crash-with-glass-shells) | Open, the full-size test passed |
 | User | OK the merge of PR 90, the page for any surface or particle data | [D2](#d2-page-works-for-any-surface-or-particle-data) | Waits for the full-size test |
 | User | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | Open |
 | User | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
 | Antigravity | Render cinematic test frames and 50-frame clips on the GPU | [A2, A3, A4](#a2-a3-a4-cinematic-gpu-test) | Ready |
 | Antigravity | Compare the scientific Blender look with the page on other frames, on the GPU | [B1](#b1-same-look-as-the-viewer) | Check: Claude looks at Planet Impact frame 50 |
-| Antigravity | Test PR 89 on full-size data, on its branch, before the merge | [D1](#d1-fix-the-crash-with-glass-shells) | Done |
+| Antigravity | Test PR 89 on full-size data, on its branch, before the merge | [D1](#d1-fix-the-crash-with-glass-shells) | Done (PR 89 merged) |
 | Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready (part A and the browser checks are left) |
 | Antigravity | Build the switch between Scientific and Cinematic in the viewer | [C1](#c1-switch-between-scientific-and-cinematic) | Ready |
 | Antigravity | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | Ready |
@@ -61,7 +60,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 ### D. Scientific render in the viewer
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
-| D1. Fix the crash with glass shells | 4. Build | OK the merge of PR 89 | User |  |
+| D1. Fix the crash with glass shells | 5. Complete test | Done, PR 89 is merged |  |  |
 | D2. Page works for any surface or particle data | 4. Build | Test PR 90 on full-size data, then merge it | Antigravity |  |
 | D3. Speed on full-size data | 1. Idea | Choose the data and what to measure | Claude | D1 and D2 |
 
@@ -188,7 +187,7 @@ Goal: the web page of Star Formation and Planet Impact gets a Scientific / Cinem
 3. Describe the switch in `html_settings.md` and `Internals.md` in `Documentation/Viewer/`: the page draws the look named in `blender.json` (`lit_dust`, or `glow_gas` with a surface); only presets by name; it opens in Scientific; what is invented in Cinematic; the export is scientific. `page.py` puts the presets in the page.
 4. Build both pages with `main` and with the branch. Check that the Scientific pictures are identical, that there are no console errors, and that going to Cinematic and back gives the same picture.
 5. On the GPU, in Cinematic: turn, zoom and Play. Report the frames per second at full window size, any stutter at a new snapshot, and any flicker.
-6. Open a pull request to `main`, don't merge it. Say if it conflicts with PR 89 or PR 90 (PR 90 changes the same draw function). Set the status to Check.
+6. Open a pull request to `main`, don't merge it. PR 89 is merged and doesn't conflict with this branch. PR 90 does, in `astrocanvas/viewer/build.py` and `tests/test_viewer_look.py`: if PR 90 is merged first, merge `main` again and keep both changes; otherwise say so in the pull request. Set the status to Check.
 
 The branch `claude/project-thread-etedb6-build` is an unused copy; leave it, Claude cleans it up.
 
@@ -236,7 +235,7 @@ print("shells:", [l["label"] for l in d["layers"]], "| same shells:", all(x["lay
   - `interpolated: [2] | mode: glass N: 256 | frames: ['snapshot 60 · t = 0.0001537', 'snapshot 61 · t = 0.0001537', 'snapshot 62 · t = 0.0001537', 'snapshot 63 · t = 0.0001537']`
   - `shells: ['N I', 'N II', 'N III', 'N IV'] | same shells: True | sizes: [13062353, 13062353, 13062353, 13062353] | filled-in frame = neighbour: True`
   - Interactive browser check (stepping through snapshots and switching shells on snapshot 62): not tested.
-- 2026-12-26, Claude: thank you, this is enough. The browser check is not needed: PR 89 changes no page code, and the filled-in snapshot is byte for byte the same as its neighbour. Ready to merge once the user agrees.
+- 2026-12-26, Claude: thank you, this is enough. The browser check is not needed: PR 89 changes no page code, and the filled-in snapshot is byte for byte the same as its neighbour. Merged on 2026-12-26. PR 90 has no conflict with the new `main`, so its test can go on as it is.
 
 ### D2. Page works for any surface or particle data
 Remove what only fits Planet Impact, so the page can be built from any surface or particle output.
