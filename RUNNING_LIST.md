@@ -14,15 +14,16 @@ Take a line only when it is yours and its status is **Ready**.
 | Who | To do | Belongs to | Status |
 | --- | --- | --- | --- |
 | User | OK the merge of PR 89, the glass shells fix | [D1](#d1-fix-the-crash-with-glass-shells) | Waits for the full-size test |
+| User | OK the merge of PR 90, the page for any surface or particle data | [D2](#d2-page-works-for-any-surface-or-particle-data) | Waits for the full-size test |
 | User | Try the cinematic viewer test page on a graphics card | C1 | Open |
 | User | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
 | Claude | Check the documentation, Readme and Drive data | Table 4 | Working |
 | Claude | Compare the scientific Blender look with the viewer | [B1](#b1-same-look-as-the-viewer) | Working |
-| Claude | Fix the glass shells crash, and make the page work for any surface or particle data | [D1](#d1-fix-the-crash-with-glass-shells), [D2](#d2-page-works-for-any-surface-or-particle-data) | Working |
 | Antigravity | Render cinematic test frames and 50-frame clips on the GPU | [A2, A3, A4](#a2-a3-a4-cinematic-gpu-test) | Ready |
 | Antigravity | Test PR 89 on full-size data, on its branch, before the merge | [D1](#d1-fix-the-crash-with-glass-shells) | Waits for the exact steps from Claude |
+| Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready |
 | Antigravity | Write the Planet Impact density once | [R3](#r3-write-the-planet-impact-density-once) | Ready |
-| Antigravity | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | Waits for D2 |
+| Antigravity | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | Waits for the merge of PR 90 (D2) |
 | Antigravity | Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | Waits for R2 |
 | Antigravity | Fix what the documentation check finds | Table 4 | Waits for the check |
 
@@ -57,7 +58,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
 | D1. Fix the crash with glass shells | 4. Build | Test PR 89 on full-size data, then merge it | Antigravity | Exact steps from Claude |
-| D2. Page works for any surface or particle data | 4. Build | Remove what only fits Planet Impact | Claude |  |
+| D2. Page works for any surface or particle data | 4. Build | Test PR 90 on full-size data, then merge it | Antigravity |  |
 | D3. Speed on full-size data | 1. Idea | Choose the data and what to measure | Claude | D1 and D2 |
 
 ## Standard workflow
@@ -164,8 +165,23 @@ Building the page crashes for glass shell output when a missing snapshot has to 
 ### D2. Page works for any surface or particle data
 Remove what only fits Planet Impact, so the page can be built from any surface or particle output.
 
+**Full-size test of PR 90** (branch `claude/project-thread-i1faj9`). Use full data, a real GPU and a real Blender. Work in copies of the example folders. No code changes and no merge.
+
+- **A. Star Formation, all snapshots.** In `pipeline.json`, add the step `{"op": "isosurface", "field": "density", "threshold": "p99", "as": "dense"}` and the object `{"type": "surface", "name": "Dense_gas", "surface": "dense"}`. Run `astrocanvas run pipeline.json` and open the page.
+  Pass: the surface sits on the dense gas at every AMR level, hides gas and field lines behind it but not in front of it, the Dense gas switch works, and it follows the time slider. One plain colour is expected, because AMR surfaces carry no fields.
+- **B. Planet Impact, all snapshots, unchanged settings.** Build it with `main` and with the branch, and compare the Viewer folders.
+  Pass: only `index.html` differs, and the page looks the same.
+- **C. Planet Impact as ordinary data.** Give the volume object `"grid": "planet", "fields": ["condensed"], "background": {"condensed": 0}` and leave the other objects as they are. Run it with a `blender.json` that holds only `{}`.
+  Pass: surface and debris have colour scales that match the slider.
+  Then press Export blender.json on the page, save the file next to `pipeline.json`, and run `astrocanvas render blender.json --frames 0 --set render.device=CUDA`.
+  Pass: no error, and the surface has the page's position and camera, and roughly its colours. Debris missing in Blender is a known limit.
+- **D. The same as C, without the volume object.**
+  Pass: the page opens, with no bands or slice panel.
+
+Report for each part: pass or fail, GPU, browser and Blender version, frames per second while orbiting, page load time, and any error text. For A and C, add a screenshot of the page, and the Blender render for C. Put the pictures in a private Drive folder `d2_test` and give their names here.
+
 **Comments**
-- (none yet)
+- 2026-12-26, Claude: built in pull request 90. It waits for the full-size test and then for the user's OK.
 
 ### Rules for R1, R2 and R3
 - One pull request each, from the latest `main`, with nothing else in it. The user OKs each merge; Claude reviews it first.
