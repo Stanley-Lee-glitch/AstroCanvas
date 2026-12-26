@@ -18,8 +18,8 @@ Take a line only when it is yours and its status is **Ready**.
 | User | Try the cinematic viewer test page on a graphics card | C1 | Open |
 | User | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | Open |
 | User | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
-| Claude | Compare the scientific Blender look with the viewer | [B1](#b1-same-look-as-the-viewer) | Working |
 | Antigravity | Render cinematic test frames and 50-frame clips on the GPU | [A2, A3, A4](#a2-a3-a4-cinematic-gpu-test) | Ready |
+| Antigravity | Compare the scientific Blender look with the page on other frames, on the GPU | [B1](#b1-same-look-as-the-viewer) | Ready |
 | Antigravity | Test PR 89 on full-size data, on its branch, before the merge | [D1](#d1-fix-the-crash-with-glass-shells) | Ready |
 | Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready |
 | Antigravity | Write the Planet Impact density once | [R3](#r3-write-the-planet-impact-density-once) | Ready |
@@ -44,7 +44,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 ### B. Scientific render in Blender
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
-| B1. Same look as the viewer | 2. Small test | Render one frame of each example and compare it with the viewer | Claude |  |
+| B1. Same look as the viewer | 5. Complete test | Compare two other frames of each series on the GPU | Antigravity |  |
 | B2. The viewer's slice plane in Blender | 1. Idea | Decide if it is needed | User |  |
 
 ### C. Cinematic render in the viewer
@@ -84,7 +84,7 @@ Each part of AstroCanvas is one goal, compared with the strongest tools for that
 | T3. Field lines | ParaView | Accuracy, speed, following lines in time | Claude | Done |
 | T4. Scientific viewer | ParaView's web page, K3D, PyVista | Size, snapshots, features | Claude | Done |
 | T5. Cinematic viewer | To be chosen | Look, smoothness | Claude | After C, stage 4 |
-| T6. Scientific Blender render | yt-volumes, BSpace | Look, features, GPU speed | Claude; Antigravity for GPU tests | yt-volumes speed done; the rest after B, stage 2 |
+| T6. Scientific Blender render | yt-volumes, BSpace | Look, features, GPU speed | Claude; Antigravity for GPU tests | yt-volumes speed done; the rest can start, B1 is built |
 | T7. Cinematic Blender render | Mitsuba 3, ParaView with OSPRay | Look, light and shadows, speed | Claude; Antigravity for GPU tests | First test done; repeat with the new looks |
 | T8. Write-up |  | All parts together | Claude | Ready for the user to read |
 
@@ -138,7 +138,7 @@ The command starts Blender with factory settings, where no GPU is switched on, s
 ### A2, A3, A4. Cinematic GPU test
 Goal: measure how long the cinematic pictures take on a GPU, and check for flicker between frames. Leave `look` and `denoise` at their defaults. Add `--set render.device=CUDA` to every `astrocanvas render` command below. It should print "Cycles renders on the GPU with CUDA" and the GPU's name near the start; copy that line into your comment. If it stops with an error or uses the CPU, stop and report it.
 
-1. Pull `main`. Keep a copy of your old settings, then copy `pipeline.json` and `blender.json` of `Star_Formation`, `Planet_Impact` and `Stromgren_Ionization_Front` from `tests/examples/` into the same folders in `Example/`.
+1. Pull `main` (`cc30c0c` or later) just before you render. Keep a copy of your old settings, then copy `pipeline.json` and `blender.json` of `Star_Formation`, `Planet_Impact` and `Stromgren_Ionization_Front` from `tests/examples/` into the same folders in `Example/`.
 2. Strömgren (1280×720, 64 samples): `astrocanvas run pipeline.json`, then `astrocanvas render blender.json --frames 0`.
 3. Star Formation (960×540, 64 samples, no new pipeline run): `astrocanvas render blender.json --frames 71:73 --set render.samples=64`.
 4. Planet Impact (960×540, 64 samples): if `Output` was made before commit `5ce360b`, rename it and run `astrocanvas run pipeline.json --start 150 --end 199` first. Then `astrocanvas render blender.json --frames 150:152`.
@@ -150,13 +150,22 @@ Deliver: the pictures (`Images/cinematic_XXXX.png`) without file paths in their 
 When Claude has checked the result and the user has approved it, stage 6 is the full series of Star Formation and Planet Impact with the same settings. Don't start it before that.
 
 **Comments**
-- (none yet)
+- 2026-12-26, Claude: Planet Impact needs the new `blender.json` from `cc30c0c`. An older copy gives slightly different cinematic colours with the new code, so if you already rendered Planet Impact with an older one, say so here and render it again.
 
 ### B1. Same look as the viewer
-Render one frame of each example with the scientific look and compare it with the viewer.
+Goal: the scientific look in Blender matches the web page. One frame of each example was already compared on the CPU; this task checks other frames on the GPU.
+
+1. Pull `main` (`cc30c0c` or later) and copy `pipeline.json` and `blender.json` of the three full examples from `tests/examples/` into the same folders in `Example/`.
+2. Open the web page of each example and press Export blender.json at these frames: Star Formation at an early and a late snapshot, Planet Impact at an early and a late snapshot, Strömgren at its only one. Use the starting view, and keep a screenshot of the page each time.
+3. Render each exported file next to its `pipeline.json` with `astrocanvas render <file> --frames <frame> --set look=null --set render.device=CUDA`.
+4. Put page and render side by side, and compare position, size, colours and brightness.
+
+Pass: position, size and colours match. Known small differences: Planet Impact's debris is a little dimmer in Blender and its faint gas shows a little more; Star Formation's faint outer gas is slightly dimmer.
+
+Deliver: the side-by-side pictures in a private Drive folder `b1_test`, and a comment here with the file names, pass or fail for each frame, and the device line from the log.
 
 **Comments**
-- (none yet)
+- 2026-12-26, Claude: pull request 91 is merged (`cc30c0c`). One frame of each example matches the page closely, in Blender 5.2.6 on the CPU. It corrected Planet Impact's rock colour and debris size. Not tested: other frames, a GPU.
 
 ### D1. Fix the crash with glass shells
 Building the page crashes for glass shell output when a missing snapshot has to be interpolated. Fix it and add a test.
