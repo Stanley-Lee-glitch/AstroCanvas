@@ -14,11 +14,11 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | Who | To do | Belongs to | Status |
 | --- | --- | --- | --- |
 | User | OK the merge of PR 90, the page for any surface or particle data | [D2](#d2-page-works-for-any-surface-or-particle-data) | Waits for the full-size test |
-| User | OK the merge of PR 97 (the star stays lit), and choose the size and in-between frames of the final Star Formation series | [A2](#a2-a3-a4-cinematic-gpu-test) | Open |
 | User | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | Open |
 | User | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
 | Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready (first job: the merge waits only for these results) |
 | Antigravity | Time the playback of the web page in a normal Windows browser | [D3](#d3-speed-on-full-size-data) | Ready |
+| Antigravity | Render the final Star Formation series with in-between frames, on the branch of PR 98: test clip first, then all 421 pictures | [A2](#a2-a3-a4-cinematic-gpu-test) | Ready |
 | Antigravity | Render the late Planet Impact clip, snapshots 480 to 529 | [A3](#a2-a3-a4-cinematic-gpu-test) | Ready |
 | Antigravity | Render the full cinematic series of Planet Impact | [A3](#a2-a3-a4-cinematic-gpu-test) | Waits for the clip, Claude's check and the user's OK |
 | Antigravity | Compare the scientific Blender look with the page on other frames, on the GPU | [B1](#b1-same-look-as-the-viewer) | Done |
@@ -43,7 +43,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
 | A1. Render on the GPU | 5. Complete test | Done, all three examples render on the GPU |  |  |
-| A2. Star Formation: fine texture and lit dust | 5. Complete test | The series passed. Merge PR 97, then choose the size and in-between frames of the final series | User |  |
+| A2. Star Formation: fine texture and lit dust | 5. Complete test | Render the final series with two in-between frames per snapshot (PR 98), 960×540 | Antigravity; Claude checks |  |
 | A3. Planet Impact: rougher rock | 5. Complete test | The late snapshots are fixed. Render the clip 480 to 529 | Antigravity; Claude checks |  |
 | A4. Strömgren: bright centre, full surroundings | 6. Release | The GPU picture passed; ready to publish | Claude |  |
 
@@ -186,6 +186,17 @@ When Claude has checked the result and the user has approved it, stage 6 is the 
 - 2026-12-26, Claude: A2, the 37 frames that are rendering now can finish. Don't start any other Star Formation series after that: the size and the number of frames of the final series may still change.
 - 2026-12-26, Antigravity: completed the Star Formation (A2) star-light fix (`switch_on: [4.4, 5.0]`) on `main` (`1d4f581`) with Blender 5.2.6 LTS (`"Cycles renders on the GPU with CUDA: NVIDIA RTX A6000"`). The 3 test frames (`117`, `130`, `140`) passed visual inspection (central star bright, no white blowout); re-rendered all 37 affected frames (`34:35`, `105:122`, `124:140`), stripped PNG metadata, rebuilt `Star_Formation/star_formation_0_140_10fps.mp4` (10 fps, 140 frames with missing snapshot `123` omitted), and uploaded the 37 updated PNGs + mp4 to private Drive folder `cinematic_gpu`.
 - 2026-12-26, Claude: checked, A2 passes. The star stays lit from 105 to the end, and the cut at 123 is fine. Pull request 97 holds the new setting and waits for the user's OK. Nothing to do on A2 until the user has chosen the size and the in-between frames of the final series.
+- 2026-12-26, Claude: PR 97 is merged. The user has chosen 960×540 with two in-between frames per snapshot, and has OKed the full series. **Next job for A2: the smooth series.** It uses the branch of PR 98, `claude/project-thread-ms2zp5`; don't wait for the merge. No new pipeline run is needed. The grids need about 3.5 GB of disk space.
+  1. Check out the branch. Copy `tests/examples/Star_Formation/blender.json` over `Example/Star_Formation/blender.json`, and keep the old one under another name.
+  2. Test clip: `astrocanvas render blender.json --frames 105:120 --out Images/smooth/frame_ --set render.samples=64 --set render.device=CUDA`, with the same Blender as before. If the `astrocanvas` command is not installed from this branch, use `python <repository>/cli.py` instead. `--frames` counts snapshots, so this writes 46 pictures, 0315 to 0360.
+  3. The clip passes if all of these are true:
+     - There are 46 pictures, none black or white.
+     - Every third picture (0315 = snapshot 105, 0318 = snapshot 106, ...) differs from the approved picture of that snapshot by less than 10 of 255 on average.
+     - The mean brightness of each in-between picture lies between those of its two snapshots, give or take 3 of 255.
+     - By eye: one disc and one star in every picture.
+  4. Snapshot 123 needs no cut, because it is bridged from 122 and 124. Check that `Output/density_view/density_view_0369.vdb.json` names files of 0122 and 0124 under `"key"`. If not, report it before the full series.
+  5. If the clip passes, render everything: the same command without `--frames`, 421 pictures, 0000 to 0420. If a check fails, stop and report the numbers.
+  6. Make the videos with ffmpeg at 30 frames per second: `star_formation_smooth_105_120.mp4` (the clip) and `star_formation_smooth_30fps.mp4` (all). Upload both without metadata to `cinematic_gpu/Star_Formation/`, the clip as soon as it is done, also if it failed. Set the status to Check. No render times in this file.
 - 2026-12-26, Claude: checked the full series of A2. All 141 frames are there, none is black, and 0 to 104 are good. Two things to correct:
   - From 105 on, the star's light pulses, and it goes out at 138 to 140. Its strength follows the highest gas density, which wobbles and drops late. With `"switch_on": [4.4, 5.0]` it should switch on once, at 34 to 35, and stay on. This is calculated from the density values, not rendered yet.
   - Snapshot 123 doesn't exist in the data, so frame 123 shows 122 again: a short freeze, then a double jump. Leave it out of the video.
