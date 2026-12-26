@@ -1,0 +1,24 @@
+{
+  "output": "../ac_sf_out",
+  "camera": {
+    "location": [0.0, -140.0, 50.0],
+    "target": [0.0, 0.0, 0.0],
+    "lens": 35.0
+  },
+  "objects": {
+    "density": {
+      "type": "volume",
+      "material": {
+        "type": "amr_level_bands"
+      }
+    }
+  },
+  "world": {"color": [0, 0, 0, 1], "strength": 0},
+  "render": {
+    "engine": "CYCLES",
+    "device": "CPU",
+    "samples": 32,
+    "resolution": [960, 540],
+    "output": "../renders/astrocanvas_star_formation_"
+  }
+}

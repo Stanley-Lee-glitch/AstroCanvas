@@ -1,0 +1,25 @@
+{
+  "snapshot": {
+    "name": "Planet_Impact",
+    "input": {
+      "dir": "/mnt/c/Users/stanl/Documents/vs_code/AstroCanvas/Example/Planet_Impact/Data",
+      "pattern": "demo_impact_n50_0150.hdf5"
+    },
+    "frames": {"interpolate": false}
+  },
+  "loading": {
+    "type": "particles",
+    "ptype": "PartType0"
+  },
+  "calculation": [
+    {"op": "deposit", "grid": "gas", "field": "density", "res": 192}
+  ],
+  "export": {
+    "space": {"center": true, "fit": 100.0},
+    "blender": {"enabled": true, "dir": "/mnt/c/Users/stanl/Documents/vs_code/tool_comparison/ac_pi_out"},
+    "viewer": {"enabled": false},
+    "objects": [
+      {"type": "volume", "name": "Planet_Impact", "grid": "gas", "fields": ["density"], "log": true}
+    ]
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "snapshot": {
+    "name": "Star_Formation",
+    "input": {
+      "dir": "/mnt/c/Users/stanl/Documents/vs_code/AstroCanvas/Example/Star_Formation/Data",
+      "pattern": "DiskForm.hydro.00070.athdf"
+    },
+    "frames": {"interpolate": false}
+  },
+  "loading": {
+    "type": "volume",
+    "fields": ["density"],
+    "layout": "levels"
+  },
+  "calculation": [],
+  "export": {
+    "space": {"center": true, "fit": 100.0},
+    "blender": {"enabled": true, "dir": "/mnt/c/Users/stanl/Documents/vs_code/tool_comparison/ac_sf_out"},
+    "viewer": {"enabled": false},
+    "objects": [
+      {"type": "volume", "name": "Star_Formation", "log": true}
+    ]
+  }
+}
