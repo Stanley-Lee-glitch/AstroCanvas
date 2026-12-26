@@ -17,7 +17,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | User | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | Open |
 | User | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
 | Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready (part A and the browser checks are left) |
-| Antigravity | Measure the speed of the web page on full-size data, right after part A of D2 | [D3](#d3-speed-on-full-size-data) | Ready |
+| Antigravity | Measure the speed of the web page on full-size data, right after part A of D2 | [D3](#d3-speed-on-full-size-data) | Check |
 | Antigravity | Render the full cinematic series of Star Formation, video at 10 frames per second | [A2](#a2-a3-a4-cinematic-gpu-test) | Working |
 | Antigravity | Render the three late Planet Impact snapshots again with the new settings, then a clip | [A3](#a2-a3-a4-cinematic-gpu-test) | Ready |
 | Antigravity | Render the full cinematic series of Planet Impact | [A3](#a2-a3-a4-cinematic-gpu-test) | Waits for the new test pictures, Claude's check and the user's OK |
@@ -413,7 +413,13 @@ with sync_playwright() as p:
 ```
 
 **Comments**
-- (none yet)
+- 2026-12-26, Antigravity: ran 3 full runs of D3 on commit `b0e0910` (`claude/project-thread-i1faj9`) using the D2 part A Star Formation `Viewer` (`2.4G`, 756 files, 141 snapshots with `Dense_gas` p99 surface + `B_lines`) and `index.html` regenerated from `b0e0910`. Hardware GPU: `ANGLE (Microsoft Corporation, D3D12 (Intel(R) Arc(TM) 130V GPU (8GB)), OpenGL ES 3.1)`, Chromium `161.0.8219.4` (Playwright). Script adjustments: `headless=False` (headless Mesa D3D12 hung) and direct DOM toggle in `switch()`. Results (middle of 3 runs):
+  - Browser errors: **fail** (Run 1: 404 favicon; Run 2: 404 + `net::ERR_CONTENT_LENGTH_MISMATCH`; Run 3: 404 + 2× `Cannot read properties of undefined (reading 'label')`).
+  - First picture: **pass** — `4.78 s` (`4.18`, `7.03`, `4.78 s`; limit ≤ 5 s).
+  - Scientific, everything on (1620×1023): **pass** — `full` `29.1 ms` (`29.1`, `24.8`, `36.3`), `mid` `25.6 ms` (`25.6`, `31.2`, `22.6`), `inner` `23.1 ms` (`20.9`, `23.1`, `24.3`).
+  - Cinematic (report only): `full` `26.3 ms` (`34.5`, `26.3`, `25.9`), `mid` `30.7 ms` (`30.7` at 1026×648, `30.4`, `32.8`), `inner` `21.0 ms` (`20.6`, `21.0`, `22.0`).
+  - Playback of 141 snapshots at 8 fps: **fail** — first pass `104.6 s` (`104.6`, `105.2`, `98.1 s`; limit ≤ 35 s), second pass `73.5 s` (`73.8`, `72.4`, `73.5 s`; limit ≤ 21 s).
+  - Not tested: D2 part A pipeline wall time / peak memory under `/usr/bin/time -v`.
 
 ### Rules for R1, R2, R3, W1 and W2
 - One pull request each, from the latest `main`, with nothing else in it. The user OKs each merge; Claude reviews it first.
