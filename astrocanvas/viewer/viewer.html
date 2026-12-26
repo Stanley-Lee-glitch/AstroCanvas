@@ -1538,7 +1538,7 @@ if (SURF.length){
 function getMesh(i){
   if (!SURF.length) return null;
   if (meshes.has(i)){ const p = meshes.get(i); meshes.delete(i); meshes.set(i, p); return p; }       // last used: kept longest
-  const src = F[i].mesh, entry = {ready: null}, un = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  const src = F[i].mesh, entry = {ready: null}, un = s => { const t = atob(s), a = new Uint8Array(t.length); for (let k = 0; k < t.length; k++) a[k] = t.charCodeAt(k); return a; };
   entry.p = Promise.resolve(src.startsWith('{') ? JSON.parse(src) : IO.json(src)).then(d => { if (meshes.get(i) !== entry) return;
     entry.bufs = [];
     entry.ready = SURF.map(s => { const m = d[s.name]; if (!m) return null; const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
@@ -1926,7 +1926,7 @@ function togglePlay(){ playing = !playing; $('play').textContent = playing ? 'Pa
 $('play').addEventListener('click', togglePlay);
 let lastT = 0;
 // playback never skips snapshots: it waits until the next one is decoded
-function tick(now){ if (!playing) return; const dt = Math.min(0.1, (now - lastT)/1000); lastT = now;
+function tick(now){ if (!playing) return; const dt = Math.max(0, Math.min(0.1, (now - lastT)/1000)); lastT = now;
   let t = Math.min(nF - 1, tcur + dt * parseFloat($('speed').value));
   const need = Math.min(nF - 1, Math.ceil(t));
   if (!ready.has(need)){ getRaw(need).catch(() => {}); t = Math.min(t, Math.max(tcur, need - 1)); }
