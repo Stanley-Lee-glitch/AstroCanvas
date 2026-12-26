@@ -414,7 +414,7 @@ Keys starting with `_` are comments; paths are relative to `blender.json`.
 | `glow_gas` | emitting volume coloured by a palette | `densities` (`{grid: weight}`), `glow`, `color`, `attribute`, `log10`, `palette` |
 | `glow_surface` | glowing surface coloured by a palette | `attribute`, `log10`, `palette`, `melt`, `solid_glow`, `melt_glow`, `rough_solid`, `rough_melt` (or `roughness`, `glow`), `specular`, `speckle_scale` |
 
-**`render`**: `engine`, `device` (GPU falls back to CPU), `samples`, `denoise`, `volume_bounces`,
+**`render`**: `engine`, `device` (`GPU`, `CUDA`, `OPTIX`, `HIP`, `METAL`, `ONEAPI` or `CPU`; `GPU` falls back to the CPU with a warning), `samples`, `denoise`, `volume_bounces`,
 `max_bounces`, `transparent_max_bounces`, `volume_step_rate`, `volume_max_steps`, `view_transform`,
 `look`, `exposure` (stops), `resolution`, `resolution_percentage`, `filepath`.
 

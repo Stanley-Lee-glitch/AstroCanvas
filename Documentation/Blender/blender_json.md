@@ -124,7 +124,7 @@ the star itself; `0`: only its light is seen) and `object` (which volume, defaul
 
 ### `render`
 
-`engine`, `device` (GPU falls back to CPU), `samples`, `denoise`, `volume_bounces`, `max_bounces`,
+`engine`, `device` (`GPU`: the kind chosen in Blender's preferences, else CUDA, OptiX, HIP, Metal or oneAPI, whichever is found first, and the CPU with a warning if there is none; `CUDA`, `OPTIX`, `HIP`, `METAL` or `ONEAPI`: only that kind; `CPU`; the first lines of the output say which one is used), `samples`, `denoise`, `volume_bounces`, `max_bounces`,
 `transparent_max_bounces`, `volume_step_rate`, `volume_max_steps` (Blender 5: also switches on
 biased ray marching), `view_transform`, `look`, `exposure` (stops), `bloom` (a soft glow around bright parts, `0` to `1`), `streaks` (a cross on the brightest points, `0` to `1`), `resolution`, `resolution_percentage`, `filepath`.
 
