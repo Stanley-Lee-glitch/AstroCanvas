@@ -372,6 +372,25 @@ def test_bands_step_gives_the_glass_band_volume(tmp_path, snapshots):
     assert side["extra"]["layout"] == "glass_bands" and side["extra"]["layers"][0]["grid"] == "frac"
 
 
+def test_page_builds_when_a_glass_shell_snapshot_is_interpolated(tmp_path, snapshots):
+    """Snapshot 2 is missing: its interpolated frame keeps the band list, the units and its own time."""
+    pytest.importorskip("PIL")
+    snapshots("par", numbers=(0, 1, 3))
+    r = pipeline.run(_cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["frac"]},
+                          calculation=[{"op": "deposit", "field": "frac", "res": 16},
+                                       {"op": "bands", "bands": [{"field": "frac", "mode": "contour", "level": 0.5, "width": 0.1}]}],
+                          objects=[{"type": "volume", "grid": "grid"}],
+                          export_extra={"blender": {"enabled": False}, "viewer": {"dir": str(tmp_path / "Viewer")}}))
+    assert r["interpolated_frames"] == [2]
+    side = [json.load(open(tmp_path / "Viewer_work" / "Obj" / f"Obj_{n:04d}.vdb.json")) for n in (1, 2, 3)]
+    extra = [s["extra"] for s in side]
+    assert extra[1]["layout"] == "glass_bands" and extra[1]["layers"] == extra[0]["layers"]
+    assert side[1]["grids"][0].get("units") == side[0]["grids"][0].get("units")
+    assert extra[1]["time"] == pytest.approx((extra[0]["time"] + extra[2]["time"]) / 2)
+    data = json.loads((tmp_path / "Viewer" / "data.json").read_text())
+    assert data["mode"] == "glass" and [f["frame"] for f in data["frames"]] == [0, 1, 2, 3]
+
+
 def test_bands_step_keeps_both_modes(tmp_path, snapshots):
     pytest.importorskip("openvdb")
     snapshots("par", numbers=(0,))
