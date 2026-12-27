@@ -43,7 +43,7 @@ A single file of WebGL 2 code, in parts:
 | Part | Does |
 |---|---|
 | boot | reads `data.json` / `blender.json` (or asks for the folder when opened from disk) and sets defaults |
-| download | fetches frames in the background with a progress bar; decodes PNG mosaics into 3D textures |
+| download | fetches frames in the background with a progress bar; decodes PNG mosaics into 3D textures (Planet Impact: in up to 3 web workers, so the page does not stall) |
 | volume ray marcher | marches every AMR level in one pass, finest level wins; maps log value to the density band look (`bands`) |
 | glass shells | renders each shell and combines them with the `tone` settings, like Blender's composite |
 | surfaces and particles | meshes and points of any data, opaque, drawn before the volume with their distance, so they hide the gas, lines and slice behind them; the nearest snapshot is shown, not a blend |
