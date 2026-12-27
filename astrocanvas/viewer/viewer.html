@@ -2366,7 +2366,7 @@ function viewProj(b, aspect, tanf){ const near = Math.max(0.01, cam.dist*0.01), 
 
 // ---------- data ----------
 const N = META.N, F = META.frames;
-const b64 = (s, T) => { const b = Uint8Array.from(atob(s), c => c.charCodeAt(0)); return new T(b.buffer); };
+const b64 = (s, T) => { const t = atob(s), b = new Uint8Array(t.length); for (let k = 0; k < t.length; k++) b[k] = t.charCodeAt(k); return new T(b.buffer); };
 // Two stages. The files of every snapshot are downloaded and kept as they are (compressed, ~1 MB each); decoded volumes
 // are large (3 N^3 bytes, 21 MB at N = 192), so only those around the shown snapshot are kept, within DECODED_MB.
 const DECODED_MB = 600, KEEP = Math.min(F.length, Math.max(6, Math.floor(DECODED_MB * 1e6 / (3*N*N*N))));
@@ -2375,19 +2375,28 @@ function download(i){
   return f.files ||= Promise.all([...f.parts.map(src => IO.get(src, r => r.blob())),
     f.mesh.startsWith('{') ? JSON.parse(f.mesh) : IO.json(f.mesh)])
     .then(files => { f.got = true; nReady++; return files; }, e => { f.files = null; f.failed = true; throw e; }); }
-async function decodePart(blob){
-  const bmp = await createImageBitmap(blob, {colorSpaceConversion: 'none', premultiplyAlpha: 'none'});
-  const c = new OffscreenCanvas(bmp.width, bmp.height), x = c.getContext('2d', {willReadFrequently: true});
-  x.drawImage(bmp, 0, 0); bmp.close(); return x.getImageData(0, 0, c.width, c.height); }
+// Unpacking takes a few hundred ms per snapshot, so workers do it: the page stays smooth and Play gets several at once.
+const unpack = async ({files, N, C, per, planes}) => {
+  const NN = N*N, rg = new Uint8Array(3*N*NN);
+  for (let j = 0; j < files.length; j++){
+    const bmp = await createImageBitmap(files[j], {colorSpaceConversion: 'none', premultiplyAlpha: 'none'}), W = bmp.width;
+    const x = new OffscreenCanvas(W, bmp.height).getContext('2d', {willReadFrequently: true}); x.drawImage(bmp, 0, 0);
+    const d = new Uint32Array(x.getImageData(0, 0, W, bmp.height).data.buffer); bmp.close();
+    for (let s = 0; s < per && j*per + s < planes; s++){ const p = j*per + s, ox = (s % C)*N, oy = (s / C | 0)*N;
+      let o = (p % N)*NN*3 + (p / N | 0);                 // planes: N of channel 0, then N of channel 1, then N of channel 2
+      for (let y = 0; y < N; y++){ let q = (oy + y)*W + ox; for (let xx = 0; xx < N; xx++, q++, o += 3) rg[o] = d[q] & 255; } } }
+  return rg; };
+const WORKERS = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1)), wait = new Map();
+const pool = Array.from({length: WORKERS}, () => { const w = new Worker(URL.createObjectURL(new Blob([`const unpack = ${unpack};
+  onmessage = e => unpack(e.data).then(rg => postMessage({id: e.data.id, rg}, [rg.buffer]), x => postMessage({id: e.data.id, error: String(x)}));`])));
+  w.onmessage = e => { const p = wait.get(e.data.id); wait.delete(e.data.id); e.data.error ? p[1](new Error(e.data.error)) : p[0](e.data.rg); }; return w; });
+let job = 0;
+const inWorker = o => new Promise((ok, no) => { const id = job++; wait.set(id, [ok, no]); pool[id % WORKERS].postMessage({...o, id}); });
 function loadFrame(i){
   const f = F[i];
   return f.ready ||= (async () => {
-    const files = await download(i), m = files[files.length - 1], NN = N*N, C = f.cols, rg = new Uint8Array(3*N*NN);
-    for (let j = 0; j < f.parts.length; j++){               // one image at a time, so the page stays responsive
-      const im = await decodePart(files[j]), d = new Uint32Array(im.data.buffer), W = im.width;
-      for (let s = 0; s < f.per && j*f.per + s < f.planes; s++){ const p = j*f.per + s, ox = (s % C)*N, oy = (s / C | 0)*N;
-        let o = (p % N)*NN*3 + (p / N | 0);                 // planes: N of channel 0, then N of channel 1, then N of channel 2
-        for (let y = 0; y < N; y++){ let q = (oy + y)*W + ox; for (let xx = 0; xx < N; xx++, q++, o += 3) rg[o] = d[q] & 255; } } }
+    const files = await download(i), m = files[files.length - 1];
+    const rg = await inWorker({files: files.slice(0, -1), N, C: f.cols, per: f.per, planes: f.planes});
     return {rg, m: {v: b64(m.v, Float32Array), n: b64(m.n, Int8Array), t: b64(m.t, Float32Array), mt: b64(m.m, Float32Array),
       f: b64(m.f, m.big ? Uint32Array : Uint16Array), big: m.big, nf: m.nf, pts: b64(m.pts, Float32Array), pt: b64(m.pt, Float32Array), np: m.np}};
   })().catch(e => { f.ready = null; f.failed = true; throw e; }); }
@@ -2418,12 +2427,12 @@ async function show(i){
 }
 // background work, nearest snapshots first: decode the ones to come (a few behind too, wrapping round as Play does) and drop
 // the others, then download the rest; counts what is downloaded. A failed snapshot is only tried again when it is shown
-let inflight = 0, nReady = 0, decoding = false;
+let inflight = 0, nReady = 0, decoding = 0;
 function prefetch(c){
   const n = F.length, back = KEEP < n ? Math.min(3, KEEP >> 2) : 0, near = Array.from({length: KEEP}, (_, k) => (c - back + k + n) % n);
   if (KEEP < n){ const keep = new Set(near); F.forEach((f, k) => { if (f.ready && !keep.has(k)) f.ready = null; }); }
-  const next = near.slice(back).concat(near.slice(0, back)).find(k => F[k].got && !F[k].ready && !F[k].failed);
-  if (!decoding && next !== undefined){ decoding = true; loadFrame(next).catch(() => {}).finally(() => { decoding = false; prefetch(want < 0 ? c : want); }); }
+  const next = near.slice(back).concat(near.slice(0, back)).filter(k => F[k].got && !F[k].ready && !F[k].failed);
+  for (const k of next.slice(0, WORKERS - decoding)){ decoding++; loadFrame(k).catch(() => {}).finally(() => { decoding--; prefetch(want < 0 ? c : want); }); }
   const order = F.map((_, k) => k).filter(k => !F[k].files && !F[k].failed).sort((a, b) => Math.abs(a - c) - Math.abs(b - c) || b - a);
   while (inflight < (PACKS ? 3 * PACKS.side : 3) && order.length){ const k = order.shift(); inflight++;
     download(k).then(() => { $('tload').textContent = nReady < n ? `${nReady}/${n} loaded` : 'all loaded'; }, () => {})
