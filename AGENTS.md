@@ -62,4 +62,4 @@ Every pull request must keep these rules. How far the code follows them is in Ta
 - `backend/` stays general; specific code goes in `backend/plugin/`.
 - All data is loaded through `yt`, in `backend/load/` only.
 - No prior knowledge of the data distribution.
-- The viewer and Blender read only backend output.
+- The viewer is produced automatically by the backend (without requiring Blender output); users fine-tune the look interactively in the viewer and export `blender.json` for Blender when needed. Blender reads only backend output.
