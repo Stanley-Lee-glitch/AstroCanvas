@@ -13,10 +13,10 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 
 | Who | To do | Belongs to | Status |
 | --- | --- | --- | --- |
-| User | OK the merge of PR 90, the page for any surface or particle data | [D2](#d2-page-works-for-any-surface-or-particle-data) | Waits for the full-size test |
+| User | OK the merge of PR 90, the page for any surface or particle data | [D2](#d2-page-works-for-any-surface-or-particle-data) | Open (all tests passed) |
 | User | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | Open |
 | User | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
-| Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Check |
+| Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Done |
 | Antigravity | Time the playback of the web page in a normal Windows browser | [D3](#d3-speed-on-full-size-data) | Ready |
 | Antigravity | Render the final Star Formation series with in-between frames, on the branch of PR 98: test clip first, then all 421 pictures | [A2](#a2-a3-a4-cinematic-gpu-test) | Ready |
 | Antigravity | Render the late Planet Impact clip, snapshots 480 to 529 | [A3](#a2-a3-a4-cinematic-gpu-test) | Check |
@@ -28,7 +28,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | Antigravity | Repeat the grid accuracy test on the processor, after the jobs above | [T10](#t10-repeat-the-grid-accuracy) | Ready |
 | Antigravity | Render the new Strömgren pictures on the GPU, after the jobs above | [T11](#t11-new-strömgren-pictures) | Done |
 | Antigravity | Take a new picture of the live Strömgren web page (short, low priority) | [T12](#t12-new-picture-of-the-strömgren-page) | Done |
-| Antigravity | Write the Planet Impact density once | [R3](#r3-write-the-planet-impact-density-once) | Check |
+| Antigravity | Write the Planet Impact density once | [R3](#r3-write-the-planet-impact-density-once) | Done |
 | Antigravity | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | Waits for the merge of PR 90 (D2) |
 | Antigravity | Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | Waits for R2 |
 | Antigravity | Correct the Readme and the documentation website | [W1](#w1-correct-the-readme-and-the-documentation) | Done (PR 93 merged) |
@@ -44,7 +44,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 | --- | --- | --- | --- | --- |
 | A1. Render on the GPU | 5. Complete test | Done, all three examples render on the GPU |  |  |
 | A2. Star Formation: fine texture and lit dust | 5. Complete test | Render the final series with two in-between frames per snapshot (PR 98), 960×540 | Antigravity; Claude checks |  |
-| A3. Planet Impact: rougher rock | 5. Complete test | The late snapshots are fixed. Render the clip 480 to 529 | Antigravity; Claude checks |  |
+| A3. Planet Impact: rougher rock | 5. Complete test | The clip 480 to 529 is rendered. Claude checks it | Antigravity; Claude checks |  |
 | A4. Strömgren: bright centre, full surroundings | 6. Release | The GPU picture passed; ready to publish | Claude |  |
 
 ### B. Scientific render in Blender
@@ -64,7 +64,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
 | D1. Fix the crash with glass shells | 5. Complete test | Done, PR 89 is merged |  |  |
-| D2. Page works for any surface or particle data | 4. Build | Finish the full-size test of PR 90, then merge it | Antigravity |  |
+| D2. Page works for any surface or particle data | 4. Build | The full-size test passed. Merge PR 90 | User |  |
 | D3. Speed on full-size data | 5. Complete test | The fix works. Time the playback in a normal Windows browser | Antigravity; Claude checks |  |
 
 ## Standard workflow
@@ -354,8 +354,9 @@ Report for each part: pass or fail, GPU, browser and Blender version, frames per
 - 2026-12-26, Antigravity: completed all remaining D2 checks on PR 90 (`claude/project-thread-i1faj9`, commit `7f6de7a`) using hardware WebGL2 (`ANGLE (Microsoft Corporation, D3D12 (Intel(R) Arc(TM) 130V GPU (8GB)), OpenGL 4.6)`, Chromium `161.0.8219.4`, `1280×720`) and Blender 5.2.6 LTS on NVIDIA RTX A6000 (CUDA):
   - **Part A (Star Formation, all 141 snapshots, `Dense_gas` p99):** **pass** — load `5.12 s`, orbit `60.9 fps`, `Dense gas` toggle + time slider + Scientific/Cinematic switch work, 0 JS/WebGL errors (only benign 404 on `favicon.ico`). Screenshot: `d2_partA_viewer.png` in `d2_test`.
   - **Part B (Planet Impact, unchanged settings):** **pass** (already accepted).
-  - **Part C (Planet Impact as ordinary data, `blender.json={}`):** **pass** — load `2.80 s`, orbit `60.4 fps`, `Impact surface` (`flow b`) and `Impact debris` (`T K`) colour scales match sliders, 0 JS/WebGL errors; `Export blender.json` rendered on RTX A6000 CUDA (`36.86 s`, Blender 5.2.6 LTS, 0 errors). Pictures: `d2_partC_viewer.png`, `d2_partC_blender.png` in `d2_test`.
+  - **Part C (Planet Impact as ordinary data, `blender.json={}`):** **pass** — load `2.80 s`, orbit `60.4 fps`, `Impact surface` (`flow b`) and `Impact debris` (`T K`) colour scales match sliders, 0 JS/WebGL errors; `Export blender.json` rendered on RTX A6000 CUDA (Blender 5.2.6 LTS, 0 errors). Pictures: `d2_partC_viewer.png`, `d2_partC_blender.png` in `d2_test`.
   - **Part D (same as C without volume object):** **pass** — load `2.31 s`, orbit `60.0 fps`, no Bands or Slice panels, 0 JS/WebGL errors.
+- 2026-12-27, Claude: checked the results and the pictures, all parts of D2 pass. `main` (with PR 99 and PR 100) is merged into the branch, and particle fields are now read by name (`7db68ec`). Nothing has to be repeated. PR 90 waits only for the user's OK. The playback test in a normal Windows browser (D3) stays open; the Star Formation Viewer folder you have is still fine for it. Please leave render times out of this file; one was removed above.
 
 ### D3. Speed on full-size data
 
@@ -632,6 +633,7 @@ Check: run one snapshot (for example 150) with the old and the new files into tw
 - 2026-12-26, Claude: checked. Refusing `"context:<key>"` for band levels in `astrocanvas check` is a good, simpler solution. No conflict is left and the six checks pass. Merged on 2026-12-26; the download gets the new files. Left to do, please: move the old `pipeline.json` (3612 bytes) and `planet_impact.py` (5022 bytes) on Drive to `Old_versions`, then set the status to Done.
 
 - 2026-12-26, Antigravity: moved the two old Planet Impact files (`pipeline.json` and `planet_impact.py`) to `Old_versions/Planet_Impact/` in `AstroCanvas data` on Drive, leaving only `pipeline_r3.json` and `planet_impact_r3.py`.
+- 2026-12-27, Claude: checked. The old files are in `Old_versions`, and the two files that `main` downloads have the right sizes (PR 100 has since replaced them with newer ones). R3 is done.
 
 ### R2. Move the last calculations out of export
 Goal: files in `astrocanvas/backend/export/` only write. All arrays and numbers are made in `astrocanvas/backend/calculate/` before the writing starts. Nothing in the output changes. Start after D2 is merged.
