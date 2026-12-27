@@ -237,5 +237,6 @@ def _set_eevee_range(scene, *args):
     if not _EEVEE_RANGE:
         return
     frames = sorted(_EEVEE_RANGE)
-    f = min(frames, key=lambda k: abs(k - scene.frame_current))
+    now = scene.frame_current * scene.render.frame_map_old / scene.render.frame_map_new      # counted in snapshots
+    f = min(frames, key=lambda k: abs(k - now))
     scene.eevee.volumetric_start, scene.eevee.volumetric_end = _EEVEE_RANGE[f]

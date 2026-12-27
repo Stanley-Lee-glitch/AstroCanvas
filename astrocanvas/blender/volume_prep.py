@@ -16,6 +16,10 @@ does not depend on units.
 The texture stays continuous in a video. Its noise is fixed in space around the camera's target, not to the
 cube: each octave has cells of 2^k length units, and fades in and out as the camera zooms, so
 nothing slides or jumps. The same seed is used for every frame.
+
+Between two snapshots ("in_between" frames) the gas of both is blended, each one around its own camera target, so
+that the core stays one core. The steps after that run on the blended gas, so texture and light are as sharp as
+on any other frame.
 """
 import json
 import math
@@ -27,7 +31,7 @@ import numpy as np
 
 GRID = "thickness"
 EMPTY = -12.0            # thickness outside the sphere in view: no gas
-VERSION = 1              # raise it when the same settings give other grids, so that kept grids are made again
+VERSION = 2              # raise it when the same settings give other grids, so that kept grids are made again
 
 DEFAULTS = {
     "field": None,       # density grid of the .vdb files (default: the first one)
@@ -278,34 +282,38 @@ def ionized_grids(g, fraction, warm, hot) -> dict:
             "edges": gas * np.clip(slope / top, 0, 1) ** 1.5}
 
 
-def prepare_view(density: list, center, radius: float, o: dict, ions: dict = None, anchor=(0.0, 0.0, 0.0)) -> tuple:
+def merge_fields(density: list, center, radius: float, o: dict, ions: dict = None) -> dict:
+    """The merged cubes of one snapshot: {"g": log10 density, and "fraction", "warm", "hot" if there are ions}.
+    density: levels for merge_levels; ions: {"fraction", "warm", "hot": levels}; o: from `options`."""
+    return {k: merge_levels(v, center, radius, o["res"], repeat=bool(o["repeat"]))
+            for k, v in {"g": density, **(ions or {})}.items()}
+
+
+def prepare_view(fields: dict, radius: float, o: dict, where=(0.0, 0.0, 0.0)) -> tuple:
     """
-    All steps for one frame. density: levels of log10 density for merge_levels; ions: {"fraction", "warm",
-    "hot": levels}; o: from `options`; anchor: the point the texture is fixed to.
+    The steps after the merge for one frame. fields: from `merge_fields`; o: from `options`; where: the center of
+    the view, relative to the point the texture is fixed to.
     Returns ({grid name: array}, the 95th percentile of log10 density in view, its highest value).
     """
     res = o["res"]
-    repeat = bool(o["repeat"])
-    fields = {"g": merge_levels(density, center, radius, res, repeat=repeat)}
+    fields = dict(fields)
     peak = float(fields["g"].max())
-    fields.update({k: merge_levels(v, center, radius, res, repeat=repeat) for k, v in (ions or {}).items()})
-    where = np.asarray(center, dtype=float) - np.asarray(anchor, dtype=float)
     t = o["texture"]
     if t and t["warp"]:
         shift = [noise(where, radius, res, 0.11 * res, 3, t["seed"] + 1 + i) * np.float32(t["warp"] * res) for i in range(3)]
         fields = dict(zip(fields, _shifted(list(fields.values()), shift)))
     g = fields.pop("g")
     if o["detail"]:
-        g += o["detail"] * (g - _blur(g, 8))
+        g = g + o["detail"] * (g - _blur(g, 8))
     x = (np.arange(res) + 0.5) / res * 2 - 1
     r2 = x[:, None, None] ** 2 + x[None, :, None] ** 2 + x[None, None, :] ** 2
     in_view = r2 < 1.0
     some = (slice(None, None, 4),) * 3
     ref = float(np.percentile(g[some][in_view[some]], 95))
-    g -= ref
+    g = g - ref
     if t and t["amount"]:
         g = add_texture(g, t, where, radius)
-    out = ionized_grids(g, fields["fraction"], fields["warm"], fields["hot"]) if ions else {}
+    out = ionized_grids(g, fields["fraction"], fields["warm"], fields["hot"]) if "fraction" in fields else {}
     if o["cutaway"]:
         d = np.asarray(o["cutaway"]["direction"], dtype=float)
         d /= np.linalg.norm(d)
@@ -384,9 +392,15 @@ def remove_handlers():
     _HANDLERS.clear()
 
 
+def neighbours(frames, time) -> tuple:
+    """The frame at or before `time` and the one after it (the same one twice at a frame, or outside the range)."""
+    before, after = max((f for f in frames if f <= time), default=None), min((f for f in frames if f >= time), default=None)
+    return (after if before is None else before), (before if after is None else after)
+
+
 class ViewVolume:
     """
-    A volume object that shows one view grid per frame.
+    A volume object that shows one view grid per scene frame, also between snapshots.
 
     frame_files : {frame: [(vdb path, sidecar)]}
     fade        : (r0, r1), the camera's fade sphere: r1 is the radius in view. frame_fade {frame:
@@ -402,6 +416,7 @@ class ViewVolume:
         self.folder, self.files, self.o, self.name = folder, frame_files, options(prep), name
         self.fade, self.frame_fade = fade, frame_fade
         self.followers = []
+        self._read = {}
         self.volume = bpy.data.volumes.new(name)
         self.object = bpy.data.objects.new(name, self.volume)
         bpy.context.scene.collection.objects.link(self.object)
@@ -413,24 +428,44 @@ class ViewVolume:
         bpy.app.handlers.frame_change_pre.append(show)
         _HANDLERS.append(show)
 
-    def view(self, frame):
-        """(center, radius) of the sphere in view."""
+    def view(self, time):
+        """(center, radius) of the sphere in view at a time counted in snapshots."""
         if self.frame_fade:
-            f = min(self.frame_fade, key=lambda k: abs(k - frame))
-            return tuple(self.frame_fade[f][0]), float(self.frame_fade[f][1][1])
-        box = self.files[frame][0][1]["bounds"]
+            (a, b), w = neighbours(self.frame_fade, time), 0.0
+            if b != a:
+                w = (time - a) / (b - a)
+            (ca, (_, ra)), (cb, (_, rb)) = self.frame_fade[a], self.frame_fade[b]
+            return tuple(p + (q - p) * w for p, q in zip(ca, cb)), float(ra * (rb / ra) ** w)
+        box = self.files[neighbours(self.files, time)[0]][0][1]["bounds"]
         lo, hi = (np.asarray(box[k], dtype=float) for k in ("left_edge", "right_edge"))
         if self.fade:
             return (0.0, 0.0, 0.0), float(self.fade[1])
         return tuple((lo + hi) / 2), float((hi - lo).min() / 2) * (self.o["repeat"] or 1.0)
 
-    def grid_file(self, frame):
-        """The frame's view grid (made now if needed) and its facts."""
-        center, radius = self.view(frame)
+    def _levels(self, frame):
+        """(density levels, ion levels) of a snapshot, coarsest first. The last two are kept: the frames between them need both."""
+        if frame not in self._read:
+            while len(self._read) > 1:
+                self._read.pop(next(iter(self._read)))
+            o, files = self.o, self._sorted(frame)
+            self._read[frame] = ([_read_level(p, s, o["field"]) for p, s in files],
+                                 {k: [_read_level(p, s, f, log=False) for p, s in files] for k, f in (o["ionized"] or {}).items()})
+        return self._read[frame]
+
+    def _sorted(self, frame):
+        return sorted(self.files[frame], key=lambda f: -f[1]["grids"][0]["cell_size"][0])
+
+    def grid_file(self, frame, step=1):
+        """The view grid of scene frame `frame` (made now if needed) and its facts. step: scene frames per snapshot."""
+        time = frame / step
+        a, b = neighbours(self.files, time)
+        w = (time - a) / (b - a) if b != a else 0.0
+        parts = [(f, v) for f, v in ((a, 1 - w), (b, w)) if v > 0]
+        time = a + w * (b - a)                            # before the first snapshot: the first one
+        center, radius = self.view(time)
         o = self.o
-        files = sorted(self.files[frame], key=lambda f: -f[1]["grids"][0]["cell_size"][0])      # coarsest first
-        key = json.dumps([VERSION, [[os.path.basename(p), os.path.getmtime(p)] for p, _ in files], list(center), radius, o],
-                         sort_keys=True)
+        key = json.dumps([VERSION, [[[os.path.basename(p), os.path.getmtime(p)] for p, _ in self._sorted(f)] + [v] for f, v in parts],
+                          list(center), radius, o], sort_keys=True)
         path = os.path.join(self.folder, f"{self.name}_view", f"{self.name}_view_{frame:04d}.vdb")
         try:
             with open(path + ".json") as fh:
@@ -439,19 +474,26 @@ class ViewVolume:
                 return path, facts
         except (OSError, ValueError, KeyError):
             pass
-        ions = {k: [_read_level(p, s, f, log=False) for p, s in files] for k, f in (o["ionized"] or {}).items()}
-        arrays, ref, peak = prepare_view([_read_level(p, s, o["field"]) for p, s in files], center, radius, o, ions, anchor=center)
+        fields, core, peak = {}, np.zeros(3), 0.0
+        for f, v in parts:
+            own = np.asarray(self.view(f)[0], dtype=float)
+            density, ions = self._levels(f)
+            merged = merge_fields(density, own, radius, o, ions)
+            densest = next((s["extra"]["core"] for _, s in self._sorted(f) if (s.get("extra") or {}).get("core")), None)
+            place, top = (densest["position"], densest["max"]) if densest else (own, float(merged["g"].max()))
+            core, peak = core + v * (np.asarray(place, dtype=float) - own), peak + v * top
+            for k, x in merged.items():
+                fields[k] = fields[k] + np.float32(v) * x if k in fields else np.float32(v) * x
+        arrays, ref, _ = prepare_view(fields, radius, o)
         _write_view(path, arrays)
-        densest = next((s["extra"]["core"] for _, s in files if (s.get("extra") or {}).get("core")), None)
-        core, peak = (densest["position"], densest["max"]) if densest else (center, peak)
-        facts = {"key": key, "center": list(center), "radius": radius, "ref": ref, "peak": peak, "core": list(core)}
+        facts = {"key": key, "center": list(center), "radius": radius, "ref": ref, "peak": peak, "core": (core + center).tolist()}
         with open(path + ".json", "w") as fh:
             json.dump(facts, fh)
         return path, facts
 
     def show(self, scene, *args):
-        frame = min(self.files, key=lambda f: abs(f - scene.frame_current))
-        path, facts = self.grid_file(frame)
+        step = round(scene.render.frame_map_new / scene.render.frame_map_old)
+        path, facts = self.grid_file(scene.frame_current, step)
         vol, obj = self.volume, self.object
         # Blender keeps a file it has read, so a grid that was made again needs a reload
         if vol.filepath == path and vol.get("ac_key") != facts["key"]:

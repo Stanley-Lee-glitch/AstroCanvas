@@ -277,8 +277,11 @@ def lit_dust_checks(tmp):
                 "extra": {"core": {"position": [0.0, 0.0, 0.0], "max": 3.0 + frame}}}
         return (path, meta), (a, [-half] * 3, [half] * 3)
 
+    def view(density, radius, o, ions=None):
+        return prep.prepare_view(prep.merge_fields(density, (0, 0, 0), radius, o, ions), radius, o)
+
     levels = [level(4.0, 16, 0)[1], level(1.0, 16, 0)[1]]
-    arrays, ref, _ = prep.prepare_view(levels, (0, 0, 0), 2.0, prep.options({"res": 32, "detail": 0}))
+    arrays, ref, _ = view(levels, 2.0, prep.options({"res": 32, "detail": 0}))
     a = arrays[prep.GRID]
     x = ((np.arange(32) + 0.5) / 32 * 2 - 1) * 2.0
     want = 3.0 - np.sqrt(x ** 2 + 2 * x[16] ** 2)
@@ -290,7 +293,7 @@ def lit_dust_checks(tmp):
     o = prep.options({"res": 48, "texture": {"amount": 0.3, "size": 0.1, "stretch": 1.0, "warp": 0.01}})
     o0 = prep.options({"res": 48, "texture": {"amount": 0.0, "size": 0.1, "warp": 0.01}})
     def texture(radius):
-        return np.subtract(*(prep.prepare_view(levels, (0, 0, 0), radius, k)[0][prep.GRID] for k in (o, o0)))
+        return np.subtract(*(view(levels, radius, k)[0][prep.GRID] for k in (o, o0)))
     big, small = texture(2.0), texture(1.8)
     x = ((np.arange(48) + 0.5) / 48 * 2 - 1)[14:34]
     same_place = prep._resample(big, ((x * 0.9 + 1) / 2 * 48 - 0.5,) * 3)
@@ -301,10 +304,10 @@ def lit_dust_checks(tmp):
           "prep: octaves fade in and out smoothly, and a zoom by 2 comes back to the same weights")
     box = (np.ones((16,) * 3, np.float32), [-4.0] * 3, [4.0] * 3)
     ramp = (np.broadcast_to(np.linspace(0, 1, 16, dtype=np.float32)[:, None, None], (16,) * 3).copy(), *box[1:])
-    arrays, _, _ = prep.prepare_view([box], (0, 0, 0), 4.0,
-                                     prep.options({"res": 32, "ionized": {"fraction": "x", "warm": "w", "hot": "h"},
-                                                   "cutaway": {"direction": [0, 1, 0], "range": [0.0, 0.5]}}),
-                                     {"fraction": [ramp], "warm": [ramp], "hot": [ramp]})
+    arrays, _, _ = view([box], 4.0,
+                        prep.options({"res": 32, "ionized": {"fraction": "x", "warm": "w", "hot": "h"},
+                                      "cutaway": {"direction": [0, 1, 0], "range": [0.0, 0.5]}}),
+                        {"fraction": [ramp], "warm": [ramp], "hot": [ramp]})
     front = arrays["front"][:, 10, 16]
     check(12 <= int(front.argmax()) <= 20 and arrays["hot"][26, 10, 16] > 0.9, "prep: the ionization front lies between neutral and ionized")
     check(arrays[prep.GRID][16, 28, 16] < -5 < arrays[prep.GRID][16, 10, 16], "prep: the cutaway takes one side away")
@@ -326,6 +329,14 @@ def lit_dust_checks(tmp):
     sc.frame_set(1)
     check(star.data.energy > 0 and tuple(gas.scale) == (2.0, 2.0, 2.0) and gas.location.x == 0.5, "lit_dust: star on, zoomed in")
     check(gas.data.filepath.endswith("gas_view_0001.vdb") and os.path.isfile(gas.data.filepath), "lit_dust: view grid written")
+    sc.render.frame_map_new = 300                             # two frames between the snapshots
+    sc.frame_set(3)
+    check(gas.location.x == 0.5 and tuple(gas.scale) == (2.0, 2.0, 2.0), "in-between frames: frame 3 is snapshot 1")
+    whole = star.data.energy
+    sc.frame_set(1)
+    check(abs(gas.location.x - 0.5 / 3) < 1e-6 and 2.0 < gas.scale.x < 4.0 and 0 < star.data.energy != whole,
+          "in-between frames: view and star between the snapshots")
+    sc.render.frame_map_new = 100
 
     scene.set_camera((0.0, -5.0, 0.0), (0.0, 0.0, 0.0))
     scene.set_world(stars=1.0)
