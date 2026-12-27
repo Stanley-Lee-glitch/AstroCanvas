@@ -13,6 +13,7 @@ makes new arrays.
 
 import logging
 import os
+from dataclasses import replace
 
 import numpy as np
 
@@ -20,7 +21,7 @@ from ..registry import register
 from ..settings import blender_enabled, output_dir
 from ..calculate.steps import (
     is_particles, from_context, box_from_context, grid_or_data,
-    _as_list, _BUILTIN_OPS, _PARTICLE_BUILTIN_FIELDS, _grid_fields_from_steps, _flow_fields_from_steps,
+    _as_list, _BUILTIN_OPS, _grid_fields_from_steps, _not_loaded, _particle_fields, no_grid,
 )
 
 logger = logging.getLogger("astrocanvas")
@@ -128,12 +129,11 @@ class VolumeObject:
             problems.append(f"log must be true, false or {{field: true/false}}, not {log!r}")
         elif isinstance(log, dict) and fields:
             problems += [f"log names {f!r}, which is not in this object's fields {fields}." for f in log if f not in fields]
-        if (fields or core) and not any(s.get("op") not in _BUILTIN_OPS for s in (cfg.get("calculation") or [])):
+        if (fields or core or o["grid"]) and not any(s.get("op") not in _BUILTIN_OPS for s in (cfg.get("calculation") or [])):
             grid = o["grid"]
             if grid is None:
                 if cfg["loading"].get("type") == "volume":
-                    raw_fields = cfg["loading"].get("fields", ["density"])
-                    loaded = _as_list(raw_fields) if raw_fields is not None else ["density"]
+                    loaded = _as_list(cfg["loading"].get("fields") or [])
                     available = set(loaded)
                     for f in fields:
                         if f not in available:
@@ -143,7 +143,7 @@ class VolumeObject:
             else:
                 grid_fields, _ = _grid_fields_from_steps(cfg, grid)
                 if not grid_fields:
-                    problems.append(f"grid {grid!r} has no earlier \"deposit\" step.")
+                    problems.append(no_grid(cfg, grid))
                 else:
                     for f in fields:
                         if f not in grid_fields:
@@ -277,13 +277,8 @@ class ParticlesObject:
             return []
         if any(s.get("op") not in _BUILTIN_OPS for s in (cfg.get("calculation") or [])):
             return []
-        loaded = _as_list(cfg["loading"].get("fields") or []) if cfg["loading"].get("fields") else []
-        available = _PARTICLE_BUILTIN_FIELDS | set(loaded) | _flow_fields_from_steps(cfg)
-        problems = []
-        if o["fields"] is not None:
-            for f in _as_list(o["fields"]):
-                if f not in available:
-                    problems.append(f"field {f!r} is not in loading.fields; loaded: {loaded}. Add it to loading.fields.")
+        available = _particle_fields(cfg)
+        problems = [_not_loaded(cfg, f) for f in _as_list(o["fields"] or []) if f not in available]
         return problems
 
     def prepare(self, data, o, cfg, context):
@@ -297,21 +292,12 @@ class ParticlesObject:
         else:
             p = data
         if o["fields"] is not None:
-            from ..load.particle_data import SPHParticleData
-            p = SPHParticleData(coordinates=p.coordinates, smoothing_lengths=p.smoothing_lengths,
-                                masses=p.masses, densities=p.densities,
-                                fields=type(p.fields)(data={f: p.fields[f] for f in _as_list(o["fields"])}),
-                                time=p.time, units=p.units, left_edge=p.left_edge, right_edge=p.right_edge,
-                                kernel_gamma=p.kernel_gamma)
+            p = replace(p, fields=type(p.fields)(data={f: p.fields[f] for f in _as_list(o["fields"])}))
         return p
 
     def write(self, p, name, frame, o, cfg, context):
-        from ..load.particle_data import SPHParticleData
         bounds = (np.asarray(p.left_edge, dtype=np.float64), np.asarray(p.right_edge, dtype=np.float64))
-        out = SPHParticleData(coordinates=_to_world(p.coordinates, bounds, cfg["export"]["space"]),
-                              smoothing_lengths=p.smoothing_lengths, masses=p.masses, densities=p.densities,
-                              fields=p.fields, time=p.time, units=p.units,
-                              left_edge=p.left_edge, right_edge=p.right_edge, kernel_gamma=p.kernel_gamma)
+        out = replace(p, coordinates=_to_world(p.coordinates, bounds, cfg["export"]["space"]))
         path = _file_path(cfg, name, frame)
         _save_object(path, name, out)
         return {"files": [path], "facts": {"count": int(p.N)}}

@@ -37,9 +37,8 @@ def test_add_phase_fields_uses_code_units(monkeypatch):
     import astrocanvas.backend.plugin.aneos_phase as eos
     monkeypatch.setattr(eos, "load_aneos_table", lambda name, eos_dir=None: _table())
     # code units L = 1e8 cm, M = 1e27 g, t = 1 s: rho 5e-3 -> 5 g/cm3, u 1.5e-6 -> 1.5 MJ/kg
-    p = SPHParticleData(coordinates=np.zeros((2, 3)), smoothing_lengths=np.ones(2), masses=np.ones(2),
-                        densities=np.array([5e-3, 5e-3]), time=0.0,
-                        fields=SPHFields(data={"MaterialIDs": np.array([400, 999]),
+    p = SPHParticleData(coordinates=np.zeros((2, 3)), time=0.0,
+                        fields=SPHFields(data={"MaterialIDs": np.array([400, 999]), "density": np.array([5e-3, 5e-3]),
                                                "InternalEnergies": np.array([1.5e-6, 1.5e-6])}),
                         units={"length": (1e8, "cm"), "mass": (1e27, "g"), "time": (1.0, "s")})
     add_phase_fields(p)

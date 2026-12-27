@@ -21,40 +21,40 @@ def _particles(left=(10.0, 10.0, 10.0), size=(1.0, 1.0, 1.0), n=12, mass=2.0, te
     m = np.full(N, mass)
     rho = np.full(N, mass * N / (side / 2) ** 3)
     fields = {"temperature": np.full(N, 100.0) if temp is None else temp}
-    return SPHParticleData(coordinates=coords, smoothing_lengths=np.full(N, 1.5 * spacing),
-                           masses=m, densities=rho, fields=SPHFields(fields), time=0.0,
+    return SPHParticleData(coordinates=coords,
+                           fields=SPHFields({"h": np.full(N, 1.5 * spacing), "m": m, "rho": rho, **fields}), time=0.0,
                            left_edge=left, right_edge=left + size)
 
 
 def test_density_is_mass_density_and_conserves_mass():
     p = _particles()
-    grid = sph_to_grid(p, fields=["density"], res=48, center=False)
+    grid = sph_to_grid(p, "m", "h", res=48, intensive=False, center=False)
     np.testing.assert_allclose(grid.left_edge, [10, 10, 10])
     np.testing.assert_allclose(grid.right_edge, [11, 11, 11])
     cell_volume = np.prod((grid.right_edge - grid.left_edge) / grid.dims)
-    total = grid.fields["density"].sum() * cell_volume
-    assert total == pytest.approx(p.masses.sum(), rel=0.02)
+    total = grid.fields["m"].sum() * cell_volume
+    assert total == pytest.approx(p["m"].sum(), rel=0.02)
     # the gas sits in the middle half of the box, not at the origin corner
-    d = grid.fields["density"]
+    d = grid.fields["m"]
     assert d[24, 24, 24] > 0 and d[2, 2, 2] == 0
-    assert d[24, 24, 24] == pytest.approx(p.densities[0], rel=0.1)
+    assert d[24, 24, 24] == pytest.approx(p["rho"][0], rel=0.1)
 
 
 def test_intensive_average_and_extensive_density_do_not_crash():
     p = _particles()
-    grid = sph_to_grid(p, fields=["temperature", "density"], res=32, intensive=True)
+    grid = sph_to_grid(p, "temperature", "h", "m", "rho", res=32)
     t = grid.fields["temperature"]
     assert np.allclose(t[t > 0], 100.0, rtol=1e-3)
-    grid = sph_to_grid(p, fields=["density"], res=32, intensive=False)
-    assert grid.fields["density"].max() > 0
+    grid = sph_to_grid(p, "m", "h", res=32, intensive=False)
+    assert grid.fields["m"].max() > 0
 
 
 def test_non_cubic_domain_uses_a_cube_and_centres():
     p = _particles(left=(0.0, -2.0, 5.0), size=(2.0, 1.0, 1.0))
-    grid = sph_to_grid(p, fields=["density"], res=16, center=False)
+    grid = sph_to_grid(p, "m", "h", res=16, intensive=False, center=False)
     np.testing.assert_allclose(grid.right_edge - grid.left_edge, [2, 2, 2])
     np.testing.assert_allclose(grid.left_edge, [0, -2, 5])
-    grid = sph_to_grid(p, fields=["density"], res=16, center=True)
+    grid = sph_to_grid(p, "m", "h", res=16, intensive=False, center=True)
     np.testing.assert_allclose(grid.left_edge, [-1, -1, -1])
 
 
@@ -159,19 +159,20 @@ def test_periodic_box_keeps_the_mass_of_edge_particles(size):
     axes = [np.arange(round(n * s)) / n for s in size]        # the first layer sits exactly on the edge
     coords = left + np.stack(np.meshgrid(*axes, indexing="ij"), -1).reshape(-1, 3)
     N = len(coords)
-    p = SPHParticleData(coordinates=coords, smoothing_lengths=np.full(N, 0.15), masses=np.full(N, 1e-3),
-                        densities=np.ones(N), fields=SPHFields({"temperature": np.full(N, 100.0)}), time=0.0,
+    p = SPHParticleData(coordinates=coords, time=0.0,
+                        fields=SPHFields({"h": np.full(N, 0.15), "m": np.full(N, 1e-3), "rho": np.ones(N),
+                                          "temperature": np.full(N, 100.0)}),
                         left_edge=left, right_edge=left + size, period=size)
     res = 40
-    grid = sph_to_grid(p, fields=["density", "temperature"], res=res, center=False)
+    grid = sph_to_grid(p, "m", "h", res=res, intensive=False, center=False)
     ny = round(res / size[0])                                 # cells beside a short side stay empty
-    d, t = grid.fields["density"], grid.fields["temperature"]
+    d, t = grid.fields["m"], sph_to_grid(p, "temperature", "h", "m", "rho", res=res).fields["temperature"]
     np.testing.assert_allclose(d[:, :ny, :ny], 1.0, rtol=0.03)
     np.testing.assert_allclose(t[:, :ny, :ny], 100.0, rtol=1e-3)
     assert not d[:, ny:].any() and not d[:, :, ny:].any()
-    assert d.sum() * (size[0] / res) ** 3 == pytest.approx(p.masses.sum(), rel=0.005)
+    assert d.sum() * (size[0] / res) ** 3 == pytest.approx(p["m"].sum(), rel=0.005)
     p.period = None
-    assert sph_to_grid(p, fields=["density"], res=res).fields["density"].sum() < 0.95 * d.sum()
+    assert sph_to_grid(p, "m", "h", res=res, intensive=False).fields["m"].sum() < 0.95 * d.sum()
 
 
 def test_period_of_trusts_only_swift_and_cosmological_runs():
@@ -206,9 +207,8 @@ def test_particle_file_without_kernel_gamma_loads(tmp_path):
     import h5py
     from astrocanvas.backend.export import h5
     from astrocanvas.backend.load.particle_data import SPHFields, SPHParticleData
-    one = np.ones(2)
     path = str(tmp_path / "p.h5")
-    h5.save(path, {"p": [SPHParticleData(coordinates=np.zeros((2, 3)), masses=one, densities=one, smoothing_lengths=one, time=0.0,
+    h5.save(path, {"p": [SPHParticleData(coordinates=np.zeros((2, 3)), time=0.0,
                                          fields=SPHFields(data={}), units={}, left_edge=np.zeros(3), right_edge=np.ones(3))]})
     with h5py.File(path, "a") as f:
         del f["p/frame_0"].attrs["kernel_gamma"]

@@ -26,7 +26,8 @@ file per frame.
 |---|---|---|
 | loader | `volume` | yt AMR or uniform-grid snapshot -> `FieldHierarchy`. Options: `fields`, `vtype`, `layout` (`"levels"`, `"blocks"`, `"auto"`), `levels`, `yt` (extra `yt.load` arguments) |
 | loader | `particles` | yt SPH snapshot -> `SPHParticleData`. Options: `ptype`, `fields`, `derived` (list of derived plugins), `yt` |
-| op | `deposit` | particle `field` (or a list) onto the named `grid`, as `as`: `intensive`, `res`, `box`, `kernel_scale`, `where` (a boolean particle field), `blur` (cells), `scale` (number or `"context:key"`). The first deposit into a grid sets its `res` and `box`; later ones add fields on the same cells. The only way particles reach a grid |
+| op | `smoothing_length` | a smoothing length for particles that have none (dark matter), from their nearest `neighbours`; new field `as` |
+| op | `deposit` | particle `field` (or a list) onto the named `grid`, as `as`, with the kernel sizes from the field `smoothing_length`: `intensive` (an average, weighted by the fields `mass` and `density`), `res`, `box`, `kernel_scale`, `where` (a boolean particle field), `blur` (cells), `scale` (number or `"context:key"`). The first deposit into a grid sets its `res` and `box`; later ones add fields on the same cells. The only way particles reach a grid |
 | op | `filter_particles` | a named set of particles for a `particles` object: only those `where` a boolean field is true, shifted by `origin`, inside `box`; result `as`. The loaded particles stay as they are |
 | op | `flow_coordinates` | the way from each particle back to its place at two reference snapshots (`period`), so that a texture can move with the matter; fields `flow_ax` ... `flow_b` |
 | op | `ridges` | ridge detection on `grid` fields: adds `f_ridge` (fraction of the nearest ridge's height) and, with `surface`, `f_ridge_surface` (isosurface at 0 = ridge surface) |
@@ -93,9 +94,10 @@ temperature.options = {"factor": 1.0}     # defaults; also the list of allowed k
 ```json
 {
   "plugins": ["my_steps.py"],
-  "loading": {"type": "particles", "fields": ["InternalEnergies"]},
+  "loading": {"type": "particles", "fields": ["particle_mass", "smoothing_length", "density", "InternalEnergies"]},
   "calculation": [{"op": "temperature", "factor": 72.0},
-                  {"op": "deposit", "field": "T"}],
+                  {"op": "deposit", "field": "T", "smoothing_length": "smoothing_length",
+                   "mass": "particle_mass", "density": "density"}],
   "export": {"blender": {"enabled": true, "dir": "Output"},
              "objects": [{"type": "volume", "grid": "grid", "fields": ["T"], "log": true}]}
 }
@@ -139,11 +141,11 @@ snapshot, and stores it (plus the density unit and `surface_density`) in the con
 @register("op", "impact_center")
 def impact_center(first, options, context):
     solid = first["phase_state"] == 0
-    center = np.average(first.coordinates[solid], axis=0, weights=first.masses[solid])
+    center = np.average(first.coordinates[solid], axis=0, weights=first[options["mass"]][solid])
     ...
     return {"impact_center": center.tolist(), "density_unit_cgs": rho_cgs,
             "surface_density": float(options["surface_density"])}
-impact_center.options = {"surface_density": 1.0}
+impact_center.options = {"mass": "particle_mass", "surface_density": 1.0}
 ```
 
 It is listed with `"once": true` after `phase_fields`, so the `phase_state` field from the `phase_fields` op (`astrocanvas/backend/plugin/aneos_phase.py`) is already there.
@@ -155,7 +157,7 @@ grids made by `deposit`:
 ```python
 @register("op", "impact_fields")
 def impact_fields(p, o, context):
-    m, fv = p.masses, p["vapour_fraction"]
+    m, fv = p[o["mass"]], p["vapour_fraction"]
     return {"m_cond": m * (1 - fv), "m_vap": m * fv, "logT": ..., "spray": ..., "T_K": ..., ...}
 
 @register("op", "debris")
@@ -173,16 +175,18 @@ exist), builds the grids with `deposit`, and declares each object under `export.
 {
   "plugins": ["aneos_phase", "planet_impact.py"],
   "calculation": [
-    {"op": "phase_fields", "eos_dir": "Data/EoS"},
-    {"op": "impact_center", "once": true, "surface_density": 1.0},
-    {"op": "impact_fields", "spray_density": "context:surface_density"},
-    {"op": "deposit", "grid": "planet", "field": "m_cond", "as": "condensed", "intensive": false,
+    {"op": "phase_fields", "material_field": "MaterialIDs", "energy_field": "InternalEnergies", "density_field": "density", "eos_dir": "Data/EoS"},
+    {"op": "impact_center", "once": true, "mass": "particle_mass", "surface_density": 1.0},
+    {"op": "impact_fields", "mass": "particle_mass", "density": "density", "smoothing_length": "smoothing_length",
+     "velocity": "Velocities", "id": "ParticleIDs", "spray_density": "context:surface_density"},
+    {"op": "deposit", "grid": "planet", "field": "m_cond", "as": "condensed", "intensive": false, "smoothing_length": "smoothing_length",
      "res": 384, "box": {"center": "context:impact_center", "size": 110.0},
      "scale": "context:density_unit_cgs", "blur": 1.5},
-    {"op": "deposit", "grid": "planet", "field": ["logT", "melt", "fv"], "as": ["logT", "melt", "vapour_fraction"]},
-    {"op": "deposit", "grid": "gas", "field": "m_vap", "as": "vapour", "kernel_scale": 2.5, ...},
+    {"op": "deposit", "grid": "planet", "field": ["logT", "melt", "fv"], "as": ["logT", "melt", "vapour_fraction"],
+     "smoothing_length": "smoothing_length", "mass": "particle_mass", "density": "density"},
+    {"op": "deposit", "grid": "gas", "field": "m_vap", "as": "vapour", "smoothing_length": "smoothing_length", "kernel_scale": 2.5, ...},
     {"op": "deposit", "grid": "gas", "field": "m_cond", "as": "spray", "where": "spray", ...},
-    {"op": "deposit", "grid": "gas", "field": "logT", "blur": 2.0},
+    {"op": "deposit", "grid": "gas", "field": "logT", "smoothing_length": "smoothing_length", "mass": "particle_mass", "density": "density", "blur": 2.0},
     {"op": "gas_temperature"},
     {"op": "debris", "threshold": "context:surface_density"},
     {"op": "filter_particles", "as": "debris", "where": "debris", "origin": "context:impact_center"},

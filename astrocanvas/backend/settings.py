@@ -241,7 +241,9 @@ def check(config: Union[str, dict], raise_on_error: bool = False) -> List[str]:
 
         try:
             loader = get_plugin("loader", cfg["loading"].get("type"))
-            _options(loader, cfg["loading"], "loading", problems)
+            opts = _options(loader, cfg["loading"], "loading", problems)
+            if getattr(loader, "validate", None):
+                problems += [f"loading: {p}" for p in loader.validate(opts, cfg)]
             for d in cfg["loading"].get("derived", []) or []:
                 try:
                     _options(get_plugin("derived", d.get("type")), d, f"loading.derived {d.get('type')}", problems)

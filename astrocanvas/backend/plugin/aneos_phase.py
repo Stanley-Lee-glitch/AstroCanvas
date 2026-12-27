@@ -222,11 +222,12 @@ def _code_to_cgs(units: dict):
 
 
 def add_phase_fields(particles, material_field: str = "MaterialIDs", energy_field: str = "InternalEnergies",
+                     density_field: str = "density",
                      materials: Optional[Dict[int, str]] = None, eos_dir: Optional[str] = None,
                      vapour_threshold: float = 0.9):
     """
-    Add EoS fields to an SPHParticleData from load_particles (with `material_field` and
-    `energy_field` loaded): temperature [K], entropy [J/kg/K], eos_pressure [GPa],
+    Add EoS fields to an SPHParticleData from load_particles (with `material_field`,
+    `energy_field` and `density_field` loaded): temperature [K], entropy [J/kg/K], eos_pressure [GPa],
     phase_state (index into PHASE_STATES), vapour_fraction (continuous, 0..1) and
     melt_fraction (0 solid, 0.5 partial melt, 1 molten or fluid).
 
@@ -237,7 +238,7 @@ def add_phase_fields(particles, material_field: str = "MaterialIDs", energy_fiel
     materials = materials or SWIFT_ANEOS
     rho_f, u_f = _code_to_cgs(particles.units)
     mat = np.asarray(particles[material_field]).astype(int)
-    rho = np.asarray(particles.densities, dtype=np.float64) * rho_f
+    rho = np.asarray(particles[density_field], dtype=np.float64) * rho_f
     u = np.asarray(particles[energy_field], dtype=np.float64) * u_f
 
     n = len(mat)
@@ -276,9 +277,10 @@ def phase_fields(data, options, context):
         eos_dir = os.path.join(context.get("base_dir", ""), eos_dir)
     materials = {int(k): v for k, v in options["materials"].items()} if options["materials"] else None
     return add_phase_fields(data, material_field=options["material_field"], energy_field=options["energy_field"],
+                            density_field=options["density_field"],
                             materials=materials, eos_dir=eos_dir, vapour_threshold=options["vapour_threshold"])
 
 
-phase_fields.options = {"material_field": "MaterialIDs", "energy_field": "InternalEnergies",
+phase_fields.options = {"material_field": "MaterialIDs", "energy_field": "InternalEnergies", "density_field": "density",
                         "materials": None, "eos_dir": None, "vapour_threshold": 0.9}
 register("op", "phase_fields")(phase_fields)

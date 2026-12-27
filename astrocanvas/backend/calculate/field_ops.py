@@ -28,13 +28,14 @@ AMR levels
   find_core                position of the densest gas (for core-tracking cameras)
 """
 
+from dataclasses import replace
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 from scipy import ndimage
 from scipy.spatial import cKDTree
 
-from ..load.particle_data import SPHParticleData
+from ..load.particle_data import SPHFields
 from .surface import SurfaceData
 
 import logging
@@ -387,32 +388,48 @@ def poisson_chi(mask: np.ndarray, normal_k: int = 20, grid_sigma: float = 1.5, i
 # Particles
 # ===========================================================================
 
-def crop_particles(p, box, kernel_scale=1.0, mask=None):
+def neighbour_smoothing_length(p, neighbours=64):
+    """
+    A smoothing length for particles that have none (dark matter, often stars): the kernel ends at the
+    ``neighbours``-th nearest particle, the particle itself included, so it is small in a halo and
+    large in a void. In a periodic box (``p.period``) neighbours across the edge count.
+    """
+    n = p.N
+    x = np.array(p.coordinates, dtype=np.float64)
+    if p.left_edge is not None:
+        x -= np.asarray(p.left_edge, dtype=np.float64)
+    period = np.zeros(3) if p.period is None else np.asarray(p.period, dtype=np.float64)
+    for a in np.flatnonzero(period > 0):
+        x[:, a] %= period[a]
+        x[x[:, a] >= period[a], a] = 0.0      # a tiny negative number % period rounds up to the period
+    radius = np.zeros(n)
+    if n > 1:
+        tree = cKDTree(x, boxsize=period)
+        order = tree.indices                  # particles next to each other in the tree: much faster
+        for i in range(0, n, 1_000_000):      # in parts, to keep the memory for the answers small
+            part = order[i:i + 1_000_000]
+            radius[part] = tree.query(x[part], k=[min(neighbours, n)], workers=-1)[0][:, 0]
+    return radius / p.kernel_gamma
+
+
+def crop_particles(p, box, smoothing_length=None, kernel_scale=1.0, mask=None):
     """
     Particles (optionally only those inside ``box`` = {"center": [x, y, z], "size": L},
-    and only where ``mask`` is True), with smoothing lengths times ``kernel_scale``.
+    and only where ``mask`` is True), with the field named ``smoothing_length`` times ``kernel_scale``.
     Inside a box, positions are shifted so the box is centred on the origin and the
-    domain becomes the box; a particle is kept only if its whole kernel is inside. The
-    box does not wrap, also when the domain is periodic.
+    domain becomes the box; a particle is kept only if its whole kernel is inside (only its
+    centre, if no ``smoothing_length`` is named). The box does not wrap, also when the domain is periodic.
     """
-    h = np.asarray(p.smoothing_lengths) * kernel_scale
-    if not box and mask is not None:
+    if mask is not None:
         p = p.filter(np.asarray(mask, dtype=bool))
-        h = np.asarray(p.smoothing_lengths) * kernel_scale
+    h = None if smoothing_length is None else np.asarray(p[smoothing_length]) * kernel_scale
+    if h is not None and kernel_scale != 1.0:
+        p = replace(p, fields=SPHFields({**p.fields.data, smoothing_length: h}))
     if not box:
-        if kernel_scale == 1.0:
-            return p
-        return SPHParticleData(coordinates=p.coordinates, smoothing_lengths=h, masses=p.masses,
-                               densities=p.densities, fields=p.fields, time=p.time, units=p.units,
-                               left_edge=p.left_edge, right_edge=p.right_edge,
-                               kernel_gamma=p.kernel_gamma, period=p.period)
+        return p
     center = np.asarray(box.get("center", [0.0, 0.0, 0.0]), dtype=np.float64)
     half = float(box["size"]) / 2.0
     x = np.asarray(p.coordinates) - center
-    keep = np.all(np.abs(x) < half - h[:, None], axis=1)
-    if mask is not None:
-        keep &= np.asarray(mask, dtype=bool)
-    return SPHParticleData(coordinates=x[keep], smoothing_lengths=h[keep], masses=np.asarray(p.masses)[keep],
-                           densities=np.asarray(p.densities)[keep], time=p.time, units=p.units,
-                           fields=p.fields.filter(keep), left_edge=np.full(3, -half), right_edge=np.full(3, half),
-                           kernel_gamma=p.kernel_gamma)
+    inside = np.all(np.abs(x) < (half if h is None else half - h[:, None]), axis=1)
+    return replace(p.filter(inside), coordinates=x[inside], left_edge=np.full(3, -half), right_edge=np.full(3, half),
+                   period=None)

@@ -1,7 +1,6 @@
 # SPH particle data structures and loading functions for yt datasets.
 
 import inspect
-import warnings
 import numpy as np
 from dataclasses import dataclass, field
 from typing import List, Dict, Union, Callable
@@ -9,13 +8,13 @@ from typing import List, Dict, Union, Callable
 import logging
 logger = logging.getLogger("astrocanvas")
 
-# yt's standard particle fields and the code units they are returned in. Every yt
-# frontend maps its own on-disk names (SWIFT "Mass", GIZMO "Masses", ...) to these.
-STANDARD_FIELDS = {
-    "coordinates": ("particle_position", "code_length"),
-    "smoothing_lengths": ("smoothing_length", "code_length"),
-    "masses": ("particle_mass", "code_mass"),
-    "densities": ("density", "code_mass/code_length**3"),
+# yt's standard particle fields that are read in code units. Every yt frontend maps its own
+# on-disk names (SWIFT "Masses", Tipsy "Mass", ...) to these. Other fields keep yt's own unit.
+CODE_UNITS = {
+    "particle_position": "code_length",
+    "smoothing_length": "code_length",
+    "particle_mass": "code_mass",
+    "density": "code_mass/code_length**3",
 }
 
 # Kernel radius (where the kernel reaches zero) / smoothing length. SWIFT stores a smoothing
@@ -57,6 +56,13 @@ def resolve_ptype(ds, ptype):
         if sph:
             return sph[0]
     return ptype
+
+
+def read_field(source, ptype, name):
+    """One particle field of a yt data source as an array: yt's standard fields in code units, others as yt gives them."""
+    values = source[ptype, name]
+    return (values.to(CODE_UNITS[name]) if name in CODE_UNITS else values).to_value()
+
 
 @dataclass
 class SPHFields:
@@ -102,10 +108,7 @@ class SPHFields:
 @dataclass
 class SPHParticleData:
     coordinates: np.ndarray          # (N, 3)
-    smoothing_lengths: np.ndarray    # (N,)
-    masses: np.ndarray              # (N,)
-    densities: np.ndarray           # (N,)
-    fields: SPHFields
+    fields: SPHFields                # what was loaded or calculated, by name ("particle_mass", "smoothing_length", ...)
     time: float
     units: Dict[str, object] = field(default_factory=dict)
     left_edge: np.ndarray = None
@@ -118,7 +121,7 @@ class SPHParticleData:
         return self.coordinates.shape[0]
     
     def __getitem__(self, key: str) -> np.ndarray:
-    # First try direct attribute (masses, densities, smoothing_lengths, etc.)
+    # First try direct attribute (coordinates, time, etc.)
         if hasattr(self, key):
             return getattr(self, key)
         # Then fall back to fields dict
@@ -150,9 +153,6 @@ class SPHParticleData:
 
         return SPHParticleData(
             coordinates=self.coordinates[mask],
-            masses=self.masses[mask],
-            densities=self.densities[mask],
-            smoothing_lengths=self.smoothing_lengths[mask],
             fields=self.fields.filter(mask),
             time=self.time,
             units=self.units,
@@ -177,14 +177,14 @@ def load_particles(ds,
     ptype : str
         Particle type name (e.g. 'PartType0', 'io', 'stars'). "gas" picks the dataset's SPH
         particle type, so the same call works for SWIFT, GADGET, GIZMO, AREPO, ...
-        Positions, smoothing lengths, masses and densities are read through yt's standard
-        fields (particle_position, smoothing_length, particle_mass, density) in code units,
-        so any code yt can load works without knowing its on-disk names.
+        Positions are always read; everything else only if it is in `fields`.
     fields : str or list[str] or dict[str, Callable]
-        - str: A single field name (e.g., 'mass')
-        - list[str]: List of field names to extract (e.g., ['mass', 'temperature']),
+        - str: A single field name (e.g., 'particle_mass')
+        - list[str]: List of field names to extract (e.g., ['particle_mass', 'smoothing_length']),
             ** [ptype, field] can be checked by ds.derived_field_list / ds.field_list
-        - Dict of field name to callable that returns the field array.
+            yt's standard names particle_mass, smoothing_length and density work for every
+            code and are read in code units (CODE_UNITS); names on disk work too.
+        - Dict of field name to callable that returns the field array (None: read the field of that name).
             Example:
             def custom_field(data=None):   # load_particles passes the snapshot as `data`
                 ad = ds.all_data()
@@ -201,44 +201,17 @@ def load_particles(ds,
     Returns
     -------
     SPHParticleData
-        A structured container of particle data, including coordinates, smoothing lengths, fields, time, and units.
+        A structured container of particle data: coordinates, fields, time, and units.
     """
     ptype = resolve_ptype(ds, ptype)
     data_source = ds.all_data() if region is None else region
-    available = set(ds.derived_field_list)
-
-    def _standard(key):
-        """yt's standard field for `key`, in code units, or None if yt has none for ptype."""
-        name, unit = STANDARD_FIELDS[key]
-        if (ptype, name) not in available:
-            return None
-        return data_source[ptype, name].to(unit).to_value()
-
-    coordinates = _standard("coordinates")
-    if coordinates is None:
+    if (ptype, "particle_position") not in ds.derived_field_list:
         raise KeyError(f"yt has no {(ptype, 'particle_position')} field; particle types in this "
                        f"dataset: {sorted(getattr(ds, 'particle_types', []))}")
+    coordinates = read_field(data_source, ptype, "particle_position")
     n = coordinates.shape[0]
     logger.debug(f"Loading {n} particles of type '{ptype}'.")
     logger.debug(f"{'-'*50}")
-
-    smoothing_lengths = _standard("smoothing_lengths")
-    if smoothing_lengths is None:
-        smoothing_lengths = np.ones(n)
-        warnings.warn(f"yt has no smoothing_length for {ptype!r}: every particle gets smoothing length 1 "
-                      "(code units). Deposited grids will not be physical.", stacklevel=2)
-
-    masses = _standard("masses")
-    if masses is None:
-        masses = np.ones(n)
-        warnings.warn(f"yt has no particle_mass for {ptype!r}: every particle gets mass 1. "
-                      "Deposited density will not be physical.", stacklevel=2)
-
-    densities = _standard("densities")
-    if densities is None:
-        densities = np.ones(n)
-        warnings.warn(f"yt has no density for {ptype!r}: intensive fields will be mass-weighted "
-                      "averages instead of SPH volume-weighted ones.", stacklevel=2)
 
     left_edge = ds.domain_left_edge.to_value() if ds.domain_left_edge is not None else None
     right_edge = ds.domain_right_edge.to_value() if ds.domain_right_edge is not None else None
@@ -254,18 +227,21 @@ def load_particles(ds,
     field_data = {}
     if fields is not None:
         if isinstance(fields, str):
-            field_data[fields] = data_source[ptype, fields].to_value()
+            field_data[fields] = read_field(data_source, ptype, fields)
             logger.debug(f"  Field '{fields}' loaded for {field_data[fields].shape[0]} particles.")
 
         elif isinstance(fields, list):
             for f in fields:
                 if not isinstance(f, str):
                     raise ValueError(f"List `fields` must contain only field name strings, got {type(f)}.")
-                field_data[f] = data_source[ptype, f].to_value()
+                field_data[f] = read_field(data_source, ptype, f)
                 logger.debug(f"  Field '{f}' loaded for {field_data[f].shape[0]} particles.")
 
         elif isinstance(fields, dict):
             for f, func in fields.items():
+                if func is None:
+                    field_data[f] = read_field(data_source, ptype, f)
+                    continue
                 if not callable(func):
                     raise ValueError(f"Field '{f}' in fields dict must be a callable returning an array.")
                 # getters with a `data` parameter (e.g. generate_species_fraction_fields) get
@@ -295,9 +271,6 @@ def load_particles(ds,
    
     return SPHParticleData(
         coordinates=coordinates,
-        smoothing_lengths=smoothing_lengths,
-        masses=masses,
-        densities=densities,
         fields=sph_fields_data,
         time=ds.current_time.v, 
         units=unit_dict,
