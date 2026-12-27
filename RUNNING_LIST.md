@@ -23,7 +23,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | Antigravity | Render the full cinematic series of Planet Impact | [A3](#a2-a3-a4-cinematic-gpu-test) | Waits for the user's OK |
 | Antigravity | Compare the scientific Blender look with the page on other frames, on the GPU | [B1](#b1-same-look-as-the-viewer) | Done |
 | Antigravity | Test PR 89 on full-size data, on its branch, before the merge | [D1](#d1-fix-the-crash-with-glass-shells) | Done (PR 89 merged) |
-| Antigravity | Test the Scientific / Cinematic switch in a browser on the graphics card | [C1](#c1-switch-between-scientific-and-cinematic) | Ready |
+| Antigravity | Test the Scientific / Cinematic switch in a browser on the graphics card | [C1](#c1-switch-between-scientific-and-cinematic) | Check |
 | Antigravity | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | Ready (second run, see the comments) |
 | Antigravity | Repeat the grid accuracy test on the processor, after the jobs above | [T10](#t10-repeat-the-grid-accuracy) | Ready |
 | Antigravity | Render the new Strömgren pictures on the GPU, after the jobs above | [T11](#t11-new-strömgren-pictures) | Done |
@@ -282,6 +282,11 @@ The branch `claude/project-thread-etedb6-build` is an unused copy; leave it, Cla
   2. At full window size, note the window size and the frames per second in Scientific and in Cinematic, each while turning, while zooming and during Play.
   3. Report any pause at a new snapshot (in milliseconds), flicker of the texture while turning or during Play, and console errors.
   4. Write the numbers here and set the status to Check. Claude decides on fixes.
+
+- 2026-12-27, Antigravity: tested the Scientific / Cinematic switch on `main` (`167fcbe`, PR 95 merged) on hardware WebGL2 (`ANGLE (Microsoft Corporation, D3D12 (Intel(R) Arc(TM) 130V GPU (8GB)), OpenGL 4.6)`, Chromium `161.0.8219.4`, `1620×1023`):
+  - **Star Formation:** load `4.65 s`, switched to Cinematic cleanly, orbit `60.0 fps`, Play `32.1 fps`; saw only 404 favicon and the pre-PR 90 `Cannot read properties of undefined (reading 'label')` error.
+  - **Planet Impact:** load `4.59 s`, switched to Cinematic cleanly, orbit `42.3 fps`, Play `0.3 fps` (stutters while fetching/uploading snapshots over local `http.server`); 0 JS/WebGL errors (only 404 favicon).
+  - Not tested: interactive visual flicker inspection in a human-viewed window.
 
 ### D1. Fix the crash with glass shells
 Building the page crashes for glass shell output when a missing snapshot has to be interpolated. Fix it and add a test.
