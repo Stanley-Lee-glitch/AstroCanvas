@@ -13,7 +13,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 
 | Who | To do | Belongs to | Status |
 | --- | --- | --- | --- |
-| User | OK the merge of PR 90, the page for any surface or particle data | [D2](#d2-page-works-for-any-surface-or-particle-data) | Open (all tests passed) |
+| User | OK the merge of PR 90, the page for any surface or particle data | [D2](#d2-page-works-for-any-surface-or-particle-data) | Done |
 | User | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | Open |
 | User | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
 | Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Done |
@@ -29,7 +29,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | Antigravity | Render the new Strömgren pictures on the GPU, after the jobs above | [T11](#t11-new-strömgren-pictures) | Done |
 | Antigravity | Take a new picture of the live Strömgren web page (short, low priority) | [T12](#t12-new-picture-of-the-strömgren-page) | Done |
 | Antigravity | Write the Planet Impact density once | [R3](#r3-write-the-planet-impact-density-once) | Done |
-| Antigravity | Group the keys of every calculation step in `pipeline.json` into input, settings and output | [R4](#r4-group-the-keys-of-every-calculation-step) | Waits for the merge of PR 90 (D2) |
+| Antigravity | Group the keys of every calculation step in `pipeline.json` into input, settings and output | [R4](#r4-group-the-keys-of-every-calculation-step) | Ready |
 | Antigravity | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | Waits for R4 |
 | Antigravity | Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | Waits for R2 |
 | Antigravity | Correct the Readme and the documentation website | [W1](#w1-correct-the-readme-and-the-documentation) | Done (PR 93 merged) |
@@ -65,7 +65,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
 | D1. Fix the crash with glass shells | 5. Complete test | Done, PR 89 is merged |  |  |
-| D2. Page works for any surface or particle data | 4. Build | The full-size test passed. Merge PR 90 | User |  |
+| D2. Page works for any surface or particle data | 5. Complete test | Done, PR 90 is merged |  |  |
 | D3. Speed on full-size data | 5. Complete test | The fix works. Time the playback in a normal Windows browser | Antigravity; Claude checks |  |
 
 ## Standard workflow
@@ -372,6 +372,7 @@ Report for each part: pass or fail, GPU, browser and Blender version, frames per
   - **Part C (Planet Impact as ordinary data, `blender.json={}`):** **pass** — load `2.80 s`, orbit `60.4 fps`, `Impact surface` (`flow b`) and `Impact debris` (`T K`) colour scales match sliders, 0 JS/WebGL errors; `Export blender.json` rendered on RTX A6000 CUDA (Blender 5.2.6 LTS, 0 errors). Pictures: `d2_partC_viewer.png`, `d2_partC_blender.png` in `d2_test`.
   - **Part D (same as C without volume object):** **pass** — load `2.31 s`, orbit `60.0 fps`, no Bands or Slice panels, 0 JS/WebGL errors.
 - 2026-12-27, Claude: checked the results and the pictures, all parts of D2 pass. `main` (with PR 99 and PR 100) is merged into the branch, and particle fields are now read by name (`7db68ec`). Nothing has to be repeated. PR 90 waits only for the user's OK. The playback test in a normal Windows browser (D3) stays open; the Star Formation Viewer folder you have is still fine for it. Please leave render times out of this file; one was removed above.
+- 2026-12-27, Claude: PR 90 is merged into `main` (`7823884`) with the user's OK. D2 is done.
 
 ### D3. Speed on full-size data
 
@@ -651,7 +652,7 @@ Check: run one snapshot (for example 150) with the old and the new files into tw
 - 2026-12-27, Claude: checked. The old files are in `Old_versions`, and the two files that `main` downloads have the right sizes (PR 100 has since replaced them with newer ones). R3 is done.
 
 ### R4. Group the keys of every calculation step
-Goal: every step under `"calculation"` in `pipeline.json` shows its data flow: what it reads (`input`), how it calculates (`settings`) and what it makes (`output`). Only the layout of the file changes. No number in the output changes. `loading` and `export` stay as they are. Start after PR 90 is merged; R2 starts after this one.
+Goal: every step under `"calculation"` in `pipeline.json` shows its data flow: what it reads (`input`), how it calculates (`settings`) and what it makes (`output`). Only the layout of the file changes. No number in the output changes. `loading` and `export` stay as they are. PR 90 is merged (`7823884`), so start from the latest `main`; R2 starts after this one.
 
 ```json
 {"op": "deposit",
