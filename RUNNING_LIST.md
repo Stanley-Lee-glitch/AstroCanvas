@@ -132,6 +132,7 @@ Repeat this check after every change to a setting, an example or a file format. 
 These wait until the steps above are done:
 
 - Read RAMSES files
+- New cosmology example candidate: a SWIFT cosmological simulation (1024³ resolution, 25 Mpc box, ~32–33 GB per HDF5 snapshot, ~2 TB total across snapshots, with halo catalogues). Needs trimming/subsampling on the cluster in a separate working directory before downloading as an AstroCanvas example.
 - Draft the paper and render its final figures
 
 ## Tasks and comments
