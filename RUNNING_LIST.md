@@ -11,8 +11,8 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | To do | Belongs to | Status |
 | --- | --- | --- |
 | OK the full cinematic series of Planet Impact | [A3](#a2-a3-a4-cinematic-gpu-test) | Open |
-| Process new cosmology dataset (`PL_25_512`) on the cluster and download backend output | Later | Working |
-| Process full 70-snapshot 3D CHIMES Strömgren Sphere on the cluster and download backend output | Later | Open |
+| Process new cosmology dataset (`PL_25_512`) on the cluster and download backend output | Examples | Working |
+| Process full 70-snapshot 3D CHIMES Strömgren Sphere on the cluster and download backend output | Examples | Open |
 | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | Open |
 | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
 
@@ -33,7 +33,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | --- | --- | --- |
 | Check T10 grid accuracy results in `tool_comparison/accuracy` | [T10](#t10-repeat-the-grid-accuracy) | Check |
 | Review proposal: build viewer without temporary `viewer_work/` files | [D4](#d4-build-viewer-without-temporary-viewer_work-files-proposal) | Ready (1. Idea) |
-| Review proposal: environment check inside `astrocanvas check pipeline.json` | Later | Ready (1. Idea) |
+| Review proposal: environment check inside `astrocanvas check pipeline.json` | Table 3 | Ready (1. Idea) |
 | Rock-shaped debris in cinematic Planet Impact (small test) | C3 | Ready |
 
 **Status words:** Open (for the user), Ready, Working, Waits for ..., Check (finished, the other agent looks at it), Done.
@@ -99,6 +99,7 @@ High-level standing rules live in `AGENTS.md` (checked periodically; any violati
 | [R4](#r4-group-the-keys-of-every-calculation-step) | Group `pipeline.json` step keys into `input`, `settings`, `output` | Ready | Makes full data flow visible per step (after PR 99 & PR 100) |
 | [D4](#d4-build-viewer-without-temporary-viewer_work-files-proposal) | Build viewer without temporary `viewer_work/` files | 1. Idea | Pass backend arrays in memory to `viewer/build.py` when `blender` is off |
 | Env check | Validate required Python packages inside `astrocanvas check` | 1. Idea | No new CLI subcommand; e.g. require `openvdb` when `export.blender` has a `volume`, plus `yt`, `numba`, `h5py`, `numpy` compatibility |
+| RAMSES | Read RAMSES files | 1. Idea | Add RAMSES loader support in `backend/load/` |
 
 ## Table 4: documentation, Readme and data check
 Repeat this check after every change to a setting, an example or a file format. Last checked against `main` (07ac64a) on 26 December 2026.
@@ -114,15 +115,6 @@ Repeat this check after every change to a setting, an example or a file format. 
 | Zenodo | The Planet Impact page loads its snapshots | Clean | The page loaded 79 of the 1,001 snapshots in the first 25 seconds, without errors |
 | References page | Every example and code is cited | Clean | All ten examples and their codes are cited, and since PR 93 the Zenodo record of the Planet Impact viewer too. The DOI links could not be opened in this check |
 | Example `.blend` files and `run.sh` | They hold the current script and the Blender version we use | Clean | The three `.blend` files hold the current script. Since PR 94 `run.sh` finds the installed Blender itself, tested with Strömgren (task W2) |
-
-## Later
-These wait until the steps above are done:
-
-- Read RAMSES files
-- Environment check inside `astrocanvas check pipeline.json` (proposal): validate the Python packages required by that config without adding a new CLI subcommand (e.g. require `openvdb` when `export.blender` is enabled with a `volume` object, and check `yt`, `numba`, `h5py`, `numpy` compatibility before a run starts).
-- New cosmology example candidate: a SWIFT cosmological simulation (512³ / 1024³ resolution, 25 Mpc box, ~4 GB / ~32 GB per HDF5 snapshot, with halo catalogues). Process on the cluster in a separate working directory and download only backend output (`Output/` + `Viewer/`).
-- Full 3D CHIMES Strömgren Sphere time series: 70 snapshots (`0000`–`0069`, 4-bin H+He+Z+dust, ~2.4 GB per snapshot, ~168 GB total). Process on the cluster and download only backend output (`Output/` + `Viewer/`).
-- Draft the paper and render its final figures
 
 ## Tasks and comments
 Add new comments at the end of a task and start each one with the date and your name. Don't edit the other agent's comments.
