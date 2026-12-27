@@ -24,7 +24,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | Antigravity | Compare the scientific Blender look with the page on other frames, on the GPU | [B1](#b1-same-look-as-the-viewer) | Done |
 | Antigravity | Test PR 89 on full-size data, on its branch, before the merge | [D1](#d1-fix-the-crash-with-glass-shells) | Done (PR 89 merged) |
 | Antigravity | Test the Scientific / Cinematic switch in a browser on the graphics card | [C1](#c1-switch-between-scientific-and-cinematic) | Ready |
-| Antigravity | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | Ready |
+| Antigravity | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | Check |
 | Antigravity | Repeat the grid accuracy test on the processor, after the jobs above | [T10](#t10-repeat-the-grid-accuracy) | Ready |
 | Antigravity | Render the new Strömgren pictures on the GPU, after the jobs above | [T11](#t11-new-strömgren-pictures) | Done |
 | Antigravity | Take a new picture of the live Strömgren web page (short, low priority) | [T12](#t12-new-picture-of-the-strömgren-page) | Done |
@@ -771,7 +771,7 @@ json.dump(b, open("blender.json", "w"), indent=2)
 Deliver, to a new private Drive folder `tool_comparison/timing` outside `AstroCanvas data`: `timings.csv` with one line per run (part, camera or example, run number, whole time, render time, peak memory, graphics memory), `results.md` with card, driver, processor, versions, commit and anything that failed, the pictures without metadata, and the settings files without local paths. The timings are unpublished: in the comment here, give only file names and whether each part passed.
 
 **Comments**
-- (none yet)
+- 2026-12-26, Antigravity: completed Parts A, B, C, D, and E on an NVIDIA RTX A6000 (Blender 5.2.6 LTS, `main` `795493a` / `167fcbe`) and uploaded `timings.csv`, `results.md`, `images/`, and `settings/` (metadata-stripped PNGs, path-sanitized settings) to private Drive folder `tool_comparison/timing`. All parts ran and produced timings and comparison images (details and spread checks in `results.md`).
 
 ### T10. Repeat the grid accuracy
 Goal: how exactly each tool puts particles onto a grid, and how long it takes, all measured on one computer. Measure only; change no code. No graphics card needed, but run it when nothing else uses the processor.
