@@ -410,13 +410,10 @@ def test_page_builds_when_a_glass_shell_snapshot_is_interpolated(tmp_path, snaps
                           objects=[{"type": "volume", "grid": "grid"}],
                           export_extra={"blender": {"enabled": False}, "viewer": {"dir": str(tmp_path / "Viewer")}}))
     assert r["interpolated_frames"] == [2]
-    side = [json.load(open(tmp_path / "Viewer_work" / "Obj" / f"Obj_{n:04d}.vdb.json")) for n in (1, 2, 3)]
-    extra = [s["extra"] for s in side]
-    assert extra[1]["layout"] == "glass_bands" and extra[1]["layers"] == extra[0]["layers"]
-    assert side[1]["grids"][0].get("units") == side[0]["grids"][0].get("units")
-    assert extra[1]["time"] == pytest.approx((extra[0]["time"] + extra[2]["time"]) / 2)
+    assert not (tmp_path / "Viewer_work").exists()
     data = json.loads((tmp_path / "Viewer" / "data.json").read_text())
     assert data["mode"] == "glass" and [f["frame"] for f in data["frames"]] == [0, 1, 2, 3]
+    assert "t = 2" in data["frames"][2]["label"]
 
 
 def test_bands_step_keeps_both_modes(tmp_path, snapshots):
@@ -713,11 +710,11 @@ def test_bands_auto_levels(tmp_path, snapshots):
     cfg["export"]["viewer"] = {"enabled": True, "dir": str(tmp_path / "Viewer")}
     assert pipeline.check(cfg) == []
     r = pipeline.run(cfg)
-    m0 = json.load(open(r["exports"][0]["files"][0] + ".json"))
-    m1 = json.load(open(r["exports"][1]["files"][0] + ".json"))
-    l0, l1 = m0["extra"]["layers"][0], m1["extra"]["layers"][0]
+    assert not (tmp_path / "Viewer_work").exists()
+    data = json.loads((tmp_path / "Viewer" / "data.json").read_text())
+    l0 = data["layers"][0]
     assert l0["level"] > 0 and l0["width"] > 0
-    assert l0["level"] == l1["level"] and l0["width"] == l1["width"]
+    assert len(data["frames"]) == 2
 
     cfg_bad = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": FIELDS},
                    calculation=[{**MEAN, "grid": "g", "field": "frac", "res": 12},

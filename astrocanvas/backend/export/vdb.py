@@ -118,6 +118,7 @@ def write_vdb(
     half_float: bool = False,
     npz: bool = False,
     vdb_file: bool = True,
+    memory: Optional[dict] = None,
 ) -> str:
     """
     Write ``grids`` (entries from ``make_grid_entry``) into one VDB plus its JSON
@@ -130,6 +131,10 @@ def write_vdb(
     npz : also write the same arrays as ``<name>.npz`` next to the ``.vdb``, so tools
           without openvdb (the web viewer builder) can read them (read_volume_arrays).
 
+    memory : optional dict (with ``vdb_meta`` and ``vdb_arrays`` dicts). When given,
+             nothing is written to disk; the sidecar dict and arrays are stored in
+             memory instead (used when ``export.blender`` is disabled).
+
     half_float : store the values as 16-bit floats (OpenVDB saveFloatAsHalf). About
                  1/3 of the file size; ~3 significant digits, which is plenty for
                  fractions and band fields (Blender reads it as usual).
@@ -138,14 +143,18 @@ def write_vdb(
     so ``copyFromArray`` keeps every voxel. A background equal to the minimum drops
     the uniform ambient voxels and Blender then shows the box edge.
     """
-    if vdb_file:
+    if memory is not None:
+        vdb_file = False
+        npz = False
+    elif vdb_file:
         import openvdb as vdb
     else:
         npz = True
 
     path = vdb_file_path(file_path)
-    folder = os.path.dirname(os.path.abspath(path))
-    os.makedirs(folder, exist_ok=True)
+    if memory is None:
+        folder = os.path.dirname(os.path.abspath(path))
+        os.makedirs(folder, exist_ok=True)
 
     vdb_grids, entries = [], []
     lo = np.full(3, np.inf)
@@ -208,6 +217,12 @@ def write_vdb(
         "scale": float(scale),
         "extra": extra or {},
     }
+    if memory is not None:
+        memory.setdefault("vdb_meta", {})[path] = meta
+        memory.setdefault("vdb_arrays", {})[path] = {
+            g["name"]: np.asarray(g["data"], np.float16 if half_float else np.float32) for g in grids
+        }
+        return sidecar_path(path)
     with open(sidecar_path(path), "w") as fh:
         json.dump(meta, fh, indent=2)
     return sidecar_path(path)
@@ -341,6 +356,7 @@ def write_volume(
     background: Optional[Union[float, Dict[str, float]]] = None,
     units: Optional[Dict[str, str]] = None,
     core_field: Optional[str] = None,
+    memory: Optional[dict] = None,
 ) -> List[str]:
     """
     Write a GridBlock or a FieldHierarchy to VDB files (see the module docstring for the
@@ -370,7 +386,7 @@ def write_volume(
                                  floors=_log_floors([data], names) if log else None)
         path = stream_file_path(stream, frame)
         logger.debug(f"  {path}: grids {names}, cell {entries[0]['cell_size'][0]:.4g}")
-        return [write_vdb(path, entries, object_name=name, scale=s, extra=info, half_float=half_float, npz=npz, vdb_file=vdb_file)]
+        return [write_vdb(path, entries, object_name=name, scale=s, extra=info, half_float=half_float, npz=npz, vdb_file=vdb_file, memory=memory)]
 
     # ---- AMR hierarchy
     hierarchy = data
@@ -398,7 +414,7 @@ def write_volume(
         info = {"layout": "hierarchy_single_file"}
         info.update(base_extra)
         return [write_vdb(stream_file_path(stream, frame), entries, object_name=name, scale=s, extra=info,
-                          half_float=half_float, npz=npz, vdb_file=vdb_file)]
+                          half_float=half_float, npz=npz, vdb_file=vdb_file, memory=memory)]
 
     # split "levels": one stream per level; each sidecar knows the next finer box and the core
     from ..calculate.field_ops import find_core
@@ -427,7 +443,7 @@ def write_volume(
             info.update(base_extra)
             entries = _block_entries(block, present, s, shift, log, background, units=units, floors=floors)
             paths.append(write_vdb(stream_file_path(f"{stream}_level_{level_id}", frame), entries, object_name=name,
-                                   scale=s, extra=info, half_float=half_float, npz=npz, vdb_file=vdb_file))
+                                   scale=s, extra=info, half_float=half_float, npz=npz, vdb_file=vdb_file, memory=memory))
     logger.debug(f"  wrote {len(paths)} VDB files for {name} (split={split})")
     return paths
 

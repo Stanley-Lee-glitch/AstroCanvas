@@ -6,8 +6,8 @@
 Or enable ``"viewer": {"enabled": true, "dir": "Viewer"}`` under ``export`` in ``pipeline.json``
 so ``astrocanvas run pipeline.json`` builds the viewer automatically at the end of the run.
 
-OUTPUT_DIR is the folder `astrocanvas run pipeline.json` wrote (Output/, or Viewer_work/ after a viewer-only run): sequence.json plus one folder per export
-object. Everything calculated from the data comes from there; this module only encodes it for the browser
+OUTPUT_DIR is the folder `astrocanvas run pipeline.json` wrote (Output/): sequence.json plus one folder per export
+object (or an in-memory dict passed directly by `pipeline.run` when `export.blender` is off). Everything calculated from the data comes from there; this module only encodes it for the browser
 (resamples to the viewer's cubes, quantises to 8 bits with the value ranges the pipeline recorded, packs
 PNG mosaics). What the viewer shows depends on the export objects:
 
@@ -63,6 +63,35 @@ from ..backend.export.manifest import read_sequence_manifest
 from ..backend.export.vdb import read_vdb_metadata, read_volume_arrays
 
 b64 = lambda a: base64.b64encode(np.ascontiguousarray(a).tobytes()).decode()
+
+
+def _get_manifest(source):
+    return source["manifest"] if isinstance(source, dict) else read_sequence_manifest(source, required=True)
+
+
+def _get_vdb_meta(source, rel_path):
+    return source["vdb_meta"][rel_path] if isinstance(source, dict) else read_vdb_metadata(os.path.join(source, rel_path))
+
+
+def _get_vdb_arrays(source, rel_path, names=None):
+    if isinstance(source, dict):
+        meta = source["vdb_meta"][rel_path]
+        arrs = source["vdb_arrays"][rel_path]
+        want = [g["name"] for g in meta["grids"] if g.get("type") != "vec3" and (names is None or g["name"] in names)]
+        return {n: np.asarray(arrs[n], np.float32) for n in want}
+    return read_volume_arrays(os.path.join(source, rel_path), names)
+
+
+def _get_object(source, rel_path):
+    if isinstance(source, dict):
+        return source["objects"][rel_path]
+    return next(iter(load(os.path.join(source, rel_path)).values()))[0]
+
+
+def _get_lines(source, rel_path):
+    if isinstance(source, dict):
+        return source["objects"][rel_path]
+    return read_frame(os.path.join(source, rel_path))
 
 
 # ---------------------------------------------------------------- encoding
@@ -184,9 +213,9 @@ def amr_frame(out_dir, files, N, lo, hi):
     repeats its edge values, and the page draws nothing outside the data box."""
     blocks = []
     for f in files:
-        meta = read_vdb_metadata(os.path.join(out_dir, f))
+        meta = _get_vdb_meta(out_dir, f)
         grids = [g for g in meta["grids"] if g["field"] == meta["grids"][0]["field"]]
-        arrays = read_volume_arrays(os.path.join(out_dir, f), [g["name"] for g in grids])
+        arrays = _get_vdb_arrays(out_dir, f, [g["name"] for g in grids])
         blocks += [(arrays[g["name"]], np.array(g["left_edge"]), float(g["cell_size"][0])) for g in grids]
     levels = join_blocks(blocks)
     cubes = []
@@ -223,7 +252,7 @@ def line_sets(out_dir, manifest, name, frame_index):
     for rec in manifest["frames"]:
         fs = object_files(rec, name)
         if fs and rec["frame"] in frame_index:
-            traced[frame_index[rec["frame"]]] = read_frame(os.path.join(out_dir, fs[0]))
+            traced[frame_index[rec["frame"]]] = _get_lines(out_dir, fs[0])
     if not traced:
         return []
     first = next(iter(traced.values()))
@@ -281,7 +310,7 @@ def build_volume(out_dir, manifest, vol, lines, view, out, res, inline):
     """Nested AMR levels (or one grid) with emission bands, auto camera and field lines."""
     N = res or 128
     recs = [r for r in manifest["frames"] if object_files(r, vol)]
-    metas = [read_vdb_metadata(os.path.join(out_dir, f)) for r in recs for f in object_files(r, vol)]
+    metas = [_get_vdb_meta(out_dir, f) for r in recs for f in object_files(r, vol)]
     g0 = metas[0]["grids"][0]                          # the page shows the first field; the others have ranges of their own
     others = {g["name"] for m in metas for g in m["grids"] if g["field"] != g0["field"]}
     rng = [r for n, r in (manifest.get("field_ranges") or {}).get(vol, {}).items() if n not in others] or [[0.0, 1.0]]
@@ -365,10 +394,10 @@ def build_glass(out_dir, manifest, vol, out, res, inline):
     recs = [r for r in manifest["frames"] if object_files(r, vol)]
     frames, layers = [], None
     for i, rec in enumerate(recs):
-        path = os.path.join(out_dir, object_files(rec, vol)[0])
-        meta = read_vdb_metadata(path); L = meta["extra"]["layers"]
+        f_rel = object_files(rec, vol)[0]
+        meta = _get_vdb_meta(out_dir, f_rel); L = meta["extra"]["layers"]
         grids = {g["name"]: g for g in meta["grids"]}
-        arr = read_volume_arrays(path, list({g for l in L for g in (l["grid"], l.get("other", l)["grid"])}))
+        arr = _get_vdb_arrays(out_dir, f_rel, list({g for l in L for g in (l["grid"], l.get("other", l)["grid"])}))
         n = grids[L[0]["grid"]]["dims"][0]; f = max(1, n // res) if res else max(1, n // 256)
         if layers is None:
             layers, channels = [], []                          # channels: (grid, range), the page's order
@@ -399,8 +428,8 @@ def build_impact(out_dir, manifest, gas, surface, points, out, res, inline):
     dmax = {k: float(rng[k][1]) or 1.0 for k in ("vapour", "spray")}
     frames = []
     for i, rec in enumerate(recs):
-        path = os.path.join(out_dir, object_files(rec, gas)[0])
-        g = read_volume_arrays(path, ["vapour", "spray", "logT"])
+        f_rel = object_files(rec, gas)[0]
+        g = _get_vdb_arrays(out_dir, f_rel, ["vapour", "spray", "logT"])
         n = g["vapour"].shape[0]; f = max(1, n // res) if res else 2
         v, s, T = downsample(g["vapour"], f), downsample(g["spray"], f), downsample(g["logT"], f, "max")
         gasT = T[((v + s) > 0) & (T > 0)]          # temperatures where there is gas set the 8-bit range
@@ -412,7 +441,7 @@ def build_impact(out_dir, manifest, gas, surface, points, out, res, inline):
         mesh = {}
         sf = object_files(rec, surface) if surface else []
         if sf:
-            S = next(iter(load(os.path.join(out_dir, sf[0])).values()))[0]
+            S = _get_object(out_dir, sf[0])
             a = S.attributes or {}
             vtx = np.asarray(S.vertices, np.float32)
             mesh.update(v=b64(vtx), n=b64(np.clip(np.round(np.asarray(S.normals) * 127), -127, 127).astype(np.int8)),
@@ -424,7 +453,7 @@ def build_impact(out_dir, manifest, gas, surface, points, out, res, inline):
             mesh.update(v="", n="", t="", m="", f="", nv=0, nf=0, big=False)
         pf = object_files(rec, points) if points else []
         if pf:
-            P = next(iter(load(os.path.join(out_dir, pf[0])).values()))[0]
+            P = _get_object(out_dir, pf[0])
             fields = P.fields or {}
             logT = np.log10(np.maximum(np.asarray(fields["T_K"], np.float64), 1.0)) if "T_K" in fields else \
                 np.asarray(fields["logT"] if "logT" in fields else np.zeros(len(P.coordinates)))
@@ -440,7 +469,7 @@ def build_impact(out_dir, manifest, gas, surface, points, out, res, inline):
             fr["mesh"] = f"data/mesh_{i:04d}.json"; (out / fr["mesh"]).write_text(json.dumps(mesh))
         frames.append(fr)
         print(f"frame {rec['frame']}", flush=True)
-    meta = read_vdb_metadata(os.path.join(out_dir, object_files(recs[0], gas)[0]))
+    meta = _get_vdb_meta(out_dir, object_files(recs[0], gas)[0])
     half = max(abs(x) for x in meta["bounds"]["left_edge"] + meta["bounds"]["right_edge"])
     return dict(astrovis_viewer=2, renderer="impact", N=N, half=half, dmax=dmax, frames=frames)
 
@@ -486,14 +515,16 @@ def write_folder(out, data, view, inline=False):
 
 
 def build(out_dir, out, look_path=None, res=None, inline=False, every=1):
-    """Viewer folder `out` for the pipeline output `out_dir` (see the module docstring), with every
-    `every`-th exported snapshot, starting from the first."""
-    out_dir, out = str(out_dir), pathlib.Path(out)
-    manifest = read_sequence_manifest(out_dir, required=True)
+    """Viewer folder `out` for the pipeline output `out_dir` (a directory on disk, or an in-memory
+    dict from a viewer-only run), with every `every`-th exported snapshot, starting from the first."""
+    out_dir = out_dir if isinstance(out_dir, dict) else str(out_dir)
+    out = pathlib.Path(out)
+    manifest = _get_manifest(out_dir)
     if look_path and not os.path.exists(look_path):
         raise SystemExit(f"{look_path} not found")
-    look_path = look_path or os.path.join(os.path.dirname(os.path.abspath(out_dir)), "blender.json")
-    look = json.loads(pathlib.Path(look_path).read_text()) if os.path.exists(look_path) else {}
+    if look_path is None and not isinstance(out_dir, dict):
+        look_path = os.path.join(os.path.dirname(os.path.abspath(out_dir)), "blender.json")
+    look = json.loads(pathlib.Path(look_path).read_text()) if (look_path and os.path.exists(look_path)) else {}
     if out.exists():                       # old data files of an earlier build
         for f in (out / "data").glob("*") if (out / "data").exists() else []:
             f.unlink()
@@ -516,7 +547,7 @@ def build(out_dir, out, look_path=None, res=None, inline=False, every=1):
     vol = vols[0]
     manifest = dict(manifest, frames=[r for r in manifest["frames"] if object_files(r, vol)][::every])
     first = next(r for r in manifest["frames"] if object_files(r, vol))
-    meta = read_vdb_metadata(os.path.join(out_dir, object_files(first, vol)[0]))
+    meta = _get_vdb_meta(out_dir, object_files(first, vol)[0])
     extra = meta["extra"]
     if meshes and {"vapour", "spray", "logT"} <= {g["name"] for g in meta["grids"]}:
         data = build_impact(out_dir, manifest, vol, (by_type.get("surface") or [None])[0],

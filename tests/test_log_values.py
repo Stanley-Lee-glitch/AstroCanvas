@@ -49,45 +49,53 @@ def test_all_levels_share_one_floor(tmp_path):
 
 
 def _page(tmp_path, arrays):
-    """The page's data.json for one frame per array, exported in log."""
+    """The page's data.json for one frame per array, exported in log (in memory)."""
+    import os
     from astrocanvas.backend import pipeline  # noqa: F401  (registers the volume object)
     from astrocanvas.backend.export.objects import VolumeObject
+    from astrocanvas.backend.settings import output_dir
     cfg = {"export": {"space": {"center": True, "fit": 100}, "viewer": {"enabled": True, "dir": str(tmp_path / "Viewer")}}}
     o = dict(VolumeObject.options, log=True)
+    root = output_dir(cfg)
     frames, ranges = [], []
+    mem = {"vdb_meta": {}, "vdb_arrays": {}, "objects": {}}
     for i, a in enumerate(arrays):
         r = VolumeObject().write(_block(a), "Cloud", i, o, cfg, {})
+        for k in ("vdb_meta", "vdb_arrays"):
+            for p, val in r["_memory"][k].items():
+                rel = os.path.relpath(os.path.abspath(p), os.path.abspath(root)).replace(os.sep, "/")
+                mem[k][rel] = val
         ranges += r["facts"]["ranges"].values()
         frames.append({"frame": i, "snapshot_number": i, "facts": {"Cloud": r["facts"]},
                        "files": [f"Cloud/Cloud_{i:04d}.vdb"]})
-    write_sequence_manifest(str(tmp_path / "Viewer_work"), {
+    mem["manifest"] = {
         "astrovis_sequence": 2, "object_name": "Cloud", "objects": [{"name": "Cloud", "type": "volume", "kind": "volume"}],
-        "field_ranges": {"Cloud": {"density": [min(r[0] for r in ranges), max(r[1] for r in ranges)]}}, "frames": frames})
-    build(str(tmp_path / "Viewer_work"), str(tmp_path / "Viewer"), res=16)
-    return json.loads((tmp_path / "Viewer" / "data.json").read_text())
+        "field_ranges": {"Cloud": {"density": [min(r[0] for r in ranges), max(r[1] for r in ranges)]}}, "frames": frames}
+    build(mem, str(tmp_path / "Viewer"), res=16)
+    return json.loads((tmp_path / "Viewer" / "data.json").read_text()), mem
 
 
 def test_page_range_covers_low_densities(tmp_path):
-    d = _page(tmp_path, [_cloud() * 1e-26])
+    d, _ = _page(tmp_path, [_cloud() * 1e-26])
     assert (d["lo"], d["hi"]) == (-26, -23) and all(d["lo"] < v < d["hi"] for v in d["bands"]["levels"])
 
 
 def test_a_frame_without_gas_does_not_change_the_range(tmp_path):
-    d = _page(tmp_path, [np.zeros((16, 16, 16)), _cloud() * 1e-26])
+    d, mem = _page(tmp_path, [np.zeros((16, 16, 16)), _cloud() * 1e-26])
     assert (d["lo"], d["hi"]) == (-26, -23)
-    assert (read_volume_arrays(str(tmp_path / "Viewer_work/Cloud/Cloud_0000.vdb"))["density"] == EMPTY_LOG).all()
+    assert (mem["vdb_arrays"]["Cloud/Cloud_0000.vdb"]["density"] == EMPTY_LOG).all()
 
 
 def test_near_zero_cells_do_not_blur_the_bands(tmp_path):
     a = _cloud() * 1e-26
     a[0, 0, 0] = 1e-290
-    d = _page(tmp_path, [a])
+    d, _ = _page(tmp_path, [a])
     assert (d["hi"] - d["lo"]) / 255 <= 1.1 * d["bands"]["width"]
     assert d["lo"] <= min(d["bands"]["levels"]) - 1
 
 
 def test_uniform_field_still_makes_a_page(tmp_path):
-    d = _page(tmp_path, [np.full((16, 16, 16), 1e-26)])
+    d, _ = _page(tmp_path, [np.full((16, 16, 16), 1e-26)])
     assert d["hi"] > d["lo"]
 
 
@@ -109,8 +117,7 @@ def test_log_is_set_field_by_field(tmp_path):
                           "loading": {"type": "volume", "fields": [first, second]},
                           "export": {"viewer": {"dir": str(out)},
                                      "objects": [{"type": "volume", "log": {"density": True}}]}})
-        side = read_vdb_metadata(str(next((tmp_path / f"{first}_work").rglob("*.vdb.json")))[:-5])
-        assert {g["field"]: g["log"] for g in side["grids"]} == {"density": True, "velocity_x": False}
+        assert not (tmp_path / f"{first}_work").exists()
         pages[first] = json.loads((out / "data.json").read_text())
     assert pages["density"]["field"] == "density" and pages["density"]["log"] and pages["density"]["hi"] < 10
     assert pages["velocity_x"]["field"] == "velocity_x" and not pages["velocity_x"]["log"]

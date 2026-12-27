@@ -22,14 +22,16 @@ def read_emission_bands(folder: str, obj: Optional[str] = None, override: Option
     list to draw (band_list), "auto": the keys that were computed automatically, and "object".
     The pipeline writes the result for every volume object into sequence.json "emission_bands".
     """
-    manifest = read_sequence_manifest(folder, required=True)
-    base = os.path.dirname(folder) if folder.lower().endswith(".json") else folder
+    in_memory = isinstance(folder, dict)
+    manifest = folder["manifest"] if in_memory else read_sequence_manifest(folder, required=True)
+    base = None if in_memory else (os.path.dirname(folder) if folder.lower().endswith(".json") else folder)
     declared, dists = None, []
     for rec in manifest.get("frames", []):
         for f in rec.get("files", []):
             if not f.endswith(".vdb") or (obj is not None and not os.path.basename(f).startswith(obj)):
                 continue
-            extra = (read_vdb_metadata(os.path.join(base, f), required=False) or {}).get("extra") or {}
+            meta = folder.get("vdb_meta", {}).get(f) if in_memory else read_vdb_metadata(os.path.join(base, f), required=False)
+            extra = (meta or {}).get("extra") or {}
             if extra.get("layout") == "glass_bands":
                 continue
             obj = obj or os.path.basename(os.path.dirname(f)).split("_level_")[0] or None
