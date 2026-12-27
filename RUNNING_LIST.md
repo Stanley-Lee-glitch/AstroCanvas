@@ -29,7 +29,8 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | Antigravity | Render the new Strömgren pictures on the GPU, after the jobs above | [T11](#t11-new-strömgren-pictures) | Done |
 | Antigravity | Take a new picture of the live Strömgren web page (short, low priority) | [T12](#t12-new-picture-of-the-strömgren-page) | Done |
 | Antigravity | Write the Planet Impact density once | [R3](#r3-write-the-planet-impact-density-once) | Done |
-| Antigravity | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | Waits for the merge of PR 90 (D2) |
+| Antigravity | Group the keys of every calculation step in `pipeline.json` into input, settings and output | [R4](#r4-group-the-keys-of-every-calculation-step) | Waits for the merge of PR 90 (D2) |
+| Antigravity | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | Waits for R4 |
 | Antigravity | Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | Waits for R2 |
 | Antigravity | Correct the Readme and the documentation website | [W1](#w1-correct-the-readme-and-the-documentation) | Done (PR 93 merged) |
 | Antigravity | Update `run.sh` of the three full examples | [W2](#w2-update-runsh) | Done |
@@ -111,7 +112,7 @@ The rules are in `AGENTS.md`. Status and notes were checked against `main` (07ac
 | No prior knowledge of the data distribution | Mostly clean | The code can set band levels, widths and surface thresholds itself. The examples still set by hand: Strömgren `bands`, Star Formation `levels`, and the Planet Impact density of 1 g/cm³, set in one place since PR 92 |
 | Viewer and Blender read only backend output | Clean | `.vdb`, `.npz`, `.vdb.json`, `.h5` and `sequence.json`, plus the look in `blender.json`. The quick view `astrocanvas.view()` loads a snapshot through `backend/load/` first |
 
-The fixes are [R1](#r1-remove-old-code-and-rename-astrovis) (no backward compatibility), [R2](#r2-move-the-last-calculations-out-of-export) (export only writes) and [R3](#r3-write-the-planet-impact-density-once) (no prior knowledge). The hand-set band levels of Strömgren and Star Formation stay, because they are choices about the look.
+The fixes are [R1](#r1-remove-old-code-and-rename-astrovis) (no backward compatibility), [R2](#r2-move-the-last-calculations-out-of-export) (export only writes) and [R3](#r3-write-the-planet-impact-density-once) (no prior knowledge). [R4](#r4-group-the-keys-of-every-calculation-step) makes the data flow of every step visible in `pipeline.json`. The hand-set band levels of Strömgren and Star Formation stay, because they are choices about the look.
 
 ## Table 4: documentation, Readme and data check
 Repeat this check after every change to a setting, an example or a file format. Last checked against `main` (07ac64a) on 26 December 2026.
@@ -612,7 +613,7 @@ with sync_playwright() as p:
 
   If playback is still too slow, change nothing more. Run it once with the surface switched off and once with the field lines switched off, and report the four times.
 
-### Rules for R1, R2, R3, W1 and W2
+### Rules for R1, R2, R3, R4, W1 and W2
 - One pull request each, from the latest `main`, with nothing else in it. The user OKs each merge; Claude reviews it first.
 - Before opening it, run `python -m pytest tests` and `python tests/blender_smoke.py`, and put both results in the pull request.
 - Update the documentation in the same pull request. Search it for every name you changed.
@@ -643,8 +644,73 @@ Check: run one snapshot (for example 150) with the old and the new files into tw
 - 2026-12-26, Antigravity: moved the two old Planet Impact files (`pipeline.json` and `planet_impact.py`) to `Old_versions/Planet_Impact/` in `AstroCanvas data` on Drive, leaving only `pipeline_r3.json` and `planet_impact_r3.py`.
 - 2026-12-27, Claude: checked. The old files are in `Old_versions`, and the two files that `main` downloads have the right sizes (PR 100 has since replaced them with newer ones). R3 is done.
 
+### R4. Group the keys of every calculation step
+Goal: every step under `"calculation"` in `pipeline.json` shows its data flow: what it reads (`input`), how it calculates (`settings`) and what it makes (`output`). Only the layout of the file changes. No number in the output changes. `loading` and `export` stay as they are. Start after PR 90 is merged; R2 starts after this one.
+
+```json
+{"op": "deposit",
+ "input": {"field": "particle_mass", "smoothing_length": "smoothing_length"},
+ "settings": {"res": 256, "intensive": false},
+ "output": {"grid": "dm", "field": "dm_density"}}
+```
+
+**The rules**
+- Next to `"op"` only `"input"`, `"settings"`, `"output"`, `"once"`, `"only"` and keys that start with `_` are allowed. A group may be left out when every key in it has a default. Keys that start with `_` are also allowed inside a group.
+- `input`: the names of fields, grids and files that the step reads. `settings`: numbers, switches and choices. `output`: the names that later steps and export objects use.
+- A value like `"context:key"` stays where the key belongs, so `box` and `scale` are settings.
+- A step that works on a grid that already exists names it in `input`.
+- Defaults stay the same as now, only at their new place. No old keys, no conversion of old files.
+
+**The keys of every step** (all options of today are here; "was" gives the old name when it changes)
+
+| Step | `input` | `settings` | `output` |
+| --- | --- | --- | --- |
+| `flow_coordinates` | `id_field` | `period` | `prefix` (was `as`) |
+| `smoothing_length` | none | `neighbours` | `field` (was `as`) |
+| `deposit` | `field`, `smoothing_length`, `mass`, `density`, `where` | `intensive`, `res`, `box`, `kernel_scale`, `kernel_gamma`, `blur`, `scale` | `grid`, `field` (was `as`; default: the names of `input.field`) |
+| `filter_particles` | `where`, `smoothing_length` | `origin`, `box`, `kernel_scale` | `particles` (was `as`) |
+| `ridges` | `grid`, `field` | `smooth`, `sigma`, `lambda_pct`, `min_cluster_size`, `max_distance`, `min_height`, `surface`, `normal_k`, `grid_sigma`, `isovalue_pct` | none: it adds `<field>_ridge` (and `<field>_ridge_surface`) to the input grid |
+| `bands` | `grid` | `bands`, `smooth`, `both_modes` | `grid` (was `as`; default: the input grid, whose fields are then replaced) |
+| `isosurface` | `grid`, `field`, `attributes` | `threshold`, `percentile` | `surface` (was `as`) |
+| `field_lines` | `magnetic_field`, `velocity`, `density` | `n_lines`, `track`, `points_per_line`, `max_jump`, `seed` | `lines` (was `as`) |
+| `phase_fields` (`aneos_phase.py`) | `material_field`, `energy_field`, `density_field`, `eos_dir` | `materials`, `vapour_threshold` | none: fixed fields |
+| `impact_center` (`planet_impact.py`) | `mass` | `surface_density` | none: values for `"context:key"` |
+| `impact_fields` (`planet_impact.py`) | `mass`, `density`, `smoothing_length`, `velocity`, `id` | `spray_density`, `fluid_T` | none: fixed fields |
+| `gas_temperature` (`planet_impact.py`) | none | none | none: it replaces `gas/logT` |
+| `debris` (`planet_impact.py`) | none | `threshold` | none: the field `debris` |
+
+- Each entry of `bands` keeps `field`, `mode`, `level` and `width` together. Its `field` is a field of `input.grid`.
+- `attributes` of `isosurface` keeps its form, `{name: field}` or `{name: {"field": f, "inward": cells}}`.
+- Where the names of the result are fixed, the examples say so in the file: `"output": {"_comment": "adds <field>_ridge to the grid ions"}`. Do this for `ridges`, `phase_fields` and the four steps of `planet_impact.py`.
+- The keys of the export objects don't change: `"grid"`, `"surface"`, `"particles"` and `"lines"` there use the names from `output`.
+
+**Steps**
+1. How a step declares its keys: `my_step.options = {"input": {...}, "settings": {...}, "output": {...}}`, each with its defaults. The step function gets the same three groups, always complete, and reads `options["input"]["field"]`. Loaders, derived fields and export objects keep their flat `options`.
+2. `astrocanvas/backend/settings.py`: add one function that makes the complete options of a step (defaults per group plus the given keys; a given key replaces its default whole, as now), and use it in `check` and in `run_step` and `_snapshots_every` of `pipeline.py`. `_grid_missing` looks at `input.grid` for steps.
+3. The messages of `astrocanvas check`:
+   - A key directly in the step: `calculation[0] deposit: "res" belongs in "settings".` For an old name: `"as" is now "field" in "output".`
+   - A key in the wrong group: `"res" is in "input", but belongs in "settings".`
+   - An unknown key in a group: name the group and list the keys that are known there.
+   - A group that is not an object: say so, without a crash.
+   - All other messages name the place, for example `input.smoothing_length`.
+4. Replace every place that reads the keys of a step directly (`step.get("as")`, `step.get("grid", "grid")`, ...) with the function of step 2, so that no default is written twice: `no_grid`, `_particle_fields`, `_flow_fields_from_steps`, `_grid_fields_from_steps` and all `_..._validate` functions in `calculate/steps.py`; `_needs_auto_threshold` and the resume part of `run` in `pipeline.py`; `ParticlesObject.validate` in `export/objects.py`. The keys of `auto_thresholds`, `auto_bands` and `_line_trackers` must stay the same in both places that build them.
+5. `astrocanvas plugins` prints the three groups for each step. `--set` works without changes, but the paths get longer: `calculation.3.settings.res=128`. Update every such path in the help text of `cli.py`, the Readme and the documentation.
+6. Convert the three pipelines in `tests/examples/`, all tests, and every example in the Readme and the documentation (`Architecture.md`, `Examples.md`, and in `Pipeline/`: `Internals.md`, `Particle_Data.md`, `Plugins.md`, `Volume_Data.md`, `pipeline_json.md`, `Planetary_EoS.md`). `Plugins.md` must show how to declare the three groups.
+7. Add tests: each message of step 3, a deposit whose input and output fields have different names, a plugin step with three groups, and `--set calculation.0.settings.res=...`.
+8. Google Drive: upload the new `pipeline.json` of Star Formation, Strömgren and Planet Impact, the new `planet_impact.py`, and the three notebooks (their text, the `pipeline.json` shown in them, `--set` paths and the plugin example) as **new files**, not over the old ones. Put the new ids and sizes in `Tools/example_data.json`. Check the three `run.sh` files for `calculation.` paths. The other seven examples have no calculation steps, so nothing changes there. Move the old files to `Old_versions` only after the merge.
+
+**Check**
+- Before you start, run on `main`: Star Formation (2 snapshots, with field lines), Strömgren (1 snapshot) and Planet Impact (snapshot 150), each with Blender files and the page. Run them again on your branch with the new files. All arrays in `.npz`, `.h5` and `.vdb`, and all `.vdb.json` files must be the same, apart from dates, run times and the version entry. In `sequence.json` only the copy of the pipeline settings may differ too.
+- `astrocanvas check` reports no problem for the ten examples, and the messages of step 3 for an old `pipeline.json`.
+- Search for `"as"` and `options["` in `astrocanvas/`, `tests/` and `Documentation/`: no step uses the old layout.
+
+If a key doesn't fit the table, or a result changes, stop and write it here. The user OKs the merge.
+
+**Comments**
+- 2026-12-27, Claude: the user asked for this layout. The table was compared with the code of `main` (`2b4d163`): it covers every option of the built-in steps and `phase_fields`.
+
 ### R2. Move the last calculations out of export
-Goal: files in `astrocanvas/backend/export/` only write. All arrays and numbers are made in `astrocanvas/backend/calculate/` before the writing starts. Nothing in the output changes. Start after D2 is merged.
+Goal: files in `astrocanvas/backend/export/` only write. All arrays and numbers are made in `astrocanvas/backend/calculate/` before the writing starts. Nothing in the output changes. Start after R4 is merged.
 
 1. `export/vdb.py`: move `prepare_values`, `_log_floors` and the `np.log10` step into a module in `calculate/`. `write_volume` receives arrays that are already in log10, plus which grids are logged. It no longer calls `find_core`; the core is passed in.
 2. `export/objects.py`: `VolumeObject.write` no longer calls `value_distribution` and `volume_ladder`. Do this in `VolumeObject.prepare`, or in a calculate function that it calls, and pass the results on.
