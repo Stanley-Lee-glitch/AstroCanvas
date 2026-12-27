@@ -36,7 +36,8 @@ which files  file -> data   steps, in order   one file per object per frame
 | `calculation` | one ordered list of steps | `[{"op": "phase_fields"}, {"op": "impact_center", "once": true}, {"op": "deposit", ...}]` |
 | `export` | world units, where to write, and the objects | `{"space": {"scale": 100}, "blender": {"enabled": true, "dir": "Output"}, "viewer": {"enabled": true, "dir": "Viewer", "res": 128, "every": 1}, "objects": [...]}` |
 
-Paths are relative to the folder of `pipeline.json`. Everything that is not given has a default. Keys that
+Paths are relative to the folder of `pipeline.json`. `loading.type` must be given; every other setting
+that is left out has a default. Keys that
 start with `_` (`"_comment"`, `"_res"`, ...) are notes and are ignored.
 
 Planet Impact in full:
@@ -86,7 +87,7 @@ Planet Impact in full:
 | `frames.interpolate` | `true` | fill missing or failed snapshots from their neighbours |
 | `frames.max_gap` | `3` | longest run of missing snapshots that is filled |
 
-### `loading`: read one snapshot (`"type"` picks the loader)
+### `loading`: read one snapshot (`"type"` picks the loader and must be given)
 
 | Loader | Option | Default | Meaning |
 |---|---|---|---|

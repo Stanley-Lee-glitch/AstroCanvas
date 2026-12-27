@@ -107,6 +107,31 @@ def test_check_lists_every_problem(tmp_path):
     assert pipeline.check(ok) == []
 
 
+def test_check_asks_for_the_loading_type(tmp_path):
+    (tmp_path / "Data").mkdir()
+    cfg = _cfg(tmp_path, objects=[{"type": "volume"}])
+    cfg["loading"] = {"ptype": "PartType1", "data_dir": "Data"}
+    problem, = [p for p in pipeline.check(cfg) if p.startswith("loading")]
+    assert "\"type\" is missing" in problem
+    assert "'particles': ['derived', 'fields', 'ptype', 'yt']" in problem
+    assert "'volume': ['fields', 'layout', 'levels', 'vtype', 'yt']" in problem
+    del cfg["loading"]
+    assert problem in pipeline.check(cfg)
+    with pytest.raises(ValueError, match="\"type\" is missing"):
+        pipeline.run(cfg)
+
+
+def test_unknown_option_lists_every_key(tmp_path):
+    (tmp_path / "Data").mkdir()
+    text = "\n".join(pipeline.check(_cfg(tmp_path, loading={"type": "volume", "ptype": "PartType1"},
+                                         calculation=[{"op": "deposit", "resolution": 256}],
+                                         objects=[{"type": "volume", "colour": 1}])))
+    known = lambda bad: text.split(f"unknown option(s) ['{bad}']; known: ")[1].split("\n")[0]
+    assert known("ptype") == "['fields', 'layout', 'levels', 'type', 'vtype', 'yt']"
+    assert all(f"'{k}'" in known("resolution") for k in ("op", "once", "only", "res"))
+    assert all(f"'{k}'" in known("colour") for k in ("type", "name", "fields"))
+
+
 def test_surface_from_particles_with_gap_and_manifest_v2(tmp_path, snapshots):
     """A mesh can't be interpolated, so the missing snapshot stays missing."""
     snapshots("par")
