@@ -92,7 +92,7 @@ Each part of AstroCanvas is one goal, compared with the strongest tools for that
 | T6. Scientific Blender render | yt-volumes, BSpace | Look, features, GPU speed | Claude; Antigravity for GPU tests | yt-volumes speed done; the rest can start, B1 is built |
 | T7. Cinematic Blender render | Mitsuba 3, ParaView with OSPRay | Look, light and shadows, speed | Claude; Antigravity for GPU tests | First test done; repeat with the new looks |
 | T8. Write-up |  | All parts together | Claude | Ready for the user to read |
-| T9. Repeat the timings | yt-volumes | Middle, smallest and largest of 5 runs | Antigravity; Claude checks | Ready |
+| T9. Repeat the timings | yt-volumes | Middle, smallest and largest of 5 runs | Antigravity; Claude checks | Check |
 | T10. Repeat the grid accuracy | swiftsimio, sarracen, yt, ParaView | Accuracy, lost mass, gridding and field line time | Antigravity; Claude checks | Ready |
 | T11. New Strömgren pictures |  | Scientific and cinematic look with the edge fix of PR 81 | Antigravity; Claude checks | Done |
 | T12. New picture of the Strömgren page |  | The live page with the edge fix of PR 81 | Antigravity; Claude checks | Done |
