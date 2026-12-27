@@ -67,6 +67,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 | D1. Fix the crash with glass shells | 5. Complete test | Done, PR 89 is merged |  |  |
 | D2. Page works for any surface or particle data | 5. Complete test | Done, PR 90 is merged |  |  |
 | D3. Speed on full-size data | 5. Complete test | The fix works. Time the playback in a normal Windows browser | Antigravity; Claude checks |  |
+| D4. Build viewer without temporary `viewer_work/` files | 1. Idea | Review proposal: pass backend arrays in memory to `viewer/build.py` when `blender` is off | Claude |  |
 
 ## Standard workflow
 | Stage | What happens | Who | Finished when |
@@ -625,6 +626,12 @@ with sync_playwright() as p:
   **Pass:** no "reading 'label'" error, and playback within the limits of D3 (35 s the first time, 21 s the second time). Ignore the 404 for `favicon.ico`: the browser asks for an icon that the test server doesn't have. If `ERR_CONTENT_LENGTH_MISMATCH` comes back, write down which file it names.
 
   If playback is still too slow, change nothing more. Run it once with the surface switched off and once with the field lines switched off, and report the four times.
+
+### D4. Build viewer without temporary `viewer_work/` files (Proposal)
+Goal: when `"blender"` output is disabled (viewer-only runs, e.g. large cluster datasets where only `Viewer/` is needed), do not write temporary `.npz` files into `viewer_work/`. Instead, pass the backend's computed arrays directly in memory to the viewer builder so `Viewer/` is written in one pass without extra disk I/O or leftover `viewer_work/` directories, while still keeping the rule that the viewer consumes only backend output (not raw simulation files).
+
+**Comments**
+- 2026-12-27, Antigravity: proposed on behalf of the user after testing a viewer-only dark-matter run where `viewer_work/` + `.npz` intermediate files were unexpected.
 
 ### Rules for R1, R2, R3, R4, W1 and W2
 - One pull request each, from the latest `main`, with nothing else in it. The user OKs each merge; Claude reviews it first.
