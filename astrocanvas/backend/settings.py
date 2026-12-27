@@ -9,7 +9,7 @@ import json
 import os
 from typing import List, Optional, Union
 
-from .registry import get_plugin
+from .registry import available, get_plugin
 
 
 class ConfigError(ValueError):
@@ -26,7 +26,7 @@ DEFAULTS = {
         "input": {"dir": "Data", "pattern": None},
         "frames": {"start": None, "end": None, "interpolate": True, "max_gap": 3},
     },
-    "loading": {"type": "volume"},
+    "loading": {},                # "type" must be given: it picks the loader
     "calculation": [],
     "export": {
         "space": {},
@@ -149,13 +149,14 @@ def object_name(cfg: dict, i: int, obj: dict) -> str:
 STEP_KEYS = ("type", "name", "op", "once", "only")
 
 
-def _options(plugin, given: dict, where: str, problems: List[str]) -> dict:
-    """Plugin defaults + given options; unknown keys are reported."""
+def _options(plugin, given: dict, where: str, problems: List[str], keys=("type",)) -> dict:
+    """Plugin defaults + given options; unknown keys are reported with every key that can be
+    given there: the plugin's options and ``keys``, the ones that go next to them."""
     defaults = getattr(plugin, "options", {}) or {}
     given = {k: v for k, v in given.items() if not str(k).startswith("_")}   # "_comment" etc.
     unknown = set(given) - set(defaults) - set(STEP_KEYS)
     if unknown:
-        problems.append(f"{where}: unknown option(s) {sorted(unknown)}; known: {sorted(defaults)}")
+        problems.append(f"{where}: unknown option(s) {sorted(unknown)}; known: {sorted({*keys, *defaults})}")
     out = copy.deepcopy(defaults)
     out.update({k: v for k, v in given.items() if k not in STEP_KEYS})
     return out
@@ -165,6 +166,13 @@ def _unknown_keys(node: dict, known, where: str, problems: List[str]) -> None:
     bad = {k for k in node if not str(k).startswith("_")} - set(known)
     if bad:
         problems.append(f"{where}: unknown option(s) {sorted(bad)}; known: {sorted(known)}")
+
+
+def _loading_type_missing() -> str:
+    """The loaders to choose from, each with its options."""
+    lines = [f"\n      {name!r}: {sorted(getattr(get_plugin('loader', name), 'options', None) or {})}"
+             for name in available("loader")]
+    return "loading: \"type\" is missing. Choose a loader (listed with its options):" + "".join(lines)
 
 
 GRID_RULE = ("particles reach a grid only through a \"deposit\" step under calculation; "
@@ -240,10 +248,13 @@ def check(config: Union[str, dict], raise_on_error: bool = False) -> List[str]:
             problems.append("export.space: give fit or scale, not both.")
 
         try:
-            loader = get_plugin("loader", cfg["loading"].get("type"))
-            opts = _options(loader, cfg["loading"], "loading", problems)
-            if getattr(loader, "validate", None):
-                problems += [f"loading: {p}" for p in loader.validate(opts, cfg)]
+            if cfg["loading"].get("type") is None:
+                problems.append(_loading_type_missing())
+            else:
+                loader = get_plugin("loader", cfg["loading"]["type"])
+                opts = _options(loader, cfg["loading"], "loading", problems)
+                if getattr(loader, "validate", None):
+                    problems += [f"loading: {p}" for p in loader.validate(opts, cfg)]
             for d in cfg["loading"].get("derived", []) or []:
                 try:
                     _options(get_plugin("derived", d.get("type")), d, f"loading.derived {d.get('type')}", problems)
@@ -254,7 +265,8 @@ def check(config: Union[str, dict], raise_on_error: bool = False) -> List[str]:
         for i, step in enumerate(cfg["calculation"]):
             try:
                 op = get_plugin("op", step.get("op"))
-                opts = _options(op, step, f"calculation[{i}] {step.get('op')}", problems)
+                opts = _options(op, step, f"calculation[{i}] {step.get('op')}", problems,
+                                keys=("op", "once", "only"))
                 if getattr(op, "validate", None):
                     problems += [f"calculation[{i}] {step.get('op')}: {p}" for p in op.validate(opts, cfg)]
                 if _grid_missing(cfg, opts):
@@ -280,7 +292,8 @@ def check(config: Union[str, dict], raise_on_error: bool = False) -> List[str]:
             if name in names:
                 problems.append(f"export.objects: two objects are named {name!r}; give each a \"name\".")
             names.add(name)
-            opts = _options(plugin, obj, f"export.objects[{i}] {obj.get('type')} {name!r}", problems)
+            opts = _options(plugin, obj, f"export.objects[{i}] {obj.get('type')} {name!r}", problems,
+                            keys=("type", "name"))
             validate = getattr(plugin, "validate", None)
             if validate:
                 problems += [f"export.objects[{i}] {name!r}: {p}" for p in validate(opts, cfg)]
