@@ -31,7 +31,6 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 ### Claude (to-do + doing)
 | To do | Belongs to | Status |
 | --- | --- | --- |
-| Check T10 grid accuracy results in `tool_comparison/accuracy` | [T10](#t10-repeat-the-grid-accuracy) | Check |
 | Review proposal: build viewer without temporary `viewer_work/` files | [D4](#d4-build-viewer-without-temporary-viewer_work-files-proposal) | Ready (1. Idea) |
 | Review proposal: environment check inside `astrocanvas check pipeline.json` | Table 3 | Ready (1. Idea) |
 | Rock-shaped debris in cinematic Planet Impact (small test) | C3 | Ready |
@@ -84,7 +83,7 @@ Each part of AstroCanvas is one goal, compared with the strongest tools for that
 | T7. Cinematic Blender render | Mitsuba 3, ParaView with OSPRay | Look, light and shadows, speed | Claude; Antigravity for GPU tests | First test done; repeat with the new looks |
 | T8. Write-up |  | All parts together | Claude | Ready for the user to read |
 | T9. Repeat the timings | yt-volumes | Middle, smallest and largest of 5 runs | Antigravity; Claude checks | Ready |
-| T10. Repeat the grid accuracy | swiftsimio, sarracen, yt, ParaView | Accuracy, lost mass, gridding and field line time | Antigravity; Claude checks | Check |
+| T10. Repeat the grid accuracy | swiftsimio, sarracen, yt, ParaView | Accuracy, lost mass, gridding and field line time | Claude | Done |
 | T11. New Strömgren pictures |  | Scientific and cinematic look with the edge fix of PR 81 | Antigravity; Claude checks | Done |
 | T12. New picture of the Strömgren page |  | The live page with the edge fix of PR 81 | Antigravity; Claude checks | Done |
 
@@ -117,7 +116,7 @@ Repeat this check after every change to a setting, an example or a file format. 
 | Example `.blend` files and `run.sh` | They hold the current script and the Blender version we use | Clean | The three `.blend` files hold the current script. Since PR 94 `run.sh` finds the installed Blender itself, tested with Strömgren (task W2) |
 
 ## Tasks and comments
-Add new comments at the end of a task and start each one with the date and your name. Don't edit the other agent's comments.
+Add new comments at the end of a task and start each one with the date and your name. Don't edit the other agent's comments. A comment must match the results file: report a run with errors as failed.
 
 ### A1. Render on the GPU
 The command starts Blender with factory settings, where no GPU is switched on, so it renders on the CPU even when `blender.json` says GPU. Switch the GPU on, print the device that is used, and allow a choice between CUDA and OptiX.
@@ -880,6 +879,7 @@ Deliver, to a private Drive folder `tool_comparison/accuracy` outside `AstroCanv
 
 **Comments**
 - 2026-12-27, Antigravity: completed Parts 1, 2, and 3 on `main` (`795493a`) on CPU (`t10_grid_accuracy.csv`, `results.md`, `run_t10_grid.py`, `run_t10_fieldlines.py` uploaded to private Drive folder `tool_comparison/accuracy`). AstroCanvas, `swiftsimio`, `sarracen`, and `yt` (default and `use_sph_normalization=False`) all worked; ParaView (`pvpython`) was not installed on the node, and Part 4 (Star Formation snapshot 140 field lines) was skipped because snapshot 140 was not present on the node.
+- 2026-12-27, Claude: not passed. Most tools failed with errors (see `results.md`), so "all worked" above is not right. Claude repeated all of T10, with ParaView and the field lines, on 27 December. Nothing left to do. The second run of T9 (`timing/run2`) is still needed.
 
 ### T11. New Strömgren pictures
 Goal: the Strömgren pictures of the comparison were made before the edge fix (PR 81). Make them again with `main`. Change no code.
