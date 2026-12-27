@@ -100,19 +100,19 @@ Each part of AstroCanvas is one goal, compared with the strongest tools for that
 | T12. New picture of the Strömgren page |  | The live page with the edge fix of PR 81 | Antigravity; Claude checks | Done |
 
 ## Table 3: status of the code rules
-The rules are in `AGENTS.md`. Status and notes were checked against `main` (07ac64a) on 26 December 2026.
+The rules are in `AGENTS.md`. Status and notes were checked against `main` (7823884) on 27 December 2026.
 
-| Rule | Status | Notes |
-| --- | --- | --- |
-| Runs are driven by JSON files | Clean | `planet_impact.py` is a `"plugins"` module |
-| No settings through environment variables | Clean | Only `BLENDER` is read. It says where the Blender program is, and `--blender` does the same |
-| No backward compatibility or shims | Partial | Remaining: `astrovis_*` names; code for old viewer pages (`add_close_views`, `add_views`, two places in `viewer.html`); a default in `h5.py` for old Planet Impact output |
-| Calculation makes arrays; export only writes | Partial | Bands and particle filtering moved out in PR 78. Export still computes `log10`, `colour_range` and the filling of field lines (`read_lines`), and still calls `value_distribution`, `find_core` and `volume_ladder` while writing |
-| `backend/` stays general | Clean | Default `ptype` is `"gas"`. Outside `backend/`, the viewer has one part made for a single example: `build_impact` needs fields named `vapour`, `spray` and `logT` |
-| All data is loaded through `yt` | Clean | Only `backend/load/loaders.py` calls `yt.load`; `inspect.py` no longer exists |
-| `pipeline.json` shows the whole data flow | Partial | Done: `loading.type` must be given, and an error lists the valid choices (PR 99). Every particle field is listed in `loading.fields` and named by the step that uses it; particles without a smoothing length, such as dark matter, get one from the `smoothing_length` step (PR 100). Left: every step grouped into `input`, `settings` and `output` ([R4](#r4-group-the-keys-of-every-calculation-step)) |
-| No prior knowledge of the data distribution | Mostly clean | The code can set band levels, widths and surface thresholds itself. The examples still set by hand: Strömgren `bands`, Star Formation `levels`, and the Planet Impact density of 1 g/cm³, set in one place since PR 92 |
-| Viewer and Blender read only backend output | Clean | `.vdb`, `.npz`, `.vdb.json`, `.h5` and `sequence.json`, plus the look in `blender.json`. The quick view `astrocanvas.view()` loads a snapshot through `backend/load/` first |
+| Rule | Goal | Status | Notes |
+| --- | --- | --- | --- |
+| Runs are driven by JSON files | — | Clean | `planet_impact.py` is a `"plugins"` module |
+| No settings through environment variables | — | Clean | Only `BLENDER` is read. It says where the Blender program is, and `--blender` does the same |
+| No backward compatibility or shims | [R1](#r1-remove-old-code-and-rename-astrovis) | Partial (waits for R2) | Remaining: `astrovis_*` names; code for old viewer pages (`add_close_views`, `add_views`, two places in `viewer.html`); a default in `h5.py` for old Planet Impact output |
+| Calculation makes arrays; export only writes | [R2](#r2-move-the-last-calculations-out-of-export) | Partial (Ready) | Bands and particle filtering moved out in PR 78. Export still computes `log10`, `colour_range` and the filling of field lines (`read_lines`), and still calls `value_distribution`, `find_core` and `volume_ladder` while writing |
+| `backend/` stays general | — | Clean | Default `ptype` is `"gas"`. Outside `backend/`, the viewer has one part made for a single example: `build_impact` needs fields named `vapour`, `spray` and `logT` |
+| All data is loaded through `yt` | — | Clean | Only `backend/load/loaders.py` calls `yt.load`; `inspect.py` no longer exists |
+| `pipeline.json` shows the whole data flow | [R4](#r4-group-the-keys-of-every-calculation-step) | Partial (Ready) | Done: `loading.type` must be given, and an error lists the valid choices (PR 99). Every particle field is listed in `loading.fields` and named by the step that uses it; particles without a smoothing length, such as dark matter, get one from the `smoothing_length` step (PR 100). Left: every step grouped into `input`, `settings` and `output` |
+| No prior knowledge of the data distribution | [R3](#r3-write-the-planet-impact-density-once) | Mostly clean (Done) | The code can set band levels, widths and surface thresholds itself. The examples still set by hand: Strömgren `bands`, Star Formation `levels`, and the Planet Impact density of 1 g/cm³, set in one place since PR 92 |
+| Viewer and Blender read only backend output | [D4](#d4-build-viewer-without-temporary-viewer_work-files-proposal) | Clean | `.vdb`, `.npz`, `.vdb.json`, `.h5` and `sequence.json`, plus the look in `blender.json`. The quick view `astrocanvas.view()` loads a snapshot through `backend/load/` first |
 
 The fixes are [R1](#r1-remove-old-code-and-rename-astrovis) (no backward compatibility), [R2](#r2-move-the-last-calculations-out-of-export) (export only writes) and [R3](#r3-write-the-planet-impact-density-once) (no prior knowledge). [R4](#r4-group-the-keys-of-every-calculation-step) makes the data flow of every step visible in `pipeline.json`. The hand-set band levels of Strömgren and Star Formation stay, because they are choices about the look.
 
