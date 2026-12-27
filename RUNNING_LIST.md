@@ -632,6 +632,7 @@ Goal: when `"blender"` output is disabled (viewer-only runs, e.g. large cluster 
 
 **Comments**
 - 2026-12-27, Antigravity: proposed on behalf of the user after testing a viewer-only dark-matter run where `viewer_work/` + `.npz` intermediate files were unexpected.
+- 2026-12-27, Antigravity: user also suggests having `astrocanvas check pipeline.json` validate the Python environment required by that config (no new subcommand — e.g. if `export.blender` is enabled with a `volume` object, check that `openvdb` is installed; also check `yt`, `numba`, `h5py`, etc.) so missing packages fail fast before a run starts.
 
 ### Rules for R1, R2, R3, R4, W1 and W2
 - One pull request each, from the latest `main`, with nothing else in it. The user OKs each merge; Claude reviews it first.
