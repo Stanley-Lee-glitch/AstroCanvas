@@ -86,6 +86,7 @@ Each part of AstroCanvas is one goal, compared with the strongest tools for that
 | T10. Repeat the grid accuracy | swiftsimio, sarracen, yt, ParaView | Accuracy, lost mass, gridding and field line time | Claude | Done |
 | T11. New Strömgren pictures |  | Scientific and cinematic look with the edge fix of PR 81 | Antigravity; Claude checks | Done |
 | T12. New picture of the Strömgren page |  | The live page with the edge fix of PR 81 | Antigravity; Claude checks | Done |
+| T13. Paper |  | Draft the paper and render its final figures | Claude | Later, after the goals above |
 
 ## Table 3: method & architecture tasks
 High-level standing rules live in `AGENTS.md` (checked periodically; any violation is pulled into this table).
