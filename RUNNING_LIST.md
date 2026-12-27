@@ -34,6 +34,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | Review PR 105: build viewer without temporary `viewer_work/` files | [D4](#d4-build-viewer-without-temporary-viewer_work-files-proposal) | Check (PR 105) |
 | Review PR 103: environment check inside `astrocanvas check pipeline.json` | Table 3 | Check (PR 103) |
 | Rock-shaped debris in cinematic Planet Impact (small test) | C3 | Ready |
+| Smooth in-between frames for cinematic volumes in the viewer (blending two 3D textures in WebGL2) | C5 | Ready (1. Idea) |
 
 **Status words:** Open (for the user), Ready, Working, Waits for ..., Check (finished, the other agent looks at it), Done.
 
@@ -60,6 +61,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 | C2. Field lines in cinematic Star Formation | 1. Idea | Not planned for now; field lines stay in Scientific | Claude | C1 |
 | C3. Rock-shaped debris in cinematic Planet Impact | 1. Idea | Small test | Claude | C1 |
 | C4. Strömgren's gas and ion data in the normal page | 1. Idea | Decide if about 10 MB more is fine | User | C1 |
+| C5. Smooth in-between frames for cinematic volumes | 1. Idea | Design: blend adjacent 3D volume textures in WebGL2 during Cinematic playback (no extra disk size) | Claude | C1 |
 
 ### D. Scientific render in the viewer
 | Idea | Stage now | Next step | Who | Waits on |
