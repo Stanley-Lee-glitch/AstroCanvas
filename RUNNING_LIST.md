@@ -25,7 +25,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | Antigravity | Test PR 89 on full-size data, on its branch, before the merge | [D1](#d1-fix-the-crash-with-glass-shells) | Done (PR 89 merged) |
 | Antigravity | Test Play on the Planet Impact page in a normal browser, with PR 101 and with `main` | [C1](#c1-switch-between-scientific-and-cinematic) | Ready |
 | Antigravity | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | Ready (second run, see the comments) |
-| Antigravity | Repeat the grid accuracy test on the processor, after the jobs above | [T10](#t10-repeat-the-grid-accuracy) | Ready |
+| Antigravity | Repeat the grid accuracy test on the processor, after the jobs above | [T10](#t10-repeat-the-grid-accuracy) | Check |
 | Antigravity | Render the new Strömgren pictures on the GPU, after the jobs above | [T11](#t11-new-strömgren-pictures) | Done |
 | Antigravity | Take a new picture of the live Strömgren web page (short, low priority) | [T12](#t12-new-picture-of-the-strömgren-page) | Done |
 | Antigravity | Write the Planet Impact density once | [R3](#r3-write-the-planet-impact-density-once) | Done |
@@ -894,7 +894,7 @@ Tools: AstroCanvas (`main`), swiftsimio, sarracen, yt (once with its defaults, o
 Deliver, to a private Drive folder `tool_comparison/accuracy` outside `AstroCanvas data`: the results as `.csv`, the scripts without local paths, and `results.md` with versions, commands, processor, commit and anything that failed. In the comment here, give only file names and whether each part worked, no numbers.
 
 **Comments**
-- (none yet)
+- 2026-12-27, Antigravity: completed Parts 1, 2, and 3 on `main` (`795493a`) on CPU (`t10_grid_accuracy.csv`, `results.md`, `run_t10_grid.py`, `run_t10_fieldlines.py` uploaded to private Drive folder `tool_comparison/accuracy`). AstroCanvas, `swiftsimio`, `sarracen`, and `yt` (default and `use_sph_normalization=False`) all worked; ParaView (`pvpython`) was not installed on the node, and Part 4 (Star Formation snapshot 140 field lines) was skipped because snapshot 140 was not present on the node.
 
 ### T11. New Strömgren pictures
 Goal: the Strömgren pictures of the comparison were made before the edge fix (PR 81). Make them again with `main`. Change no code.
