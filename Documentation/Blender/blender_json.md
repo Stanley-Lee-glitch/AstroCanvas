@@ -180,6 +180,12 @@ between two snapshots fades from one place to the other. A missing snapshot is b
 object is a `volume` with a `prep` block. `--frames 100:120` still counts snapshots; the pictures are numbered on (snapshot 100 is
 picture 300 with two in-between frames).
 
+The blended frames come out a little darker and softer than the snapshots. Even out the brightness when you make the video, or it pulses faintly:
+
+```bash
+ffmpeg -framerate 30 -i Images/cinematic_%04d.png -vf deflicker=size=3:mode=am -pix_fmt yuv420p video.mp4
+```
+
 ### Volume prep
 
 A `volume` with a `prep` block (`{}` for the defaults) becomes one grid around the camera's target per frame. Blender makes it the first time it shows a frame
