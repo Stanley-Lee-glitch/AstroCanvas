@@ -26,11 +26,9 @@ def _material(look, name):
 
 
 def _fields(item, kind):
-    """{name: one value per vertex or particle}; particles always have a density, so it comes last."""
+    """{name: one value per vertex or particle}, without vectors."""
     n = len(item.vertices if kind == "surface" else item.coordinates)
     found = dict((item.attributes if kind == "surface" else item.fields) or {})
-    if kind == "particles" and item.densities is not None:
-        found.setdefault("density", item.densities)
     return {k: np.asarray(v) for k, v in found.items() if np.shape(v) == (n,)}
 
 

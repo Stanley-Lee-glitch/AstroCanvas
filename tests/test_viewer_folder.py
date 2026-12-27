@@ -424,8 +424,8 @@ def _surface_output(out, volume=True, fields=None):
         v = v - 9.375
         surface = SurfaceData(vertices=v, faces=f, normals=n, attributes={"speed": v[:, 0], "zmetal": 10 ** (v[:, 2] / 3)})
         p = rng.uniform(-9, 9, (300, 3))
-        points = SPHParticleData(coordinates=p, smoothing_lengths=np.ones(300), masses=np.ones(300), densities=10 ** (p[:, 1] / 3),
-                                 fields=SPHFields(data=fields or {}), time=0.0, units={}, left_edge=np.full(3, -10.0), right_edge=np.full(3, 10.0))
+        points = SPHParticleData(coordinates=p, fields=SPHFields(data=fields or {"density": 10 ** (p[:, 1] / 3)}),
+                                 time=0.0, units={}, left_edge=np.full(3, -10.0), right_edge=np.full(3, 10.0))
         for name, item in (("Skin", surface), ("Dust", points)):
             path = out / name / f"{name}_{k:04d}.h5"; path.parent.mkdir(parents=True, exist_ok=True)
             save(str(path), {name: item}); files.append(f"{name}/{name}_{k:04d}.h5")
@@ -471,7 +471,7 @@ def test_many_particles_are_thinned_out(tmp_path, monkeypatch):
     dust = json.loads((tmp_path / "viewer/data/mesh_0000.json").read_text())["Dust"]
     import base64
     data = json.loads((tmp_path / "viewer/data.json").read_text())
-    assert data["surfaces"][1]["field"] == "heat"                      # a field of the particles comes before their density
+    assert data["surfaces"][1]["field"] == "heat"
     assert dust["count"] == 300 and len(base64.b64decode(dust["v"])) == 100 * 12
 
 
