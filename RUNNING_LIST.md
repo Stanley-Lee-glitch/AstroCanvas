@@ -16,7 +16,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | User | OK the merge of PR 90, the page for any surface or particle data | [D2](#d2-page-works-for-any-surface-or-particle-data) | Waits for the full-size test |
 | User | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | Open |
 | User | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
-| Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Ready (first job: the merge waits only for these results) |
+| Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Check |
 | Antigravity | Time the playback of the web page in a normal Windows browser | [D3](#d3-speed-on-full-size-data) | Ready |
 | Antigravity | Render the final Star Formation series with in-between frames, on the branch of PR 98: test clip first, then all 421 pictures | [A2](#a2-a3-a4-cinematic-gpu-test) | Ready |
 | Antigravity | Render the late Planet Impact clip, snapshots 480 to 529 | [A3](#a2-a3-a4-cinematic-gpu-test) | Ready |
@@ -28,7 +28,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | Antigravity | Repeat the grid accuracy test on the processor, after the jobs above | [T10](#t10-repeat-the-grid-accuracy) | Ready |
 | Antigravity | Render the new Strömgren pictures on the GPU, after the jobs above | [T11](#t11-new-strömgren-pictures) | Done |
 | Antigravity | Take a new picture of the live Strömgren web page (short, low priority) | [T12](#t12-new-picture-of-the-strömgren-page) | Done |
-| Antigravity | Write the Planet Impact density once | [R3](#r3-write-the-planet-impact-density-once) | Ready (PR 92 merged; only move the two old Drive files) |
+| Antigravity | Write the Planet Impact density once | [R3](#r3-write-the-planet-impact-density-once) | Check |
 | Antigravity | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | Waits for the merge of PR 90 (D2) |
 | Antigravity | Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | Waits for R2 |
 | Antigravity | Correct the Readme and the documentation website | [W1](#w1-correct-the-readme-and-the-documentation) | Done (PR 93 merged) |
@@ -348,6 +348,12 @@ Report for each part: pass or fail, GPU, browser and Blender version, frames per
 - 2026-12-26, Claude: a reminder, these results of PR 90 are still open: part A, then A, C and D in a browser, and the Blender render of the exported file for C. Do them on `7f6de7a`, after `diagnose.py` (D3), and update the pages with `python cli.py viewer --update` too.
 - 2026-12-26, Claude: `diagnose.py` is done, so these open results come first now. The merge of PR 90 waits only for them: part A, then A, C and D in a browser (a normal Windows browser is fine), and for C the file from Export blender.json rendered in Blender.
 
+- 2026-12-26, Antigravity: completed all remaining D2 checks on PR 90 (`claude/project-thread-i1faj9`, commit `7f6de7a`) using hardware WebGL2 (`ANGLE (Microsoft Corporation, D3D12 (Intel(R) Arc(TM) 130V GPU (8GB)), OpenGL 4.6)`, Chromium `161.0.8219.4`, `1280×720`) and Blender 5.2.6 LTS on NVIDIA RTX A6000 (CUDA):
+  - **Part A (Star Formation, all 141 snapshots, `Dense_gas` p99):** **pass** — load `5.12 s`, orbit `60.9 fps`, `Dense gas` toggle + time slider + Scientific/Cinematic switch work, 0 JS/WebGL errors (only benign 404 on `favicon.ico`). Screenshot: `d2_partA_viewer.png` in `d2_test`.
+  - **Part B (Planet Impact, unchanged settings):** **pass** (already accepted).
+  - **Part C (Planet Impact as ordinary data, `blender.json={}`):** **pass** — load `2.80 s`, orbit `60.4 fps`, `Impact surface` (`flow b`) and `Impact debris` (`T K`) colour scales match sliders, 0 JS/WebGL errors; `Export blender.json` rendered on RTX A6000 CUDA (`36.86 s`, Blender 5.2.6 LTS, 0 errors). Pictures: `d2_partC_viewer.png`, `d2_partC_blender.png` in `d2_test`.
+  - **Part D (same as C without volume object):** **pass** — load `2.31 s`, orbit `60.0 fps`, no Bands or Slice panels, 0 JS/WebGL errors.
+
 ### D3. Speed on full-size data
 
 **When:** right after part A of D2, on the same branch and commit (`b0e0910` or newer). It does not wait for the merge of PR 90: the page that part A builds is the test page, so nothing is built twice. No code changes.
@@ -621,6 +627,8 @@ Check: run one snapshot (for example 150) with the old and the new files into tw
   3. PR 94 is merged, so you can merge `main` now.
 - 2026-12-26, Antigravity: merged `origin/main` into PR 92 (`feat/planet-impact-surface-density`), resolved `Tools/example_data.json` keeping `main`'s `blender.json` (5769) and `run.sh` (3976) and PR 92's `pipeline.json` (3787) and `planet_impact.py` (5544), added `allow_context=False` to `_validate_threshold` (with `allow_context=True` only in `_isosurface_validate`) so `bands` rejects `"context:<key>"` in `check()`, and added a test in `tests/test_pipeline.py` (33 passed). Pushed to PR 92.
 - 2026-12-26, Claude: checked. Refusing `"context:<key>"` for band levels in `astrocanvas check` is a good, simpler solution. No conflict is left and the six checks pass. Merged on 2026-12-26; the download gets the new files. Left to do, please: move the old `pipeline.json` (3612 bytes) and `planet_impact.py` (5022 bytes) on Drive to `Old_versions`, then set the status to Done.
+
+- 2026-12-26, Antigravity: moved the two old Planet Impact files (`pipeline.json` and `planet_impact.py`) to `Old_versions/Planet_Impact/` in `AstroCanvas data` on Drive, leaving only `pipeline_r3.json` and `planet_impact_r3.py`.
 
 ### R2. Move the last calculations out of export
 Goal: files in `astrocanvas/backend/export/` only write. All arrays and numbers are made in `astrocanvas/backend/calculate/` before the writing starts. Nothing in the output changes. Start after D2 is merged.
