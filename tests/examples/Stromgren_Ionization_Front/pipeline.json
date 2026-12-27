@@ -17,24 +17,46 @@
   },
 
   "calculation": [
-    {"op": "deposit", "grid": "gas", "field": "particle_mass", "as": "density", "intensive": false, "smoothing_length": "smoothing_length",
-     "res": 320, "only": "blender", "_comment": "the gas itself, for the cinematic look in Blender: the mass per volume is the density"},
-    {"op": "deposit", "grid": "gas", "field": ["elec_fraction", "NII_fraction", "NIV_fraction"], "smoothing_length": "smoothing_length",
-     "mass": "particle_mass", "density": "density", "only": "blender"},
-    {"op": "deposit", "grid": "ions", "field": ["NI_fraction", "NII_fraction", "NIII_fraction", "NIV_fraction"], "smoothing_length": "smoothing_length",
-     "mass": "particle_mass", "density": "density", "res": 256,
-     "_res": "256 takes about 1 min per snapshot"},
-    {"op": "ridges", "grid": "ions", "field": ["NI_fraction", "NII_fraction", "NIII_fraction", "NIV_fraction"],
-     "_comment": "adds <field>_ridge: each fraction / the height of its nearest ridge"},
-    {"op": "bands", "grid": "ions", "both_modes": true,
-     "_both_modes": "keeps every ion as contour and as ridge, so the web page can switch each shell; mode below is what it starts with",
-     "_bands": "each band lights one thin shell of one ion. contour: shell where the fraction == level. ridge: shell where <field>_ridge (from the ridges step) == level, i.e. at that fraction of the nearest ridge's height. width: shell thickness. Outside -> in: NI rim (the front), NII shell, NIII body, NIV core",
-     "bands": [
-       {"field": "NI_fraction",   "mode": "contour", "level": 0.5, "width": 0.02},
-       {"field": "NII_fraction",  "mode": "ridge",   "level": 0.9, "width": 0.04},
-       {"field": "NIII_fraction", "mode": "ridge",   "level": 0.9, "width": 0.04},
-       {"field": "NIV_fraction",  "mode": "contour", "level": 0.6, "width": 0.03}
-     ]}
+    {
+      "op": "deposit", "only": "blender",
+      "input": {"field": "particle_mass", "smoothing_length": "smoothing_length"},
+      "settings": {"intensive": false, "res": 320},
+      "output": {"grid": "gas", "field": "density"},
+      "_comment": "the gas itself, for the cinematic look in Blender: the mass per volume is the density"
+    },
+    {
+      "op": "deposit", "only": "blender",
+      "input": {"field": ["elec_fraction", "NII_fraction", "NIV_fraction"], "smoothing_length": "smoothing_length",
+                "mass": "particle_mass", "density": "density"},
+      "output": {"grid": "gas"}
+    },
+    {
+      "op": "deposit",
+      "input": {"field": ["NI_fraction", "NII_fraction", "NIII_fraction", "NIV_fraction"], "smoothing_length": "smoothing_length",
+                "mass": "particle_mass", "density": "density"},
+      "settings": {"res": 256, "_res": "256 takes about 1 min per snapshot"},
+      "output": {"grid": "ions"}
+    },
+    {
+      "op": "ridges",
+      "input": {"grid": "ions", "field": ["NI_fraction", "NII_fraction", "NIII_fraction", "NIV_fraction"]},
+      "output": {"_comment": "adds <field>_ridge to the grid ions: each fraction / the height of its nearest ridge"}
+    },
+    {
+      "op": "bands",
+      "input": {"grid": "ions"},
+      "settings": {
+        "both_modes": true,
+        "_both_modes": "keeps every ion as contour and as ridge, so the web page can switch each shell; mode below is what it starts with",
+        "_bands": "each band lights one thin shell of one ion. contour: shell where the fraction == level. ridge: shell where <field>_ridge (from the ridges step) == level, i.e. at that fraction of the nearest ridge's height. width: shell thickness. Outside -> in: NI rim (the front), NII shell, NIII body, NIV core",
+        "bands": [
+          {"field": "NI_fraction",   "mode": "contour", "level": 0.5, "width": 0.02},
+          {"field": "NII_fraction",  "mode": "ridge",   "level": 0.9, "width": 0.04},
+          {"field": "NIII_fraction", "mode": "ridge",   "level": 0.9, "width": 0.04},
+          {"field": "NIV_fraction",  "mode": "contour", "level": 0.6, "width": 0.03}
+        ]
+      }
+    }
   ],
 
   "export": {

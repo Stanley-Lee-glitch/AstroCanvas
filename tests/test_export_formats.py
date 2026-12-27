@@ -190,7 +190,7 @@ def test_viewer_only_rerun_ignores_old_vdb_files(tmp_path, amr_snapshots):
 def test_check_viewer_needs_something_to_draw(tmp_path):
     (tmp_path / "Data").mkdir()
     cfg = _cfg(tmp_path, viewer={"dir": str(tmp_path / "Viewer")})
-    cfg["calculation"] = [{"op": "isosurface", "field": "density", "threshold": 1.0}]
+    cfg["calculation"] = [{"op": "isosurface", "input": {"field": "density"}, "settings": {"threshold": 1.0}}]
     cfg["export"]["objects"] = [{"type": "surface"}]
     assert pipeline.check(cfg) == []
     cfg["export"]["objects"] = [{"type": "lines"}]
@@ -255,7 +255,7 @@ def test_viewer_only_every_computes_all_when_others_are_needed(tmp_path, amr_sna
 
 def test_tracked_field_lines_need_every_snapshot():
     needs = pipeline.get_plugin("op", "field_lines").needs_every_snapshot
-    assert needs({"track": True}) and not needs({"track": False})
+    assert needs({"settings": {"track": True}}) and not needs({"settings": {"track": False}})
 
 
 @pytest.mark.parametrize("example", ["Planet_Impact", "Star_Formation", "Stromgren_Ionization_Front"])

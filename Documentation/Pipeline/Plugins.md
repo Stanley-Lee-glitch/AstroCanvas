@@ -87,17 +87,23 @@ from astrocanvas import register
 @register("op", "temperature")
 def temperature(data, options, context):
     """T = factor x internal energy (a new particle field)."""
-    return {"T": options["factor"] * np.asarray(data.fields["InternalEnergies"])}
-temperature.options = {"factor": 1.0}     # defaults; also the list of allowed keys
+    src = options["input"]["field"]
+    return {options["output"]["field"]: options["settings"]["factor"] * np.asarray(data.fields[src])}
+temperature.options = {
+    "input": {"field": "InternalEnergies"},
+    "settings": {"factor": 1.0},
+    "output": {"field": "T"},
+}     # defaults per group; also the list of allowed keys
 ```
 
 ```json
 {
   "plugins": ["my_steps.py"],
   "loading": {"type": "particles", "fields": ["particle_mass", "smoothing_length", "density", "InternalEnergies"]},
-  "calculation": [{"op": "temperature", "factor": 72.0},
-                  {"op": "deposit", "field": "T", "smoothing_length": "smoothing_length",
-                   "mass": "particle_mass", "density": "density"}],
+  "calculation": [{"op": "temperature", "settings": {"factor": 72.0}},
+                  {"op": "deposit",
+                   "input": {"field": "T", "smoothing_length": "smoothing_length",
+                             "mass": "particle_mass", "density": "density"}}],
   "export": {"blender": {"enabled": true, "dir": "Output"},
              "objects": [{"type": "volume", "grid": "grid", "fields": ["T"], "log": true}]}
 }
@@ -141,11 +147,11 @@ snapshot, and stores it (plus the density unit and `surface_density`) in the con
 @register("op", "impact_center")
 def impact_center(first, options, context):
     solid = first["phase_state"] == 0
-    center = np.average(first.coordinates[solid], axis=0, weights=first[options["mass"]][solid])
+    center = np.average(first.coordinates[solid], axis=0, weights=first[options["input"]["mass"]][solid])
     ...
     return {"impact_center": center.tolist(), "density_unit_cgs": rho_cgs,
-            "surface_density": float(options["surface_density"])}
-impact_center.options = {"mass": "particle_mass", "surface_density": 1.0}
+            "surface_density": float(options["settings"]["surface_density"])}
+impact_center.options = {"input": {"mass": "particle_mass"}, "settings": {"surface_density": 1.0}, "output": {}}
 ```
 
 It is listed with `"once": true` after `phase_fields`, so the `phase_state` field from the `phase_fields` op (`astrocanvas/backend/plugin/aneos_phase.py`) is already there.
@@ -157,14 +163,14 @@ grids made by `deposit`:
 ```python
 @register("op", "impact_fields")
 def impact_fields(p, o, context):
-    m, fv = p[o["mass"]], p["vapour_fraction"]
+    m, fv = p[o["input"]["mass"]], p["vapour_fraction"]
     return {"m_cond": m * (1 - fv), "m_vap": m * fv, "logT": ..., "spray": ..., "T_K": ..., ...}
 
 @register("op", "debris")
 def debris(p, o, context):
     g = p.grids["planet"]                          # made by "deposit" (see below)
     local = ...                                    # condensed density at each particle
-    threshold = float(from_context(o["threshold"], context))
+    threshold = float(from_context(o["settings"]["threshold"], context))
     return {"debris": (local < threshold) & (p["fv"] < 0.9)}
 ```
 
@@ -175,23 +181,37 @@ exist), builds the grids with `deposit`, and declares each object under `export.
 {
   "plugins": ["aneos_phase", "planet_impact.py"],
   "calculation": [
-    {"op": "phase_fields", "material_field": "MaterialIDs", "energy_field": "InternalEnergies", "density_field": "density", "eos_dir": "Data/EoS"},
-    {"op": "impact_center", "once": true, "mass": "particle_mass", "surface_density": 1.0},
-    {"op": "impact_fields", "mass": "particle_mass", "density": "density", "smoothing_length": "smoothing_length",
-     "velocity": "Velocities", "id": "ParticleIDs", "spray_density": "context:surface_density"},
-    {"op": "deposit", "grid": "planet", "field": "m_cond", "as": "condensed", "intensive": false, "smoothing_length": "smoothing_length",
-     "res": 384, "box": {"center": "context:impact_center", "size": 110.0},
-     "scale": "context:density_unit_cgs", "blur": 1.5},
-    {"op": "deposit", "grid": "planet", "field": ["logT", "melt", "fv"], "as": ["logT", "melt", "vapour_fraction"],
-     "smoothing_length": "smoothing_length", "mass": "particle_mass", "density": "density"},
-    {"op": "deposit", "grid": "gas", "field": "m_vap", "as": "vapour", "smoothing_length": "smoothing_length", "kernel_scale": 2.5, ...},
-    {"op": "deposit", "grid": "gas", "field": "m_cond", "as": "spray", "where": "spray", ...},
-    {"op": "deposit", "grid": "gas", "field": "logT", "smoothing_length": "smoothing_length", "mass": "particle_mass", "density": "density", "blur": 2.0},
+    {"op": "phase_fields",
+     "input": {"material_field": "MaterialIDs", "energy_field": "InternalEnergies", "density_field": "density", "eos_dir": "Data/EoS"}},
+    {"op": "impact_center", "once": true, "input": {"mass": "particle_mass"}, "settings": {"surface_density": 1.0}},
+    {"op": "impact_fields",
+     "input": {"mass": "particle_mass", "density": "density", "smoothing_length": "smoothing_length",
+               "velocity": "Velocities", "id": "ParticleIDs"},
+     "settings": {"spray_density": "context:surface_density"}},
+    {"op": "deposit",
+     "input": {"field": "m_cond", "smoothing_length": "smoothing_length"},
+     "settings": {"intensive": false, "res": 384, "box": {"center": "context:impact_center", "size": 110.0},
+                  "scale": "context:density_unit_cgs", "blur": 1.5},
+     "output": {"grid": "planet", "field": "condensed"}},
+    {"op": "deposit",
+     "input": {"field": ["logT", "melt", "fv"], "smoothing_length": "smoothing_length", "mass": "particle_mass", "density": "density"},
+     "output": {"grid": "planet", "field": ["logT", "melt", "vapour_fraction"]}},
+    {"op": "deposit",
+     "input": {"field": "m_vap", "smoothing_length": "smoothing_length"},
+     "settings": {"kernel_scale": 2.5, ...}, "output": {"grid": "gas", "field": "vapour"}},
+    {"op": "deposit",
+     "input": {"field": "m_cond", "where": "spray", ...}, "output": {"grid": "gas", "field": "spray"}},
+    {"op": "deposit",
+     "input": {"field": "logT", "smoothing_length": "smoothing_length", "mass": "particle_mass", "density": "density"},
+     "settings": {"blur": 2.0}, "output": {"grid": "gas"}},
     {"op": "gas_temperature"},
-    {"op": "debris", "threshold": "context:surface_density"},
-    {"op": "filter_particles", "as": "debris", "where": "debris", "origin": "context:impact_center"},
-    {"op": "isosurface", "grid": "planet", "field": "condensed", "threshold": "context:surface_density",
-     "attributes": {"logT": {"field": "logT", "inward": 1.5}, "melt": "melt", "vapour_fraction": "vapour_fraction"}}
+    {"op": "debris", "settings": {"threshold": "context:surface_density"}},
+    {"op": "filter_particles", "input": {"where": "debris"}, "settings": {"origin": "context:impact_center"},
+     "output": {"particles": "debris"}},
+    {"op": "isosurface",
+     "input": {"grid": "planet", "field": "condensed",
+               "attributes": {"logT": {"field": "logT", "inward": 1.5}, "melt": "melt", "vapour_fraction": "vapour_fraction"}},
+     "settings": {"threshold": "context:surface_density"}}
   ],
   "export": {"blender": {"enabled": true, "dir": "Output"}, "objects": [
     {"type": "volume", "name": "Impact_gas", "grid": "gas", "fields": ["vapour", "spray", "logT"],
