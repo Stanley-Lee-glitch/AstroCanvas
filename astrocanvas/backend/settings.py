@@ -179,16 +179,69 @@ GRID_RULE = ("particles reach a grid only through a \"deposit\" step under calcu
              "give this the \"grid\" that step makes.")
 
 
+CORE_PACKAGES = ("yt", "h5py", "scipy", "numpy")
+
+
+def _has_package(name: str) -> bool:
+    """Return True if *name* is importable without importing it."""
+    try:
+        return importlib.util.find_spec(name) is not None
+    except ValueError:
+        return False
+
+
+def check_environment(cfg: dict) -> List[str]:
+    """Check that Python packages required by *cfg* are installed."""
+    problems: List[str] = []
+    missing_core = [pkg for pkg in CORE_PACKAGES if not _has_package(pkg)]
+    if missing_core:
+        problems.append(
+            f"environment: missing required Python package(s): {', '.join(missing_core)}."
+        )
+
+    exp = cfg.get("export") or {}
+    if blender_enabled(cfg):
+        needs_vdb = False
+        for obj in exp.get("objects") or []:
+            if not isinstance(obj, dict):
+                continue
+            t = obj.get("type")
+            if t == "volume":
+                needs_vdb = True
+                break
+            try:
+                if getattr(get_plugin("object", t), "kind", t) == "volume":
+                    needs_vdb = True
+                    break
+            except KeyError:
+                pass
+        if needs_vdb and not _has_package("openvdb"):
+            problems.append(
+                "environment: export.blender is enabled with a volume object, which requires openvdb "
+                "(conda install -c conda-forge openvdb). For the web viewer only, configure "
+                "\"viewer\" without \"blender\" (or set \"blender\": {\"enabled\": false}) under export in pipeline.json."
+            )
+
+    calc = cfg.get("calculation") or []
+    if any(isinstance(step, dict) and step.get("op") == "deposit" for step in calc):
+        if not _has_package("numba"):
+            problems.append(
+                "environment: calculation includes a \"deposit\" step (SPH deposition), which requires numba."
+            )
+
+    return problems
+
+
 def _grid_missing(cfg: dict, opts: dict) -> bool:
     """A step or object that works on a grid, with no "grid", on particle data."""
     return cfg["loading"].get("type") == "particles" and "grid" in opts and not opts["grid"]
 
 
-def check(config: Union[str, dict], raise_on_error: bool = False) -> List[str]:
+def check(config: Union[str, dict], raise_on_error: bool = False, check_env: bool = True) -> List[str]:
     """
     Every problem in a pipeline, as plain sentences (empty list = fine to run).
     Checks section names, plugin names, plugin options, frame numbers, the space rule,
-    object names and whether the input folder has snapshots.
+    object names, whether the input folder has snapshots, and required Python packages.
     """
     problems: List[str] = []
     try:
@@ -302,6 +355,8 @@ def check(config: Union[str, dict], raise_on_error: bool = False) -> List[str]:
                 problems.append(f"export.objects[{i}] {name!r}: {GRID_RULE}")
         if snap["input"]["dir"] and not os.path.isdir(snap["input"]["dir"]):
             problems.append(f"snapshot.input.dir {snap['input']['dir']} does not exist.")
+        if check_env:
+            problems.extend(check_environment(cfg))
     if problems and raise_on_error:
         raise ValueError("The pipeline has problems:\n  - " + "\n  - ".join(problems))
     return problems

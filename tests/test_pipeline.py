@@ -789,3 +789,52 @@ def test_as_taken_for_the_grid_name_is_explained(tmp_path):
     (tmp_path / "Data").mkdir()
     problems = pipeline.check(_cfg(tmp_path, calculation=[RHO], objects=[{"type": "volume", "grid": "density"}]))
     assert any("'density' is a field (\"as\")" in p and "['grid']" in p for p in problems)
+
+
+def test_check_environment_missing_openvdb_with_blender_volume(tmp_path, monkeypatch):
+    import importlib.util
+    (tmp_path / "Data").mkdir()
+    real_find_spec = importlib.util.find_spec
+    monkeypatch.setattr(importlib.util, "find_spec",
+                        lambda name, *a, **k: None if name == "openvdb" else real_find_spec(name, *a, **k))
+
+    # Blender enabled + volume object -> requires openvdb
+    cfg_blender = _cfg(tmp_path, loading={"type": "volume", "fields": ["density"]},
+                       objects=[{"type": "volume"}])
+    problems = pipeline.check(cfg_blender)
+    assert any("openvdb" in p for p in problems)
+
+    # Blender disabled (viewer-only) + volume object -> does NOT require openvdb
+    cfg_viewer = _cfg(tmp_path, loading={"type": "volume", "fields": ["density"]},
+                      objects=[{"type": "volume"}],
+                      export_extra={"blender": {"enabled": False, "dir": str(tmp_path / "Output")},
+                                    "viewer": {"enabled": True, "dir": str(tmp_path / "Viewer")}})
+    assert pipeline.check(cfg_viewer) == []
+
+    # Blender enabled + surface object (no volume) -> does NOT require openvdb
+    cfg_surface = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": FIELDS},
+                       calculation=[RHO, ISO], objects=[{"type": "surface"}])
+    assert pipeline.check(cfg_surface) == []
+
+
+def test_check_environment_missing_core_and_numba(tmp_path, monkeypatch):
+    import importlib.util
+    (tmp_path / "Data").mkdir()
+    real_find_spec = importlib.util.find_spec
+
+    # Missing core package (scipy) -> reported
+    monkeypatch.setattr(importlib.util, "find_spec",
+                        lambda name, *a, **k: None if name == "scipy" else real_find_spec(name, *a, **k))
+    cfg_vol = _cfg(tmp_path, loading={"type": "volume", "fields": ["density"]},
+                   objects=[{"type": "volume"}],
+                   export_extra={"blender": {"enabled": False}, "viewer": {"enabled": True, "dir": str(tmp_path / "Viewer")}})
+    problems = pipeline.check(cfg_vol)
+    assert any("scipy" in p for p in problems)
+
+    # Missing numba -> fails when calculation has a deposit step, passes otherwise
+    monkeypatch.setattr(importlib.util, "find_spec",
+                        lambda name, *a, **k: None if name == "numba" else real_find_spec(name, *a, **k))
+    cfg_deposit = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": FIELDS},
+                       calculation=[RHO, ISO], objects=[{"type": "surface"}])
+    assert any("numba" in p for p in pipeline.check(cfg_deposit))
+    assert pipeline.check(cfg_vol) == []
