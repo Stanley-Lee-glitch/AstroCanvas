@@ -11,14 +11,18 @@
   "loading": {
     "type": "particles",
     "ptype": "PartType0",
+    "fields": ["particle_mass", "smoothing_length", "density"],
     "derived": [{"type": "species_fraction", "element": "N", "_comment": "CHIMES element whose ions are shown (N, O, C, ...)"},
                 {"type": "species_fraction", "element": "elec", "_comment": "free electrons: about 1 in ionized gas"}]
   },
 
   "calculation": [
-    {"op": "deposit", "grid": "gas", "field": ["density", "elec_fraction", "NII_fraction", "NIV_fraction"], "res": 320, "only": "blender",
-     "_comment": "the gas itself, for the cinematic look in Blender"},
-    {"op": "deposit", "grid": "ions", "field": ["NI_fraction", "NII_fraction", "NIII_fraction", "NIV_fraction"], "res": 256,
+    {"op": "deposit", "grid": "gas", "field": "particle_mass", "as": "density", "intensive": false, "smoothing_length": "smoothing_length",
+     "res": 320, "only": "blender", "_comment": "the gas itself, for the cinematic look in Blender: the mass per volume is the density"},
+    {"op": "deposit", "grid": "gas", "field": ["elec_fraction", "NII_fraction", "NIV_fraction"], "smoothing_length": "smoothing_length",
+     "mass": "particle_mass", "density": "density", "only": "blender"},
+    {"op": "deposit", "grid": "ions", "field": ["NI_fraction", "NII_fraction", "NIII_fraction", "NIV_fraction"], "smoothing_length": "smoothing_length",
+     "mass": "particle_mass", "density": "density", "res": 256,
      "_res": "256 takes about 1 min per snapshot"},
     {"op": "ridges", "grid": "ions", "field": ["NI_fraction", "NII_fraction", "NIII_fraction", "NIV_fraction"],
      "_comment": "adds <field>_ridge: each fraction / the height of its nearest ridge"},

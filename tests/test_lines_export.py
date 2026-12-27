@@ -55,20 +55,20 @@ def test_field_lines_check_rejects_unloaded_fields(tmp_path):
            "calculation": [{"op": "field_lines",
                             "magnetic_field": ["magnetic_field_x", "magnetic_field_y", "magnetic_field_z"],
                             "velocity": ["velocity_x", "velocity_y", "velocity_z"],
+                            "density": "density",
                             "n_lines": 10}],
            "export": {"blender": {"dir": str(tmp_path / "Out")}, "objects": [{"type": "lines"}]}}
     problems = check(cfg)
     assert any('magnetic_field names "magnetic_field_x" which is not in loading.fields' in p for p in problems), problems
     assert any('velocity names "velocity_x" which is not in loading.fields' in p for p in problems), problems
 
-    # Omitted magnetic_field / velocity also rejected when loading.fields only has density
+    # A step never picks its fields by itself, also when loading.fields has them
     cfg["calculation"][0].pop("magnetic_field")
     cfg["calculation"][0].pop("velocity")
     problems2 = check(cfg)
-    assert any("no magnetic_field triple" in p for p in problems2), problems2
-    assert any("no velocity triple" in p for p in problems2), problems2
+    assert any("magnetic_field is missing" in p for p in problems2), problems2
+    assert any("velocity is missing" in p for p in problems2), problems2
 
-    # Auto-detect succeeds when B and velocity triples are in loading.fields
     cfg["loading"]["fields"] = ["density", "magnetic_field_x", "magnetic_field_y", "magnetic_field_z",
                                 "velocity_x", "velocity_y", "velocity_z"]
-    assert check(cfg) == []
+    assert any("magnetic_field is missing" in p for p in check(cfg))

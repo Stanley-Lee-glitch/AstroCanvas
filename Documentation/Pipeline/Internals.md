@@ -90,7 +90,8 @@ and write it).
 | Plugin | Function / class | Notes |
 |---|---|---|
 | loader `volume` | `load_volume_snapshot` | `yt.load` then `volume_data.load_volume` ([Volume data](Volume_Data.md)) |
-| loader `particles` | `load_particle_snapshot` | `yt.load` then `particle_data.load_particles`, through yt's standard particle fields, so any yt SPH frontend works ([Particle data](Particle_Data.md)) |
+| loader `particles` | `load_particle_snapshot` | `yt.load` then `particle_data.load_particles`, with yt's standard particle field names, so any yt SPH frontend works ([Particle data](Particle_Data.md)) |
+| op `smoothing_length` | `smoothing_length` | `field_ops.neighbour_smoothing_length` |
 | op `deposit` | `deposit` | `crop_particles` + `sph_to_grid` onto `data.grids[grid]` |
 | op `filter_particles` | `filter_particles` | mask, shift and `crop_particles`; stored in `data.particle_sets[as]` |
 | op `ridges` | `ridges` | `field_ops.ridge_relative_field`; with `surface`, `detect_ridges` + `poisson_chi` |
@@ -113,7 +114,7 @@ and write it).
 `load_config` resolves a `"plugins"` entry that is a bare name (no path) and is not a file next to
 pipeline.json to `astrocanvas/backend/plugin/<name>.py`.
 
-`crop_particles(p, box, kernel_scale, mask)` (in `calculate/field_ops.py`) is public: plugins use it to cut a region before
+`crop_particles(p, box, smoothing_length, kernel_scale, mask)` (in `calculate/field_ops.py`) is public: plugins use it to cut a region before
 depositing.
 
 ## `astrocanvas/backend/snapshot_loop.py`

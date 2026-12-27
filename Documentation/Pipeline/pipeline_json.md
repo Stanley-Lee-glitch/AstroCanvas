@@ -36,7 +36,8 @@ which files  file -> data   steps, in order   one file per object per frame
 | `calculation` | one ordered list of steps | `[{"op": "phase_fields"}, {"op": "impact_center", "once": true}, {"op": "deposit", ...}]` |
 | `export` | world units, where to write, and the objects | `{"space": {"scale": 100}, "blender": {"enabled": true, "dir": "Output"}, "viewer": {"enabled": true, "dir": "Viewer", "res": 128, "every": 1}, "objects": [...]}` |
 
-Paths are relative to the folder of `pipeline.json`. Everything that is not given has a default. Keys that
+Paths are relative to the folder of `pipeline.json`. `loading.type` must be given; every other setting
+that is left out has a default. Keys that
 start with `_` (`"_comment"`, `"_res"`, ...) are notes and are ignored.
 
 Planet Impact in full:
@@ -46,14 +47,16 @@ Planet Impact in full:
   "plugins": ["aneos_phase", "planet_impact.py"],
   "snapshot": {"name": "Impact", "input": {"dir": "Data", "pattern": "*.hdf5"}, "frames": {"interpolate": false}},
   "loading": {"type": "particles", "ptype": "PartType0",
-              "fields": ["InternalEnergies", "MaterialIDs", "Velocities", "ParticleIDs"]},
+              "fields": ["particle_mass", "smoothing_length", "density",
+                         "InternalEnergies", "MaterialIDs", "Velocities", "ParticleIDs"]},
   "calculation": [
-    {"op": "phase_fields", "eos_dir": "Data/EoS"},
-    {"op": "impact_center", "once": true, "surface_density": 1.0},
-    {"op": "impact_fields", "spray_density": "context:surface_density"},
-    {"op": "deposit", "grid": "planet", "field": "m_cond", "as": "condensed", "intensive": false,
+    {"op": "phase_fields", "material_field": "MaterialIDs", "energy_field": "InternalEnergies", "density_field": "density", "eos_dir": "Data/EoS"},
+    {"op": "impact_center", "once": true, "mass": "particle_mass", "surface_density": 1.0},
+    {"op": "impact_fields", "mass": "particle_mass", "density": "density", "smoothing_length": "smoothing_length",
+     "velocity": "Velocities", "id": "ParticleIDs", "spray_density": "context:surface_density"},
+    {"op": "deposit", "grid": "planet", "field": "m_cond", "as": "condensed", "intensive": false, "smoothing_length": "smoothing_length",
      "res": 384, "box": {"center": "context:impact_center", "size": 110.0}, "scale": "context:density_unit_cgs", "blur": 1.5},
-    {"op": "deposit", "grid": "gas", "field": "m_vap", "as": "vapour", "intensive": false, "res": 384,
+    {"op": "deposit", "grid": "gas", "field": "m_vap", "as": "vapour", "intensive": false, "smoothing_length": "smoothing_length", "res": 384,
      "box": {"center": "context:impact_center", "size": 110.0}, "kernel_scale": 2.5, "blur": 2.0},
     {"op": "debris", "threshold": "context:surface_density"},
     {"op": "filter_particles", "as": "debris", "where": "debris", "origin": "context:impact_center"},
@@ -86,17 +89,17 @@ Planet Impact in full:
 | `frames.interpolate` | `true` | fill missing or failed snapshots from their neighbours |
 | `frames.max_gap` | `3` | longest run of missing snapshots that is filled |
 
-### `loading`: read one snapshot (`"type"` picks the loader)
+### `loading`: read one snapshot (`"type"` picks the loader and must be given)
 
 | Loader | Option | Default | Meaning |
 |---|---|---|---|
-| `volume` (grid/AMR: Athena++, Enzo, ...) | `fields` | `["density"]` | yt fields to read (list every field that calculation steps or export objects need) |
+| `volume` (grid/AMR: Athena++, Enzo, ...) | `fields` | must be given | yt fields to read (list every field that calculation steps or export objects need) |
 | | `vtype` | `"gas"` | yt field type |
 | | `layout` | `"auto"` | `"levels"`: one seamless grid per AMR level; `"blocks"`: the code's own blocks; `"auto"`: levels when blocks overlap |
 | | `levels` | all | only these refinement levels |
 | | `yt` | `{}` | extra `yt.load` arguments, e.g. `{"units_override": {...}}` |
 | `particles` (SPH: SWIFT, GIZMO, ...) | `ptype` | `"gas"` | yt particle type (a wrong one stops the run and lists the types in the file) |
-| | `fields` | `[]` | extra particle fields (positions, masses, densities and smoothing lengths are always read) |
+| | `fields` | `[]` | every particle field the run uses; only the positions are read without being named. yt's names `particle_mass`, `smoothing_length` and `density` work for every code (in code units); names on disk work too |
 | | `derived` | `[]` | computed fields, e.g. `[{"type": "species_fraction", "element": "N"}]` for `NI_fraction`, `NII_fraction`, ... |
 | | `yt` | `{}` | extra `yt.load` arguments |
 
@@ -112,15 +115,38 @@ after it use its centre. The context is also stored in `sequence.json`.
 
 Built-in steps:
 
-**`deposit`**: particle field(s) onto a named grid. This is the only way particles reach a grid.
+**`smoothing_length`**: a smoothing length for particles whose snapshot has none, as a new particle field. Gas from an SPH code has one
+(load it: `"smoothing_length"` in `loading.fields`); dark matter feels only gravity, so most codes save none for it. The kernel of
+each particle then ends at its 64th nearest particle: small in a halo, large in a void. In a periodic box neighbours across the edge count.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `neighbours` | `64` | the kernel ends at the particle with this number, counted from the particle itself. More: smoother; fewer: sharper and noisier |
+| `as` | `"smoothing_length"` | name of the new particle field |
+
+```json
+"loading": {"type": "particles", "ptype": "PartType1", "fields": ["particle_mass"]},
+"calculation": [
+  {"op": "smoothing_length", "neighbours": 64, "as": "smoothing_length"},
+  {"op": "deposit", "grid": "dm", "field": "particle_mass", "as": "dm_density", "intensive": false,
+   "smoothing_length": "smoothing_length", "res": 256}
+]
+```
+
+**`deposit`**: particle field(s) onto a named grid. This is the only way particles reach a grid. Each particle is spread over a kernel
+whose size comes from its smoothing length, so every deposit names that field.
 
 | Option | Default | Meaning |
 |---|---|---|
 | `grid` | `"grid"` | grid name; export objects use it with `"grid"` |
-| `field`, `as` | `"density"`, same | particle field (or list) and its name(s) on the grid |
-| `intensive` | `true` | kernel-weighted average (fractions, temperature), or per-volume deposit (`false`, for mass) |
+| `field`, `as` | must be given, same | particle field (or list) and its name(s) on the grid |
+| `smoothing_length` | must be given | particle field with the smoothing lengths |
+| `intensive` | `true` | average of the field (fractions, temperature), or sum per volume (`false`): `"field": "particle_mass", "intensive": false` gives the density |
+| `mass` | must be given for an average | particle field with the masses |
+| `density` | none | for an average: particle field with the densities, so that each particle counts with its volume, mass / density. Without it (dark matter, stars) it counts with its mass |
 | `res`, `box` | `256`, all | cells per side and region `{"center": [x, y, z] or "context:key", "size": L}`; set by the first deposit into a grid |
 | `kernel_scale` | `1.0` | widen every kernel |
+| `kernel_gamma` | the code's own | kernel radius / smoothing length: 1.936 for SWIFT and AREPO, 1 for other codes. Set `1` for a field that is already a radius, such as `SubfindHsml` (IllustrisTNG dark matter) |
 | `where` | all | only particles where this boolean field is true |
 | `blur` | `0` | Gaussian blur, in cells |
 | `scale` | `1` | multiply the values (number or `"context:key"`, e.g. a unit factor) |
@@ -146,8 +172,9 @@ stay as they are, with all their fields, so later steps still see every particle
 | `as` | `"particles"` | name of the set; the export object picks it with `"particles"` |
 | `where` | all | only particles where this boolean field is true |
 | `origin` | none | subtract this point from positions (`[x, y, z]` or `"context:key"`) |
-| `box` | all | region `{"center": [x, y, z] or "context:key", "size": L}`: only particles whose whole kernel is inside; positions are then measured from its centre |
-| `kernel_scale` | `1.0` | widen every kernel |
+| `box` | all | region `{"center": [x, y, z] or "context:key", "size": L}`: only particles inside, with their whole kernel if `smoothing_length` is given; positions are then measured from its centre |
+| `smoothing_length` | none | particle field with the smoothing lengths, for `box` and `kernel_scale` |
+| `kernel_scale` | `1.0` | multiply the `smoothing_length` field of the set by this |
 
 **`ridges`**: ridge detection on grid fields, shared by `bands` and `isosurface`. For each field `f` it adds
 `f_ridge` (f / the height of the nearest ridge, so 0.9 = 90 % of the local peak) and, with
@@ -156,7 +183,7 @@ stay as they are, with all their fields, so later steps still see every particle
 | Option | Default | Meaning |
 |---|---|---|
 | `grid` | `"grid"` | a grid made by `deposit` |
-| `field` | `"density"` | field (or list) to find ridges in |
+| `field` | must be given | field (or list) to find ridges in |
 | `smooth` | `0.8` | Gaussian smoothing (cells) first |
 | `sigma`, `lambda_pct`, `min_cluster_size` | `1.2`, `10`, `250` | the Hessian ridge finder: its smoothing, the eigenvalue percentile that counts as a ridge (higher: more), the smallest ridge piece kept (cells) |
 | `max_distance`, `min_height` | `12`, `0.001` | `f_ridge` is 0 further than this (cells) from a ridge, or near ridges lower than this fraction of the field's maximum |
@@ -183,7 +210,7 @@ meshed and the faces a finer level covers are dropped.
 | Option | Default | Meaning |
 |---|---|---|
 | `grid` | the loaded grids | a grid made by `deposit` |
-| `field` | `"density"` | field of the surface |
+| `field` | must be given | field of the surface |
 | `threshold` | `None` | surface value, in the field's own units, a percentile of the positive values such as `"p90"`, or `"context:<key>"` (from a `"once"` step). When omitted or `"auto"`, chosen from `percentile`. Automatic values come from the first snapshot and are fixed for the whole sequence; override with a physical value. A ridge surface is `"field": "f_ridge_surface", "threshold": 0` after a `ridges` step with `surface: true` |
 | `percentile` | `95.0` | percentile of positive field values used when `threshold` is `None` or `"auto"` |
 | `attributes` | `{}` | uniform grid: per-vertex values from grid fields, `{name: field}` or `{name: {"field": f, "inward": cells}}` |
@@ -205,7 +232,7 @@ be listed in `loading.fields`.
 |---|---|---|
 | `magnetic_field` | auto-detected from loaded fields | 3 loaded fields for **B** (and \|B\| colour), e.g. `["magnetic_field_x", "magnetic_field_y", "magnetic_field_z"]` |
 | `velocity` | auto-detected from loaded fields | 3 loaded fields for gas velocity, needed when `track` is `true`, e.g. `["velocity_x", "velocity_y", "velocity_z"]` |
-| `density` | `"density"` | loaded field used to find the densest cell, which the small-scale lines are placed around |
+| `density` | must be given | loaded field used to find the densest cell, which the small-scale lines are placed around |
 | `n_lines` | `200` | number of lines, shared by all scales |
 | `track` | `true` | follow the same lines over time (needs `export.workers` 1); `false`: new lines in every snapshot |
 | `points_per_line` | `96` | tracked lines: every line resampled to this many points, seed in the middle, closer together near the densest cell |

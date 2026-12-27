@@ -119,9 +119,6 @@ def save(file_path, data, mode="w", compression="gzip", compression_opts=4):
                 if isinstance(item, SPHParticleData):
                     obj_type = "Particles"
                     _create_dataset(frame_group, "coordinates", item.coordinates, ds_kwargs)
-                    _create_dataset(frame_group, "masses", item.masses, ds_kwargs)
-                    _create_dataset(frame_group, "densities", item.densities, ds_kwargs)
-                    _create_dataset(frame_group, "smoothing_lengths", item.smoothing_lengths, ds_kwargs)
                     frame_group.attrs["time"] = float(item.time)
                     frame_group.attrs["kernel_gamma"] = float(item.kernel_gamma)
                     _dict_to_attr(frame_group, "units", item.units)
@@ -196,9 +193,6 @@ def load(file_path, object_names=None):
 
                     particle_data = SPHParticleData(
                         coordinates=frame_group["coordinates"][()],
-                        masses=frame_group["masses"][()],
-                        densities=frame_group["densities"][()],
-                        smoothing_lengths=frame_group["smoothing_lengths"][()],
                         time=float(frame_group.attrs["time"]),
                         fields=SPHFields(data=_read_fields(frame_group)),
                         units=_attr_to_dict(frame_group, "units"),

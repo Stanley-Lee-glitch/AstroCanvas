@@ -57,22 +57,63 @@ class _DS:
 
 
 def test_load_particles_reads_yt_standard_fields():
-    p = load_particles(_DS(), ptype="PartType0")
+    p = load_particles(_DS(), ptype="PartType0", fields=["smoothing_length", "particle_mass", "density"])
     assert p.N == 50
-    assert np.all(p.smoothing_lengths == 0.1)
-    assert np.all(p.masses == 2.0)
-    assert np.all(p.densities == 3.0)
+    assert np.all(p["smoothing_length"] == 0.1)
+    assert np.all(p["particle_mass"] == 2.0)
+    assert np.all(p["density"] == 3.0)
 
 
 def test_gas_means_the_sph_particle_type():
-    p = load_particles(_DS(), ptype="gas")
-    assert p.N == 50 and np.all(p.masses == 2.0)
+    p = load_particles(_DS(), ptype="gas", fields="particle_mass")
+    assert p.N == 50 and np.all(p["particle_mass"] == 2.0)
 
 
-def test_missing_standard_fields_fall_back_with_warnings():
-    with pytest.warns(UserWarning):
-        p = load_particles(_DS(), ptype="PartType4")
-    assert p.N == 5 and np.all(p.masses == 1.0) and np.all(p.smoothing_lengths == 1.0)
+def test_only_named_fields_are_read():
+    assert list(load_particles(_DS(), ptype="PartType0").fields.keys()) == []
+
+
+def test_missing_smoothing_length_says_what_to_do(monkeypatch):
+    from astrocanvas.backend.load import loaders
+    from astrocanvas.backend.settings import ConfigError
+    monkeypatch.setattr(loaders, "_yt_load", lambda path, options: _DS())
+    options = {"ptype": "PartType4", "fields": ["smoothing_length"], "derived": [], "yt": {}}
+    with pytest.raises(ConfigError, match='"op": "smoothing_length"'):
+        loaders.load_particle_snapshot("snap.hdf5", options, {}, {})
+
+
+@pytest.mark.parametrize("dataset_type", ["swift", "gadget_hdf5"])
+def test_neighbour_smoothing_length(dataset_type):
+    pytest.importorskip("numba")
+    from astrocanvas.backend.calculate.steps import smoothing_length
+    from astrocanvas.backend.calculate.sph_to_grid import sph_to_grid
+    n = 3000
+    ds = _DS()
+    ds.dataset_type, ds.cosmological_simulation = dataset_type, True
+    x = np.random.default_rng(1).uniform(0, 1, (n, 3))
+    x[: n // 2] = 0.005 + 0.01 * x[: n // 2]              # half of it in a clump next to the edges
+    x[0] = [-1e-18, 1.0, 0.5]                             # on the edge
+    ds._data.update({("PartType1", "particle_position"): x, ("PartType1", "particle_mass"): np.full(n, 1.0 / n)})
+    ds.derived_field_list = list(ds._data)
+    p = load_particles(ds, ptype="PartType1", fields=["particle_mass"])
+    p.fields.data.update(smoothing_length(p, smoothing_length.options, {}))
+    rho = sph_to_grid(p, "particle_mass", "smoothing_length", res=32, intensive=False).fields["particle_mass"]
+    assert rho.mean() == pytest.approx(1.0, rel=0.03)     # all the mass
+    radius = p["smoothing_length"] * p.kernel_gamma       # the same radius whatever the code's kernel_gamma
+    for i in (0, 10, 2000, 2999, int(np.argmax(x[:, 0]))):
+        d = np.abs(x - x[i]) % 1.0
+        d = np.sqrt((np.minimum(d, 1 - d) ** 2).sum(axis=1))      # across the periodic edges
+        assert radius[i] == pytest.approx(np.sort(d)[63])
+    assert np.median(radius[1:1500]) < 0.05 * np.median(radius[1500:])
+
+
+@pytest.mark.parametrize("n", [1, 5])
+def test_neighbour_smoothing_length_of_few_particles(n):
+    from astrocanvas.backend.calculate.field_ops import neighbour_smoothing_length
+    from astrocanvas.backend.load.particle_data import SPHFields, SPHParticleData
+    p = SPHParticleData(coordinates=np.random.default_rng(0).uniform(0, 1, (n, 3)), fields=SPHFields(), time=0.0)
+    h = neighbour_smoothing_length(p)
+    assert np.all(np.isfinite(h)) and np.all((h > 0) == (n > 1))
 
 
 def test_unknown_ptype_names_the_ones_there():
@@ -112,13 +153,13 @@ def test_kernel_radius_follows_the_code(dataset_type, radius, tmp_path):
     ds = _DS(n=1)
     ds.dataset_type = dataset_type
     ds._data["PartType0", "particle_position"] = np.array([[0.5, 0.5, 0.5]])
-    p = load_particles(ds, ptype="gas")
-    assert np.all(p.smoothing_lengths == 0.1)     # as on disk
+    p = load_particles(ds, ptype="gas", fields=["particle_mass", "smoothing_length"])
+    assert np.all(p["smoothing_length"] == 0.1)     # as on disk
     save(str(tmp_path / "p.h5"), {"gas": p})
     # the ratio survives cropping, filtering, and saving
     for q, scale in ((p, 1), (p.filter(np.ones(1, dtype=bool)), 1), (load(str(tmp_path / "p.h5"))["gas"][0], 1),
-                     (crop_particles(p, None, 2.0), 2), (crop_particles(p, {"center": [0.5] * 3, "size": 1.0}), 1)):
-        rho = sph_to_grid(q, fields="density", res=64).fields["density"]
+                     (crop_particles(p, None, "smoothing_length", 2.0), 2), (crop_particles(p, {"center": [0.5] * 3, "size": 1.0}, "smoothing_length"), 1)):
+        rho = sph_to_grid(q, "particle_mass", "smoothing_length", res=64, intensive=False).fields["particle_mass"]
         x = np.abs((np.arange(64) + 0.5) / 64 - 0.5)[np.nonzero(rho.any(axis=(1, 2)))[0]].max()
         assert x < 0.1 * radius * scale < x + 2 / 64
         assert rho.sum() / 64 ** 3 == pytest.approx(2.0, rel=0.03)      # all the mass

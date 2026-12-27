@@ -47,7 +47,7 @@ def _cfg(tmp_path, blender=None, viewer=None, extra_export=None):
         exp.update(extra_export)
     return {
         "snapshot": {"name": "Cloud", "input": {"dir": str(tmp_path / "Data"), "pattern": "*.hdf5"}},
-        "loading": {"type": "volume", "layout": "levels"},
+        "loading": {"type": "volume", "layout": "levels", "fields": ["density"]},
         "export": exp,
     }
 

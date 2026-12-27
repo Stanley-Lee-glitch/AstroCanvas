@@ -64,6 +64,9 @@ def snapshots(tmp_path, monkeypatch):
     return make
 
 
+FIELDS = ["particle_mass", "smoothing_length", "density", "frac"]
+RHO = {"op": "deposit", "field": "particle_mass", "as": "density", "intensive": False, "smoothing_length": "smoothing_length"}
+MEAN = {"op": "deposit", "smoothing_length": "smoothing_length", "mass": "particle_mass", "density": "density"}
 ISO = {"op": "isosurface", "grid": "grid", "field": "density", "threshold": 0.5}
 
 
@@ -74,7 +77,7 @@ def _cfg(tmp_path, loading=None, calculation=None, objects=(), space=None, expor
     if export_extra:
         exp.update(export_extra)
     cfg = {"snapshot": {"name": "Obj", "input": {"dir": str(tmp_path / "Data"), "pattern": "*.hdf5"}},
-           "loading": loading or {"type": "particles", "ptype": "io"},
+           "loading": loading or {"type": "particles", "ptype": "io", "fields": FIELDS},
            "calculation": calculation or [],
            "export": exp}
     if frames:
@@ -91,7 +94,7 @@ def test_check_lists_every_problem(tmp_path):
     (tmp_path / "Data").mkdir()
     problems = pipeline.check(_cfg(tmp_path, colour={}, frames={"start": -1},
                                    loading={"type": "particles", "ptypee": "io"},
-                                   calculation=[{"op": "isosurface", "grid": "grid", "percentile": 150}],
+                                   calculation=[{"op": "isosurface", "grid": "grid", "field": "density", "percentile": 150}],
                                    objects=[{"type": "surface"}, {"type": "nope"}],
                                    space={"scale": 2, "fit": 1}))
     text = "\n".join(problems)
@@ -101,17 +104,42 @@ def test_check_lists_every_problem(tmp_path):
     assert "percentile must be between 0 and 100" in text
     assert "No object plugin named 'nope'" in text
     assert "fit or scale" in text
-    ok = _cfg(tmp_path, loading={"type": "particles", "ptype": "io"},
-              calculation=[{"op": "deposit"}, {"op": "isosurface", "grid": "grid", "threshold": 1.0}],
+    ok = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": FIELDS},
+              calculation=[RHO, {"op": "isosurface", "grid": "grid", "field": "density", "threshold": 1.0}],
               objects=[{"type": "surface", "_comment": "ignored"}])
     assert pipeline.check(ok) == []
+
+
+def test_check_asks_for_the_loading_type(tmp_path):
+    (tmp_path / "Data").mkdir()
+    cfg = _cfg(tmp_path, objects=[{"type": "volume"}])
+    cfg["loading"] = {"ptype": "PartType1", "data_dir": "Data"}
+    problem, = [p for p in pipeline.check(cfg) if p.startswith("loading")]
+    assert "\"type\" is missing" in problem
+    assert "'particles': ['derived', 'fields', 'ptype', 'yt']" in problem
+    assert "'volume': ['fields', 'layout', 'levels', 'vtype', 'yt']" in problem
+    del cfg["loading"]
+    assert problem in pipeline.check(cfg)
+    with pytest.raises(ValueError, match="\"type\" is missing"):
+        pipeline.run(cfg)
+
+
+def test_unknown_option_lists_every_key(tmp_path):
+    (tmp_path / "Data").mkdir()
+    text = "\n".join(pipeline.check(_cfg(tmp_path, loading={"type": "volume", "ptype": "PartType1"},
+                                         calculation=[{"op": "deposit", "resolution": 256}],
+                                         objects=[{"type": "volume", "colour": 1}])))
+    known = lambda bad: text.split(f"unknown option(s) ['{bad}']; known: ")[1].split("\n")[0]
+    assert known("ptype") == "['fields', 'layout', 'levels', 'type', 'vtype', 'yt']"
+    assert all(f"'{k}'" in known("resolution") for k in ("op", "once", "only", "res"))
+    assert all(f"'{k}'" in known("colour") for k in ("type", "name", "fields"))
 
 
 def test_surface_from_particles_with_gap_and_manifest_v2(tmp_path, snapshots):
     """A mesh can't be interpolated, so the missing snapshot stays missing."""
     snapshots("par")
-    r = pipeline.run(_cfg(tmp_path, loading={"type": "particles", "ptype": "io"},
-                          calculation=[{"op": "deposit", "res": 20}, ISO],
+    r = pipeline.run(_cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": FIELDS},
+                          calculation=[{**RHO, "res": 20}, ISO],
                           objects=[{"type": "surface"}],
                           space={"center": True, "scale": 10}))
     assert r["interpolated_frames"] == [] and r["unfilled_frames"] == [2]
@@ -128,7 +156,7 @@ def test_surface_from_particles_with_gap_and_manifest_v2(tmp_path, snapshots):
 def test_only_blender_is_left_out_of_a_viewer_only_run(tmp_path):
     (tmp_path / "Data").mkdir()
     for blender in (True, False):
-        cfg = _cfg(tmp_path, calculation=[{"op": "deposit"}, {"op": "deposit", "grid": "b", "only": "blender"}],
+        cfg = _cfg(tmp_path, calculation=[RHO, {**RHO, "grid": "b", "only": "blender"}],
                    objects=[{"type": "volume", "grid": "grid", "name": "a"}, {"type": "volume", "grid": "b", "name": "b", "only": "blender"}],
                    export_extra={"blender": {"enabled": blender, "dir": str(tmp_path / "Output")}, "viewer": {"dir": str(tmp_path / "V")}})
         assert pipeline.check(cfg) == []
@@ -178,14 +206,14 @@ def test_flow_coordinates_follow_particles_by_id(tmp_path, monkeypatch):
     assert np.allclose(at["flow_ay"], 0, atol=1e-5)
     assert np.allclose(at["flow_bx"], -0.03, atol=1e-5)       # snapshot 2
     assert np.allclose(at["flow_b"], 0.5)
-    bad = pipeline.check(_cfg(tmp_path, loading={"type": "particles", "ptype": "io"},
+    bad = pipeline.check(_cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": FIELDS},
                               calculation=[{"op": "flow_coordinates", "period": 3}]))
     assert any("even number" in p for p in bad) and any("ParticleIDs" in p for p in bad)
 
 
 def test_particles_layer_is_not_interpolated(tmp_path, snapshots):
     snapshots("par")
-    r = pipeline.run(_cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["frac"]},
+    r = pipeline.run(_cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": FIELDS},
                           objects=[{"type": "particles", "fields": ["frac"]}]))
     assert r["interpolated_frames"] == [] and r["unfilled_frames"] == [2]
     assert os.path.exists(tmp_path / "Output" / "Obj" / "Obj_0004.h5")
@@ -216,7 +244,7 @@ class Stats:
         json.dump({"max": float(data.fields[o["field"]].max())}, open(path, "w"))
         return {"files": [path], "facts": {"max": float(data.fields[o["field"]].max())}}
 ''')
-    cfg = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["frac"]},
+    cfg = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": FIELDS},
                calculation=[{"op": "double_frac", "factor": 3.0}], objects=[{"type": "stats"}],
                plugins=[str(plugin)])
     with open(tmp_path / "pipeline.json", "w") as fh:
@@ -229,8 +257,8 @@ class Stats:
 
 def test_resume_skips_finished_frames(tmp_path, snapshots):
     snapshots("par", numbers=(0, 1, 2))
-    cfg = _cfg(tmp_path, loading={"type": "particles", "ptype": "io"},
-               calculation=[{"op": "deposit", "res": 16}, ISO],
+    cfg = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": FIELDS},
+               calculation=[{**RHO, "res": 16}, ISO],
                objects=[{"type": "surface"}])
     pipeline.run(cfg)
     os.remove(tmp_path / "Output" / "Obj" / "Obj_0001.h5")
@@ -243,7 +271,7 @@ def test_resume_skips_finished_frames(tmp_path, snapshots):
                     reason="the patched yt.load only reaches worker processes with fork")
 def test_workers_give_the_same_files(tmp_path, snapshots):
     snapshots("par")
-    kw = dict(calculation=[{"op": "deposit", "res": 16}, ISO], objects=[{"type": "surface"}])
+    kw = dict(calculation=[{**RHO, "res": 16}, ISO], objects=[{"type": "surface"}])
     pipeline.run(_cfg(tmp_path, **kw))
     b = pipeline.run(_cfg(tmp_path, **kw,
                           export_extra={"blender": {"dir": str(tmp_path / "Par")}, "workers": 2}))
@@ -257,7 +285,7 @@ def test_workers_give_the_same_files(tmp_path, snapshots):
 def test_volume_levels_end_to_end(tmp_path, snapshots):
     pytest.importorskip("openvdb")
     snapshots("amr")
-    r = pipeline.run(_cfg(tmp_path, loading={"type": "volume", "layout": "levels"},
+    r = pipeline.run(_cfg(tmp_path, loading={"type": "volume", "layout": "levels", "fields": ["density"]},
                           objects=[{"type": "volume", "log": True}], space={"scale": 100}))
     m = json.load(open(tmp_path / "Output" / "sequence.json"))
     assert sorted(m["streams"]) == ["Obj_level_0", "Obj_level_1"]
@@ -301,7 +329,7 @@ middle.options = {}
 
 @register("op", "split")
 def split(p, o, context):
-    return {"inner": p.masses * p.fields["frac"], "hot": p.fields["frac"] > o["cut"]}
+    return {"inner": p["particle_mass"] * p.fields["frac"], "hot": p.fields["frac"] > o["cut"]}
 split.options = {"cut": 0.5}
 
 @register("op", "double_grid")
@@ -309,12 +337,12 @@ def double_grid(p, o, context):
     return {"g/twice": 2 * p.grids["g"].fields["frac"]}
 double_grid.options = {}
 ''')
-    cfg = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["frac"]},
+    cfg = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": FIELDS},
                calculation=[{"op": "split", "cut": 0.3},
                             {"op": "middle", "once": True},
-                            {"op": "deposit", "grid": "g", "field": "density", "res": 20,
+                            {**RHO, "grid": "g", "res": 20,
                              "box": {"center": "context:middle", "size": 1.6}, "blur": 0.5},
-                            {"op": "deposit", "grid": "g", "field": "frac"},
+                            {**MEAN, "grid": "g", "field": "frac"},
                             {"op": "double_grid"},
                             {"op": "isosurface", "grid": "g", "field": "density", "threshold": 0.5,
                              "attributes": {"twice": "twice", "frac_in": {"field": "frac", "inward": 1.0}}},
@@ -343,7 +371,7 @@ def test_unknown_sections_are_reported(tmp_path):
 def test_particles_reach_a_grid_only_through_deposit(tmp_path, snapshots):
     snapshots("par", numbers=(0,))
     with pytest.raises(ValueError, match="deposit"):
-        pipeline.run(_cfg(tmp_path, calculation=[{"op": "isosurface", "threshold": 0.5}], objects=[{"type": "surface"}]))
+        pipeline.run(_cfg(tmp_path, calculation=[{"op": "isosurface", "field": "density", "threshold": 0.5}], objects=[{"type": "surface"}]))
     assert pipeline.check(_cfg(tmp_path, objects=[{"type": "particles"}])) == []   # particles objects need no grid
     problems = pipeline.check(_cfg(tmp_path, objects=[{"type": "volume", "res": 64, "split": "blocks"}]))
     assert any("['res']" in p for p in problems) and any("split" in p for p in problems)
@@ -352,7 +380,7 @@ def test_particles_reach_a_grid_only_through_deposit(tmp_path, snapshots):
 def test_surface_normals_point_outward(tmp_path, snapshots):
     """Face winding agrees with the vertex normals, which point from high density to low."""
     snapshots("par", numbers=(0,))
-    pipeline.run(_cfg(tmp_path, calculation=[{"op": "deposit", "res": 24}, ISO],
+    pipeline.run(_cfg(tmp_path, calculation=[{**RHO, "res": 24}, ISO],
                       objects=[{"type": "surface"}]))
     s = load_h5(str(tmp_path / "Output" / "Obj" / "Obj_0000.h5"))["Obj"][0]
     v, f = np.asarray(s.vertices), np.asarray(s.faces)
@@ -364,8 +392,8 @@ def test_surface_normals_point_outward(tmp_path, snapshots):
 def test_bands_step_gives_the_glass_band_volume(tmp_path, snapshots):
     pytest.importorskip("openvdb")
     snapshots("par", numbers=(0,))
-    pipeline.run(_cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["frac"]},
-                      calculation=[{"op": "deposit", "field": "frac", "res": 16},
+    pipeline.run(_cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": FIELDS},
+                      calculation=[{**MEAN, "field": "frac", "res": 16},
                                    {"op": "bands", "bands": [{"field": "frac", "mode": "contour", "level": 0.5, "width": 0.1}]}],
                       objects=[{"type": "volume", "grid": "grid"}]))
     side = json.load(open(tmp_path / "Output" / "Obj" / "Obj_0000.vdb.json"))
@@ -376,8 +404,8 @@ def test_page_builds_when_a_glass_shell_snapshot_is_interpolated(tmp_path, snaps
     """Snapshot 2 is missing: its interpolated frame keeps the band list, the units and its own time."""
     pytest.importorskip("PIL")
     snapshots("par", numbers=(0, 1, 3))
-    r = pipeline.run(_cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["frac"]},
-                          calculation=[{"op": "deposit", "field": "frac", "res": 16},
+    r = pipeline.run(_cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": FIELDS},
+                          calculation=[{**MEAN, "field": "frac", "res": 16},
                                        {"op": "bands", "bands": [{"field": "frac", "mode": "contour", "level": 0.5, "width": 0.1}]}],
                           objects=[{"type": "volume", "grid": "grid"}],
                           export_extra={"blender": {"enabled": False}, "viewer": {"dir": str(tmp_path / "Viewer")}}))
@@ -394,9 +422,9 @@ def test_page_builds_when_a_glass_shell_snapshot_is_interpolated(tmp_path, snaps
 def test_bands_step_keeps_both_modes(tmp_path, snapshots):
     pytest.importorskip("openvdb")
     snapshots("par", numbers=(0,))
-    calc = [{"op": "deposit", "field": ["frac"], "res": 16}, {"op": "ridges", "field": "frac", "min_cluster_size": 5},
+    calc = [{**MEAN, "field": ["frac"], "res": 16}, {"op": "ridges", "field": "frac", "min_cluster_size": 5},
             {"op": "bands", "both_modes": True, "bands": [{"field": "frac", "mode": "ridge", "level": 0.8, "width": 0.1}]}]
-    cfg = lambda **o: _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["frac"]}, calculation=calc,
+    cfg = lambda **o: _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": FIELDS}, calculation=calc,
                            objects=[dict({"type": "volume", "grid": "grid"}, **o)])
     side = tmp_path / "Output" / "Obj" / "Obj_0000.vdb.json"
     assert pipeline.check(cfg(fields=["frac_ridge", "frac"])) == []
@@ -431,7 +459,7 @@ def test_ridges_step_feeds_bands_and_a_ridge_surface(tmp_path, snapshots):
     """One "ridges" step; its fields serve a "ridge" band and an isosurface at 0 (the ridge surface)."""
     snapshots("par", numbers=(0,))
     pipeline.run(_cfg(tmp_path, calculation=[
-        {"op": "deposit", "res": 24},
+        {**RHO, "res": 24},
         {"op": "ridges", "field": "density", "surface": True, "min_cluster_size": 5, "normal_k": 8},
         {"op": "bands", "as": "shells", "bands": [{"field": "density", "mode": "ridge", "level": 0.9, "width": 0.05}]},
         {"op": "isosurface", "grid": "grid", "field": "density_ridge_surface", "threshold": 0.0}],
@@ -447,7 +475,7 @@ def test_emission_bands_are_automatic_and_can_be_overridden(tmp_path, snapshots)
     pytest.importorskip("openvdb")
     from astrocanvas.backend.export.bands import read_emission_bands
     snapshots("amr", numbers=(0, 1))
-    pipeline.run(_cfg(tmp_path, loading={"type": "volume", "layout": "levels"},
+    pipeline.run(_cfg(tmp_path, loading={"type": "volume", "layout": "levels", "fields": ["density"]},
                       objects=[{"type": "volume", "log": True, "emission_bands": {"width": 0.2}}]))
     side = json.load(open(tmp_path / "Output" / "Obj_level_1" / "Obj_level_1_0000.vdb.json"))
     d = side["extra"]["distribution"]
@@ -470,17 +498,17 @@ def test_emission_bands_are_automatic_and_can_be_overridden(tmp_path, snapshots)
 
 def test_emission_bands_are_checked(tmp_path):
     (tmp_path / "Data").mkdir()
-    bad = _cfg(tmp_path, loading={"type": "volume"},
+    bad = _cfg(tmp_path, loading={"type": "volume", "fields": ["density"]},
                objects=[{"type": "volume", "emission_bands": {"levels": [1.0], "colour": "x"}}])
     assert any("emission_bands: " in p and "colour" in p for p in pipeline.check(bad))
-    ok = _cfg(tmp_path, loading={"type": "volume"}, objects=[{"type": "volume", "emission_bands": {"count": 6}}])
+    ok = _cfg(tmp_path, loading={"type": "volume", "fields": ["density"]}, objects=[{"type": "volume", "emission_bands": {"count": 6}}])
     assert pipeline.check(ok) == []
 
 
 def test_isosurface_step_on_amr_levels_and_export_only_writes(tmp_path, snapshots):
     """The isosurface is a calculation step (AMR levels merged); the surface object only writes it."""
     snapshots("amr", numbers=(0,))
-    pipeline.run(_cfg(tmp_path, loading={"type": "volume", "layout": "levels"},
+    pipeline.run(_cfg(tmp_path, loading={"type": "volume", "layout": "levels", "fields": ["density"]},
                       calculation=[{"op": "isosurface", "field": "density", "threshold": 0.5, "as": "shell"}],
                       objects=[{"type": "surface", "surface": "shell"}], space={"scale": 10}))
     s = load_h5(str(tmp_path / "Output" / "Obj" / "Obj_0000.h5"))["Obj"][0]
@@ -524,7 +552,7 @@ def test_field_lines_end_to_end_exports_density_only_vdb_and_tracked_lines(tmp_p
 def test_auto_threshold_does_not_track_the_first_snapshot_twice(tmp_path, snapshots):
     snapshots("amr_mhd", numbers=(0, 1))
     B, V = [[f"{f}_{a}" for a in "xyz"] for f in ("magnetic_field", "velocity")]
-    lines = {"op": "field_lines", "magnetic_field": B, "velocity": V, "n_lines": 16, "points_per_line": 24}
+    lines = {"op": "field_lines", "magnetic_field": B, "velocity": V, "density": "density", "n_lines": 16, "points_per_line": 24}
 
     def run(folder, *more, objects=()):
         cfg = _cfg(tmp_path, loading={"type": "volume", "layout": "levels", "fields": ["density", *B, *V]},
@@ -543,12 +571,12 @@ def test_auto_threshold_does_not_track_the_first_snapshot_twice(tmp_path, snapsh
 def test_deposit_and_ridges_check_reject_missing_fields(tmp_path):
     (tmp_path / "Data").mkdir()
     bad_dep = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": []},
-                   calculation=[{"op": "deposit", "field": "Temperature"}],
+                   calculation=[{**MEAN, "field": "Temperature"}],
                    objects=[{"type": "volume", "grid": "grid"}])
     assert any("Temperature" in p and "loading.fields" in p for p in pipeline.check(bad_dep))
 
-    bad_ridge = _cfg(tmp_path, loading={"type": "particles", "ptype": "io"},
-                     calculation=[{"op": "deposit", "grid": "g", "field": "density"},
+    bad_ridge = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": FIELDS},
+                     calculation=[{**RHO, "grid": "g"},
                                   {"op": "ridges", "grid": "g", "field": "temperature"}],
                      objects=[{"type": "volume", "grid": "g"}])
     assert any("temperature" in p and "deposited" in p for p in pipeline.check(bad_ridge))
@@ -574,7 +602,7 @@ def test_bands_isosurface_volume_particles_check_validations(tmp_path):
     assert any("no earlier \"deposit\"" in p for p in pipeline.check(no_grid))
 
     bad_band = _cfg(tmp_path, calculation=[
-        {"op": "deposit", "grid": "g", "field": "density"},
+        {**RHO, "grid": "g"},
         {"op": "bands", "grid": "g", "bands": [
             {"field": "missing", "mode": "contour", "level": 0.5, "width": 0.1},
             {"field": "density", "mode": "ridge", "level": 0.9, "width": 0.05},
@@ -590,7 +618,7 @@ def test_bands_isosurface_volume_particles_check_validations(tmp_path):
     assert any("temperature" in p and "loading.fields" in p for p in pipeline.check(bad_vol_iso))
 
     bad_grid_iso = _cfg(tmp_path, calculation=[
-        {"op": "deposit", "grid": "g", "field": "density"},
+        {**RHO, "grid": "g"},
         {"op": "isosurface", "grid": "g", "field": "nope", "threshold": 1.0,
          "attributes": {"t": {"field": "temp", "inward": 1.0}}}],
         objects=[{"type": "surface"}])
@@ -598,7 +626,7 @@ def test_bands_isosurface_volume_particles_check_validations(tmp_path):
     assert any("nope" in p for p in probs) and any("temp" in p for p in probs)
 
     ok_ridge_surf = _cfg(tmp_path, calculation=[
-        {"op": "deposit", "grid": "g", "field": "density"},
+        {**RHO, "grid": "g"},
         {"op": "ridges", "grid": "g", "field": "density", "surface": True},
         {"op": "isosurface", "grid": "g", "field": "density_ridge_surface", "threshold": 0.0}],
         objects=[{"type": "surface"}])
@@ -610,12 +638,12 @@ def test_bands_isosurface_volume_particles_check_validations(tmp_path):
     probs = pipeline.check(bad_vol_obj)
     assert any("pressure" in p for p in probs) and any("core_field" in p and "temp" in p for p in probs)
 
-    bad_grid_vol = _cfg(tmp_path, calculation=[{"op": "deposit", "grid": "g", "field": "density"}],
+    bad_grid_vol = _cfg(tmp_path, calculation=[{**RHO, "grid": "g"}],
                         objects=[{"type": "volume", "grid": "g", "fields": ["temperature"]}])
     assert any("temperature" in p and "available" in p for p in pipeline.check(bad_grid_vol))
 
     # filter_particles & ParticlesObject: missing fields / where / particle set
-    bad_filter = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["frac"]},
+    bad_filter = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": FIELDS},
                       calculation=[{"op": "filter_particles", "as": "hot", "where": "hot"}],
                       objects=[{"type": "particles", "particles": "missing"}])
     probs = pipeline.check(bad_filter)
@@ -624,7 +652,7 @@ def test_bands_isosurface_volume_particles_check_validations(tmp_path):
 
     # Bad thresholds rejected by check()
     for bad in ("p200", "banana"):
-        bad_iso = _cfg(tmp_path, loading={"type": "volume", "layout": "levels"},
+        bad_iso = _cfg(tmp_path, loading={"type": "volume", "layout": "levels", "fields": ["density"]},
                        calculation=[{"op": "isosurface", "field": "density", "threshold": bad}],
                        objects=[{"type": "surface"}])
         assert any("threshold" in p for p in pipeline.check(bad_iso))
@@ -632,7 +660,7 @@ def test_bands_isosurface_volume_particles_check_validations(tmp_path):
 
 def test_isosurface_quantile_threshold(tmp_path, snapshots):
     snapshots("amr", numbers=(0, 1))
-    cfg = _cfg(tmp_path, loading={"type": "volume", "layout": "levels"},
+    cfg = _cfg(tmp_path, loading={"type": "volume", "layout": "levels", "fields": ["density"]},
                calculation=[{"op": "isosurface", "field": "density", "threshold": "p90", "as": "q_shell"}],
                objects=[{"type": "surface", "surface": "q_shell"}])
     assert pipeline.check(cfg) == []
@@ -653,11 +681,11 @@ def test_isosurface_context_threshold(tmp_path, snapshots):
         "    return {'iso_val': float(options['value'])}\n"
         "set_ctx_threshold.options = {'value': 0.5}\n"
     )
-    cfg_num = _cfg(tmp_path, loading={"type": "volume", "layout": "levels"},
+    cfg_num = _cfg(tmp_path, loading={"type": "volume", "layout": "levels", "fields": ["density"]},
                    calculation=[{"op": "isosurface", "field": "density", "threshold": 0.5, "as": "shell"}],
                    objects=[{"type": "surface", "surface": "shell"}])
     cfg_num["export"]["blender"]["dir"] = str(tmp_path / "OutNum")
-    cfg_ctx = _cfg(tmp_path, plugins=[str(plugin)], loading={"type": "volume", "layout": "levels"},
+    cfg_ctx = _cfg(tmp_path, plugins=[str(plugin)], loading={"type": "volume", "layout": "levels", "fields": ["density"]},
                    calculation=[{"op": "set_ctx_threshold", "once": True, "value": 0.5},
                                 {"op": "isosurface", "field": "density", "threshold": "context:iso_val", "as": "shell"}],
                    objects=[{"type": "surface", "surface": "shell"}])
@@ -677,8 +705,8 @@ def test_isosurface_context_threshold(tmp_path, snapshots):
 
 def test_bands_auto_levels(tmp_path, snapshots):
     snapshots("sph", numbers=(0, 1))
-    cfg = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["frac"]},
-               calculation=[{"op": "deposit", "grid": "g", "field": "frac", "res": 12},
+    cfg = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": FIELDS},
+               calculation=[{**MEAN, "grid": "g", "field": "frac", "res": 12},
                             {"op": "bands", "grid": "g", "bands": [{"field": "frac", "mode": "contour"}]}],
                objects=[{"type": "volume", "grid": "g"}])
     cfg["export"]["blender"] = {"enabled": False}
@@ -691,8 +719,8 @@ def test_bands_auto_levels(tmp_path, snapshots):
     assert l0["level"] > 0 and l0["width"] > 0
     assert l0["level"] == l1["level"] and l0["width"] == l1["width"]
 
-    cfg_bad = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": ["frac"]},
-                   calculation=[{"op": "deposit", "grid": "g", "field": "frac", "res": 12},
+    cfg_bad = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": FIELDS},
+                   calculation=[{**MEAN, "grid": "g", "field": "frac", "res": 12},
                                 {"op": "bands", "grid": "g", "bands": [{"field": "frac", "mode": "contour", "level": "context:foo"}]}],
                    objects=[{"type": "volume", "grid": "g"}])
     assert any("band level" in e for e in pipeline.check(cfg_bad))
@@ -700,7 +728,7 @@ def test_bands_auto_levels(tmp_path, snapshots):
 
 def test_isosurface_auto_threshold(tmp_path, snapshots):
     snapshots("amr", numbers=(0, 1))
-    cfg = _cfg(tmp_path, loading={"type": "volume", "layout": "levels"},
+    cfg = _cfg(tmp_path, loading={"type": "volume", "layout": "levels", "fields": ["density"]},
                calculation=[{"op": "isosurface", "field": "density", "as": "auto_shell"}],
                objects=[{"type": "surface", "surface": "auto_shell"}])
     assert pipeline.check(cfg) == []
@@ -728,3 +756,36 @@ def test_fields_command_lists_a_snapshot(tmp_path, snapshots, capsys):
     assert cli.main(["fields", str(tmp_path / "Data" / "snap_0000.hdf5")]) == 0
     out = capsys.readouterr().out
     assert "AMR:" in out and "density" in out
+
+
+def test_dark_matter_run_names_every_input(tmp_path, snapshots):
+    """Particles without a smoothing length: the step that makes it and the deposit that uses it are both in the pipeline."""
+    snapshots("par", numbers=(0,))
+    make = {"op": "smoothing_length", "neighbours": 32, "as": "h"}
+    dep = {"op": "deposit", "grid": "dm", "field": "particle_mass", "as": "density", "intensive": False,
+           "smoothing_length": "h", "res": 24}
+    cfg = lambda *steps, fields=("particle_mass",): _cfg(
+        tmp_path, loading={"type": "particles", "ptype": "io", "fields": list(fields)}, calculation=list(steps),
+        objects=[{"type": "surface"}])
+    iso = {**ISO, "grid": "dm"}
+    assert pipeline.check(cfg(make, dep, iso)) == []
+    assert pipeline.run(cfg(make, dep, iso))["exports"][0]["facts"]["Obj"]["vertices"] > 0
+    assert any("smoothing_length names 'h'" in p and "\"op\": \"smoothing_length\"" in p for p in pipeline.check(cfg(dep, iso)))
+    assert any("already in loading.fields" in p for p in pipeline.check(cfg(make, dep, iso, fields=("particle_mass", "h"))))
+
+
+def test_check_wants_every_input_named(tmp_path):
+    (tmp_path / "Data").mkdir()
+    text = lambda **k: "\n".join(pipeline.check(_cfg(tmp_path, **k)))
+    dep = text(calculation=[{"op": "deposit"}])
+    assert all(f"\"{k}\" is missing" in dep for k in ("field", "smoothing_length", "mass"))
+    assert "\"mass\"" not in text(calculation=[{"op": "deposit", "intensive": False}])
+    assert "density names 'rho'" in text(calculation=[{**MEAN, "field": "frac", "density": "rho"}])
+    assert "name the fields to read" in text(loading={"type": "volume"})
+    assert "\"field\" is missing" in text(calculation=[RHO, {"op": "isosurface", "grid": "grid"}])
+
+
+def test_as_taken_for_the_grid_name_is_explained(tmp_path):
+    (tmp_path / "Data").mkdir()
+    problems = pipeline.check(_cfg(tmp_path, calculation=[RHO], objects=[{"type": "volume", "grid": "density"}]))
+    assert any("'density' is a field (\"as\")" in p and "['grid']" in p for p in problems)

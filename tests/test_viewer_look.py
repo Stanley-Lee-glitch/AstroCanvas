@@ -383,7 +383,7 @@ def test_page_and_blender_put_a_look_on_top_the_same_way(name):
 def test_cinematic_star_formation():
     C = cinematic(VOLUME, look("Star_Formation"))
     assert C["material"]["opacity"] == 0.7 and C["material"]["edge"] == [0.69, 1]          # the preset, and Blender's defaults
-    assert C["star"]["power"] == 17 and C["star"]["switch_on"] == [5.6, 6.3]
+    assert C["star"]["power"] == 17 and C["star"]["switch_on"] == [4.4, 5.0]
     assert C["texture"]["stretch"] == 2.5 and C["finish"]["bloom"] == 0.2
     assert C["sun"]["color"] == pytest.approx([1.35, 2.9, 5.0]) and math.hypot(*C["sun"]["dir"]) == pytest.approx(1)
     assert C["fov"] == pytest.approx(22.9, abs=0.1)                                        # Blender's 50 mm lens
@@ -391,7 +391,7 @@ def test_cinematic_star_formation():
 
 def test_cinematic_planet_impact():
     C = cinematic(IMPACT, look("Planet_Impact"))
-    assert C["gas"]["densities"] == {"vapour": 4, "spray": 4} and C["gas"]["wisps"]["density"] == [0.04, 2.4]
+    assert C["gas"]["densities"]["vapour"][0] == [2.9, 4] and C["gas"]["densities"]["spray"] == 4 and C["surface"]["melt_glow"][-1] == [20, 0.9] and C["gas"]["wisps"]["density"] == [0.04, 2.4]
     assert C["surface"]["relief"] == {"scale": 0.9, "height": 1} and C["surface"]["speckle_scale"] == 1.2
     assert C["palette"][0] == [0, [0.055, 0.04, 0.034]] and C["camera"]["dist"] == 62 and C["camera"]["az"] == -90
 

@@ -162,7 +162,8 @@ def material_glow_surface(ctx, m, name):
     roughness and glow go from the solid to the melt values as that attribute goes 0 -> 1.
     Options: attribute, log10, palette, melt, solid_glow, melt_glow (or glow), rough_solid,
     rough_melt (or roughness), specular, speckle_scale, relief {scale, height} (bumps), follow: prefix of
-    a flow_coordinates step of pipeline.json, so that speckle and bumps move with the matter."""
+    a flow_coordinates step of pipeline.json, so that speckle and bumps move with the matter.
+    melt_glow can be [[hours, value], ...], linear in time between."""
     mat, nt = _new_material(m.get("name", name))
     bsdf = nt.nodes["Principled BSDF"]
     t, col = _palette(nt, _value_attr(nt, m), ctx.palette(m["palette"]))
@@ -176,7 +177,7 @@ def material_glow_surface(ctx, m, name):
         nt.links.new(rough.outputs[0], bsdf.inputs["Roughness"])
         bsdf.inputs["Specular IOR Level"].default_value = m.get("specular", 0.2)
         glow = _math(nt, "MULTIPLY", _math(nt, "POWER", t, 2.0),
-                      _math(nt, "ADD", _math(nt, "MULTIPLY", melt, m.get("melt_glow", 4.0)), m.get("solid_glow", 1.5)))
+                      _math(nt, "ADD", _math(nt, "MULTIPLY", melt, _over_time(ctx, nt, m.get("melt_glow", 4.0))), m.get("solid_glow", 1.5)))
         speckle = _speckle(nt, m.get("speckle_scale", 30.0), m.get("follow"))
     else:
         bsdf.inputs["Roughness"].default_value = m.get("roughness", 0.5)

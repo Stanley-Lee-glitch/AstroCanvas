@@ -34,7 +34,7 @@ look = sc.load_config(path, ["objects.density.material.opacity=2"])
 assert kind(look) == "lit_dust" and look["objects"]["density"]["material"]["opacity"] == 2
 assert "levels" not in look["objects"]["density"]["material"]        # another type: nothing left of the bands
 assert look["objects"]["density"]["prep"]["texture"]["amount"] > 0    # from the preset, through by_type
-assert look["lights"][0]["type"] == "internal_star" and look["lights"][0]["switch_on"] == [5.6, 6.3]
+assert look["lights"][0]["type"] == "internal_star" and look["lights"][0]["switch_on"] == [4.4, 5.0]
 assert look["camera"]["view"] == "track" and look["render"]["view_transform"] == "AgX" and look["world"]["stars"] == 1
 plain = sc.load_config(path, ["look=null"])
 assert kind(plain) == "amr_level_bands" and "stars" not in plain["world"] and "lights" not in plain
