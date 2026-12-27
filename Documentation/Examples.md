@@ -129,10 +129,11 @@ thin **bands**, one shell per ion, in a box centred and scaled to [-0.5, 0.5]:
 
 ```json
 {
-  "loading": {"type": "particles", "ptype": "PartType0",
+  "loading": {"type": "particles", "ptype": "PartType0", "fields": ["particle_mass", "smoothing_length", "density"],
               "derived": [{"type": "species_fraction", "element": "N"}]},
   "calculation": [
-    {"op": "deposit", "grid": "ions", "field": ["NI_fraction", "NII_fraction"], "res": 256},
+    {"op": "deposit", "grid": "ions", "field": ["NI_fraction", "NII_fraction"], "smoothing_length": "smoothing_length",
+     "mass": "particle_mass", "density": "density", "res": 256},
     {"op": "ridges", "grid": "ions", "field": ["NI_fraction", "NII_fraction"]},
     {"op": "bands", "grid": "ions", "both_modes": true,
      "bands": [{"field": "NI_fraction",  "mode": "contour", "level": 0.5, "width": 0.02},

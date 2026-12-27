@@ -13,8 +13,9 @@ with the `particles` loader, a `deposit` step and one or more export objects (al
 ```json
 {
   "snapshot": {"name": "Gas", "input": {"dir": "snapshots", "pattern": "*.hdf5"}},
-  "loading":  {"type": "particles", "ptype": "PartType0", "fields": ["Temperatures"]},
-  "calculation": [{"op": "deposit", "grid": "gas", "field": "density", "res": 256},
+  "loading":  {"type": "particles", "ptype": "PartType0", "fields": ["particle_mass", "smoothing_length", "Temperatures"]},
+  "calculation": [{"op": "deposit", "grid": "gas", "field": "particle_mass", "as": "density", "intensive": false,
+                   "smoothing_length": "smoothing_length", "res": 256},
                   {"op": "isosurface", "grid": "gas", "field": "density", "threshold": 0.5}],
   "export": {
     "space": {"center": true, "fit": 1},
@@ -41,7 +42,7 @@ A wrong `ptype` stops the run at the first snapshot and lists the particle types
 | Option | Default | Meaning |
 |---|---|---|
 | `ptype` | `"gas"` | yt particle type |
-| `fields` | `[]` | extra particle fields to read (coordinates, smoothing lengths, masses and densities are always read) |
+| `fields` | `[]` | every particle field the run uses, e.g. `["particle_mass", "smoothing_length", "density"]` (only the positions are read without being named) |
 | `derived` | `[]` | derived plugins whose getters are added, e.g. `[{"type": "species_fraction", "element": "N"}]` for SWIFT/CHIMES `NI_fraction`, `NII_fraction`, ... |
 | `yt` | `{}` | extra `yt.load` arguments |
 
@@ -49,7 +50,8 @@ A wrong `ptype` stops the run at the first snapshot and lists the particle types
 
 | Step or object | Options | Makes or writes |
 |---|---|---|
-| `deposit` step | `grid`, `field`, `res` (cells per side, the same every frame so missing frames can be interpolated), `intensive` (kernel-weighted average, `true`, or per-volume deposit), `kernel_scale` (widen every kernel), `box` | the named grid |
+| `smoothing_length` step | `neighbours`, `as` | a smoothing length for particles that have none (dark matter), from their nearest neighbours |
+| `deposit` step | `grid`, `field`, `smoothing_length`, `mass` and `density` (for an average), `res` (cells per side, the same every frame so missing frames can be interpolated), `intensive` (kernel-weighted average, `true`, or per-volume deposit), `kernel_scale` (widen every kernel), `box` | the named grid |
 | `filter_particles` step | `as`, `where`, `origin`, `box` | a named set of particles |
 | `isosurface` step | `grid`, `field`, `threshold` | a mesh |
 | `volume` object | `grid`, `fields`, `log` | the grid as VDB |
@@ -66,9 +68,11 @@ covers all particles.
 Glass bands (the Strömgren example): one thin shell per ion, rendered in Blender with `render_glass_bands`.
 
 ```json
-"loading": {"type": "particles", "ptype": "PartType0", "derived": [{"type": "species_fraction", "element": "N"}]},
+"loading": {"type": "particles", "ptype": "PartType0", "fields": ["particle_mass", "smoothing_length", "density"],
+            "derived": [{"type": "species_fraction", "element": "N"}]},
 "calculation": [
-  {"op": "deposit", "grid": "ions", "field": ["NI_fraction", "NII_fraction"], "res": 256},
+  {"op": "deposit", "grid": "ions", "field": ["NI_fraction", "NII_fraction"], "smoothing_length": "smoothing_length",
+   "mass": "particle_mass", "density": "density", "res": 256},
   {"op": "ridges", "grid": "ions", "field": "NII_fraction"},
   {"op": "bands", "grid": "ions", "bands": [
     {"field": "NI_fraction",  "mode": "contour", "level": 0.5, "width": 0.02},
@@ -103,8 +107,7 @@ The main container, returned by `load_particles()`.
 | Attribute | Type | Meaning |
 |---|---|---|
 | `coordinates` | `(N,3) np.ndarray` | Particle positions |
-| `smoothing_lengths`, `masses`, `densities` | `(N,) np.ndarray` | Per-particle SPH quantities |
-| `fields` | `SPHFields` | Any additional loaded fields |
+| `fields` | `SPHFields` | The loaded and calculated fields, by the names given in `fields` |
 | `time` | `float` | Snapshot time |
 | `units` | `dict` | Length/mass/time unit info |
 | `left_edge`, `right_edge` | `(3,) np.ndarray` | Domain bounds |
@@ -117,7 +120,7 @@ Thin wrapper around `dict[str, np.ndarray]`, held by `SPHParticleData.fields`. S
 
 ### ```load_particles(ds, ptype="stars", fields=None, region=None) -> SPHParticleData```
 
-Loads particle data for one particle type (`ptype`) from a yt dataset. Positions, smoothing lengths, masses and densities are read through yt's standard fields (`particle_position`, `smoothing_length`, `particle_mass`, `density`) in code units, so it works for any particle code yt can load (SWIFT, GADGET, GIZMO, AREPO, ...) without knowing that code's on-disk names. Pass `ptype="gas"` to pick the dataset's SPH particle type, whatever the code calls it (`PartType0`, `io`, ...). If yt has no smoothing length, mass or density for `ptype` (for example star particles), that one is set to `1` with a warning. Available `ptype`/field combinations can be checked via `ds.derived_field_list` / `ds.field_list`, which list them as `(ptype, field)` tuples.
+Loads particle data for one particle type (`ptype`) from a yt dataset. Only the positions are always read; name everything else in `fields`. yt's standard names `smoothing_length`, `particle_mass` and `density` are read in code units and work for any particle code yt can load (SWIFT, GADGET, GIZMO, AREPO, ...) without knowing that code's on-disk names. Pass `ptype="gas"` to pick the dataset's SPH particle type, whatever the code calls it (`PartType0`, `io`, ...). Dark matter and stars often have no smoothing length: `field_ops.neighbour_smoothing_length(particles)` calculates one from the nearest neighbours (the `smoothing_length` step). Available `ptype`/field combinations can be checked via `ds.derived_field_list` / `ds.field_list`, which list them as `(ptype, field)` tuples.
 
 ```python
 ds = yt.load("dataset")
@@ -127,7 +130,7 @@ particles = load_particles(ds, ptype="stars", fields="temperature")
 `fields` accepts three forms:
 
 - **`str` or `list[str]`** — a single field name or several.
-- **`dict[str, Callable]`** — custom fields computed by a supplied getter function, for derived quantities not directly stored as a yt field. Each callable returns an `(N,)` array. If it has a parameter named `data`, `load_particles` passes the data source of the snapshot being loaded (so one getter dict works for every snapshot of a sequence); otherwise it is called with no arguments. For example, to pull a single raw species-fraction column directly:
+- **`dict[str, Callable]`** — custom fields computed by a supplied getter function, for derived quantities not directly stored as a yt field. Each callable returns an `(N,)` array; `None` instead of a callable reads the field of that name. If it has a parameter named `data`, `load_particles` passes the data source of the snapshot being loaded (so one getter dict works for every snapshot of a sequence); otherwise it is called with no arguments. For example, to pull a single raw species-fraction column directly:
 
   ```python
   def OI_fraction():
@@ -152,7 +155,7 @@ particles = load_particles(ds, ptype="gas", region=sp)
 Both core attributes and `fields` entries can be accessed either dictionary- or attribute-style:
 
 ```python
-particles["masses"]        # same as particles.masses
+particles["coordinates"]   # same as particles.coordinates
 particles["OI_fraction"]   # same as particles.OI_fraction, falls through to fields
 ```
 
@@ -187,20 +190,22 @@ save("Planet.hdf5", {
 
 If you want to deposit SPH particle data onto a uniform grid to use the volume pipeline instead of importing particles directly into Blender, `sph_to_grid` converts an `SPHParticleData` into a `GridBlock` of resolution `res³`.
 
-### ```sph_to_grid(particle_data, fields=None, res=256, intensive=True, center=True) -> GridBlock```
+### ```sph_to_grid(particle_data, fields, smoothing_length, mass=None, density=None, res=256, intensive=True, center=True) -> GridBlock```
 
 | Param | Default | Meaning |
 |---|---|---|
-| `fields` | `None` | Field name(s) to rasterize. If `None`, every field in `particle_data` plus `density`. |
+| `fields` | | Field name(s) to rasterize. |
+| `smoothing_length` | | Name of the field with the smoothing lengths. |
+| `mass`, `density` | `None` | Names of the fields with the masses (needed for an average) and densities. Without `density` the average is weighted by mass instead of volume. |
 | `intensive` | `True` | `True` for intensive quantities (temperature, ion fractions, velocity): the SPH volume-weighted average, sum(m f / rho W) / sum(m / rho W). `False` for extensive quantities: sum(f W), a per-volume deposit. |
 | `center` | `True` | Puts the grid centre at the origin instead of at the domain centre. |
 
-`density` is always the SPH mass density, sum(m W), in the dataset's mass / length³ units. The grid is a cube of side equal to the longest side of the domain, starting at the domain's left edge, so voxels are cubes and kernels stay round (each kernel ends at `kernel_gamma` x its smoothing length); a non-cubic domain gets empty space on its short sides.
+The masses with `intensive=False` give the SPH mass density, sum(m W), in the dataset's mass / length³ units. The grid is a cube of side equal to the longest side of the domain, starting at the domain's left edge, so voxels are cubes and kernels stay round (each kernel ends at `kernel_gamma` x its smoothing length); a non-cubic domain gets empty space on its short sides.
 
 In a periodic box, the part of a kernel that crosses an edge is deposited at the opposite edge, so the grid holds all of the mass. `load_particles` stores the box length in `particles.period`: SWIFT files say whether the box is periodic; for other codes only cosmological runs count as periodic, because yt reports "periodic" for isolated galaxies too. Set `particles.period = None` to switch wrapping off, or to `[Lx, Ly, Lz]` (0 = does not wrap) to switch it on. A cropped `box`, or particles loaded from a `region`, do not wrap.
 
 ```python
-grid = sph_to_grid(particles, fields=["temperature"], res=256)
+grid = sph_to_grid(particles, "temperature", "smoothing_length", mass="particle_mass", density="density", res=256)
 ```
 
 ### Methodology: `scatter` / `kernel`
@@ -229,7 +234,7 @@ To load fractions for multiple species/molecules together, merge the returned di
 
 ```python
 fields = {**generate_species_fraction_fields(ds, "O"), **generate_species_fraction_fields(ds, "H2")}
-particles = load_particles(ds, ptype="gas", fields=fields)
+particles = load_particles(ds, ptype="gas", fields={"smoothing_length": None, "particle_mass": None, "density": None, **fields})
 ```
 
 ## See also

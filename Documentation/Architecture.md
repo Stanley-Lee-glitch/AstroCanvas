@@ -45,7 +45,7 @@ astrocanvas/backend/
 │   ├── particle_data.py SPHParticleData, load_particles
 │   └── athena_ghosts.py reads Athena++ files that hold ghost cells
 ├── calculate/         arrays from the data
-│   ├── steps.py         the calculation steps pipeline.json names: deposit, filter_particles, ridges, bands, isosurface, field_lines
+│   ├── steps.py         the calculation steps pipeline.json names: smoothing_length, deposit, filter_particles, ridges, bands, isosurface, field_lines
 │   ├── sph_to_grid.py   particles -> grid
 │   ├── bands.py         automatic density bands and their colours
 │   ├── field_ops.py     ridges, bands, isosurface, densest point, particle crop
@@ -107,7 +107,7 @@ Every run is a `pipeline.json` (see [pipeline.json](Pipeline/pipeline_json.md)) 
 | Render AMR/grid snapshots as a volume | `loading: {"type": "volume", "layout": "levels"}`, `export.objects: [{"type": "volume"}]` | `volume` object with an `amr_level_bands` material |
 | Let the camera frame the data by itself | the same | leave the camera distances out ([automatic camera](Blender/Animation_setup.md#automatic-camera)) |
 | Follow a collapsing core with the camera | the same (each level sidecar stores the core) | `camera: {"type": "views", "view": "track"}` |
-| Render SPH snapshots as a volume | `loading: {"type": "particles"}`, `calculation: [{"op": "deposit", "res": 256}]`, `export.objects: [{"type": "volume", "grid": "grid"}]` | `volume` object with a `glow_gas` material |
+| Render SPH snapshots as a volume | `loading: {"type": "particles", "fields": ["particle_mass", "smoothing_length"]}`, `calculation: [{"op": "deposit", "field": "particle_mass", "as": "density", "intensive": false, "smoothing_length": "smoothing_length", "res": 256}]`, `export.objects: [{"type": "volume", "grid": "grid"}]` | `volume` object with a `glow_gas` material |
 | Render glass-like species shells | a `deposit` step, then `ridges` / `bands` steps, a `volume` object of that grid, `space: {"center": true, "fit": 1}` | `glass_bands` object |
 | Render an isosurface / ridge surface as a mesh | `calculation: [..., {"op": "isosurface", "field": ..., "threshold": ...}]`, `export.objects: [{"type": "surface"}]` (ridge surface: a `ridges` step with `surface: true`, then `"field": "<f>_ridge_surface", "threshold": 0`) | `mesh_sequence` object with a `glow_surface` material |
 | Animate raw particles | `export.objects: [{"type": "particles", "fields": [...]}]` | `mesh_sequence` object |

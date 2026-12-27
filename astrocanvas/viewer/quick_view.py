@@ -133,12 +133,16 @@ def view(ds, field=None, vtype="gas", ptype="gas", layout="auto", res=128, log=N
     if is_sph:
         from ..backend.load.particle_data import load_particles, resolve_ptype
         from ..backend.calculate.sph_to_grid import sph_to_grid
-        pfields = None if fname == "density" else [fname]
-        pdata = load_particles(ds, ptype=ptype, fields=pfields)
+        from ..backend.calculate.field_ops import crop_particles, neighbour_smoothing_length
+        ptype = resolve_ptype(ds, ptype)
+        known = {f for t, f in ds.derived_field_list if t == ptype}
+        names = ["particle_mass", *(n for n in ("smoothing_length", "density") if n in known)]
+        pdata = load_particles(ds, ptype=ptype, fields=[*names, *([fname] if fname not in ("density", *names) else [])])
+        if "smoothing_length" not in known:                # dark matter, often stars
+            pdata.fields.data["smoothing_length"] = neighbour_smoothing_length(pdata)
         if size is not None:
-            from ..backend.calculate.field_ops import crop_particles
             if center is None:
-                masses = np.asarray(pdata.masses, dtype=np.float64)
+                masses = np.asarray(pdata["particle_mass"], dtype=np.float64)
                 coords = np.asarray(pdata.coordinates, dtype=np.float64)
                 if coords.size and np.any(masses > 0):
                     c = np.average(coords, axis=0, weights=masses)
@@ -148,11 +152,16 @@ def view(ds, field=None, vtype="gas", ptype="gas", layout="auto", res=128, log=N
                     c = np.zeros(3, dtype=np.float64)
             else:
                 c = np.asarray(center, dtype=np.float64)
-            pdata = crop_particles(pdata, {"center": c, "size": float(size)})
-        vol_data = sph_to_grid(pdata, fields=[fname], res=res)
+            pdata = crop_particles(pdata, {"center": c, "size": float(size)}, "smoothing_length")
+        if fname == "density":                             # the masses, per volume
+            vol_data = sph_to_grid(pdata, "particle_mass", "smoothing_length", res=res, intensive=False)
+            vol_data.fields = {"density": vol_data.fields["particle_mass"]}
+        else:
+            vol_data = sph_to_grid(pdata, fname, "smoothing_length", mass="particle_mass",
+                                   density="density" if "density" in known else None, res=res)
         info = _field_info(ds, ptype, fname)
         # the deposited density is mass / length^3 in code units; other fields are averages of what yt returned
-        unit = "code_mass/code_length**3" if fname == "density" else str(ds.field_info[resolve_ptype(ds, ptype), fname].output_units)
+        unit = "code_mass/code_length**3" if fname == "density" else str(ds.field_info[ptype, fname].output_units)
     else:
         from ..backend.load.volume_data import load_volume
         region = None

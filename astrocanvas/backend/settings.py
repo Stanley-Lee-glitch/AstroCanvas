@@ -251,7 +251,10 @@ def check(config: Union[str, dict], raise_on_error: bool = False) -> List[str]:
             if cfg["loading"].get("type") is None:
                 problems.append(_loading_type_missing())
             else:
-                _options(get_plugin("loader", cfg["loading"]["type"]), cfg["loading"], "loading", problems)
+                loader = get_plugin("loader", cfg["loading"]["type"])
+                opts = _options(loader, cfg["loading"], "loading", problems)
+                if getattr(loader, "validate", None):
+                    problems += [f"loading: {p}" for p in loader.validate(opts, cfg)]
             for d in cfg["loading"].get("derived", []) or []:
                 try:
                     _options(get_plugin("derived", d.get("type")), d, f"loading.derived {d.get('type')}", problems)
