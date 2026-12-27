@@ -18,9 +18,9 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | User | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
 | Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Done |
 | Antigravity | Time the playback of the web page in a normal Windows browser | [D3](#d3-speed-on-full-size-data) | Ready |
-| Antigravity | Render the final Star Formation series with in-between frames, on the branch of PR 98: test clip first, then all 421 pictures | [A2](#a2-a3-a4-cinematic-gpu-test) | Ready |
-| Antigravity | Render the late Planet Impact clip, snapshots 480 to 529 | [A3](#a2-a3-a4-cinematic-gpu-test) | Check |
-| Antigravity | Render the full cinematic series of Planet Impact | [A3](#a2-a3-a4-cinematic-gpu-test) | Waits for the clip, Claude's check and the user's OK |
+| Antigravity | Render the final Star Formation series with in-between frames, on the branch of PR 98: test clip first, then all 421 pictures | [A2](#a2-a3-a4-cinematic-gpu-test) | Waits for a fix in PR 98 (don't start the full series, stop it if it runs) |
+| Antigravity | Render the late Planet Impact clip, snapshots 480 to 529 | [A3](#a2-a3-a4-cinematic-gpu-test) | Done |
+| Antigravity | Render the full cinematic series of Planet Impact | [A3](#a2-a3-a4-cinematic-gpu-test) | Waits for the user's OK |
 | Antigravity | Compare the scientific Blender look with the page on other frames, on the GPU | [B1](#b1-same-look-as-the-viewer) | Done |
 | Antigravity | Test PR 89 on full-size data, on its branch, before the merge | [D1](#d1-fix-the-crash-with-glass-shells) | Done (PR 89 merged) |
 | Antigravity | Test the Scientific / Cinematic switch in a browser on the graphics card | [C1](#c1-switch-between-scientific-and-cinematic) | Ready |
@@ -43,8 +43,8 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
 | A1. Render on the GPU | 5. Complete test | Done, all three examples render on the GPU |  |  |
-| A2. Star Formation: fine texture and lit dust | 5. Complete test | Render the final series with two in-between frames per snapshot (PR 98), 960×540 | Antigravity; Claude checks |  |
-| A3. Planet Impact: rougher rock | 5. Complete test | The clip 480 to 529 is rendered. Claude checks it | Antigravity; Claude checks |  |
+| A2. Star Formation: fine texture and lit dust | 5. Complete test | Correct the brightness of the in-between frames in PR 98, then render the test clip again | Claude | PR 98 |
+| A3. Planet Impact: rougher rock | 5. Complete test | The clip 480 to 529 passed. OK the full series | User |  |
 | A4. Strömgren: bright centre, full surroundings | 6. Release | The GPU picture passed; ready to publish | Claude |  |
 
 ### B. Scientific render in Blender
@@ -218,6 +218,8 @@ When Claude has checked the result and the user has approved it, stage 6 is the 
   4. If they pass, also render 480 to 529 as a clip at 24 frames per second, to check for flicker late in the series. If `Output` doesn't hold these snapshots, run the pipeline for them first. Upload everything without metadata to `cinematic_gpu` and set the status to Check.
 
   The full series starts only after Claude's check and the user's OK. Snapshots 150 to 199 have to be rendered again then, because the dimming begins at 150.
+- 2026-12-27, Claude: A2, the smooth test clip (105 to 120) does not pass, so **don't start the full series. If it is running, stop it and keep the finished pictures.** The in-between pictures 0316, 0317, 0323 and 0359 are 3.1 to 4.0 of 255 darker than their snapshots (limit 3), and nearly all others are a little darker too. At 30 frames per second that would show as a faint pulsing. The rest passes: 46 pictures, the snapshots match the approved ones, one disc and one star. The cause is in the blending code of PR 98, not in your render. Claude fixes it on that branch and writes the new commit here; then the clip is rendered again.
+- 2026-12-27, Claude: A3, the clip 480 to 529 passes: no flicker, no white areas, steady brightness. The full Planet Impact series waits for the user's OK.
 
 ### B1. Same look as the viewer
 Goal: the scientific look in Blender matches the web page. One frame of each example was already compared on the CPU; this task checks other frames on the GPU.
