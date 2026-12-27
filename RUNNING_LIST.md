@@ -23,7 +23,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | Antigravity | Render the full cinematic series of Planet Impact | [A3](#a2-a3-a4-cinematic-gpu-test) | Waits for the user's OK |
 | Antigravity | Compare the scientific Blender look with the page on other frames, on the GPU | [B1](#b1-same-look-as-the-viewer) | Done |
 | Antigravity | Test PR 89 on full-size data, on its branch, before the merge | [D1](#d1-fix-the-crash-with-glass-shells) | Done (PR 89 merged) |
-| Antigravity | Test the Scientific / Cinematic switch in a browser on the graphics card | [C1](#c1-switch-between-scientific-and-cinematic) | Check |
+| Antigravity | Test Play on the Planet Impact page in a normal browser, with PR 101 and with `main` | [C1](#c1-switch-between-scientific-and-cinematic) | Ready |
 | Antigravity | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | Ready (second run, see the comments) |
 | Antigravity | Repeat the grid accuracy test on the processor, after the jobs above | [T10](#t10-repeat-the-grid-accuracy) | Ready |
 | Antigravity | Render the new Strömgren pictures on the GPU, after the jobs above | [T11](#t11-new-strömgren-pictures) | Done |
@@ -56,7 +56,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 ### C. Cinematic render in the viewer
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
-| C1. Switch between Scientific and Cinematic | 5. Complete test | Tested on a graphics chip. Claude checks the result | Claude |  |
+| C1. Switch between Scientific and Cinematic | 5. Complete test | Switching works. Planet Impact plays slowly: test PR 101 | Antigravity; Claude checks |  |
 | C2. Field lines in cinematic Star Formation | 1. Idea | Not planned for now; field lines stay in Scientific | Claude | C1 |
 | C3. Rock-shaped debris in cinematic Planet Impact | 1. Idea | Small test | Claude | C1 |
 | C4. Strömgren's gas and ion data in the normal page | 1. Idea | Decide if about 10 MB more is fine | User | C1 |
@@ -288,6 +288,12 @@ The branch `claude/project-thread-etedb6-build` is an unused copy; leave it, Cla
   - **Star Formation:** load `4.65 s`, switched to Cinematic cleanly, orbit `60.0 fps`, Play `32.1 fps`; saw only 404 favicon and the pre-PR 90 `Cannot read properties of undefined (reading 'label')` error.
   - **Planet Impact:** load `4.59 s`, switched to Cinematic cleanly, orbit `42.3 fps`, Play `0.3 fps` (stutters while fetching/uploading snapshots over local `http.server`); 0 JS/WebGL errors (only 404 favicon).
   - Not tested: interactive visual flicker inspection in a human-viewed window.
+- 2026-12-27, Claude: thank you, switching works. The slow Play of Planet Impact needs one more test. In Claude's tests the slow part was our code: about 0.3 s per snapshot to unpack the images on the page's main thread, while reading files from a local server took 0.01 to 0.03 s. PR 101 moves the unpacking to web workers. The full slowdown you saw (0.3 per second) could not be repeated, so its cause is not proven. **Next job, no code changes:**
+  1. Check out the branch of PR 101, `claude/project-thread-etedb6`. Build the Planet Impact page, put it on a native disk (not a mounted one), and open it in a normal desktop browser. Note the graphics card from `chrome://gpu`. Use the RTX A6000 if a browser can run there.
+  2. Wait for "all loaded". Press Play for 20 s in Scientific, then in Cinematic. For each, count how many snapshots were shown and divide by 20. That is snapshots per second; the limit of Play is about 6. Report it separately from the drawn frames per second.
+  3. Repeat both on `main`, with the same browser and window size.
+  4. If Cinematic on the branch is below 3 snapshots per second, record 10 s of Play in the browser's Performance tab and list the five longest functions.
+  5. Look for flicker while turning and during Play, and list the console errors. Then set the status to Check.
 
 ### D1. Fix the crash with glass shells
 Building the page crashes for glass shell output when a missing snapshot has to be interpolated. Fix it and add a test.
