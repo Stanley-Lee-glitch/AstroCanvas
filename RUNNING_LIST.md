@@ -132,7 +132,8 @@ Repeat this check after every change to a setting, an example or a file format. 
 These wait until the steps above are done:
 
 - Read RAMSES files
-- New cosmology example candidate: a SWIFT cosmological simulation (1024³ resolution, 25 Mpc box, ~32–33 GB per HDF5 snapshot, ~2 TB total across snapshots, with halo catalogues). Needs trimming/subsampling on the cluster in a separate working directory before downloading as an AstroCanvas example.
+- New cosmology example candidate: a SWIFT cosmological simulation (512³ / 1024³ resolution, 25 Mpc box, ~4 GB / ~32 GB per HDF5 snapshot, with halo catalogues). Process on the cluster in a separate working directory and download only backend output (`Output/` + `Viewer/`).
+- Full 3D CHIMES Strömgren Sphere time series: 70 snapshots (`0000`–`0069`, 4-bin H+He+Z+dust, ~2.4 GB per snapshot, ~168 GB total). Process on the cluster and download only backend output (`Output/` + `Viewer/`).
 - Draft the paper and render its final figures
 
 ## Tasks and comments
