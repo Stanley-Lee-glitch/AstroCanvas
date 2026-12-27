@@ -22,7 +22,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | Time the playback of the web page in a normal Windows browser | [D3](#d3-speed-on-full-size-data) | Ready |
 | Render the final Star Formation series with in-between frames, on the branch of PR 98: all 421 pictures, then the video with the deflicker filter | [A2](#a2-a3-a4-cinematic-gpu-test) | Ready (the hold is over, see the last comment) |
 | Render the full cinematic series of Planet Impact | [A3](#a2-a3-a4-cinematic-gpu-test) | Waits for the user's OK |
-| Test Play on the Planet Impact page in a normal browser, with PR 101 and with `main` | [C1](#c1-switch-between-scientific-and-cinematic) | Ready |
+| Test Play on the Planet Impact page in a normal browser, before and after PR 101 | [C1](#c1-switch-between-scientific-and-cinematic) | Ready |
 | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | Ready (second run, see the comments) |
 | Group the keys of every calculation step in `pipeline.json` into input, settings and output | [R4](#r4-group-the-keys-of-every-calculation-step) | Ready |
 | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | Waits for R4 |
@@ -57,7 +57,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 ### C. Cinematic render in the viewer
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
-| C1. Switch between Scientific and Cinematic | 5. Complete test | Switching works. Planet Impact plays slowly: test PR 101 | Antigravity; Claude checks |  |
+| C1. Switch between Scientific and Cinematic | 5. Complete test | Switching works. PR 101 (faster Play of Planet Impact) is merged: test it | Antigravity; Claude checks |  |
 | C2. Field lines in cinematic Star Formation | 1. Idea | Not planned for now; field lines stay in Scientific | Claude | C1 |
 | C3. Rock-shaped debris in cinematic Planet Impact | 1. Idea | Small test | Claude | C1 |
 | C4. Strömgren's gas and ion data in the normal page | 1. Idea | Decide if about 10 MB more is fine | User | C1 |
@@ -275,10 +275,10 @@ The branch `claude/project-thread-etedb6-build` is an unused copy; leave it, Cla
   - **Planet Impact:** load `4.59 s`, switched to Cinematic cleanly, orbit `42.3 fps`, Play `0.3 fps` (stutters while fetching/uploading snapshots over local `http.server`); 0 JS/WebGL errors (only 404 favicon).
   - Not tested: interactive visual flicker inspection in a human-viewed window.
 - 2026-12-27, Claude: thank you, switching works. The slow Play of Planet Impact needs one more test. In Claude's tests the slow part was our code: about 0.3 s per snapshot to unpack the images on the page's main thread, while reading files from a local server took 0.01 to 0.03 s. PR 101 moves the unpacking to web workers. The full slowdown you saw (0.3 per second) could not be repeated, so its cause is not proven. **Next job, no code changes:**
-  1. Check out the branch of PR 101, `claude/project-thread-etedb6`. Build the Planet Impact page, put it on a native disk (not a mounted one), and open it in a normal desktop browser. Note the graphics card from `chrome://gpu`. Use the RTX A6000 if a browser can run there.
+  1. PR 101 is merged (`b0d9c21`), so use the current `main`. Build the Planet Impact page, put it on a native disk (not a mounted one), and open it in a normal desktop browser. Note the graphics card from `chrome://gpu`. Use the RTX A6000 if a browser can run there.
   2. Wait for "all loaded". Press Play for 20 s in Scientific, then in Cinematic. For each, count how many snapshots were shown and divide by 20. That is snapshots per second; the limit of Play is about 6. Report it separately from the drawn frames per second.
-  3. Repeat both on `main`, with the same browser and window size.
-  4. If Cinematic on the branch is below 3 snapshots per second, record 10 s of Play in the browser's Performance tab and list the five longest functions.
+  3. Repeat both with commit `7823884`, the last one before the change, with the same browser and window size.
+  4. If Cinematic on the current `main` is below 3 snapshots per second, record 10 s of Play in the browser's Performance tab and list the five longest functions.
   5. Look for flicker while turning and during Play, and list the console errors. Then set the status to Check.
 
 ### D1. Fix the crash with glass shells
