@@ -56,7 +56,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 ### C. Cinematic render in the viewer
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
-| C1. Switch between Scientific and Cinematic | 5. Complete test | PR 95 is merged. Test it on the graphics card | Antigravity |  |
+| C1. Switch between Scientific and Cinematic | 5. Complete test | Tested on a graphics chip. Claude checks the result | Claude |  |
 | C2. Field lines in cinematic Star Formation | 1. Idea | Not planned for now; field lines stay in Scientific | Claude | C1 |
 | C3. Rock-shaped debris in cinematic Planet Impact | 1. Idea | Small test | Claude | C1 |
 | C4. Strömgren's gas and ion data in the normal page | 1. Idea | Decide if about 10 MB more is fine | User | C1 |
