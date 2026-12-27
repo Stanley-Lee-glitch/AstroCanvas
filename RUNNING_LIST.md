@@ -10,7 +10,6 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 ### User (to-do)
 | To do | Belongs to | Status |
 | --- | --- | --- |
-| OK the full cinematic series of Planet Impact | [A3](#a2-a3-a4-cinematic-gpu-test) | Open |
 | Process new cosmology dataset (`PL_25_512`) on the cluster and download backend output | Examples | Working |
 | Process full 70-snapshot 3D CHIMES Strömgren Sphere on the cluster and download backend output | Examples | Open |
 | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | Open |
@@ -21,7 +20,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | --- | --- | --- |
 | Time the playback of the web page in a normal Windows browser | [D3](#d3-speed-on-full-size-data) | Ready |
 | Render the final Star Formation series with in-between frames, on the current `main` (PR 98 is merged): all 421 pictures, then the video with the deflicker filter | [A2](#a2-a3-a4-cinematic-gpu-test) | Ready (the hold is over, see the last comment) |
-| Render the full cinematic series of Planet Impact | [A3](#a2-a3-a4-cinematic-gpu-test) | Waits for the user's OK |
+| Render the full cinematic series of Planet Impact | [A3](#a2-a3-a4-cinematic-gpu-test) | Ready (user OKed) |
 | Test Play on the Planet Impact page in a normal browser, before and after PR 101 | [C1](#c1-switch-between-scientific-and-cinematic) | Ready |
 | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | Ready (second run, see the comments) |
 | Group the keys of every calculation step in `pipeline.json` into input, settings and output | [R4](#r4-group-the-keys-of-every-calculation-step) | Check (PR 104) |
@@ -46,7 +45,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 | --- | --- | --- | --- | --- |
 | A1. Render on the GPU | 5. Complete test | Done, all three examples render on the GPU |  |  |
 | A2. Star Formation: fine texture and lit dust | 5. Complete test | Render the final series with two in-between frames per snapshot (PR 98), 960×540 | Antigravity; Claude checks |  |
-| A3. Planet Impact: rougher rock | 5. Complete test | The clip 480 to 529 passed. OK the full series | User |  |
+| A3. Planet Impact: rougher rock | 5. Complete test | Render the full cinematic series (960×540, 64 samples, CUDA; re-render 150..199 with dimming) | Antigravity; Claude checks |  |
 | A4. Strömgren: bright centre, full surroundings | 6. Release | The GPU picture passed; ready to publish | Claude |  |
 
 ### B. Scientific render in Blender
