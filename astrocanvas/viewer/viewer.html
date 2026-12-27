@@ -357,6 +357,10 @@ function compose(D, V){
     const cr = B.cmap_range ?? [Math.min(...centers) - pad, Math.max(...centers) + pad];
     M.bands = {centers, vmin: cr[0], vmax: cr[1], base: B.base ?? 0.003, width: B.width ?? 0.09, slope: B.slope ?? 0.55, cmap: B.cmap ?? 'turbo',
                cmap_start: E.cmap_start ?? 0, hidden: vol.enabled === false};
+    // surfaces and particles: colours from the palette of the Blender object with this name, else a colour map
+    M.surfaces = (D.surfaces || []).map(s => { const o = meshObject(V, s.name), m = (o?.fragments ?? o)?.material || {}, own = m.attribute === s.field, pal = own ? V.palettes?.[m.palette] : null;
+      const [lo, hi] = pal?.range ?? [s.lo, s.hi];
+      return Object.assign({}, s, {lo, hi, stops: pal?.stops ?? null, enabled: o?.enabled !== false}); });
     if (D.lines){
       const flObj = findObject(V, 'field_lines') || {};
       const flSets = flObj.sets && typeof flObj.sets === 'object' ? flObj.sets : {};
@@ -375,6 +379,11 @@ function compose(D, V){
 // the first enabled object of a type in blender.json (whatever its name), else a disabled one
 function findObject(V, type){ const all = Object.values(V.objects || {}).filter(o => o && o.type === type);
   return all.find(o => o.enabled !== false) || all[0]; }
+// the mesh_sequence object of blender.json that shows a surface or particles export object
+function meshObject(V, name){ return Object.entries(V.objects || {}).find(([k, o]) => o?.type === 'mesh_sequence' && (o.object ?? k) === name)?.[1]; }
+// colours of a surface or particles object without a palette of its own: matplotlib's viridis and plasma
+const SURFACE_STOPS = {surface: [[0, [0.267, 0.005, 0.329]], [0.25, [0.229, 0.322, 0.546]], [0.5, [0.128, 0.567, 0.551]], [0.75, [0.369, 0.789, 0.383]], [1, [0.993, 0.906, 0.144]]],
+  particles: [[0, [0.05, 0.03, 0.528]], [0.25, [0.494, 0.012, 0.658]], [0.5, [0.798, 0.28, 0.47]], [0.75, [0.973, 0.585, 0.252]], [1, [0.94, 0.975, 0.131]]]};
 // Blender frame <-> position in the page's frame list. Pages built before "frame" was stored: every frame is there.
 const frameNumber = (F, i) => F[i]?.frame ?? i;
 function indexOfFrame(F, f){
@@ -427,7 +436,7 @@ function exportVolume(V, M, S){
     if (!ownViews){ delete W.camera.views; delete W.camera.follow_views; }
     // the same distances at another field of view
     W.camera.zoom = sig(M.autocam.zoom * Math.tan(S.fov * Math.PI / 360) / Math.tan(M.fov * Math.PI / 360)); }
-  const o = exportObject(out, 'volume', 'volume'), shown = S.levels.filter((_, k) => S.on[k]), levels = shown.length ? shown : S.levels;
+  const o = M.empty ? {} : exportObject(out, 'volume', 'volume'), shown = S.levels.filter((_, k) => S.on[k]), levels = shown.length ? shown : S.levels;
   // Blender measures the amplitude from the lowest band it is given, the page from the lowest band there is
   const base = B.base * 10**(S.gain + S.slope * (Math.min(...levels) - Math.min(...S.levels)));
   o.enabled = shown.length > 0;
@@ -466,6 +475,15 @@ function exportVolume(V, M, S){
     const old = M.lines.filter(s => !s.unified);
     if (old.length) W.lines = old.map(s => ({id: s.id, name: s.name, bmin: s.bmin, bmax: s.bmax, radius: s.radius}));
   }
+  // surfaces: shown or not, and one that blender.json does not have yet gets the page's colours
+  (M.surfaces || []).forEach((s, i) => { const o = meshObject(out, s.name), show = S.surfaces?.[i] ?? s.enabled;
+    if (o) o.enabled = show;
+    else if (s.type === 'surface' && s.field){
+      out.palettes = Object.assign({}, out.palettes, {[s.name]: {range: [sig(s.lo), sig(s.hi)], stops: SURFACE_STOPS.surface.map(([p, c]) => [p, c.map(v => rnd(v ** 2.2))]), interpolation: 'LINEAR'}});
+      out.objects[s.name] = {type: 'mesh_sequence', object: s.name, enabled: show,
+        material: {type: 'glow_surface', name: s.name, attribute: s.field, log10: s.log, palette: s.name, glow: 0, roughness: 0.6, speckle_scale: 0}};
+      out.lights = out.lights ?? [Object.assign({}, KEY_SUN[0], {color: [1, 1, 1]})]; } });
+  if (M.empty) for (const o of Object.values(out.objects)) if (o.type === 'volume') o.enabled = false;
   out.render = Object.assign({}, RENDER, out.render);
   return out;
 }
@@ -765,6 +783,7 @@ $('aside').innerHTML = `  <h2>Views</h2>
   <div class="views" id="views"></div>
   <div id="kfpanel"></div>
   <div id="lpanel"></div>
+  <div id="mpanel"></div>
   <div id="panel"></div>
   <div id="spanel"></div>
   <h2>Render</h2>
@@ -815,7 +834,7 @@ const sliders = GLASS ? [
   ['fade','Fade radius (× camera distance)',0.05,2,0.01,0.3],
   ['edge','Edge highlight (lit shells)',0,1,0.01,0],
 ];
-const sliderDefaults = Object.fromEntries([...sliders.map(([id,,,, ,v]) => [id, v]), ['qual', 1], ['fov', META.fov], ['lalpha', 0.55], ['lwid', 0.5], ['ldens', 1.0], ['lsep', 0.06]]);
+const sliderDefaults = Object.fromEntries([...sliders.map(([id,,,, ,v]) => [id, v]), ['qual', 1], ['fov', META.fov], ['psize', 3], ['lalpha', 0.55], ['lwid', 0.5], ['ldens', 1.0], ['lsep', 0.06]]);
 const defaultCenters = GLASS ? [] : META.bands.centers.slice();
 let baseCenters = defaultCenters.slice();
 let L = META.layers || baseCenters.map(c => ({label: String(c), center: c}));
@@ -929,6 +948,17 @@ if (HAS_UNIFIED_LINES){
     syncBScaleUI(cam.dist); req();
   });
 }
+// surfaces and particles: one switch and one colour scale each
+const SURF = META.surfaces || [], POINTS = SURF.some(s => s.type === 'particles');
+const plain = s => String(s).replace(/[<>&"]/g, ' ').replace(/_/g, ' ');
+for (const s of SURF) s.stops8 = s.stops ? s.stops.map(([p, c]) => [p, c.slice(0, 3).map(v => Math.min(1, Math.max(0, v)) ** (1/2.2))]) : SURFACE_STOPS[s.type];   // a Blender palette is linear light
+$('mpanel').innerHTML = SURF.length ? `<h2>Surfaces &amp; particles</h2>` + SURF.map((s, i) => `
+  <label class="chk"><input id="ms_${i}" type="checkbox"${s.enabled ? ' checked' : ''}> ${plain(s.name)} <span class="note" id="mn_${i}"></span></label>` + (s.field ? `
+  <div style="height:8px;border-radius:4px;margin-top:4px;background:linear-gradient(90deg,${s.stops8.map(([p, c]) => `rgb(${c.map(v => Math.round(v*255))}) ${p*100}%`).join(',')})"></div>
+  <div class="dual-ends"><span>${+s.lo.toPrecision(3)}</span><span>${s.log ? 'log10 ' : ''}${plain(s.field)}</span><span>${+s.hi.toPrecision(3)}</span></div>` : '')).join('') +
+  (POINTS ? sliderHtml(['psize','Particle size (px)',1,12,0.5,3]) : '') : '';
+if (META.empty) for (const id of ['panel', 'spanel']) $(id).hidden = true;       // no volume: no bands and no slice
+SURF.forEach((s, i) => $('ms_' + i).addEventListener('change', () => req()));
 const bandColour = c => { const B = META.bands; return cmap(B.cmap_start + (1 - B.cmap_start)*(c - B.vmin)/(B.vmax - B.vmin)); };
 const swatch = (l, i, eff) => GLASS ? l.color : bandColour(eff ?? l.center);
 function paintBands(){
@@ -1020,7 +1050,7 @@ const HAS_AUTO_UI = !!(AUTO || META.frames.length > 1);
 $('views').innerHTML = (HAS_AUTO_UI ? `<button id="autocam" class="${AUTO ? 'on' : ''}" title="Follow your Camera keyframes table (pre-filled with the automatic fly-in). Zoom, pan or fly to take over.">Moving camera</button>` : '') +
   Object.keys(VIEWS).map(v => `<button data-v="${v}">${v[0].toUpperCase()+v.slice(1)}</button>`).join('') +
   '<button id="spin">Turntable</button>';
-const ids = [...sliders.map(s => s[0]), 'qual', 'fov', ...(META.lines ? ['lalpha','lwid','ldens', ...(HAS_UNIFIED_LINES ? ['lsep'] : [])] : [])];
+const ids = [...sliders.map(s => s[0]), 'qual', 'fov', ...(POINTS ? ['psize'] : []), ...(META.lines ? ['lalpha','lwid','ldens', ...(HAS_UNIFIED_LINES ? ['lsep'] : [])] : [])];
 function outputs(){
   for (const id of ids){
     const v = val(id), def = sliderDefaults[id];
@@ -1094,7 +1124,7 @@ if (!GLASS){
   sliceOut = slOut;                                    // first shown when the first snapshot is loaded
 }
 // page-only sliders (not part of the band or shell look): kept in blender.json html.sliders by the export
-const PAGE_SLIDERS = GLASS ? ['qual'] : ['qual', 'fade', 'edge', ...(META.lines ? ['lalpha', 'lwid', 'ldens', 'lcmap', ...(HAS_UNIFIED_LINES ? ['lsep'] : [])] : [])];
+const PAGE_SLIDERS = GLASS ? ['qual'] : ['qual', 'fade', 'edge', ...(POINTS ? ['psize'] : []), ...(META.lines ? ['lalpha', 'lwid', 'ldens', 'lcmap', ...(HAS_UNIFIED_LINES ? ['lsep'] : [])] : [])];
 for (const id of PAGE_SLIDERS) if (META.sliders[id] !== undefined && $(id)) $(id).value = META.sliders[id];
 outputs();
 
@@ -1145,6 +1175,7 @@ out vec4 o;
 uniform sampler3D vA, vB; uniform float NLA, NLB, LO, HI, gain, width, r0, r1, mixT;
 uniform vec4 bA[8], bB[8]; uniform vec3 fc;
 uniform sampler2D lineC, lineD; uniform float hasL;
+uniform highp sampler2D meshT; uniform float hasM;   // surfaces and particles: colour, distance
 uniform float edge;
 uniform float slOn, slPos, slOp, slOnly, cmMin, cmMax; uniform int slAxis;
 uniform highp sampler2D lut;   // emission of all bands vs normalised log density (LO..HI), built in JS by bandLUT()
@@ -1168,6 +1199,8 @@ ${frameFn('B')}
 void main(){
   vec3 dir = rayDir(); float a, z;
   vec4 LC = hasL > 0.5 ? textureLod(lineC, uv*0.5 + 0.5, 0.0) : vec4(0); float dL = hasL > 0.5 ? textureLod(lineD, uv*0.5 + 0.5, 0.0).r : 1e9;
+  vec4 MC = hasM > 0.5 ? texelFetch(meshT, ivec2(gl_FragCoord.xy), 0) : vec4(0, 0, 0, 1e30); float dM = MC.a;   // they hide all that is behind them
+  if (dL > dM){ LC = vec4(0); dL = 1e9; }
   // orthogonal slice plane intersection
   float tS = 1e9; vec4 SC = vec4(0);
   if (slOn > 0.5){
@@ -1175,7 +1208,7 @@ void main(){
     float eyeC = slAxis == 0 ? eye.x : (slAxis == 1 ? eye.y : eye.z);
     if (abs(dirC) > 1e-6){
       float ts = (slPos - eyeC) / dirC;
-      if (ts > 0.0){
+      if (ts > 0.0 && ts < dM){
         vec3 ps = eye + ts * dir;
         if (all(greaterThanEqual(ps, boxLo - 1e-4*H)) && all(lessThanEqual(ps, boxHi + 1e-4*H))){
           tS = ts;
@@ -1198,6 +1231,7 @@ void main(){
     // nothing is drawn beyond the fade radius r1 around fc, so march only where the ray is inside that sphere
     vec3 oc = eye - fc; float bq = dot(oc, dir), dq = bq*bq - dot(oc, oc) + r1*r1;
     if (dq > 0.0){ float sq = sqrt(dq); a = max(a, -bq - sq); z = min(z, -bq + sq); } else z = a;
+    z = min(z, dM);
     float t = a;
     for (int i = 0; i < 6000; i++){
       if (t >= z) break;
@@ -1219,7 +1253,7 @@ void main(){
   }
   vec3 v0 = 1.0 - exp(-acc0 * gain), v1 = 1.0 - exp(-acc1 * gain), v2 = 1.0 - exp(-acc2 * gain);
   vec4 S1 = dL < tS ? LC : SC, S2 = dL < tS ? SC : LC;
-  vec3 c = v2;
+  vec3 c = v2 + (1.0 - v2) * MC.rgb;
   c = S2.rgb + (1.0 - S2.a) * c;
   c = v1 + (1.0 - v1) * c;
   c = S1.rgb + (1.0 - S1.a) * c;
@@ -1478,6 +1512,72 @@ function drawLines(w, h){
   gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND); gl.bindVertexArray(quadVAO); gl.clearColor(0,0,0,0);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   return L; }
+
+// ---------- surfaces and particles: opaque, drawn before the volume into colour + distance ----------
+const MESH_VS = `#version 300 es
+in vec3 pos; in vec3 nrm; in float val; uniform mat4 vp; uniform vec3 eye; uniform float psize; out vec3 wn; out vec3 wv; out float vv;
+void main(){ gl_Position = vp * vec4(pos, 1.0); gl_PointSize = psize; wn = nrm; wv = eye - pos; vv = val; }`;
+const MESH_FS = `#version 300 es
+precision highp float; in vec3 wn; in vec3 wv; in float vv; out vec4 o;
+uniform sampler2D ramp; uniform float lo, hi, points, plainC, flatN; uniform vec3 toEye;
+void main(){
+  float k;
+  if (points > 0.5){ vec2 d = gl_PointCoord*2.0 - 1.0; float r = dot(d, d); if (r > 1.0) discard; k = 0.45 + 0.55*sqrt(1.0 - r); }
+  else { vec3 N = flatN > 0.5 ? cross(dFdx(wv), dFdy(wv)) : wn;
+    k = 0.3 + 0.7*abs(dot(normalize(N), normalize(toEye))); }        // lit from the camera
+  vec3 c = plainC > 0.5 ? vec3(0.8) : textureLod(ramp, vec2(clamp((vv - lo)/(hi - lo), 0.0, 1.0), 0.5), 0.0).rgb;
+  o = vec4(pow(c, vec3(2.2)) * k, length(wv)); }`;
+const meshes = new Map(); let PMesh = null, mfb = null;       // meshes: frame -> promise of what is on the GPU
+if (SURF.length){
+  gl.getExtension('EXT_color_buffer_float'); PMesh = program(MESH_FS, MESH_VS, ['pos', 'nrm', 'val']);
+  for (const s of SURF){ const px = new Uint8Array(1024);
+    for (let k = 0; k < 256; k++){ const x = k/255, j = Math.max(1, s.stops8.findIndex(([p]) => p >= x)), [p0, a] = s.stops8[j - 1], [p1, b] = s.stops8[j], w = Math.min(1, Math.max(0, (x - p0)/Math.max(1e-6, p1 - p0)));
+      for (let c = 0; c < 3; c++) px[k*4 + c] = Math.round(255 * (a[c] + (b[c] - a[c])*w)); px[k*4 + 3] = 255; }
+    s.ramp = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, s.ramp); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    for (const [p, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, p, v); } }
+function getMesh(i){
+  if (!SURF.length) return null;
+  if (meshes.has(i)){ const p = meshes.get(i); meshes.delete(i); meshes.set(i, p); return p; }       // last used: kept longest
+  const src = F[i].mesh, entry = {ready: null}, un = s => { const t = atob(s), a = new Uint8Array(t.length); for (let k = 0; k < t.length; k++) a[k] = t.charCodeAt(k); return a; };
+  entry.p = Promise.resolve(src.startsWith('{') ? JSON.parse(src) : IO.json(src)).then(d => { if (meshes.get(i) !== entry) return;
+    entry.bufs = [];
+    entry.ready = SURF.map(s => { const m = d[s.name]; if (!m) return null; const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+      const put = (k, a, size, type, norm) => { const b = gl.createBuffer(); entry.bufs.push(b); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, a, gl.STATIC_DRAW); gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, size, type, norm, 0, 0); };
+      const v = un(m.v); put(0, v, 3, gl.FLOAT, false); if (m.n) put(1, un(m.n), 3, gl.BYTE, true); if (m.c) put(2, un(m.c), 1, gl.FLOAT, false);
+      let n = v.length / 12;
+      if (m.f !== undefined){ const f = un(m.f), b = gl.createBuffer(); entry.bufs.push(b); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, f, gl.STATIC_DRAW); n = f.length / 4; }
+      gl.bindVertexArray(null); return {vao, n, count: m.count, shown: v.length / 12, colour: !!m.c, normals: !!m.n}; });
+    gl.bindVertexArray(quadVAO); req(); }).catch(e => { if (meshes.get(i) === entry) meshes.delete(i); throw e; });
+  entry.p.catch(e => console.error('surfaces of ' + F[i].label, e));
+  meshes.set(i, entry);
+  while (meshes.size > 6){ const [k, old] = meshes.entries().next().value; meshes.delete(k); old.bufs?.forEach(b => gl.deleteBuffer(b)); old.ready?.forEach(m => m && gl.deleteVertexArray(m.vao)); }
+  return entry; }
+function drawMeshes(w, h){
+  // the snapshot nearest to the time shown: meshes of two snapshots have no vertices in common to blend
+  const on_ = SURF.map((_, i) => $('ms_' + i).checked); if (!on_.some(Boolean)) return null;
+  const now = getMesh(mixT > 0.5 && slot[1].frame >= 0 ? slot[1].frame : slot[0].frame); if (!now.ready) return null;
+  if (!mfb || mfb.w !== w || mfb.h !== h){
+    if (mfb){ gl.deleteTexture(mfb.tex); gl.deleteRenderbuffer(mfb.depth); gl.deleteFramebuffer(mfb.fb); }
+    gl.activeTexture(gl.TEXTURE6);
+    const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, w, h, 0, gl.RGBA, gl.FLOAT, null);
+    for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.NEAREST);
+    const depth = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, depth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+    const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+    mfb = {w, h, tex, depth, fb}; }
+  const b = basis(); gl.useProgram(PMesh.p); const u = PMesh.u;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, mfb.fb); gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST);
+  gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 1e30]); gl.clear(gl.DEPTH_BUFFER_BIT);
+  gl.uniformMatrix4fv(u('vp'), false, viewProj(b, w/h, Math.tan(val('fov')*Math.PI/360))); gl.uniform3fv(u('eye'), b.eye); gl.uniform3fv(u('toEye'), b.fw.map(x => -x));
+  gl.uniform1f(u('psize'), POINTS ? Math.max(1, val('psize') * devicePixelRatio * scale) : 1);
+  gl.activeTexture(gl.TEXTURE6); gl.uniform1i(u('ramp'), 6);
+  SURF.forEach((s, i) => { const m = now.ready[i]; if (!m || !on_[i]) return; const pts = s.type === 'particles';
+    $('mn_' + i).textContent = m.shown < m.count && pts ? `${m.shown.toLocaleString()} of ${m.count.toLocaleString()} shown` : '';
+    gl.bindTexture(gl.TEXTURE_2D, s.ramp); gl.uniform1f(u('lo'), s.lo); gl.uniform1f(u('hi'), s.hi);
+    gl.uniform1f(u('points'), pts ? 1 : 0); gl.uniform1f(u('plainC'), m.colour ? 0 : 1); gl.uniform1f(u('flatN'), m.normals ? 0 : 1);
+    gl.bindVertexArray(m.vao); if (pts) gl.drawArrays(gl.POINTS, 0, m.n); else gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_INT, 0); });
+  gl.disable(gl.DEPTH_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindVertexArray(quadVAO);
+  return mfb; }
 
 // ---------- band emission table (FS_AMR emit) + slice colormap LUT ----------
 const lutTex = GLASS ? null : gl.createTexture(), cmapTex = GLASS ? null : gl.createTexture(); let lutKey = '';
@@ -1814,6 +1914,7 @@ function setTime(t){
     await upload(0, a); if (mix) await upload(1, i1);
     if (my !== token) return;
     mixT = mix ? k : 0; tlabel(); sliceOut(); growFull(); req(playing);
+    if (SURF.length && a + 1 < nF) getMesh(a + 1);
     if (LS.length && $('lshow')?.checked) setTimeout(() => LS.forEach(l => l.prep?.(Math.floor(t) + 1)), 0);
   }).catch(e => { if (my !== token) return; noteFor = -1; showNote();
     $('tlabel').textContent = 'Could not load ' + F[a].label + ': ' + e.message + ' (move the slider to retry)'; });
@@ -1825,7 +1926,7 @@ function togglePlay(){ playing = !playing; $('play').textContent = playing ? 'Pa
 $('play').addEventListener('click', togglePlay);
 let lastT = 0;
 // playback never skips snapshots: it waits until the next one is decoded
-function tick(now){ if (!playing) return; const dt = Math.min(0.1, (now - lastT)/1000); lastT = now;
+function tick(now){ if (!playing) return; const dt = Math.max(0, Math.min(0.1, (now - lastT)/1000)); lastT = now;
   let t = Math.min(nF - 1, tcur + dt * parseFloat($('speed').value));
   const need = Math.min(nF - 1, Math.ceil(t));
   if (!ready.has(need)){ getRaw(need).catch(() => {}); t = Math.min(t, Math.max(tcur, need - 1)); }
@@ -1889,7 +1990,7 @@ float gas(vec3 p){ float e = 0.0, mn = 0.0;
   const p95 = (c, R) => { const n = 40, v = []; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) for (let k = 0; k < n; k++){ const q = [i, j, k].map(x => (x + 0.5)/n*2 - 1); if (q[0]**2 + q[1]**2 + q[2]**2 < 1) v.push(at(q.map((x, a) => c[a] + x*R))); }
     return Float32Array.from(v).sort()[Math.floor(0.95*v.length)]; };
   let ref = 0, refKey = '';
-  const me = cineSwitch(C, () => [$('panel'), $('spanel'), $('lpanel')],
+  const me = cineSwitch(C, () => [$('panel'), $('spanel'), $('lpanel'), $('mpanel')],
     [['expo', 'Exposure', -3, 3, 0], ['star', 'Star light ×', 0, 4, 1], ['sun', 'Outside light ×', 0, 4, 1], ['opacity', 'Thickness of the gas ×', 0.2, 4, 1], ['texture', 'Invented fine texture ×', 0, 2, 1]],
     first => req(!first));
   me.draw = (w, h) => { const i = slot[0].frame, R = Math.min(META.half, fadeRadii()[1]*1.35), c = cam.target.slice(), moving = scale < 1;
@@ -1924,10 +2025,11 @@ function draw(){
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     return;
   }
-  const LF = LS.length && $('lshow')?.checked ? drawLines(w, h) : null;
+  const LF = LS.length && $('lshow')?.checked ? drawLines(w, h) : null, MF = SURF.length ? drawMeshes(w, h) : null;
   gl.useProgram(P.p); gl.bindVertexArray(quadVAO);
   gl.viewport(0, 0, w, h);
   gl.uniform1f(u('hasL'), LF ? 1 : 0);
+  gl.uniform1f(u('hasM'), MF ? 1 : 0); gl.uniform1i(u('meshT'), 6); gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, MF ? MF.tex : null);
   gl.uniform1i(u('lineC'), 2); gl.uniform1i(u('lineD'), 3);   // 2D samplers must never share unit 0 with the 3D volume
   if (LF){ gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, LF.c.tex); gl.uniform1i(u('lineC'), 2);
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, LF.d.tex); gl.uniform1i(u('lineD'), 3); }
@@ -2080,7 +2182,7 @@ function buildBlenderJson(animation = false){
     cam: {target: cam.target, dist: cam.dist, dir: [cp*Math.cos(cam.yaw), cp*Math.sin(cam.yaw), Math.sin(cam.pitch)]}, on,
     sliders: Object.fromEntries(PAGE_SLIDERS.filter(id => $(id)).map(id => [id, val(id)])), gain: val('gain')};
   if (GLASS) return exportGlass(V, META, Object.assign(S, {thickness: val('wmul'), soft: val('soft'), face: val('face')}));
-  Object.assign(S, {levels: effectiveLevels(), width: val('width'), slope: val('slope'), cmap: $('cmap').value, fade: val('fade'), fadeRadii: fadeRadii(), keyframes: useKf() ? keyframes : null});
+  Object.assign(S, {levels: effectiveLevels(), width: val('width'), slope: val('slope'), cmap: $('cmap').value, fade: val('fade'), fadeRadii: fadeRadii(), surfaces: SURF.map((_, i) => $('ms_' + i).checked), keyframes: useKf() ? keyframes : null});
   if (META.lines){
     // what the scale window and the spacing are at a camera distance; an animation needs them per snapshot
     const window_ = (d, t) => [bScaleWindow(d, t).map(r => +(10 ** r).toPrecision(5))], gap = d => +(val('lsep') * d * Math.tan(val('fov') * Math.PI / 360)).toPrecision(5);
@@ -2095,6 +2197,7 @@ function buildBlenderJson(animation = false){
 function exportNote(animation){
   const n = [];
   if (!GLASS && val('edge') > 0) n.push('Edge highlight is not in Blender: the shells there have no bright rim.');
+  if (SURF.some((s, i) => s.type === 'particles' && $('ms_' + i).checked && !meshObject(V, s.name))) n.push('The particles need a mesh_sequence object in blender.json, which says how large they are.');
   if ($('sl_on')?.checked) n.push('The slice plane is not in Blender.');
   if (!animation && $('blend')?.checked && Math.abs(tcur - Math.round(tcur)) > 0.01) n.push('You are between two snapshots; the file renders the nearest one (' + F[Math.round(tcur)].label.split(' ·')[0] + ').');
   if (cine?.on) n.push('The file holds the scientific look. For the cinematic one in Blender, render your own blender.json, which names it.');
@@ -2108,6 +2211,7 @@ cv.addEventListener('webglcontextlost', e => { e.preventDefault(); const d = doc
 (async () => {
   $('load').textContent = 'Loading volume…';
   setTime(tcur); while (slot[0].frame < 0) await new Promise(r => setTimeout(r, 50));
+  if (SURF.length) await getMesh(slot[0].frame).p.catch(() => {});
   if (nF > 1){ dlStat(); if (nF <= 60) downloadAll(); }   // a longer run (hundreds of MB) downloads around the slider until Play
   $('load').remove(); tlabel(); req();
   window.__ready = true; window.__raw = getRaw; window.__setTime = setTime; window.__view = v => go(v);

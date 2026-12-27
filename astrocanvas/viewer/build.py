@@ -18,7 +18,9 @@ PNG mosaics). What the viewer shows depends on the export objects:
                                     camera can override form_value / zoom_snapshots / smooth_snapshots,
                                     then the track is computed again here from the stored core positions)
   volume made by a "bands" step     glass shells (Strömgren): shells and levels from the sidecar
-  volume + surface + particles      surface mesh, vapour/spray volume and debris (Planet Impact)
+  surface, particles                meshes and points of any data, coloured by one of their fields, on top of the
+                                    volume or on their own
+  volume "vapour", "spray", "logT"  glowing gas with a glowing surface and debris (Planet Impact)
   lines                             field lines on top of a volume (Star Formation's B_lines)
 
 Volumes are read with openvdb; without openvdb, from the .npz copies the pipeline writes when
@@ -52,6 +54,7 @@ from scipy import ndimage
 
 from .close_views import add_close_views, close_views, gas
 from .page import page_html
+from .surfaces import add_surfaces, data_box
 from ..backend.calculate.camera_path import TRACK_KEYS, read_camera_track
 from ..backend.export.bands import read_emission_bands
 from ..backend.export.h5 import load
@@ -334,6 +337,20 @@ def build_volume(out_dir, manifest, vol, lines, view, out, res, inline):
     return data
 
 
+def build_meshes(out_dir, recs, objects):
+    """Surfaces or particles without a volume: an empty cube around them, so the page needs no other case."""
+    box = data_box(out_dir, recs, objects)
+    centre = [(a + b) / 2 for a, b in zip(*box)]
+    size = max(b - a for a, b in zip(*box)) / 2
+    empty = pack(np.zeros((2, 2, 2), np.uint8), 2)
+    parts = ["data:image/png;base64," + base64.b64encode(p).decode() for p in empty["parts"]]
+    frames = [dict(frame=r["frame"], boxes=[[*centre, size]], box=box, snap=r.get("snapshot_number"), label=frame_label(r),
+                   per=empty["per"], cols=empty["cols"], planes=empty["planes"], parts=parts) for r in recs]
+    return dict(astrovis_viewer=2, renderer="volume", mode="amr", N=2, maxLevels=1, empty=True, lo=0, hi=1, log=False,
+                half=max(abs(x) for e in box for x in e), frames=frames, start=len(frames) - 1,
+                bands=dict(levels=[0.5], width=0.05, cmap="turbo", cmap_range=[0, 1], amplitude=dict(base=0.003, slope=0)))
+
+
 def shell_range(form, top):
     """Upper end of the 8-bit scale of a shell field (it starts at 0): a bit above the level of a ridge
     form, else the data's maximum (at most 1 for a fraction)."""
@@ -410,7 +427,7 @@ def build_impact(out_dir, manifest, gas, surface, points, out, res, inline):
             P = next(iter(load(os.path.join(out_dir, pf[0])).values()))[0]
             fields = P.fields or {}
             logT = np.log10(np.maximum(np.asarray(fields["T_K"], np.float64), 1.0)) if "T_K" in fields else \
-                np.asarray(fields.get("logT", np.zeros(len(P.coordinates))))
+                np.asarray(fields["logT"] if "logT" in fields else np.zeros(len(P.coordinates)))
             mesh.update(pts=b64(np.asarray(P.coordinates, np.float32)), pt=b64(logT.astype(np.float32)), np=len(P.coordinates))
         else:
             mesh.update(pts="", pt="", np=0)
@@ -485,19 +502,32 @@ def build(out_dir, out, look_path=None, res=None, inline=False, every=1):
     for o in manifest.get("objects") or []:
         by_type.setdefault(o["type"], []).append(o["name"])
     vols, lines = by_type.get("volume", []), by_type.get("lines", [None])[0]
+    meshes = [(name, kind) for kind in ("surface", "particles") for name in by_type.get(kind, [])]
     if not vols:
-        raise SystemExit(f"{out_dir}: the viewer needs a volume export object")
+        if not meshes:
+            raise SystemExit(f"{out_dir}: the viewer needs a volume, surface or particles export object")
+        recs = [r for r in manifest["frames"] if any(object_files(r, name) for name, _ in meshes)][::every]
+        if not recs:
+            raise SystemExit(f"{out_dir}: no snapshot has a surface or particles")
+        data = build_meshes(out_dir, recs, meshes)
+        add_surfaces(data, out_dir, recs, meshes, look, out, inline)
+        data["title"] = manifest.get("object_name", "AstroCanvas viewer").replace("_", " ")
+        return write_folder(out, data, look, inline)
     vol = vols[0]
     manifest = dict(manifest, frames=[r for r in manifest["frames"] if object_files(r, vol)][::every])
     first = next(r for r in manifest["frames"] if object_files(r, vol))
-    extra = read_vdb_metadata(os.path.join(out_dir, object_files(first, vol)[0]))["extra"]
-    if by_type.get("surface") or by_type.get("particles"):
+    meta = read_vdb_metadata(os.path.join(out_dir, object_files(first, vol)[0]))
+    extra = meta["extra"]
+    if meshes and {"vapour", "spray", "logT"} <= {g["name"] for g in meta["grids"]}:
         data = build_impact(out_dir, manifest, vol, (by_type.get("surface") or [None])[0],
                             (by_type.get("particles") or [None])[0], out, res, inline)
     elif extra.get("layout") == "glass_bands":
         data = build_glass(out_dir, manifest, vol, out, res, inline)
+        if meshes:
+            print("glass shells are drawn without the surface and particles objects")
     else:
         data = build_volume(out_dir, manifest, vol, lines, look, out, res, inline)
+        add_surfaces(data, out_dir, manifest["frames"], meshes, look, out, inline)
     data["title"] = manifest.get("object_name", "AstroCanvas viewer").replace("_", " ")   # html.title wins
     return write_folder(out, data, look, inline)
 

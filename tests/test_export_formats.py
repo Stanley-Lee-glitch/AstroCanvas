@@ -187,12 +187,15 @@ def test_viewer_only_rerun_ignores_old_vdb_files(tmp_path, amr_snapshots):
     assert rerun == _viewer_data(tmp_path / "Clean") != old
 
 
-def test_check_viewer_needs_a_volume_object(tmp_path):
+def test_check_viewer_needs_something_to_draw(tmp_path):
     (tmp_path / "Data").mkdir()
     cfg = _cfg(tmp_path, viewer={"dir": str(tmp_path / "Viewer")})
     cfg["calculation"] = [{"op": "isosurface", "field": "density", "threshold": 1.0}]
     cfg["export"]["objects"] = [{"type": "surface"}]
-    assert any("needs a \"volume\" object" in p for p in pipeline.check(cfg))
+    assert pipeline.check(cfg) == []
+    cfg["export"]["objects"] = [{"type": "lines"}]
+    assert any("the web viewer needs a" in p for p in pipeline.check(cfg))
+    cfg["export"]["objects"] = [{"type": "surface"}]
     cfg["export"].pop("viewer")
     cfg["export"]["blender"] = {"dir": str(tmp_path / "Output")}
     assert pipeline.check(cfg) == []
