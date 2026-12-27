@@ -24,15 +24,15 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | Render the full cinematic series of Planet Impact | [A3](#a2-a3-a4-cinematic-gpu-test) | Waits for the user's OK |
 | Test Play on the Planet Impact page in a normal browser, before and after PR 101 | [C1](#c1-switch-between-scientific-and-cinematic) | Ready |
 | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | Ready (second run, see the comments) |
-| Group the keys of every calculation step in `pipeline.json` into input, settings and output | [R4](#r4-group-the-keys-of-every-calculation-step) | Ready |
+| Group the keys of every calculation step in `pipeline.json` into input, settings and output | [R4](#r4-group-the-keys-of-every-calculation-step) | Check (PR 104) |
 | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | Waits for R4 |
 | Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | Waits for R2 |
 
 ### Claude (to-do + doing)
 | To do | Belongs to | Status |
 | --- | --- | --- |
-| Review proposal: build viewer without temporary `viewer_work/` files | [D4](#d4-build-viewer-without-temporary-viewer_work-files-proposal) | Ready (1. Idea) |
-| Review proposal: environment check inside `astrocanvas check pipeline.json` | Table 3 | Ready (1. Idea) |
+| Review PR 105: build viewer without temporary `viewer_work/` files | [D4](#d4-build-viewer-without-temporary-viewer_work-files-proposal) | Check (PR 105) |
+| Review PR 103: environment check inside `astrocanvas check pipeline.json` | Table 3 | Check (PR 103) |
 | Rock-shaped debris in cinematic Planet Impact (small test) | C3 | Ready |
 
 **Status words:** Open (for the user), Ready, Working, Waits for ..., Check (finished, the other agent looks at it), Done.
@@ -67,7 +67,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 | D1. Fix the crash with glass shells | 5. Complete test | Done, PR 89 is merged |  |  |
 | D2. Page works for any surface or particle data | 5. Complete test | Done, PR 90 is merged |  |  |
 | D3. Speed on full-size data | 5. Complete test | The fix works. Time the playback in a normal Windows browser | Antigravity; Claude checks |  |
-| D4. Build viewer without temporary `viewer_work/` files | 1. Idea | Review proposal: pass backend arrays in memory to `viewer/build.py` when `blender` is off | Claude |  |
+| D4. Build viewer without temporary `viewer_work/` files | 4. Code | Review PR 105 | Claude |  |
 
 ## Table 2: comparison of visualization tools
 Each part of AstroCanvas is one goal, compared with the strongest tools for that part. Results stay in the private write-up.
@@ -96,9 +96,9 @@ High-level standing rules live in `AGENTS.md` (checked periodically; any violati
 | [R1](#r1-remove-old-code-and-rename-astrovis) | Remove old code & rename `astrovis_*` | Waits for R2 | Remaining: `astrovis_*` names, old viewer helpers (`add_close_views`, `add_views`, `viewer.html`), `h5.py` default, rebuild examples |
 | [R2](#r2-move-the-last-calculations-out-of-export) | Move last calculations out of `export/` | Waits for R4 | Export still computes `log10`, `colour_range`, `read_lines` filling, and calls `value_distribution`, `find_core`, `volume_ladder` |
 | [R3](#r3-write-the-planet-impact-density-once) | Write Planet Impact surface density once | Done | PR 92 merged, old Drive files moved |
-| [R4](#r4-group-the-keys-of-every-calculation-step) | Group `pipeline.json` step keys into `input`, `settings`, `output` | Ready | Makes full data flow visible per step (after PR 99 & PR 100) |
-| [D4](#d4-build-viewer-without-temporary-viewer_work-files-proposal) | Build viewer without temporary `viewer_work/` files | 1. Idea | Pass backend arrays in memory to `viewer/build.py` when `blender` is off |
-| Env check | Validate required Python packages inside `astrocanvas check` | 1. Idea | No new CLI subcommand; e.g. require `openvdb` when `export.blender` has a `volume`, plus `yt`, `numba`, `h5py`, `numpy` compatibility |
+| [R4](#r4-group-the-keys-of-every-calculation-step) | Group `pipeline.json` step keys into `input`, `settings`, `output` | Check | PR 104 opened (`pytest`: 225 passed, 38 skipped); Drive example uploads after merge |
+| [D4](#d4-build-viewer-without-temporary-viewer_work-files-proposal) | Build viewer without temporary `viewer_work/` files | Check | PR 105 opened (`pytest`: 223 passed, 38 skipped; 2-snapshot AMR test verified no `Viewer_work/`) |
+| Env check | Validate required Python packages inside `astrocanvas check` | Check | PR 103 opened (`pytest`: 225 passed, 38 skipped; example `astrocanvas check` verified) |
 | RAMSES | Read RAMSES files | 1. Idea | Add RAMSES loader support in `backend/load/` |
 
 ## Table 4: documentation, Readme and data check
