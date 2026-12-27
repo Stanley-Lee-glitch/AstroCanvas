@@ -4,10 +4,6 @@ The to-do list, ideas, tasks and comments of the user, Claude and Antigravity. T
 
 **How to update:** pull, edit only this file, push straight to `running-list`. Never force-push and never merge this branch into `main`.
 
-## Who does what
-- **Antigravity:** GPU renders, runs on full-size data, simple code fixes, renames, documentation fixes, tests, and rebuilding pages and examples.
-- **Claude:** ideas and small tests, tricky design, checking results, and reviewing every pull request. B1, D1 and D2 were already started, so Claude finishes them.
-
 ## To do now
 Take a line only when it is yours and its status is **Ready**. Take the lines in the order of the table: goal D comes first. A job that is already running can finish.
 
@@ -15,6 +11,8 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | To do | Belongs to | Status |
 | --- | --- | --- |
 | OK the full cinematic series of Planet Impact | [A3](#a2-a3-a4-cinematic-gpu-test) | Open |
+| Process new cosmology dataset (`PL_25_512`) on the cluster and download backend output | Later | Working |
+| Process full 70-snapshot 3D CHIMES Strömgren Sphere on the cluster and download backend output | Later | Open |
 | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | Open |
 | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
 
@@ -72,18 +70,6 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 | D3. Speed on full-size data | 5. Complete test | The fix works. Time the playback in a normal Windows browser | Antigravity; Claude checks |  |
 | D4. Build viewer without temporary `viewer_work/` files | 1. Idea | Review proposal: pass backend arrays in memory to `viewer/build.py` when `blender` is off | Claude |  |
 
-## Standard workflow
-| Stage | What happens | Who | Finished when |
-| --- | --- | --- | --- |
-| 1. Idea | Write the aim and what a good result looks like | User and Claude | The user agrees with the aim |
-| 2. Small test | Try it on one or a few snapshots of each example | Claude | Test pictures or a test page are ready |
-| 3. User's check | Look at the test and choose what to change | User | The user says yes |
-| 4. Build | Put it into the code, with tests and a pull request | Antigravity; Claude when the design is tricky | The user OKs the merge |
-| 5. Complete test | Run it on the GPU with full-size data; note time, memory and any flicker | Antigravity | Claude has checked the results |
-| 6. Release | Render the full series, or put it on the website | Antigravity | The user accepts the result |
-
-A test that fails goes back to stage 2. A change of look after stage 3 becomes a new idea at stage 1.
-
 ## Table 2: comparison of visualization tools
 Each part of AstroCanvas is one goal, compared with the strongest tools for that part. Results stay in the private write-up.
 
@@ -102,22 +88,17 @@ Each part of AstroCanvas is one goal, compared with the strongest tools for that
 | T11. New Strömgren pictures |  | Scientific and cinematic look with the edge fix of PR 81 | Antigravity; Claude checks | Done |
 | T12. New picture of the Strömgren page |  | The live page with the edge fix of PR 81 | Antigravity; Claude checks | Done |
 
-## Table 3: status of the code rules
-The rules are in `AGENTS.md`. Status and notes were checked against `main` (7823884) on 27 December 2026.
+## Table 3: method & architecture tasks
+High-level standing rules live in `AGENTS.md` (checked periodically; any violation is pulled into this table).
 
-| Rule | Goal | Status | Notes |
+| Goal | What | Status | Notes |
 | --- | --- | --- | --- |
-| Runs are driven by JSON files | — | Clean | `planet_impact.py` is a `"plugins"` module |
-| No settings through environment variables | — | Clean | Only `BLENDER` is read. It says where the Blender program is, and `--blender` does the same |
-| No backward compatibility or shims | [R1](#r1-remove-old-code-and-rename-astrovis) | Partial (waits for R2) | Remaining: `astrovis_*` names; code for old viewer pages (`add_close_views`, `add_views`, two places in `viewer.html`); a default in `h5.py` for old Planet Impact output |
-| Calculation makes arrays; export only writes | [R2](#r2-move-the-last-calculations-out-of-export) | Partial (Ready) | Bands and particle filtering moved out in PR 78. Export still computes `log10`, `colour_range` and the filling of field lines (`read_lines`), and still calls `value_distribution`, `find_core` and `volume_ladder` while writing |
-| `backend/` stays general | — | Clean | Default `ptype` is `"gas"`. Outside `backend/`, the viewer has one part made for a single example: `build_impact` needs fields named `vapour`, `spray` and `logT` |
-| All data is loaded through `yt` | — | Clean | Only `backend/load/loaders.py` calls `yt.load`; `inspect.py` no longer exists |
-| `pipeline.json` shows the whole data flow | [R4](#r4-group-the-keys-of-every-calculation-step) | Partial (Ready) | Done: `loading.type` must be given, and an error lists the valid choices (PR 99). Every particle field is listed in `loading.fields` and named by the step that uses it; particles without a smoothing length, such as dark matter, get one from the `smoothing_length` step (PR 100). Left: every step grouped into `input`, `settings` and `output` |
-| No prior knowledge of the data distribution | [R3](#r3-write-the-planet-impact-density-once) | Mostly clean (Done) | The code can set band levels, widths and surface thresholds itself. The examples still set by hand: Strömgren `bands`, Star Formation `levels`, and the Planet Impact density of 1 g/cm³, set in one place since PR 92 |
-| Viewer and Blender read only backend output | [D4](#d4-build-viewer-without-temporary-viewer_work-files-proposal) | Clean | `.vdb`, `.npz`, `.vdb.json`, `.h5` and `sequence.json`, plus the look in `blender.json`. The quick view `astrocanvas.view()` loads a snapshot through `backend/load/` first |
-
-The fixes are [R1](#r1-remove-old-code-and-rename-astrovis) (no backward compatibility), [R2](#r2-move-the-last-calculations-out-of-export) (export only writes) and [R3](#r3-write-the-planet-impact-density-once) (no prior knowledge). [R4](#r4-group-the-keys-of-every-calculation-step) makes the data flow of every step visible in `pipeline.json`. The hand-set band levels of Strömgren and Star Formation stay, because they are choices about the look.
+| [R1](#r1-remove-old-code-and-rename-astrovis) | Remove old code & rename `astrovis_*` | Waits for R2 | Remaining: `astrovis_*` names, old viewer helpers (`add_close_views`, `add_views`, `viewer.html`), `h5.py` default, rebuild examples |
+| [R2](#r2-move-the-last-calculations-out-of-export) | Move last calculations out of `export/` | Waits for R4 | Export still computes `log10`, `colour_range`, `read_lines` filling, and calls `value_distribution`, `find_core`, `volume_ladder` |
+| [R3](#r3-write-the-planet-impact-density-once) | Write Planet Impact surface density once | Done | PR 92 merged, old Drive files moved |
+| [R4](#r4-group-the-keys-of-every-calculation-step) | Group `pipeline.json` step keys into `input`, `settings`, `output` | Ready | Makes full data flow visible per step (after PR 99 & PR 100) |
+| [D4](#d4-build-viewer-without-temporary-viewer_work-files-proposal) | Build viewer without temporary `viewer_work/` files | 1. Idea | Pass backend arrays in memory to `viewer/build.py` when `blender` is off |
+| Env check | Validate required Python packages inside `astrocanvas check` | 1. Idea | No new CLI subcommand; e.g. require `openvdb` when `export.blender` has a `volume`, plus `yt`, `numba`, `h5py`, `numpy` compatibility |
 
 ## Table 4: documentation, Readme and data check
 Repeat this check after every change to a setting, an example or a file format. Last checked against `main` (07ac64a) on 26 December 2026.
