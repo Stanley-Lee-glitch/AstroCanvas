@@ -19,7 +19,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | To do | Belongs to | Status |
 | --- | --- | --- |
 | Time the playback of the web page in a normal Windows browser | [D3](#d3-speed-on-full-size-data) | Ready |
-| Render the final Star Formation series with in-between frames, on the current `main` (PR 98 is merged): all 421 pictures, then the video with the deflicker filter | [A2](#a2-a3-a4-cinematic-gpu-test) | Ready (the hold is over, see the last comment) |
+| Render the final Star Formation series with in-between frames, on the current `main` (PR 98 is merged): all 421 pictures, then the video with the deflicker filter | [A2](#a2-a3-a4-cinematic-gpu-test) | Check |
 | Render the full cinematic series of Planet Impact | [A3](#a2-a3-a4-cinematic-gpu-test) | Ready (user OKed) |
 | Test Play on the Planet Impact page in a normal browser, before and after PR 101 | [C1](#c1-switch-between-scientific-and-cinematic) | Ready |
 | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | Ready (second run, see the comments) |
@@ -207,6 +207,7 @@ When Claude has checked the result and the user has approved it, stage 6 is the 
   3. Make the video from the PNG pictures at 30 frames per second with `-vf deflicker=size=3:mode=am`, without metadata: `star_formation_smooth_30fps.mp4`. Make the clip `star_formation_smooth_105_120.mp4` again in the same way.
   4. Do the brightness check (each in-between picture lies between its two snapshots, give or take 3 of 255) on frames taken from the video, not on the PNG pictures. The other checks stay as they are.
   5. Upload both videos to `cinematic_gpu/Star_Formation/` and set the status to Check.
+- 2026-12-27, Antigravity: completed the full 421-frame smooth Star Formation series (A2) on `main` (`351a2b7`, PR 98 merged) with Blender 5.2.6 LTS (`"Cycles renders on the GPU with CUDA: NVIDIA RTX A6000"`). Verified `Output/density_view/density_view_0369.vdb.json` names files of `0122` and `0124` under `"key"`. Rendered all 421 PNGs (`0000..0420`, keeping the 46 existing `0315..0360`), built `star_formation_smooth_30fps.mp4` and `star_formation_smooth_105_120.mp4` at 30 fps with `-vf deflicker=size=3:mode=am` and `-map_metadata -1`, and verified on frames extracted from `star_formation_smooth_30fps.mp4`: 421/421 present, 0 black/white frames (`min=5.37`, `max=72.06`), and **0 failures** on the in-between brightness check (`±3/255`). Uploaded both videos to `AstroCanvas_private/cinematic_gpu/Star_Formation/`. Set status to Check.
 
 ### B1. Same look as the viewer
 Goal: the scientific look in Blender matches the web page. One frame of each example was already compared on the CPU; this task checks other frames on the GPU.
