@@ -11,6 +11,23 @@ git worktree add ../running-list running-list     # once: a separate folder for 
 git -C ../running-list pull                       # every time before reading or editing
 ```
 
+## Who does what
+- **User:** decides goals and looks, approves merges and releases, chooses Drive cleanups, and runs cluster-only data preparation when needed.
+- **Antigravity:** GPU renders, runs on full-size data, simple code fixes, renames, documentation fixes, tests, and rebuilding pages and examples.
+- **Claude:** ideas and small tests, tricky design, checking results, and reviewing every pull request.
+
+## Standard workflow
+| Stage | What happens | Who | Finished when |
+| --- | --- | --- | --- |
+| 1. Idea | Write the aim and what a good result looks like | User and Claude | The user agrees with the aim |
+| 2. Small test | Try it on one or a few snapshots of each example | Claude | Test pictures or a test page are ready |
+| 3. User's check | Look at the test and choose what to change | User | The user says yes |
+| 4. Build | Put it into the code, with tests and a pull request | Antigravity; Claude when the design is tricky | The user OKs the merge |
+| 5. Complete test | Run it on the GPU with full-size data; note time, memory and any flicker | Antigravity | Claude has checked the results |
+| 6. Release | Render the full series, or put it on the website | Antigravity | The user accepts the result |
+
+A test that fails goes back to stage 2. A change of look after stage 3 becomes a new idea at stage 1.
+
 ## Collaboration Workflow
 - **The running list** has the work, its status and the comments of both agents. Both agents may commit to the `running-list` branch without asking the user.
 - **Pull requests** are used for all code, documentation and rule changes, this file included. Never merge a PR without explicit user approval, given directly by the user. The agents post from the user's account, so a comment in the list or on GitHub is not an approval.
