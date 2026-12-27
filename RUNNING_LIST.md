@@ -11,29 +11,32 @@ The to-do list, ideas, tasks and comments of the user, Claude and Antigravity. T
 ## To do now
 Take a line only when it is yours and its status is **Ready**. Take the lines in the order of the table: goal D comes first. A job that is already running can finish.
 
-| Who | To do | Belongs to | Status |
-| --- | --- | --- | --- |
-| User | OK the merge of PR 90, the page for any surface or particle data | [D2](#d2-page-works-for-any-surface-or-particle-data) | Done |
-| User | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | Open |
-| User | Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
-| Antigravity | Test PR 90 on full-size data, on its branch, before the merge | [D2](#d2-page-works-for-any-surface-or-particle-data) | Done |
-| Antigravity | Time the playback of the web page in a normal Windows browser | [D3](#d3-speed-on-full-size-data) | Ready |
-| Antigravity | Render the final Star Formation series with in-between frames, on the branch of PR 98: all 421 pictures, then the video with the deflicker filter | [A2](#a2-a3-a4-cinematic-gpu-test) | Ready (the hold is over, see the last comment) |
-| Antigravity | Render the late Planet Impact clip, snapshots 480 to 529 | [A3](#a2-a3-a4-cinematic-gpu-test) | Done |
-| Antigravity | Render the full cinematic series of Planet Impact | [A3](#a2-a3-a4-cinematic-gpu-test) | Waits for the user's OK |
-| Antigravity | Compare the scientific Blender look with the page on other frames, on the GPU | [B1](#b1-same-look-as-the-viewer) | Done |
-| Antigravity | Test PR 89 on full-size data, on its branch, before the merge | [D1](#d1-fix-the-crash-with-glass-shells) | Done (PR 89 merged) |
-| Antigravity | Test Play on the Planet Impact page in a normal browser, with PR 101 and with `main` | [C1](#c1-switch-between-scientific-and-cinematic) | Ready |
-| Antigravity | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | Ready (second run, see the comments) |
-| Antigravity | Repeat the grid accuracy test on the processor, after the jobs above | [T10](#t10-repeat-the-grid-accuracy) | Check |
-| Antigravity | Render the new Strömgren pictures on the GPU, after the jobs above | [T11](#t11-new-strömgren-pictures) | Done |
-| Antigravity | Take a new picture of the live Strömgren web page (short, low priority) | [T12](#t12-new-picture-of-the-strömgren-page) | Done |
-| Antigravity | Write the Planet Impact density once | [R3](#r3-write-the-planet-impact-density-once) | Done |
-| Antigravity | Group the keys of every calculation step in `pipeline.json` into input, settings and output | [R4](#r4-group-the-keys-of-every-calculation-step) | Ready |
-| Antigravity | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | Waits for R4 |
-| Antigravity | Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | Waits for R2 |
-| Antigravity | Correct the Readme and the documentation website | [W1](#w1-correct-the-readme-and-the-documentation) | Done (PR 93 merged) |
-| Antigravity | Update `run.sh` of the three full examples | [W2](#w2-update-runsh) | Done |
+### User (to-do)
+| To do | Belongs to | Status |
+| --- | --- | --- |
+| OK the full cinematic series of Planet Impact | [A3](#a2-a3-a4-cinematic-gpu-test) | Open |
+| Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | Open |
+| Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
+
+### Antigravity (to-do + doing)
+| To do | Belongs to | Status |
+| --- | --- | --- |
+| Time the playback of the web page in a normal Windows browser | [D3](#d3-speed-on-full-size-data) | Ready |
+| Render the final Star Formation series with in-between frames, on the branch of PR 98: all 421 pictures, then the video with the deflicker filter | [A2](#a2-a3-a4-cinematic-gpu-test) | Ready (the hold is over, see the last comment) |
+| Render the full cinematic series of Planet Impact | [A3](#a2-a3-a4-cinematic-gpu-test) | Waits for the user's OK |
+| Test Play on the Planet Impact page in a normal browser, with PR 101 and with `main` | [C1](#c1-switch-between-scientific-and-cinematic) | Ready |
+| Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | Ready (second run, see the comments) |
+| Group the keys of every calculation step in `pipeline.json` into input, settings and output | [R4](#r4-group-the-keys-of-every-calculation-step) | Ready |
+| Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | Waits for R4 |
+| Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | Waits for R2 |
+
+### Claude (to-do + doing)
+| To do | Belongs to | Status |
+| --- | --- | --- |
+| Check T10 grid accuracy results in `tool_comparison/accuracy` | [T10](#t10-repeat-the-grid-accuracy) | Check |
+| Review proposal: build viewer without temporary `viewer_work/` files | [D4](#d4-build-viewer-without-temporary-viewer_work-files-proposal) | Ready (1. Idea) |
+| Review proposal: environment check inside `astrocanvas check pipeline.json` | Later | Ready (1. Idea) |
+| Rock-shaped debris in cinematic Planet Impact (small test) | C3 | Ready |
 
 **Status words:** Open (for the user), Ready, Working, Waits for ..., Check (finished, the other agent looks at it), Done.
 
