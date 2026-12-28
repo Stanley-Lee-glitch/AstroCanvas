@@ -59,10 +59,11 @@ def test_check_requires_at_least_one_target_and_validates_fields(tmp_path):
     assert any("at least one" in p for p in pipeline.check(
         _cfg(tmp_path, blender={"dir": "Output", "enabled": False}, viewer={"dir": "Viewer", "enabled": False})))
     # Valid combinations
-    assert pipeline.check(_cfg(tmp_path, blender={"dir": str(tmp_path / "Output")})) == []
+    # (the settings only: these must pass without openvdb)
+    assert pipeline.check(_cfg(tmp_path, blender={"dir": str(tmp_path / "Output")}), check_env=False) == []
     assert pipeline.check(_cfg(tmp_path, viewer={"dir": str(tmp_path / "Viewer")})) == []
     assert pipeline.check(_cfg(tmp_path, blender={"dir": str(tmp_path / "Output")},
-                               viewer={"dir": str(tmp_path / "Viewer"), "res": 64, "every": 2})) == []
+                               viewer={"dir": str(tmp_path / "Viewer"), "res": 64, "every": 2}), check_env=False) == []
     # Invalid viewer.res / viewer.every / workers
     for bad in (0, 7, 1.5, True):
         assert any("export.viewer.res" in p for p in pipeline.check(

@@ -159,7 +159,7 @@ def test_only_blender_is_left_out_of_a_viewer_only_run(tmp_path):
         cfg = _cfg(tmp_path, calculation=[RHO, {**RHO, "grid": "b", "only": "blender"}],
                    objects=[{"type": "volume", "grid": "grid", "name": "a"}, {"type": "volume", "grid": "b", "name": "b", "only": "blender"}],
                    export_extra={"blender": {"enabled": blender, "dir": str(tmp_path / "Output")}, "viewer": {"dir": str(tmp_path / "V")}})
-        assert pipeline.check(cfg) == []
+        assert pipeline.check(cfg, check_env=False) == []      # must pass without openvdb
         full = pipeline.load_config(cfg)
         assert len(full["calculation"]) == len(full["export"]["objects"]) == (2 if blender else 1)
 
@@ -514,13 +514,70 @@ def test_emission_bands_are_automatic_and_can_be_overridden(tmp_path, snapshots)
     assert seq["emission_bands"]["Obj"]["levels"] == b["levels"] and len(seq["emission_bands"]["Obj"]["bands"]) == 10
 
 
+def test_check_environment_missing_openvdb_with_blender_volume(tmp_path, monkeypatch):
+    import importlib.util
+    (tmp_path / "Data").mkdir()
+    real_find_spec = importlib.util.find_spec
+    monkeypatch.setattr(importlib.util, "find_spec",
+                        lambda name, *a, **k: None if name == "openvdb" else real_find_spec(name, *a, **k))
+
+    # Blender enabled + volume object -> requires openvdb
+    cfg_blender = _cfg(tmp_path, loading={"type": "volume", "fields": ["density"]},
+                       objects=[{"type": "volume"}])
+    problems = pipeline.check(cfg_blender)
+    assert any("openvdb" in p for p in problems)
+
+    # Blender disabled (viewer-only) + volume object -> does NOT require openvdb
+    cfg_viewer = _cfg(tmp_path, loading={"type": "volume", "fields": ["density"]},
+                      objects=[{"type": "volume"}],
+                      export_extra={"blender": {"enabled": False, "dir": str(tmp_path / "Output")},
+                                    "viewer": {"enabled": True, "dir": str(tmp_path / "Viewer")}})
+    assert pipeline.check(cfg_viewer) == []
+
+    # Blender enabled + surface object (no volume) -> does NOT require openvdb
+    cfg_surface = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": FIELDS},
+                       calculation=[RHO, ISO], objects=[{"type": "surface"}])
+    assert pipeline.check(cfg_surface) == []
+
+
+def test_check_environment_missing_core_and_numba(tmp_path, monkeypatch):
+    import importlib.util
+    (tmp_path / "Data").mkdir()
+    real_find_spec = importlib.util.find_spec
+
+    # Missing core package (scipy) -> reported
+    monkeypatch.setattr(importlib.util, "find_spec",
+                        lambda name, *a, **k: None if name == "scipy" else real_find_spec(name, *a, **k))
+    cfg_vol = _cfg(tmp_path, loading={"type": "volume", "fields": ["density"]},
+                   objects=[{"type": "volume"}],
+                   export_extra={"blender": {"enabled": False}, "viewer": {"enabled": True, "dir": str(tmp_path / "Viewer")}})
+    problems = pipeline.check(cfg_vol)
+    assert any("scipy" in p for p in problems)
+
+    # Missing numba -> fails when calculation has a deposit step, passes otherwise
+    monkeypatch.setattr(importlib.util, "find_spec",
+                        lambda name, *a, **k: None if name == "numba" else real_find_spec(name, *a, **k))
+    cfg_deposit = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": FIELDS},
+                       calculation=[RHO, ISO], objects=[{"type": "surface"}])
+    assert any("numba" in p for p in pipeline.check(cfg_deposit))
+    assert pipeline.check(cfg_vol) == []
+
+    # Missing scikit-image -> the isosurface step; missing Pillow -> the page
+    monkeypatch.setattr(importlib.util, "find_spec",
+                        lambda name, *a, **k: None if name in ("skimage", "PIL") else real_find_spec(name, *a, **k))
+    problems = pipeline.check(cfg_deposit)
+    assert any("scikit-image" in p for p in problems) and not any("pillow" in p for p in problems)
+    problems = pipeline.check(cfg_vol)
+    assert any("pillow" in p for p in problems) and not any("scikit-image" in p for p in problems)
+
+
 def test_emission_bands_are_checked(tmp_path):
     (tmp_path / "Data").mkdir()
     bad = _cfg(tmp_path, loading={"type": "volume", "fields": ["density"]},
                objects=[{"type": "volume", "emission_bands": {"levels": [1.0], "colour": "x"}}])
     assert any("emission_bands: " in p and "colour" in p for p in pipeline.check(bad))
     ok = _cfg(tmp_path, loading={"type": "volume", "fields": ["density"]}, objects=[{"type": "volume", "emission_bands": {"count": 6}}])
-    assert pipeline.check(ok) == []
+    assert pipeline.check(ok, check_env=False) == []           # must pass without openvdb
 
 
 def test_isosurface_step_on_amr_levels_and_export_only_writes(tmp_path, snapshots):

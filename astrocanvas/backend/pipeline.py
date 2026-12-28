@@ -237,7 +237,7 @@ def run(config: Union[str, dict], **overrides) -> dict:
     ensure_handler()
 
     cfg = load_config(config, overrides)
-    check(dict(cfg, _checked=True), raise_on_error=True)
+    check(dict(cfg, _checked=True), raise_on_error=True, check_env=False)
     if blender_enabled(cfg):
         return _run(cfg)
 
