@@ -41,7 +41,7 @@ def read_sequence_manifest(folder: str, required: bool = False) -> Optional[dict
     Returns None when there is none and required=False.
 
     Schema (version 2):
-      astrovis_sequence : 2
+      astrocanvas_sequence : 2
       complete          : False while the export is still running
       object_name       : name of the run (pipeline "name")
       layers            : [{name, type, kind}] one per pipeline layer (kind: volume, surface, points)
@@ -67,8 +67,8 @@ def read_sequence_manifest(folder: str, required: bool = False) -> Optional[dict
         return None
     with open(path) as fh:
         meta = json.load(fh)
-    if meta.get("astrovis_sequence") != MANIFEST_VERSION:
-        logger.warning(f"  Warning: {path} has manifest version {meta.get('astrovis_sequence')}, expected {MANIFEST_VERSION}.")
+    if meta.get("astrocanvas_sequence") != MANIFEST_VERSION:
+        logger.warning(f"  Warning: {path} has manifest version {meta.get('astrocanvas_sequence')}, expected {MANIFEST_VERSION}.")
     return meta
 
 
@@ -156,7 +156,7 @@ def build_manifest(output_dir: str, result: dict, static: Optional[dict] = None,
                 if rec["frame"] not in info["frames"]:
                     info["frames"].append(rec["frame"])
     manifest = {
-        "astrovis_sequence": MANIFEST_VERSION,
+        "astrocanvas_sequence": MANIFEST_VERSION,
         "complete": bool(complete),
         "snapshot_step": result.get("snapshot_step"),
         "frames": frames,

@@ -15,7 +15,7 @@ pytest.importorskip("PIL")
 def _grid(path, grids, extra, bounds):
     """A .vdb's sidecar + its .npz copy (what the pipeline writes with "npz": true), without openvdb."""
     path = pathlib.Path(path); path.parent.mkdir(parents=True, exist_ok=True)
-    side = dict(astrovis_vdb=1, vdb=path.name, written=["npz"], object_name=path.parent.name, scale=1.0, extra=extra,
+    side = dict(astrocanvas_vdb=1, vdb=path.name, written=["npz"], object_name=path.parent.name, scale=1.0, extra=extra,
                 bounds=dict(left_edge=bounds[0], right_edge=bounds[1]),
                 grids=[{**dict(name=n, field=n, log=False, range=[float(a.min()), float(a.max())], background=0.0,
                                left_edge=le, right_edge=[l + d * s for l, s in zip(le, a.shape)], cell_size=[d] * 3,
@@ -38,7 +38,7 @@ def _amr_output(out):
             files.append(name); rng = [min(rng[0], -1.0), max(rng[1], peak)]
         frames.append(dict(frame=f, snapshot_number=5 * f, time=0.1 * f, files=files,
                            facts={"Cloud": {"core": core}}))
-    seq = dict(astrovis_sequence=2, frames=frames, objects=[dict(name="Cloud", type="volume", kind="volume")],
+    seq = dict(astrocanvas_sequence=2, frames=frames, objects=[dict(name="Cloud", type="volume", kind="volume")],
                object_name="Cloud", field_ranges={"Cloud": {"density": rng}})
     seq["camera_track"] = json.loads(json.dumps(camera_track({f["frame"]: f["facts"]["Cloud"]["core"] for f in frames}, 5)))
     (out / "sequence.json").write_text(json.dumps(seq))
@@ -100,7 +100,7 @@ def test_glass_shells_from_the_band_sidecar(tmp_path):
                                        "NII_fraction_ridge": (a * 3, [-0.5] * 3, 1 / 16, {})},
           dict(layout="glass_bands", layers=layers), ([-0.5] * 3, [0.5] * 3))
     (out / "sequence.json").write_text(json.dumps(dict(
-        astrovis_sequence=2, objects=[dict(name="Ions", type="volume", kind="volume")],
+        astrocanvas_sequence=2, objects=[dict(name="Ions", type="volume", kind="volume")],
         frames=[dict(frame=0, snapshot_number=60, files=["Ions/Ions_0000.vdb"])])))
     mv.build(out, tmp_path / "viewer")
     data = json.loads((tmp_path / "viewer/data.json").read_text())
@@ -119,7 +119,7 @@ def test_glass_shells_with_both_modes(tmp_path):
                                        "NII_fraction_ridge": (a * 3, [-0.5] * 3, 1 / 16, {})},
           dict(layout="glass_bands", layers=layers), ([-0.5] * 3, [0.5] * 3))
     (out / "sequence.json").write_text(json.dumps(dict(
-        astrovis_sequence=2, objects=[dict(name="Ions", type="volume", kind="volume")],
+        astrocanvas_sequence=2, objects=[dict(name="Ions", type="volume", kind="volume")],
         frames=[dict(frame=0, snapshot_number=60, files=["Ions/Ions_0000.vdb"])])))
     mv.build(out, tmp_path / "viewer")
     data = json.loads((tmp_path / "viewer/data.json").read_text())
@@ -131,12 +131,12 @@ def test_glass_shells_with_both_modes(tmp_path):
 def test_inline_folder_embeds_everything(tmp_path):
     mv.write_folder(tmp_path, dict(renderer="volume", mode="glass", frames=[]), {"title": "Glass"}, inline=True)
     page = (tmp_path / "index.html").read_text()
-    assert "window.ASTROVIS_INLINE" in page and '"Glass"' in page
+    assert "window.ASTROCANVAS_INLINE" in page and '"Glass"' in page
     assert not (tmp_path / "data.json").exists()
 
 
 def _extract_inline_payload(html_text):
-    marker = "window.ASTROVIS_INLINE = "
+    marker = "window.ASTROCANVAS_INLINE = "
     start = html_text.index(marker) + len(marker)
     end = html_text.index(";</script>", start)
     return json.loads(html_text[start:end].replace("<\\/", "</"))
@@ -169,7 +169,7 @@ def test_view_amr_dataset_without_openvdb(tmp_path, monkeypatch):
     res_path = astrocanvas.view(ds, field="density", layout="levels", res=8, out=out_html)
     assert res_path == out_html and out_html.exists()
     page = out_html.read_text(encoding="utf-8")
-    assert "window.ASTROVIS_INLINE" in page
+    assert "window.ASTROCANVAS_INLINE" in page
     assert "data:image/png;base64," in page
 
     # Verify space={"center": True, "fit": 100.0} centres and scales box to [-50, 50]
@@ -190,7 +190,7 @@ def test_view_amr_dataset_without_openvdb(tmp_path, monkeypatch):
     # Also test interactive return (IPython.display.HTML when available, else str)
     widget = astrocanvas.view(ds, field="density", layout="levels", res=8, height=500)
     raw = widget.html if hasattr(widget, "html") else widget
-    assert "window.ASTROVIS_INLINE" in raw
+    assert "window.ASTROCANVAS_INLINE" in raw
     if hasattr(widget, "data"):
         assert "<iframe" in widget.data and "height:500px" in widget.data
 
@@ -215,7 +215,7 @@ def test_view_particles_dataset_without_openvdb(tmp_path, monkeypatch):
     res_path = astrocanvas.view(ds, field="density", ptype="io", res=16, out=out_html)
     assert res_path == out_html and out_html.exists()
     page = out_html.read_text(encoding="utf-8")
-    assert "window.ASTROVIS_INLINE" in page
+    assert "window.ASTROCANVAS_INLINE" in page
     assert "data:image/png;base64," in page
     payload = _extract_inline_payload(page)
     assert payload["data"]["half"] == pytest.approx(50.0)
@@ -241,7 +241,7 @@ def test_volume_data_json_carries_units_and_log(tmp_path):
     _grid(out / "Cloud_level_0/Cloud_level_0_0000.vdb",
           {"density": (a, [-10.0] * 3, 2.5, {"log": True, "units": "code_mass/code_length**3"})},
           dict(level=0, distribution=dist), ([-10.0] * 3, [10.0] * 3))
-    seq = dict(astrovis_sequence=2, objects=[dict(name="Cloud", type="volume", kind="volume")],
+    seq = dict(astrocanvas_sequence=2, objects=[dict(name="Cloud", type="volume", kind="volume")],
                object_name="Cloud", field_ranges={"Cloud": {"density": [-1.0, 5.0]}},
                frames=[dict(frame=0, snapshot_number=0, time=0.0, files=["Cloud_level_0/Cloud_level_0_0000.vdb"])])
     (out / "sequence.json").write_text(json.dumps(seq))
@@ -294,7 +294,7 @@ def _volume_output(out, files):
         dist = dict(field="density", log=True, min=lo, max=hi, percentiles={"1": lo})
         _grid(out / name, grids, dict(distribution=dist, **({} if level is None else {"level": level})), ([-50.0] * 3, [50.0] * 3))
     (out / "sequence.json").write_text(json.dumps(dict(
-        astrovis_sequence=2, frames=[dict(frame=0, files=list(files))], object_name="Box",
+        astrocanvas_sequence=2, frames=[dict(frame=0, files=list(files))], object_name="Box",
         objects=[dict(name="Box", type="volume", kind="volume")], field_ranges={"Box": {"density": [lo, hi]}})))
 
 
@@ -431,7 +431,7 @@ def _surface_output(out, volume=True, fields=None):
             save(str(path), {name: item}); files.append(f"{name}/{name}_{k:04d}.h5")
         frames.append(dict(frame=k, snapshot_number=k, time=float(k), files=files))
     objects = ([dict(name="Box", type="volume")] if volume else []) + [dict(name="Skin", type="surface"), dict(name="Dust", type="particles")]
-    (out / "sequence.json").write_text(json.dumps(dict(astrovis_sequence=2, frames=frames, objects=objects, object_name="Ball",
+    (out / "sequence.json").write_text(json.dumps(dict(astrocanvas_sequence=2, frames=frames, objects=objects, object_name="Ball",
                                                        field_ranges={"Box": {"density": [-3.3, 1.0]}} if volume else {})))
 
 
@@ -456,7 +456,7 @@ def test_surfaces_and_particles_of_any_data(tmp_path, volume):
     (tmp_path / "blender.json").write_text(json.dumps(look))
     mv.build(tmp_path / "Output", tmp_path / "inline", res=16, inline=True)
     text = (tmp_path / "inline/index.html").read_text()
-    start = text.index("window.ASTROVIS_INLINE = ") + len("window.ASTROVIS_INLINE = ")
+    start = text.index("window.ASTROCANVAS_INLINE = ") + len("window.ASTROCANVAS_INLINE = ")
     page = json.JSONDecoder().raw_decode(text[start:])[0]["data"]
     assert (page["surfaces"][0]["field"], page["surfaces"][0]["log"]) == ("zmetal", True)
     assert json.loads(page["frames"][0]["mesh"])["Skin"]["count"] > 100

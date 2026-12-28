@@ -220,7 +220,7 @@ def view(ds, field=None, vtype="gas", ptype="gas", layout="auto", res=128, log=N
         except Exception:
             t_val = 0.0
         manifest = {
-            "astrovis_sequence": 2,
+            "astrocanvas_sequence": 2,
             "object_name": obj_name,
             "objects": [{"name": obj_name, "type": "volume", "kind": "volume"}],
             "field_ranges": {obj_name: {fname: [lo, hi]}},

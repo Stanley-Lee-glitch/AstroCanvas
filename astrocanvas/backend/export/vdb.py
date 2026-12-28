@@ -9,7 +9,7 @@ with ``read_vdb_metadata`` instead of guessing from file names.
 Sidecar schema (version 1)
 --------------------------
 {
-  "astrovis_vdb": 1,
+  "astrocanvas_vdb": 1,
   "vdb": "<file name of the .vdb>",
   "object_name": "<optional name for the Blender object>",
   "grids": [                         # one entry per grid in the file
@@ -163,7 +163,7 @@ def write_vdb(
             g["name"]: np.asarray(g["data"], np.float16 if half_float else np.float32) for g in grids})
 
     meta = {
-        "astrovis_vdb": SCHEMA_VERSION,
+        "astrocanvas_vdb": SCHEMA_VERSION,
         "vdb": os.path.basename(path),
         "written": [k for k, on in (("vdb", vdb_file), ("npz", npz)) if on],
         "object_name": object_name,
@@ -190,8 +190,8 @@ def read_vdb_metadata(vdb_path: str, required: bool = True) -> Optional[dict]:
         return None
     with open(p) as fh:
         meta = json.load(fh)
-    if meta.get("astrovis_vdb") != SCHEMA_VERSION:
-        logger.warning(f"  Warning: {p} has schema version {meta.get('astrovis_vdb')}, expected {SCHEMA_VERSION}.")
+    if meta.get("astrocanvas_vdb") != SCHEMA_VERSION:
+        logger.warning(f"  Warning: {p} has schema version {meta.get('astrocanvas_vdb')}, expected {SCHEMA_VERSION}.")
     return meta
 
 

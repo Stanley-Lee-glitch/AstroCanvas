@@ -384,8 +384,8 @@ function meshObject(V, name){ return Object.entries(V.objects || {}).find(([k, o
 // colours of a surface or particles object without a palette of its own: matplotlib's viridis and plasma
 const SURFACE_STOPS = {surface: [[0, [0.267, 0.005, 0.329]], [0.25, [0.229, 0.322, 0.546]], [0.5, [0.128, 0.567, 0.551]], [0.75, [0.369, 0.789, 0.383]], [1, [0.993, 0.906, 0.144]]],
   particles: [[0, [0.05, 0.03, 0.528]], [0.25, [0.494, 0.012, 0.658]], [0.5, [0.798, 0.28, 0.47]], [0.75, [0.973, 0.585, 0.252]], [1, [0.94, 0.975, 0.131]]]};
-// Blender frame <-> position in the page's frame list. Pages built before "frame" was stored: every frame is there.
-const frameNumber = (F, i) => F[i]?.frame ?? i;
+// Blender frame <-> position in the page's frame list.
+const frameNumber = (F, i) => F[i].frame;
 function indexOfFrame(F, f){
   const n = F.length - 1; if (n < 1 || f <= frameNumber(F, 0)) return 0;
   for (let i = 0; i < n; i++){ const a = frameNumber(F, i), b = frameNumber(F, i + 1); if (f <= b) return i + (f - a) / (b - a); }
@@ -472,8 +472,6 @@ function exportVolume(V, M, S){
     Object.assign(fl, {strength: 0.9, colors: LINE_COLORS[S.lines.cmap], opacity: rnd(0.87 * S.lines.opacity)}, S.lines.look,
       S.animation ? {fade: 'camera'} : {fade: o.material.fade, fade_center: o.material.fade_center});
     if (S.animation) delete fl.fade_center;
-    const old = M.lines.filter(s => !s.unified);
-    if (old.length) W.lines = old.map(s => ({id: s.id, name: s.name, bmin: s.bmin, bmax: s.bmax, radius: s.radius}));
   }
   // surfaces: shown or not, and one that blender.json does not have yet gets the page's colours
   (M.surfaces || []).forEach((s, i) => { const o = meshObject(out, s.name), show = S.surfaces?.[i] ?? s.enabled;
@@ -748,7 +746,7 @@ function cineSwitch(C, hide, sliders, change){
 
 async function boot(){
   let D, V = {};
-  if (window.ASTROVIS_INLINE){ D = ASTROVIS_INLINE.data; V = ASTROVIS_INLINE.view || {}; }
+  if (window.ASTROCANVAS_INLINE){ D = ASTROCANVAS_INLINE.data; V = ASTROCANVAS_INLINE.view || {}; }
   else {
     try { D = await IO.json('data.json'); }
     catch (e){
