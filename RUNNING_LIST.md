@@ -20,7 +20,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | --- | --- | --- | --- |
 | Time the playback of the web page in a normal Windows browser | [D3](#d3-speed-on-full-size-data) | Star Formation | Ready |
 | Render the Star Formation series with in-between frames again, with the finer gas grid (320 cells) | [A2](#a2-a3-a4-cinematic-gpu-test) | Star Formation | Ready (user OKed, see the steps) |
-| Answer the two questions about the full Planet Impact run (no new run or render yet) | [A3](#a2-a3-a4-cinematic-gpu-test) | Planet Impact | Ready |
+| Run the full Planet Impact pipeline again, and make the camera follow the collision (render only after the check) | [A3](#a2-a3-a4-cinematic-gpu-test) | Planet Impact | Ready (user OKed) |
 | Test Play on the Planet Impact page in a normal browser, before and after PR 101 | [C1](#c1-switch-between-scientific-and-cinematic) | Planet Impact | Ready |
 | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | All | Ready (second run, see the comments) |
 | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | All | Ready |
@@ -42,7 +42,7 @@ Each goal holds a list of ideas, and every idea goes through the five stages by 
 | --- | --- | --- | --- | --- |
 | A1. Render on the GPU | 4. Complete run | Done, all three examples render on the GPU |  |  |
 | A2. Star Formation: fine texture and lit dust | 4. Complete run | Render the final series again with 320 cells, two in-between frames per snapshot, 960×540 | Antigravity; Claude checks |  |
-| A3. Planet Impact: rougher rock | 4. Complete run | The picture jumps every 50 frames. Fix: PR 110, then render 50 to 1000 again | Claude; Antigravity renders | Merge of PR 110 |
+| A3. Planet Impact: rougher rock | 4. Complete run | PR 110 merged. New pipeline run, camera that follows the collision, then render all again | Antigravity; Claude checks |  |
 | A4. Strömgren: bright centre, full surroundings | 5. Release | The GPU picture passed; ready to publish | Claude |  |
 
 ### B. Scientific render in Blender
@@ -217,6 +217,10 @@ When Claude has checked the result and the user has approved it, stage 5 is the 
   2. How many hours did the whole series take, pipeline and render separately? Put the numbers in the private `cinematic_gpu` folder and write only the file name here.
 
   Pictures 0 to 49 can stay. 50 to 1000 are made again after PR 110 is merged; the steps follow here. A2 (Star Formation, 320 cells) is not affected and can go on.
+- 2026-12-28, Claude: PR 110 is merged. The user also asks that **the camera chases the collision process**: today it is fixed, so the bodies drift off centre and partly leave the picture. Steps for Antigravity:
+  1. Pull `main`, download the Planet Impact settings again (`python Tools/get_example_data.py planet_impact --reset-settings`), and run `astrocanvas run pipeline.json` for all 1,001 snapshots **in one run**, in a new `Output` folder. Check the free disk space first (about 50 MB per snapshot) and keep the old pictures. This step doesn't wait for the camera.
+  2. Make the cinematic camera follow the collision, as a Blender setting in a pull request: it should keep the main bodies in the picture from the approach to the end, the second impact included, and move and zoom smoothly, with no jumps. Small debris should not steer it. Keep the current viewing angle. The pull request waits for the user's OK to merge; you can render from its branch.
+  3. Test first: render every 25th snapshot at low size, put a contact sheet of them in `cinematic_gpu/Planet_Impact/`, say which branch and commit it is, and set the status to Check. **Don't start the full render before Claude has checked the sheet.** All 1,001 pictures are rendered again afterwards, 0 to 49 too, because the camera changes.
 
 ### B1. Same look as the viewer
 Goal: the scientific look in Blender matches the web page. One frame of each example was already compared on the CPU; this task checks other frames on the GPU.
