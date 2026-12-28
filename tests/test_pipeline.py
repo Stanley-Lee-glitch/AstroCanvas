@@ -824,6 +824,10 @@ def test_step_group_check_messages(tmp_path):
     p1 = pipeline.check(_cfg(tmp_path, calculation=[{"op": "deposit", "res": 128, "as": "rho"}]))
     assert any('calculation[0] deposit: "res" belongs in "settings".' in p for p in p1), p1
     assert any('calculation[0] deposit: "as" is now "field" in "output".' in p for p in p1), p1
+    # A key that input and output both have: the old flat one named the input
+    p1 = pipeline.check(_cfg(tmp_path, calculation=[{"op": "deposit", "field": "density"}, {"op": "bands", "grid": "g"}]))
+    assert any('calculation[0] deposit: "field" belongs in "input".' in p for p in p1), p1
+    assert any('calculation[1] bands: "grid" belongs in "input".' in p for p in p1), p1
     # Key in wrong group
     p2 = pipeline.check(_cfg(tmp_path, calculation=[{"op": "deposit", "input": {"res": 128}}]))
     assert any('calculation[0] deposit: "res" is in "input", but belongs in "settings".' in p for p in p2), p2

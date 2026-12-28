@@ -167,7 +167,8 @@ def step_options(op, step: dict, where: str = "", problems: Optional[List[str]] 
         op = get_plugin("op", op)
     raw_defaults = getattr(op, "options", None) or {}
     op_name = step.get("op")
-    key_to_group = {k: g for g in STEP_GROUPS for k in (raw_defaults.get(g) or {})}
+    # a key that is in "input" and in "output" (deposit "field", bands "grid"): the old flat key was the input
+    key_to_group = {k: g for g in reversed(STEP_GROUPS) for k in (raw_defaults.get(g) or {})}
     if problems is not None:
         for k in sorted(step):
             if str(k).startswith("_") or k in STEP_META_KEYS or k in STEP_GROUPS:
