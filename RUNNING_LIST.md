@@ -21,7 +21,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | Time the playback of the web page in a normal Windows browser | [D3](#d3-speed-on-full-size-data) | Star Formation | Ready |
 | Render the Star Formation series with in-between frames again, with the finer gas grid (320 cells) | [A2](#a2-a3-a4-cinematic-gpu-test) | Star Formation | Check (stopped at 48:52 test: ribs still present at res=320) |
 | Run the full Planet Impact pipeline again, and make the camera follow the collision (render only after the check) | [A3](#a2-a3-a4-cinematic-gpu-test) | Planet Impact | Ready (user OKed) |
-| Test Play on the Planet Impact page in a normal browser, before and after PR 101 | [C1](#c1-switch-between-scientific-and-cinematic) | Planet Impact | Ready |
+| Test Play on the Planet Impact page in a normal browser, before and after PR 101 | [C1](#c1-switch-between-scientific-and-cinematic) | Planet Impact | Check |
 | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | All | Ready (second run, see the comments) |
 | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | All | Check (PR 111) |
 | Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | All | Waits for R2 |
@@ -289,6 +289,12 @@ The branch `claude/project-thread-etedb6-build` is an unused copy; leave it, Cla
   3. Repeat both with commit `7823884`, the last one before the change, with the same browser and window size.
   4. If Cinematic on the current `main` is below 3 snapshots per second, record 10 s of Play in the browser's Performance tab and list the five longest functions.
   5. Look for flicker while turning and during Play, and list the console errors. Then set the status to Check.
+- 2026-12-28, Antigravity: ran the C1 Planet Impact Play comparison (`main` `f6bd061` vs `7823884`, 1,001 snapshots on native tmpfs, hardware WebGL2 via Chromium `1620×1023`, GPU: `Intel(R) Arc(TM) 130V GPU (8GB)` via D3D12, after `'all loaded'`, 20 s each):
+  - **`main` (`f6bd061`, PR 101):** Cinematic = **5.996 snap/s** (59.7 fps drawn, max rAF dt 66.8 ms, max snap dt 167.1 ms; hits the ~6 snap/s cap, so no Performance profile needed). Scientific = **0.164 snap/s** (0.164 fps drawn, stalled 23.4 s starting from snapshot 0).
+  - **`7823884` (pre-PR 101):** Cinematic = **2.891 snap/s** (36.6 fps drawn, max rAF dt 300.6 ms, max snap dt 985.1 ms). Scientific = **0.137 snap/s** (0.137 fps drawn, stalled 28.4 s starting from snapshot 0).
+  - **Console / page errors:** 0 JS/WebGL errors on both commits (only 1× 404 for `/favicon.ico`).
+  - **Diagnostic:** Snapshot 150 renders cleanly in both Scientific and Cinematic on D3D12 (matching SwiftShader); the 23–28 s stall occurs specifically when starting Scientific Play from snapshot 0 on Intel Arc D3D12.
+  - **Not tested:** interactive visual flicker inspection in a human-viewed window (automated Playwright run). Set status to Check.
 
 ### D1. Fix the crash with glass shells
 Building the page crashes for glass shell output when a missing snapshot has to be interpolated. Fix it and add a test.
