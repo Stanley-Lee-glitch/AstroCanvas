@@ -29,6 +29,19 @@ The file list (Drive file id, target path and size of every file, and the text f
 `example_data.json`. How to add an example: [Examples](../Documentation/Examples.md#adding-an-example). When files are added to or replaced in the Drive folder,
 update that list: a replaced file gets a new id.
 
+## `check_example_baseline.py`: did my change alter the results?
+
+Runs small slices of the three main examples and compares every number they write with a baseline saved earlier.
+When it must be run is in [AGENTS.md](../AGENTS.md).
+
+```bash
+python Tools/check_example_baseline.py --update-baseline   # on main: save the results as the baseline
+python Tools/check_example_baseline.py --compare           # on your branch: lists every difference
+```
+
+The baseline is kept outside the clone (`--baseline DIR`, by default `astrocanvas_baseline` next to it). It needs
+`openvdb` and five snapshots; the script prints the commands for those you don't have.
+
 ## `docs_viewers.py`: the viewers in the website's menu
 
 Used only by the website build (`mkdocs.yml`): makes one page per example viewer from `example_data.json`.
