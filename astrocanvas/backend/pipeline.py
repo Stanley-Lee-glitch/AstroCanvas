@@ -231,7 +231,7 @@ def run(config: Union[str, dict], **overrides) -> dict:
     ensure_handler()
 
     cfg = load_config(config, overrides)
-    check(dict(cfg, _checked=True), raise_on_error=True)
+    check(dict(cfg, _checked=True), raise_on_error=True, check_env=False)
     snap, out = cfg["snapshot"], output_dir(cfg)
     name = snap["name"]
     b_on, v_on = blender_enabled(cfg), viewer_enabled(cfg)

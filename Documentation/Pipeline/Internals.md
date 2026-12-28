@@ -21,7 +21,7 @@ astrocanvas run pipeline.json --set calculation.3.res=128
 | Command | Calls |
 |---|---|
 | `astrocanvas run pipeline.json [--start N] [--end M] [--workers K] [--resume] [--set KEY=VALUE ...] [--quiet]` | `pipeline.run(path, **overrides)` |
-| `astrocanvas check pipeline.json` | `pipeline.check(path)`, prints every problem |
+| `astrocanvas check pipeline.json` | `pipeline.check(path)`, prints every problem (settings and required Python packages) |
 | `astrocanvas plugins [pipeline.json]` | `pipeline.available()` and each plugin's `options` |
 | `astrocanvas fields <snapshot>` | lists what is in a snapshot: its fields, AMR levels or particle types |
 
