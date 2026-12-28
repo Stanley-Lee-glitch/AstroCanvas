@@ -23,7 +23,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | Run the full Planet Impact pipeline again, and make the camera follow the collision (render only after the check) | [A3](#a2-a3-a4-cinematic-gpu-test) | Planet Impact | Ready (user OKed) |
 | Test Play on the Planet Impact page in a normal browser, before and after PR 101 | [C1](#c1-switch-between-scientific-and-cinematic) | Planet Impact | Ready |
 | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | All | Ready (second run, see the comments) |
-| Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | All | Ready |
+| Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | All | Check (PR 111) |
 | Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | All | Waits for R2 |
 
 ### Claude (to-do + doing)
