@@ -23,15 +23,16 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | Render the full cinematic series of Planet Impact | [A3](#a2-a3-a4-cinematic-gpu-test) | Planet Impact | Ready (user OKed) |
 | Test Play on the Planet Impact page in a normal browser, before and after PR 101 | [C1](#c1-switch-between-scientific-and-cinematic) | Planet Impact | Ready |
 | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | All | Ready (second run, see the comments) |
-| Group the keys of every calculation step in `pipeline.json` into input, settings and output | [R4](#r4-group-the-keys-of-every-calculation-step) | All | Check (PR 104) |
+| Finish PR 104 (settings groups): one wrong message, then the Drive files | [R4](#r4-group-the-keys-of-every-calculation-step) | All | Ready (see the review) |
+| Fix the three failing tests of PR 103 (package check) | [Env check](#env-check-required-packages-in-astrocanvas-check) | All | Ready (see the review) |
+| Add `Tools/check_example_baseline.py`, which PR 106 (five stages) asks everyone to run | [Five stages](#five-stages-pr-106) | All | Ready (see the review) |
+| Change PR 105 (page without work files): it fails with several workers and needs too much memory | [D4](#d4-build-viewer-without-temporary-viewer_work-files-proposal) | All | Waits for the user's choice |
 | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | All | Waits for R4 |
 | Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | All | Waits for R2 |
 
 ### Claude (to-do + doing)
 | To do | Belongs to | Example | Status |
 | --- | --- | --- | --- |
-| Review PR 105: build viewer without temporary `viewer_work/` files | [D4](#d4-build-viewer-without-temporary-viewer_work-files-proposal) | All | Check (PR 105) |
-| Review PR 103: environment check inside `astrocanvas check pipeline.json` | Table 3 | All | Check (PR 103) |
 | Rock-shaped debris in cinematic Planet Impact (small test) | C3 | Planet Impact | Ready |
 | Smooth in-between frames for cinematic volumes in the viewer (blending two 3D textures in WebGL2) | C5 | Star Formation | Ready (1. Idea) |
 
@@ -68,7 +69,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 | D1. Fix the crash with glass shells | 5. Complete test | Done, PR 89 is merged |  |  |
 | D2. Page works for any surface or particle data | 5. Complete test | Done, PR 90 is merged |  |  |
 | D3. Speed on full-size data | 5. Complete test | The fix works. Time the playback in a normal Windows browser | Antigravity; Claude checks |  |
-| D4. Build viewer without temporary `viewer_work/` files | 4. Code | Review PR 105 | Claude |  |
+| D4. Build viewer without temporary `viewer_work/` files | 4. Build | PR 105 reviewed, needs changes | Antigravity | User's choice |
 
 ## Table 2: comparison of visualization tools
 Each part of AstroCanvas is one goal, compared with the strongest tools for that part. Results stay in the private write-up.
@@ -97,9 +98,10 @@ High-level standing rules live in `AGENTS.md` (checked periodically; any violati
 | [R1](#r1-remove-old-code-and-rename-astrovis) | Remove old code & rename `astrovis_*` | Waits for R2 | Remaining: `astrovis_*` names, old viewer helpers (`add_close_views`, `add_views`, `viewer.html`), `h5.py` default, rebuild examples |
 | [R2](#r2-move-the-last-calculations-out-of-export) | Move last calculations out of `export/` | Waits for R4 | Export still computes `log10`, `colour_range`, `read_lines` filling, and calls `value_distribution`, `find_core`, `volume_ladder` |
 | [R3](#r3-write-the-planet-impact-density-once) | Write Planet Impact surface density once | Done | PR 92 merged, old Drive files moved |
-| [R4](#r4-group-the-keys-of-every-calculation-step) | Group `pipeline.json` step keys into `input`, `settings`, `output` | Check | PR 104 opened (`pytest`: 225 passed, 38 skipped); Drive example uploads after merge |
-| [D4](#d4-build-viewer-without-temporary-viewer_work-files-proposal) | Build viewer without temporary `viewer_work/` files | Check | PR 105 opened (`pytest`: 223 passed, 38 skipped; 2-snapshot AMR test verified no `Viewer_work/`) |
-| Env check | Validate required Python packages inside `astrocanvas check` | Check | PR 103 opened (`pytest`: 225 passed, 38 skipped; example `astrocanvas check` verified) |
+| [R4](#r4-group-the-keys-of-every-calculation-step) | Group `pipeline.json` step keys into `input`, `settings`, `output` | Ready | PR 104 reviewed: same results as `main` on the three examples; one message to fix, Drive files to prepare before the merge |
+| [D4](#d4-build-viewer-without-temporary-viewer_work-files-proposal) | Build viewer without temporary `viewer_work/` files | Waits for the user's choice | PR 105 reviewed: same page as `main`, but it fails with several workers and keeps every snapshot in memory |
+| [Env check](#env-check-required-packages-in-astrocanvas-check) | Validate required Python packages inside `astrocanvas check` | Ready | PR 103 reviewed: three tests fail on GitHub |
+| [Five stages](#five-stages-pr-106) | New workflow table and example baseline in `AGENTS.md` | Ready | PR 106 reviewed: the script it names does not exist yet |
 | RAMSES | Read RAMSES files | 1. Idea | Add RAMSES loader support in `backend/load/` |
 
 ## Table 4: documentation, Readme and data check
@@ -612,6 +614,19 @@ Goal: when `"blender"` output is disabled (viewer-only runs, e.g. large cluster 
 **Comments**
 - 2026-12-27, Antigravity: proposed on behalf of the user after testing a viewer-only dark-matter run where `viewer_work/` + `.npz` intermediate files were unexpected.
 - 2026-12-27, Antigravity: user also suggests having `astrocanvas check pipeline.json` validate the Python environment required by that config (no new subcommand — e.g. if `export.blender` is enabled with a `volume` object, check that `openvdb` is installed; also check `yt`, `numba`, `h5py`, etc.) so missing packages fail fast before a run starts.
+- 2026-12-28, Claude: reviewed PR 105 (`3427293`) against `main` (`351a2b7`). All tests pass (255 passed, 6 skipped). With one worker the page is the same, file by file, for Star Formation (2 snapshots), Strömgren (1) and Planet Impact (6). It needs changes:
+  1. `--workers 2` fails on every Planet Impact snapshot ("No frames were written"); `main` works. The results now travel between processes, and `SPHFields.__getattr__` in `load/particle_data.py` calls itself without end when it is unpickled. Star Formation can't use several workers, so the tests did not show it.
+  2. The arrays of every snapshot stay in memory until the page is built. For Planet Impact that is 0.68 GB per snapshot: 6 snapshots took 7.3 GB instead of 4.0 GB, so the normal page of about 100 snapshots would need about 70 GB.
+  3. `--resume` is ignored without a message, and a run that stops loses everything. The last line still says `Done: ... in Viewer_work`, a folder that does not exist.
+  Claude's proposal: keep the files, but in a temporary folder that is deleted once the page is built. Nothing is left over, memory stays as on `main`, workers and `resume` after a failed run keep working, and most of this PR is not needed. It still writes to disk during the run. The user chooses.
+
+### Env check. Required packages in `astrocanvas check`
+**Comments**
+- 2026-12-28, Claude: reviewed PR 103 (`843ef1b`). The idea is right, but three tests fail on GitHub: `test_check_requires_at_least_one_target_and_validates_fields`, `test_only_blender_is_left_out_of_a_viewer_only_run` and `test_emission_bands_are_checked`. They expect no problems, and the new check reports that `openvdb` is missing there. They pass where openvdb is installed. Let these tests call `pipeline.check(..., check_env=False)`, since they test the settings. Also add `skimage` (step `isosurface`) and `PIL` (the page) to the check: both are needed and not checked now. `tests/test_pipeline.py` conflicts with PR 104, only because both add tests at the end; keep both sets.
+
+### Five stages (PR 106)
+**Comments**
+- 2026-12-28, Claude: reviewed PR 106 (`6cb6476`). The five stages are clear, but the text asks everyone to run `Tools/check_example_baseline.py`, and that file is not on any branch. Add it with this PR, or in a PR that is merged first. The comparison should skip the copy of the settings in `sequence.json`, the date and the commit. After the merge, change "six stages" and the stage numbers in Table 1 of this list. The user OKs the rule change.
 
 ### Rules for R1, R2, R3, R4, W1 and W2
 - One pull request each, from the latest `main`, with nothing else in it. The user OKs each merge; Claude reviews it first.
@@ -708,6 +723,10 @@ If a key doesn't fit the table, or a result changes, stop and write it here. The
 
 **Comments**
 - 2026-12-27, Claude: the user asked for this layout. The table was compared with the code of `main` (`2b4d163`): it covers every option of the built-in steps and `phase_fields`.
+- 2026-12-28, Claude: reviewed PR 104 (`677e1bc`) against `main` (`351a2b7`). All tests pass with openvdb installed (257 passed, 6 skipped). Star Formation (2 snapshots, with field lines), Strömgren (1) and Planet Impact (2, with a converted `planet_impact.py`) were run on both: every file in `Output` and `Viewer` is the same, except the date, the commit and the copy of the settings. Before the merge:
+  1. A key directly in the step can get the wrong group when `input` and `output` both have it. An old `deposit` with `"field": "density"` is told `"field" belongs in "output"`, and so is `"grid"` of `bands`; both were inputs. In `step_options` (`settings.py`), name `input` when the key is in `input` as well, and add a test for both.
+  2. Step 8 is still open, and it cannot wait until after the merge: the download on `main` would then bring files that the new code refuses. Upload the new `pipeline.json` files, `planet_impact.py` and notebooks as new files, and put their ids and sizes in `Tools/example_data.json` in this PR.
+  3. `run.sh` of Planet Impact sets `calculation.3`, `5`, `9` and `10`. These numbers are already wrong today, since `flow_coordinates` was added. The new paths are `calculation.4.settings.res`, `calculation.7.settings.res`, `calculation.4.settings.box.size`, `calculation.7.settings.box.size` and `calculation.1.settings.surface_density`. Upload this file too.
 
 ### R2. Move the last calculations out of export
 Goal: files in `astrocanvas/backend/export/` only write. All arrays and numbers are made in `astrocanvas/backend/calculate/` before the writing starts. Nothing in the output changes. Start after R4 is merged.
