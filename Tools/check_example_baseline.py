@@ -2,7 +2,7 @@
 """Run small slices of the examples and compare everything they write with a saved baseline.
 
     python Tools/check_example_baseline.py --update-baseline   # on main: save the results as the baseline
-    python Tools/check_example_baseline.py --compare           # on your branch: the results must be the same
+    python Tools/check_example_baseline.py --compare           # on your branch: lists every difference
 
 The slices: Star Formation (2 snapshots, with field lines), Stromgren (1) and Planet Impact (2), with
 tests/examples/<name>/pipeline.json, Blender files and web page both on, and grids of at most 128 cells
@@ -12,6 +12,9 @@ read from Example/; when one is missing, the script prints the command that down
 Compared: every array and attribute of the .h5 files, every array of the .npz files (the same numbers as in
 the .vdb files), and the .vdb.json files, sequence.json and all files of the page. Left out: dates, versions
 and the copy of the pipeline settings in sequence.json.
+
+--compare also builds the Planet Impact page without Blender files and with 2 workers: it must be the same page.
+Exit code: 0 everything is the same, 3 the results differ from the baseline, anything else the run failed.
 
 The baseline is a folder outside the clone: --baseline DIR, or astrocanvas_baseline next to the clone.
 """
@@ -59,15 +62,16 @@ def smaller_grids(node):
     return [smaller_grids(v) for v in node] if isinstance(node, list) else node
 
 
-def run_example(name, out, full):
-    """Run the slice of one example into out/<name>/Output and out/<name>/Viewer."""
+def run_example(name, out, full, page_only=False, workers=1):
+    """Run the slice of one example into out/<name>/Output (not with page_only) and out/<name>/Viewer."""
     import astrocanvas
     tests, folder = os.path.join(REPO, "tests", "examples", name), os.path.join(REPO, "Example", name)
     cfg = json.load(open(os.path.join(tests, "pipeline.json"), encoding="utf-8"))
     cfg["snapshot"]["input"]["pattern"] = EXAMPLES[name][1]
     if not full:
         cfg["calculation"] = smaller_grids(cfg["calculation"])
-    cfg["export"]["blender"] = {"enabled": True, "dir": os.path.join(out, name, "Output")}
+    cfg["export"]["blender"] = {"enabled": not page_only, "dir": os.path.join(out, name, "Output")}
+    cfg["export"]["workers"] = workers
     cfg["export"]["viewer"].update(enabled=True, dir=os.path.join(out, name, "Viewer"), every=1)
     for obj in cfg["export"]["objects"]:
         if obj["type"] == "volume":
@@ -166,7 +170,7 @@ def save_baseline(new, baseline, about):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     mode = ap.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--compare", action="store_true", help="compare the results with the baseline; exit code 1 when they differ")
+    mode.add_argument("--compare", action="store_true", help="compare the results with the baseline; exit code 3 when they differ")
     mode.add_argument("--update-baseline", action="store_true", help="save the results as the new baseline")
     ap.add_argument("--baseline", metavar="DIR", default=os.path.join(os.path.dirname(REPO), "astrocanvas_baseline"),
                     help="the baseline folder (default: astrocanvas_baseline next to the clone)")
@@ -194,13 +198,18 @@ def main(argv=None):
             save_baseline(new, baseline, {"commit": commit.stdout.strip(), "full": a.full})
             print(f"Baseline saved in {baseline}")
             return 0
+        run_example("Planet_Impact", os.path.join(new, "page_only"), a.full, page_only=True, workers=2)
+        wrong = differences(*(os.path.join(new, d, "Planet_Impact", "Viewer") for d in (".", "page_only")))
+        if wrong:
+            raise SystemExit(f"Planet Impact: the page made without Blender files and with 2 workers is not the same: {wrong}")
         found = {f"{name}/{f}": d for name in EXAMPLES
                  for f, d in differences(os.path.join(baseline, name), os.path.join(new, name)).items()}
+    print("Result:")
     for f, diff in found.items():
         print(f"{f}\n    " + "\n    ".join(diff[:5] + ([f"... and {len(diff) - 5} more"] if len(diff) > 5 else [])))
     print(f"{len(found)} file(s) differ from the baseline (commit {about['commit']})." if found else
           f"Everything is the same as in the baseline (commit {about['commit']}).")
-    return 1 if found else 0
+    return 3 if found else 0
 
 
 if __name__ == "__main__":
