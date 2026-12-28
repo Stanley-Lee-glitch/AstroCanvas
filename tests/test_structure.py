@@ -1,6 +1,7 @@
 """The folder rules of Documentation/Architecture.md: which part of astrocanvas/ may import which."""
 import ast
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -54,3 +55,9 @@ def test_what_blender_reads_needs_only_numpy():
             "from astrocanvas.backend.calculate import auto_camera, camera_path, surface\n"
             "from astrocanvas.backend.export import bands, h5, lines, manifest, vdb\n")
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_files_named_in_the_agent_rules_exist():
+    named = re.findall(r"\b(?:Tools|tests|astrocanvas|Documentation|\.github)/[\w./-]+\.\w+", (ROOT / "AGENTS.md").read_text(encoding="utf-8"))
+    missing = [n for n in named if not (ROOT / n).exists()]
+    assert named and not missing, f"AGENTS.md names files that don't exist: {missing}"

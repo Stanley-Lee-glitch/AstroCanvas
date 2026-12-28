@@ -20,18 +20,55 @@ git -C ../running-list pull                       # every time before reading or
 | Stage | What happens | Who | Finished when |
 | --- | --- | --- | --- |
 | 1. Idea | Write the aim and what a good result looks like | User and Claude | The user agrees with the aim |
-| 2. Small run | Build it with unit tests, then run the small example test (see below) and look at the result | Claude or Antigravity | The small example test passes and the user is happy with the look |
-| 3. Check and push | Open the pull request, state which baseline mode was run, let the other agent review it | Claude reviews; Antigravity or Claude builds | The user OKs the merge and it is merged |
+| 2. Small run | Build it with unit tests, then run the self-tests for this kind of change (see below) and look at the result | Claude or Antigravity | The self-tests pass and the user is happy with the look |
+| 3. Check and push | Open the pull request, state the kind of change and the self-test results, let the other agent review it. The GitHub checks must pass | Claude reviews; Antigravity or Claude builds | The user OKs the merge and it is merged |
 | 4. Complete run | Run it on full-size data (GPU if needed); note time, memory and any flicker | Antigravity | Claude has checked the results |
 | 5. Release | Render the full series, or put it on the website, then close the task | Antigravity | The user accepts the result; the task leaves the running list |
 
 A run that fails goes back to stage 2. A change of look after stage 2 becomes a new idea at stage 1.
 
-### Example-driven baseline (stage 2)
-Before a code change moves to stage 3, run `python Tools/check_example_baseline.py` on small slices of the examples (Strömgren, Star Formation, Planet Impact). The baseline files are kept outside the repository.
-- **Change of architecture only** (renames, moving code, new settings layout): run `--compare`. The arrays in `.h5` and `.npz`, the `.vdb.json` files, `sequence.json` and the viewer data must be the same as the baseline, apart from dates, run times and version entries. If they differ, the change is not finished.
-- **New method or intended change of output:** check the new output by eye on the small run, then run `--update-baseline` after the user agrees. This is the baseline for later changes of architecture.
-- Every code pull request says which mode was run and the result.
+### Self-tests (stage 2)
+Whoever builds the change runs these tests before opening the pull request. The GitHub checks run again after that, but they don't replace them. First decide which kind of change it is. A pull request holds one kind: polish first, then add the feature in a second pull request.
+
+| Kind | Example | What must be shown |
+| --- | --- | --- |
+| **Polishing** | Renames, moving code, new settings layout, speed, less memory | The output stays the same |
+| **New feature** | New calculation step, loader, export object, viewer button | It gives the right answer, and everything that doesn't use it stays the same |
+| **Changed result** | Bug fix, better method, new default | Only the intended results change, and they are better |
+| **Look only** | Colours, light, camera, grid size for a render | The data stays the same, and the user likes the pictures |
+
+**Every kind: compare the small example runs.** The baseline is saved outside the clone.
+```bash
+python Tools/check_example_baseline.py --update-baseline   # on the latest main, before you start
+python Tools/check_example_baseline.py --compare           # on your branch: lists every difference
+```
+
+**Polishing**
+1. `--compare` reports no difference. If it reports one, the change is not finished, however small the number is.
+2. The unit tests pass without changing an expected value. Only names and layouts in the tests may change.
+3. For speed or memory: measure before and after on the same computer and data, three runs each, and give the middle value. For memory, compare 2 and 6 snapshots at the full grid size, because small runs don't show the growth.
+4. `--compare` doesn't open Blender or draw the page. For changes in `astrocanvas/blender/` or `astrocanvas/viewer/`, also make the same picture before and after (same snapshot, camera and samples) and compare them. A changed page file (`index.html`) is then the only difference allowed.
+
+**New feature**
+1. Before building, write down the aim and one case where the right answer is known (for example a uniform sphere with a known mass).
+2. Add a unit test for that case, and one for a wrong setting: the error names the setting and lists the valid options.
+3. Feature off: `--compare` reports no difference.
+4. Feature on: run it on a small slice of the example it is made for and look at the result. Then run it on an example from another simulation code, so that it doesn't depend on one dataset.
+5. Where it applies, get the same result with 1 and 2 workers, after `--resume`, and for the page with and without Blender files.
+6. Add it to the documentation. If an example uses it from now on, the comparison protects it against later changes.
+
+**Changed result**
+1. Before building, write down which outputs should change and which should not.
+2. `--compare` lists only the outputs that should change.
+3. Show that the new result is better: closer to a known answer, or to another tool on the same data.
+4. Show the user the picture before and after. After the user agrees, change the expected values in the tests. After the merge, save a new baseline on `main`.
+
+**Look only**
+1. `--compare` reports no difference except `blender.json`. A new grid size also changes the grids.
+2. Render one picture from the start, middle and end of the series, never from one snapshot only.
+3. Before a long render, make short clips from the same three places and look for flicker, ribs and jumps.
+
+**In the pull request**, write the kind of change, the commands, the result of each step, and what was not tested. The other agent checks this first and repeats at least the comparison.
 
 ## Collaboration Workflow
 - **The running list** has the work, its status and the comments of both agents. Both agents may commit to the `running-list` branch without asking the user.

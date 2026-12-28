@@ -28,6 +28,83 @@ jobs:
       - run: pip install -e ".[test]"      # also checks that the package installs
       - run: python -m pytest tests -ra
 
+  # The same tests with openvdb, which writes the .vdb files. It is on conda-forge, not on PyPI.
+  openvdb:
+    name: pytest with openvdb
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash -el {0}                # the shell that has the conda environment
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mamba-org/setup-micromamba@v2
+        with: &conda
+          environment-name: astrocanvas
+          create-args: python=3.12 openvdb pip
+          condarc: '{channels: [conda-forge]}'
+          cache-environment: true
+      - run: pip install -e ".[test]"
+      - run: python -c "import openvdb"    # without it the tests would be skipped, not fail
+      - run: python -m pytest tests -ra
+
+  # The real examples: the settings on Google Drive fit this code, and small runs give the same
+  # results as the code before this change. Other results are a warning, a failed run is an error.
+  examples:
+    name: Examples
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2                   # HEAD^1: main before this change
+      - uses: mamba-org/setup-micromamba@v2
+        with: *conda
+      - run: pip install -e .
+      - uses: actions/cache@v4             # five snapshots and the ANEOS tables (about 400 MB)
+        with:
+          path: Example/*/Data
+          key: example-data-${{ hashFiles('Tools/example_data.json') }}
+          restore-keys: example-data-
+      - name: astrocanvas check on all examples
+        run: |
+          python Tools/get_example_data.py all --settings-only
+          failed=0
+          for folder in Example/*/; do
+            echo "== $folder"
+            (cd "$folder" && astrocanvas check pipeline.json) || { echo "::error::$folder pipeline.json does not fit this code"; failed=1; }
+          done
+          exit $failed
+      - name: Snapshots of the small runs
+        run: |
+          python Tools/get_example_data.py star_formation --only '*DiskForm.hydro.00005.athdf'
+          python Tools/get_example_data.py star_formation --only '*DiskForm.hydro.00010.athdf'
+          python Tools/get_example_data.py stromgren --only '*output_7bin_HHeZdust_real_0060.hdf5'
+          python Tools/get_example_data.py planet_impact --only '*demo_impact_n50_0150.hdf5'
+          python Tools/get_example_data.py planet_impact --only '*demo_impact_n50_0151.hdf5'
+      - name: Small runs with the code before this change
+        run: |
+          git worktree add ../before HEAD^1
+          for data in Example/*/Data; do
+            mkdir -p "../before/$(dirname "$data")"
+            ln -s "$PWD/$data" "../before/$data"
+          done
+          cd ../before
+          python Tools/get_example_data.py all --settings-only
+          python Tools/check_example_baseline.py --update-baseline --baseline ../baseline
+      - name: Small runs with this change
+        run: |
+          set +e -o pipefail
+          python Tools/check_example_baseline.py --compare --baseline ../baseline | tee result.txt
+          code=$?
+          { echo '```'; sed -n '/^Result:/,$p' result.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ $code = 3 ]; then
+            echo "::warning title=The results changed::The pull request must say that this is intended. The list is in the summary of this run."
+            exit 0
+          fi
+          exit $code
+
   # Blender side, headless through the bpy module: Geometry Nodes builders, materials,
   # glass-band live compositor (Eevee), save and reopen (tests/blender_smoke.py).
   # 4.2 LTS is the oldest supported Blender, 5.3 the newest; 5.0 has the compositor API in
