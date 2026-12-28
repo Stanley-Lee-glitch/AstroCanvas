@@ -419,7 +419,6 @@ def export_sequence(
     resume: bool = False,
     volume_format: str = "vdb",
     every: int = 1,
-    write_disk: bool = True,
 ) -> Dict[str, object]:
     """
     Snapshot directory -> one written frame per snapshot.
@@ -450,8 +449,7 @@ def export_sequence(
     failed_frames, missing_snapshot_numbers ({frame: snapshot number}),
     snapshot_count, irregular_gaps, output_dir, resumed_frames, every (1 when all were processed).
     """
-    if write_disk:
-        os.makedirs(output_dir, exist_ok=True)
+    os.makedirs(output_dir, exist_ok=True)
     slot_info = resolve_slot(input_dir, start_frame=start_frame, end_frame=end_frame, patterns=patterns)
     offset = start_frame or 0
     frames = {offset + i: slot for i, slot in enumerate(slot_info["slots"])}
@@ -475,7 +473,7 @@ def export_sequence(
         frames = {f: slot for f, slot in frames.items() if f not in skipped}
         logger.info(f"Processing 1 in {every} snapshots: {len(present) - len(skipped)} of {len(present)}")
 
-    previous = _previous_records(output_dir, volume_format) if (resume and write_disk) else {}
+    previous = _previous_records(output_dir, volume_format) if resume else {}
     previous = {f: r for f, r in previous.items() if f in frames and frames[f][1] is not None}
     if previous:
         logger.info(f"Resuming: {len(previous)} frame(s) already written, skipped: {sorted(previous)}")
@@ -485,18 +483,9 @@ def export_sequence(
     exports: List[dict] = list(previous.values())
     failed: Dict[int, int] = {}
     static = dict(manifest or {})
-    memory = {"vdb_meta": {}, "vdb_arrays": {}, "objects": {}}
-
-    def _rel(p):
-        return os.path.relpath(os.path.abspath(p), os.path.abspath(output_dir)).replace(os.sep, "/")
 
     def _record(record, frame_num, interpolated, time):
         record = dict(record or {})
-        mem = record.pop("_memory", None)
-        if mem:
-            for k in ("vdb_meta", "vdb_arrays", "objects"):
-                for p, val in (mem.get(k) or {}).items():
-                    memory[k][_rel(p)] = val
         record.setdefault("frame", frame_num)
         if interpolated:
             record["interpolated"] = True
@@ -508,11 +497,10 @@ def export_sequence(
         except (TypeError, ValueError):
             record.setdefault("time", None)
         exports.append(record)
-        if write_disk:
-            write_sequence_manifest(output_dir, build_manifest(
-                output_dir, {"exports": exports, "missing_snapshot_numbers": missing,
-                             "failed_frames": sorted(failed), "irregular_gaps": slot_info["irregular_gaps"],
-                             "snapshot_step": slot_info.get("step"), "every": every}, static, complete=False))
+        write_sequence_manifest(output_dir, build_manifest(
+            output_dir, {"exports": exports, "missing_snapshot_numbers": missing,
+                         "failed_frames": sorted(failed), "irregular_gaps": slot_info["irregular_gaps"],
+                         "snapshot_step": slot_info.get("step"), "every": every}, static, complete=False))
 
     def _write(data, frame_num, interpolated):
         _record(write_fn(data, frame_num, interpolated), frame_num, interpolated, getattr(data, "time", None))
@@ -583,9 +571,5 @@ def export_sequence(
         "resumed_frames": sorted(previous),
         "every": every,
     }
-    if write_disk:
-        result["manifest_path"] = write_sequence_manifest(output_dir, build_manifest(output_dir, result, static))
-    else:
-        result["manifest_path"] = None
-        result["memory"] = memory
+    result["manifest_path"] = write_sequence_manifest(output_dir, build_manifest(output_dir, result, static))
     return result

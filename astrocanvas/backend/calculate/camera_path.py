@@ -178,14 +178,11 @@ def read_camera_track(folder: str, override: dict = None) -> dict:
     smooth_snapshots, e.g. from blender.json), the track computed again with it. Frames
     are ints. {} when the sequence has no core positions (no AMR "levels" volume).
     """
-    if isinstance(folder, dict):
-        manifest = folder["manifest"]
-    else:
-        import json
-        import os
-        path = folder if folder.lower().endswith(".json") else os.path.join(folder, "sequence.json")
-        with open(path) as fh:
-            manifest = json.load(fh)
+    import json
+    import os
+    path = folder if folder.lower().endswith(".json") else os.path.join(folder, "sequence.json")
+    with open(path) as fh:
+        manifest = json.load(fh)
     stored = manifest.get("camera_track") or {}
     given = {k: v for k, v in (override or {}).items() if k in TRACK_KEYS and v is not None}
     if stored and all(stored.get(k) == v for k, v in given.items()):

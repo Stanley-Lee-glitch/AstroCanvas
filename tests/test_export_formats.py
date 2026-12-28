@@ -91,12 +91,41 @@ def test_viewer_only_works_without_openvdb(tmp_path, amr_snapshots, monkeypatch)
 
     res = pipeline.run(str(p))
     vdir, work = tmp_path / "Viewer", tmp_path / "Viewer_work"
-    assert not work.exists()
+    assert not work.exists()                       # deleted once the page is built
     # the viewer folder is what gets uploaded: nothing but the page
     assert sorted(f.name for f in vdir.iterdir()) == ["blender.json", "data", "data.json", "index.html"]
     view = json.loads((vdir / "blender.json").read_text())
     assert view["title"] == "HTML Only Cloud"
     assert res["viewer_path"] == str(vdir / "index.html")
+
+
+def test_viewer_only_keeps_the_work_folder_when_the_page_fails(tmp_path, amr_snapshots, monkeypatch):
+    from astrocanvas.viewer import build as viewer_build
+    amr_snapshots((0, 1))
+    cfg = _cfg(tmp_path, viewer={"dir": str(tmp_path / "Viewer")})
+    work = tmp_path / "Viewer_work"
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("no page")
+    with monkeypatch.context() as m:
+        m.setattr(viewer_build, "build", fail)
+        with pytest.raises(RuntimeError, match="no page"):
+            pipeline.run(cfg)
+    assert (work / "Cloud_level_0" / "Cloud_level_0_0000.npz").exists()
+    assert (work / "Cloud_level_0" / "Cloud_level_0_0000.vdb.json").exists()
+    # resume uses it (.npz + .vdb.json, there is no .vdb), and then it goes
+    res = pipeline.run(cfg, export={"resume": True})
+    assert res["resumed_frames"] == [0, 1] and _page_snapshots(tmp_path) == [0, 1]
+    assert not work.exists()
+
+
+def test_viewer_only_never_deletes_other_files(tmp_path, amr_snapshots):
+    amr_snapshots((0,))
+    work = tmp_path / "Viewer_work"
+    work.mkdir()
+    (work / "notes.txt").write_text("mine")
+    pipeline.run(_cfg(tmp_path, viewer={"dir": str(tmp_path / "Viewer")}))
+    assert (work / "notes.txt").read_text() == "mine"
 
 
 def test_blender_and_viewer_writes_both(tmp_path, amr_snapshots):
@@ -151,19 +180,18 @@ def test_viewer_only_run_leaves_the_blender_output_alone(tmp_path, amr_snapshots
     assert _viewer_data(tmp_path / "Viewer") == page       # the same page without the Blender files
 
 
-def test_resume_after_viewer_only_writes_the_vdb_files(tmp_path, amr_snapshots):
+def test_resume_after_viewer_only_writes_the_vdb_files(tmp_path, amr_snapshots, keep_work_folder):
     pytest.importorskip("openvdb")
     amr_snapshots((0, 1))
-    # Viewer-only builds the page in memory without creating a work folder; enabling blender writes .vdb
+    # Viewer-only writes .npz into its work folder; enabling blender there with resume writes .vdb
     pipeline.run(_cfg(tmp_path, viewer={"dir": str(tmp_path / "Viewer")}))
-    assert not (tmp_path / "Viewer_work").exists()
-    res = pipeline.run(_cfg(tmp_path, blender={"dir": str(tmp_path / "Output")},
+    res = pipeline.run(_cfg(tmp_path, blender={"dir": str(tmp_path / "Viewer_work")},
                             viewer={"dir": str(tmp_path / "Viewer")}, extra_export={"resume": True}))
     assert res["resumed_frames"] == []
     for n in (0, 1):
-        assert (tmp_path / "Output" / "Cloud_level_0" / f"Cloud_level_0_{n:04d}.vdb").exists()
+        assert (tmp_path / "Viewer_work" / "Cloud_level_0" / f"Cloud_level_0_{n:04d}.vdb").exists()
     # now they are there, so a second resume has nothing to do
-    res = pipeline.run(_cfg(tmp_path, blender={"dir": str(tmp_path / "Output")}, extra_export={"resume": True}))
+    res = pipeline.run(_cfg(tmp_path, blender={"dir": str(tmp_path / "Viewer_work")}, extra_export={"resume": True}))
     assert res["resumed_frames"] == [0, 1]
 
 
@@ -209,16 +237,20 @@ def test_viewer_every_with_blender_exports_every_snapshot(tmp_path, amr_snapshot
     assert _page_snapshots(tmp_path) == [0, 2, 4]
 
 
-def test_viewer_only_computes_just_the_snapshots_of_the_page(tmp_path, amr_snapshots):
+def test_viewer_only_computes_just_the_snapshots_of_the_page(tmp_path, amr_snapshots, keep_work_folder):
     amr_snapshots(range(5))
     cfg = _cfg(tmp_path, viewer={"dir": str(tmp_path / "Viewer"), "every": 2})
     res = pipeline.run(cfg)
     assert [r["frame"] for r in res["exports"]] == [0, 2, 4]           # they keep their frame numbers
     assert _page_snapshots(tmp_path) == [0, 2, 4]
-    assert not (tmp_path / "Viewer_work").exists()
+    # camera settings are in snapshots, so the run records that a listed frame is 2 of them
+    from astrocanvas.backend.calculate.camera_path import snapshot_step
+    assert snapshot_step(json.loads((tmp_path / "Viewer_work" / "sequence.json").read_text())) == 2
+    # asking for all of them later only computes the rest
+    cfg["export"].update(resume=True)
     cfg["export"]["viewer"]["every"] = 1
     res = pipeline.run(cfg)
-    assert [r["frame"] for r in res["exports"]] == [0, 1, 2, 3, 4] and _page_snapshots(tmp_path) == [0, 1, 2, 3, 4]
+    assert res["resumed_frames"] == [0, 2, 4] and _page_snapshots(tmp_path) == [0, 1, 2, 3, 4]
 
 
 def test_viewer_only_every_computes_all_when_others_are_needed(tmp_path, amr_snapshots, monkeypatch):

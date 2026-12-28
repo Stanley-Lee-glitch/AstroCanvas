@@ -32,10 +32,8 @@ def _fields(item, kind):
     return {k: np.asarray(v) for k, v in found.items() if np.shape(v) == (n,)}
 
 
-def _read(out_dir, rel_path):
-    if isinstance(out_dir, dict):
-        return out_dir["objects"][rel_path]
-    return next(iter(load(os.path.join(out_dir, rel_path)).values()))[0]
+def _read(path):
+    return next(iter(load(path).values()))[0]
 
 
 def _scale(sample, log):
@@ -54,12 +52,12 @@ def add_surfaces(data, out_dir, recs, objects, look, out, inline):
     data["surfaces"] says what they are, and each frame's "mesh" is the file with their arrays."""
     chosen = []
     for name, kind in objects:
-        paths = [f for r in recs for f in r.get("files", []) if f.split("/")[0] == name]
+        paths = [os.path.join(out_dir, f) for r in recs for f in r.get("files", []) if f.split("/")[0] == name]
         if not paths:
             continue
         material, field, sample = _material(look, name), None, []
         for p in paths:
-            have = _fields(_read(out_dir, p), kind)
+            have = _fields(_read(p), kind)
             if field is None and have:
                 field = material.get("attribute") if material.get("attribute") in have else \
                     next((k for k, v in have.items() if len(v) and np.nanmin(v) < np.nanmax(v)), next(iter(have)))
@@ -81,7 +79,7 @@ def add_surfaces(data, out_dir, recs, objects, look, out, inline):
             path = next((f for f in rec.get("files", []) if f.split("/")[0] == s["name"]), None)
             if path is None:
                 continue
-            item = _read(out_dir, path)
+            item = _read(os.path.join(out_dir, path))
             pos = np.asarray(item.vertices if s["type"] == "surface" else item.coordinates)
             pick = slice(None)
             if s["type"] == "particles" and len(pos) > MAX_POINTS:
@@ -113,7 +111,7 @@ def data_box(out_dir, recs, objects):
         for f in r.get("files", []):
             kind = dict(objects).get(f.split("/")[0])
             if kind:
-                item = _read(out_dir, f)
+                item = _read(os.path.join(out_dir, f))
                 p = np.asarray(item.vertices if kind == "surface" else item.coordinates)
                 if len(p):
                     lo, hi = np.minimum(lo, p.min(axis=0)), np.maximum(hi, p.max(axis=0))

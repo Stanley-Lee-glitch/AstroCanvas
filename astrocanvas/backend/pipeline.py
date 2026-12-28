@@ -22,9 +22,10 @@ the work happens, plus the plugin files it uses:
                                     "objects": [one entry per object: "volume" (VDB),
                                                 "surface" (mesh .h5), "particles" (.h5),
                                                 "lines" (.h5)]}
-                                   Each object writes its own file per frame when blender is enabled:
+                                   Each object writes its own file per frame:
                                    <output>/<object name>/<object name>_NNNN.vdb or .h5
-                                   (with blender off, arrays are passed in memory to the viewer builder)
+                                   (<output>: blender.dir, or <viewer.dir>_work without blender,
+                                   deleted once the page is built)
 
 A minimal pipeline:
 
@@ -51,8 +52,10 @@ and export/objects.py.
 
 import copy
 import functools
+import glob
 import logging
 import os
+import shutil
 from typing import Dict, Union
 
 import numpy as np
@@ -143,7 +146,6 @@ def write_frame(cfg: dict, context: dict, frame: Frame, frame_num: int, interpol
     """Write every object of one frame (one file each); returns the frame's record for sequence.json."""
     _ensure_plugins(cfg)
     files, facts = [], {}
-    memory = None
     for i, obj in enumerate(cfg["export"]["objects"]):
         plugin = get_plugin("object", obj["type"])
         name = object_name(cfg, i, obj)
@@ -152,16 +154,8 @@ def write_frame(cfg: dict, context: dict, frame: Frame, frame_num: int, interpol
         files += out.get("files", [])
         if out.get("facts"):
             facts[name] = out["facts"]
-        if out.get("_memory"):
-            if memory is None:
-                memory = {"vdb_meta": {}, "vdb_arrays": {}, "objects": {}}
-            for k in ("vdb_meta", "vdb_arrays", "objects"):
-                memory[k].update(out["_memory"].get(k) or {})
     logger.info(f"Frame {frame_num}: wrote {len(files)} file(s)" + (" (interpolated)" if interpolated else ""))
-    rec = {"files": files, "facts": facts}
-    if memory is not None:
-        rec["_memory"] = memory
-    return rec
+    return {"files": files, "facts": facts}
 
 
 # ==================================================================
@@ -236,11 +230,43 @@ def run(config: Union[str, dict], **overrides) -> dict:
     Run a pipeline (path to pipeline.json, or the same as a dict). Keyword overrides
     are merged on top, e.g. ``run("pipeline.json", snapshot={"frames": {"start": 10, "end": 12}})``.
     Returns the summary of the export (see snapshot_loop.export_sequence).
+
+    A run without Blender files deletes its work folder once the page is built. When the run
+    stops or a snapshot fails, the folder stays, so that "resume" can continue.
     """
     ensure_handler()
 
     cfg = load_config(config, overrides)
     check(dict(cfg, _checked=True), raise_on_error=True)
+    if blender_enabled(cfg):
+        return _run(cfg)
+
+    work = output_dir(cfg)
+    ours = _is_work_folder(work)
+    try:
+        result = _run(cfg)
+    except BaseException:                  # also Ctrl+C
+        if os.path.isdir(work):
+            logger.error(f"The run stopped. Its work files are kept in {work}: run again with --resume to continue.")
+        raise
+    if result["failed_frames"]:
+        logger.warning(f"Snapshots failed, so the work files are kept in {work}: run again with --resume to try only those.")
+    elif ours:
+        shutil.rmtree(work)
+    else:
+        logger.warning(f"{work} already held other files, so it is not deleted.")
+    return result
+
+
+def _is_work_folder(path: str) -> bool:
+    """True when nothing but a run without Blender files uses this folder: it is new, empty, or left by
+    such a run that stopped. Only then may it be deleted."""
+    names = os.listdir(path) if os.path.isdir(path) else []
+    return not names or ("sequence.json" in names and not glob.glob(os.path.join(glob.escape(path), "*", "*.vdb")))
+
+
+def _run(cfg: dict) -> dict:
+    """The run itself, for a loaded and checked pipeline."""
     snap, out = cfg["snapshot"], output_dir(cfg)
     name = snap["name"]
     b_on, v_on = blender_enabled(cfg), viewer_enabled(cfg)
@@ -319,8 +345,7 @@ def run(config: Union[str, dict], **overrides) -> dict:
         interpolate_missing=interpolate, max_interp_gap=snap["frames"]["max_gap"],
         patterns=snap["input"]["pattern"], manifest=static,
         workers=cfg["export"]["workers"], resume=cfg["export"]["resume"],
-        volume_format="vdb" if b_on else "npz", every=_snapshots_every(cfg),
-        write_disk=b_on)
+        volume_format="vdb" if b_on else "npz", every=_snapshots_every(cfg))
 
     if not result["exports"]:
         raise RuntimeError(
@@ -359,35 +384,28 @@ def run(config: Union[str, dict], **overrides) -> dict:
             static["field"], static["field_range"] = next(iter(only.items()))
     # suggested emission bands of every volume object (automatic from the data, or as
     # emission_bands fixed them); blender.json overrides them key by key
-    mem = result.pop("memory", None)
-    if mem is not None:
-        mem["manifest"] = m
-    bands_src = mem if mem is not None else out
     bands = {}
     for o in objects:
         if o["kind"] == "volume":
             try:
-                b = read_emission_bands(bands_src, o["name"])
+                b = read_emission_bands(out, o["name"])
             except KeyError:           # no value distribution (e.g. glass band layers)
                 continue
             bands[o["name"]] = {k: b[k] for k in ("levels", "width", "cmap", "cmap_range", "amplitude", "auto", "bands")}
     if bands:
         static["emission_bands"] = bands
-    if b_on:
-        finish_manifest(out, result, static)
-    elif mem is not None:
-        mem["manifest"] = build_manifest(out, result, static)
+    finish_manifest(out, result, static)
     if v_on:
         from ..viewer.build import build as build_viewer
         blender_path = os.path.join(cfg["_base"], "blender.json")
         vcfg = cfg["export"]["viewer"]
         # when only every N-th snapshot was computed, the page takes all of those
-        viewer_index = build_viewer(mem if mem is not None else out, vcfg["dir"],
+        viewer_index = build_viewer(out, vcfg["dir"],
                                     look_path=blender_path if os.path.exists(blender_path) else None,
                                     res=vcfg["res"], every=1 if result["every"] > 1 else vcfg["every"])
         result["viewer_path"] = str(viewer_index)
     result.update({"object_name": name, "field_ranges": ranges})
-    logger.info(f"Done: {len(result['exports'])} frame(s) in {out}"
+    logger.info(f"Done: {len(result['exports'])} frame(s) in {out if b_on else result['viewer_path']}"
                 + (f"; interpolated {result['interpolated_frames']}" if result["interpolated_frames"] else "")
                 + (f"; missing {result['unfilled_frames']}" if result["unfilled_frames"] else ""))
     return result

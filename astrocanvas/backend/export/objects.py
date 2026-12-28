@@ -179,16 +179,15 @@ class VolumeObject:
         units = {f: str(u) for f, u in (getattr(grid, "field_units", None) or {}).items()
                  if f in (fields or grid.field_units)}
         vdb_file = blender_enabled(cfg)
-        mem = None if vdb_file else {"vdb_meta": {}, "vdb_arrays": {}}
         sidecars = write_volume(grid, os.path.join(output_dir(cfg), name), frame=frame, fields=fields,
                                 log=log, space=cfg["export"]["space"], split=split,
-                                half_float=o["half_float"], npz=bool(o["npz"]) if vdb_file else False,
+                                half_float=o["half_float"], npz=bool(o["npz"]) or not vdb_file,
                                 vdb_file=vdb_file, object_name=name,
                                 units=units, core_field=o["core_field"], background=background,
-                                extra=extra or None, memory=mem)
+                                extra=extra or None)
         ranges, core = {}, None
         for sc in sidecars:
-            meta = mem["vdb_meta"][sc[:-len(".json")]] if mem is not None else read_vdb_metadata(sc[:-len(".json")])
+            meta = read_vdb_metadata(sc[:-len(".json")])
             for g in meta["grids"]:
                 lo, hi = g["range"]
                 if g["log"] and hi <= EMPTY_LOG:       # a frame without one positive value says nothing about the range
@@ -207,10 +206,7 @@ class VolumeObject:
             focus = volume_ladder(grid, field, s, shift)
             if focus:
                 facts["focus"] = focus
-        res = {"files": [sc[:-len(".json")] for sc in sidecars], "facts": facts}
-        if mem is not None:
-            res["_memory"] = mem
-        return res
+        return {"files": [sc[:-len(".json")] for sc in sidecars], "facts": facts}
 
 
 register("object", "volume")(VolumeObject)
@@ -244,12 +240,10 @@ class SurfaceObject:
         out = SurfaceData(vertices=_to_world(surface.vertices, surface.bounds, cfg["export"]["space"]),
                           faces=surface.faces, normals=surface.normals, attributes=surface.attributes)
         path = _file_path(cfg, name, frame)
+        _save_object(path, name, out)
         facts = {"vertices": int(len(out.vertices))}
         if getattr(surface, "threshold", None) is not None:
             facts["threshold"] = float(surface.threshold)
-        if not blender_enabled(cfg):
-            return {"files": [path], "facts": facts, "_memory": {"objects": {path: out}}}
-        _save_object(path, name, out)
         return {"files": [path], "facts": facts}
 
 
@@ -305,8 +299,6 @@ class ParticlesObject:
         bounds = (np.asarray(p.left_edge, dtype=np.float64), np.asarray(p.right_edge, dtype=np.float64))
         out = replace(p, coordinates=_to_world(p.coordinates, bounds, cfg["export"]["space"]))
         path = _file_path(cfg, name, frame)
-        if not blender_enabled(cfg):
-            return {"files": [path], "facts": {"count": int(p.N)}, "_memory": {"objects": {path: out}}}
         _save_object(path, name, out)
         return {"files": [path], "facts": {"count": int(p.N)}}
 
@@ -340,6 +332,7 @@ class LinesObject:
         path = _file_path(cfg, name, frame)
         scale, shift = space_transform(*lines["bounds"], cfg["export"]["space"])
         lines = dict(lines, scale=scale, shift=shift)
+        write_lines(path, lines)
         facts = {}
         for s, d in lines["sets"].items():
             f = {"lines": int(len(d["offsets"]) - 1)}
@@ -348,9 +341,6 @@ class LinesObject:
             if d.get("gap"):
                 f["gap"] = d["gap"]
             facts[s] = f
-        if not blender_enabled(cfg):
-            return {"files": [path], "facts": {"sets": facts}, "_memory": {"objects": {path: lines}}}
-        write_lines(path, lines)
         return {"files": [path], "facts": {"sets": facts}}
 
 
