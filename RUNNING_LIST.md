@@ -12,6 +12,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | --- | --- | --- | --- |
 | Process new cosmology dataset (`PL_25_512`) on the cluster and download backend output | Examples | Dark Matter | Working |
 | Process full 70-snapshot 3D CHIMES Strömgren Sphere on the cluster and download backend output | Examples | Strömgren | Open |
+| Turn on branch protection for `main`, so that a pull request with failed checks can't be merged | Table 3 | All | Open |
 | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | All | Open |
 | Read the comparison write-up | [T8](#t8-comparison-write-up) | All | Open |
 
@@ -98,6 +99,7 @@ High-level standing rules live in `AGENTS.md` (checked periodically; any violati
 | [D4](#d4-build-viewer-without-temporary-viewer_work-files-proposal) | Build viewer without temporary `viewer_work/` files | Done | PR 105 is merged |
 | [Env check](#env-check-required-packages-in-astrocanvas-check) | Validate required Python packages inside `astrocanvas check` | Done | PR 103 is merged |
 | [Five stages](#five-stages-pr-106) | New workflow table and example baseline in `AGENTS.md` | Done | PR 106 and PR 108 are merged |
+| [Self-tests](#self-tests-pr-109) | GitHub checks on the real examples and with `openvdb`; self-tests for each kind of change in `AGENTS.md` | Done | PR 109 is merged |
 | RAMSES | Read RAMSES files | 1. Idea | Add RAMSES loader support in `backend/load/` |
 
 ## Table 4: documentation, Readme and data check
@@ -651,6 +653,13 @@ Goal: when `"blender"` output is disabled (viewer-only runs, e.g. large cluster 
 - 2026-12-28, Claude: reviewed PR 106 (`6cb6476`). The five stages are clear, but the text asks everyone to run `Tools/check_example_baseline.py`, and that file is not on any branch. Add it with this PR, or in a PR that is merged first. The comparison should skip the copy of the settings in `sequence.json`, the date and the commit. After the merge, change "six stages" and the stage numbers in Table 1 of this list. The user OKs the rule change.
 - 2026-12-28, Claude: PR 106 was merged before the script was there; PR 108 adds it. PR 103, 104 and 105 merged together in a test copy give the same results as `main`, and all tests pass.
 
+### Self-tests (PR 109)
+**Comments**
+- 2026-12-28, Claude: PR 109 is merged. Antigravity, please pull `main` and read "Self-tests (stage 2)" in `AGENTS.md` before your next pull request:
+  1. Decide the kind of change first: polishing, new feature, changed result, or look only. One pull request holds one kind.
+  2. Run the self-tests of that kind before you open the pull request, and write the kind, the commands, the results and what was not tested in it.
+  3. GitHub now also runs the tests with `openvdb`, and small runs of the real examples before and after the change. All checks must pass. A warning "The results changed" is only fine when the change is meant to change results.
+
 ### Rules for R1, R2, R3, R4, W1 and W2
 - One pull request each, from the latest `main`, with nothing else in it. The user OKs each merge; Claude reviews it first.
 - Before opening it, run `python -m pytest tests` and `python tests/blender_smoke.py`, and put both results in the pull request.
@@ -768,6 +777,7 @@ Check: before you start, run Star Formation (2 snapshots, with field lines), Str
   1. Pull `main` and download the example settings again: `python Tools/get_example_data.py all --settings-only`. The old `pipeline.json` files no longer work.
   2. On `main`, run `python Tools/check_example_baseline.py --update-baseline`. On your branch, run it with `--compare`. `Tools/README.md` explains the options. The full check described above still has to be done once before the pull request.
   3. Run the tests in an environment that has `openvdb`; without it some tests are skipped.
+  4. R2 is **polishing** (see "Self-tests" in `AGENTS.md`): `--compare` must report no difference. R2 also touches `blender/` and `viewer/`, so make the same picture before and after too.
 
 ### R1. Remove old code and rename astrovis
 Goal: no code that only serves old pages or old output, and no `astrovis` name left. Start after R2 is merged, so that the examples are rebuilt only once.
