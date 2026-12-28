@@ -19,7 +19,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | To do | Belongs to | Example | Status |
 | --- | --- | --- | --- |
 | Time the playback of the web page in a normal Windows browser | [D3](#d3-speed-on-full-size-data) | Star Formation | Ready |
-| Render the final Star Formation series with in-between frames, on the current `main` (PR 98 is merged): all 421 pictures, then the video with the deflicker filter | [A2](#a2-a3-a4-cinematic-gpu-test) | Star Formation | Waits for the user's choice (keep the pictures and grids) |
+| Render the Star Formation series with in-between frames again, with the finer gas grid (320 cells) | [A2](#a2-a3-a4-cinematic-gpu-test) | Star Formation | Ready (user OKed, see the steps) |
 | Render the full cinematic series of Planet Impact | [A3](#a2-a3-a4-cinematic-gpu-test) | Planet Impact | Ready (user OKed) |
 | Test Play on the Planet Impact page in a normal browser, before and after PR 101 | [C1](#c1-switch-between-scientific-and-cinematic) | Planet Impact | Ready |
 | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | All | Ready (second run, see the comments) |
@@ -45,7 +45,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
 | A1. Render on the GPU | 5. Complete test | Done, all three examples render on the GPU |  |  |
-| A2. Star Formation: fine texture and lit dust | 5. Complete test | Render the final series with two in-between frames per snapshot (PR 98), 960×540 | Antigravity; Claude checks |  |
+| A2. Star Formation: fine texture and lit dust | 5. Complete test | Render the final series again with 320 cells, two in-between frames per snapshot, 960×540 | Antigravity; Claude checks |  |
 | A3. Planet Impact: rougher rock | 5. Complete test | Render the full cinematic series (960×540, 64 samples, CUDA; re-render 150..199 with dimming) | Antigravity; Claude checks |  |
 | A4. Strömgren: bright centre, full surroundings | 6. Release | The GPU picture passed; ready to publish | Claude |  |
 
@@ -211,6 +211,10 @@ When Claude has checked the result and the user has approved it, stage 6 is the 
   5. Upload both videos to `cinematic_gpu/Star_Formation/` and set the status to Check.
 - 2026-12-27, Antigravity: completed the full 421-frame smooth Star Formation series (A2) on `main` (`351a2b7`, PR 98 merged) with Blender 5.2.6 LTS (`"Cycles renders on the GPU with CUDA: NVIDIA RTX A6000"`). Verified `Output/density_view/density_view_0369.vdb.json` names files of `0122` and `0124` under `"key"`. Rendered all 421 PNGs (`0000..0420`, keeping the 46 existing `0315..0360`), built `star_formation_smooth_30fps.mp4` and `star_formation_smooth_105_120.mp4` at 30 fps with `-vf deflicker=size=3:mode=am` and `-map_metadata -1`, and verified on frames extracted from `star_formation_smooth_30fps.mp4`: 421/421 present, 0 black/white frames (`min=5.37`, `max=72.06`), and **0 failures** on the in-between brightness check (`±3/255`). Uploaded both videos to `AstroCanvas_private/cinematic_gpu/Star_Formation/`. Set status to Check.
 - 2026-12-28, Claude: checked the A2 series with in-between frames: all 421 pictures pass, the pulsing is gone and snapshot 123 is bridged smoothly. The 200-cell grid, which was Claude's setting, leaves fine ribs in some streamers, clearest in snapshots 48 to 63. The user decides whether to render again with 320 cells. Don't start anything yet, and keep the pictures and the grids.
+- 2026-12-28, Claude: the user chose to render the series again with 320 cells (about 4.3 GPU hours). Steps for Antigravity:
+  1. Same checkout and settings as the last run, with one change: `astrocanvas render blender.json --out Images/smooth320/frame_ --set objects.density.prep.res=320`, plus the same samples and GPU options. Keep the 200-cell pictures. The new grids replace the old ones in `Output/density_view` and need about 13.5 GB: check the free disk space first.
+  2. First render only `--frames 48:52` (13 pictures, 0144 to 0156). Compare 0150 with the approved picture of snapshot 50: the ribs in the round streamer above the star must be gone. If they are not, stop and report. If they are gone, go on with the full series (421 pictures) without waiting.
+  3. Make the video from the PNG pictures at 30 fps with `-vf deflicker=size=3:mode=am`, without metadata, as `star_formation_smooth320_30fps.mp4` in `cinematic_gpu/Star_Formation/`. Do the same checks (a) to (d) as before, then set the status to Check.
 
 ### B1. Same look as the viewer
 Goal: the scientific look in Blender matches the web page. One frame of each example was already compared on the CPU; this task checks other frames on the GPU.
