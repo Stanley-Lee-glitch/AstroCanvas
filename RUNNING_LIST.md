@@ -26,7 +26,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | Finish PR 104 (settings groups): one wrong message, then the Drive files | [R4](#r4-group-the-keys-of-every-calculation-step) | All | Ready (see the review) |
 | Fix the three failing tests of PR 103 (package check) | [Env check](#env-check-required-packages-in-astrocanvas-check) | All | Ready (see the review) |
 | Add `Tools/check_example_baseline.py`, which PR 106 (five stages) asks everyone to run | [Five stages](#five-stages-pr-106) | All | Ready (see the review) |
-| Change PR 105 (page without work files): it fails with several workers and needs too much memory | [D4](#d4-build-viewer-without-temporary-viewer_work-files-proposal) | All | Waits for the user's choice |
+| Redo PR 105: work files in a temporary folder that is deleted once the page is built | [D4](#d4-build-viewer-without-temporary-viewer_work-files-proposal) | All | Ready (see the steps) |
 | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | All | Waits for R4 |
 | Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | All | Waits for R2 |
 
@@ -69,7 +69,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 | D1. Fix the crash with glass shells | 5. Complete test | Done, PR 89 is merged |  |  |
 | D2. Page works for any surface or particle data | 5. Complete test | Done, PR 90 is merged |  |  |
 | D3. Speed on full-size data | 5. Complete test | The fix works. Time the playback in a normal Windows browser | Antigravity; Claude checks |  |
-| D4. Build viewer without temporary `viewer_work/` files | 4. Build | PR 105 reviewed, needs changes | Antigravity | User's choice |
+| D4. Build viewer without temporary `viewer_work/` files | 4. Build | Redo PR 105 with a temporary folder | Antigravity; Claude checks |  |
 
 ## Table 2: comparison of visualization tools
 Each part of AstroCanvas is one goal, compared with the strongest tools for that part. Results stay in the private write-up.
@@ -99,7 +99,7 @@ High-level standing rules live in `AGENTS.md` (checked periodically; any violati
 | [R2](#r2-move-the-last-calculations-out-of-export) | Move last calculations out of `export/` | Waits for R4 | Export still computes `log10`, `colour_range`, `read_lines` filling, and calls `value_distribution`, `find_core`, `volume_ladder` |
 | [R3](#r3-write-the-planet-impact-density-once) | Write Planet Impact surface density once | Done | PR 92 merged, old Drive files moved |
 | [R4](#r4-group-the-keys-of-every-calculation-step) | Group `pipeline.json` step keys into `input`, `settings`, `output` | Ready | PR 104 reviewed: same results as `main` on the three examples; one message to fix, Drive files to prepare before the merge |
-| [D4](#d4-build-viewer-without-temporary-viewer_work-files-proposal) | Build viewer without temporary `viewer_work/` files | Waits for the user's choice | PR 105 reviewed: same page as `main`, but it fails with several workers and keeps every snapshot in memory |
+| [D4](#d4-build-viewer-without-temporary-viewer_work-files-proposal) | Build viewer without temporary `viewer_work/` files | Ready | The user chose a temporary folder that is deleted once the page is built; PR 105 is to be redone |
 | [Env check](#env-check-required-packages-in-astrocanvas-check) | Validate required Python packages inside `astrocanvas check` | Ready | PR 103 reviewed: three tests fail on GitHub |
 | [Five stages](#five-stages-pr-106) | New workflow table and example baseline in `AGENTS.md` | Ready | PR 106 reviewed: the script it names does not exist yet |
 | RAMSES | Read RAMSES files | 1. Idea | Add RAMSES loader support in `backend/load/` |
@@ -620,6 +620,15 @@ Goal: when `"blender"` output is disabled (viewer-only runs, e.g. large cluster 
   2. The arrays of every snapshot stay in memory until the page is built. For Planet Impact that is 0.68 GB per snapshot: 6 snapshots took 7.3 GB instead of 4.0 GB, so the normal page of about 100 snapshots would need about 70 GB.
   3. `--resume` is ignored without a message, and a run that stops loses everything. The last line still says `Done: ... in Viewer_work`, a folder that does not exist.
   Claude's proposal: keep the files, but in a temporary folder that is deleted once the page is built. Nothing is left over, memory stays as on `main`, workers and `resume` after a failed run keep working, and most of this PR is not needed. It still writes to disk during the run. The user chooses.
+- 2026-12-28, Claude: the user chose the temporary folder. Steps for Antigravity:
+  1. Start again from the latest `main` and take out the in-memory code of PR 105 (the `memory` arguments, `write_disk`, `_memory`). Update PR 105 or open a new one.
+  2. A page-only run writes its work files to `<viewer.dir>_work`, as on `main`. In `run` (`pipeline.py`), delete that folder after `build_viewer` has finished without an error. Never delete anything when `export.blender` is on.
+  3. When the run or the page fails, keep the folder and say in the log where it is, so that `--resume` can continue.
+  4. The last line of the run names the page, not the deleted folder.
+  5. Update the Readme and `pipeline_json.md`: the folder exists only during the run, `--resume` continues a run that stopped, and `astrocanvas viewer` needs an output with Blender files. Change the tests that read `Viewer_work` after a run.
+  6. Add tests: the folder is gone after a good run; it is kept after a failed page, and `--resume` then uses it; a page-only run of particle data with `--workers 2` works.
+
+  Check: the `Viewer` folder is the same, file by file, as on `main` for the three examples (Planet Impact also with `--workers 2`), and the largest memory use stays about the same as on `main`.
 
 ### Env check. Required packages in `astrocanvas check`
 **Comments**
