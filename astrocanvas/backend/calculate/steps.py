@@ -22,6 +22,7 @@ from dataclasses import replace
 import numpy as np
 
 from ..registry import get_plugin, register
+from ..settings import step_options
 
 logger = logging.getLogger("astrocanvas")
 
@@ -67,13 +68,13 @@ def grid_or_data(data, name, what):
 
 
 def no_grid(cfg, name):
-    """What check says about a grid that no step makes. "as" of a deposit is easily taken for the grid's name."""
-    steps = [s for s in cfg.get("calculation") or [] if s.get("op") == "deposit"]
+    """What check says about a grid that no step makes. "output.field" of a deposit is easily taken for the grid's name."""
+    steps = [step_options("deposit", s) for s in cfg.get("calculation") or [] if s.get("op") == "deposit"]
     text = f"grid {name!r} has no earlier \"deposit\" step."
-    if any(name in _as_list(s.get("as")) for s in steps):
-        text += f" {name!r} is a field (\"as\"); the grid's name is the step's \"grid\"."
+    if any(name in _as_list(o["output"]["field"] or []) for o in steps):
+        text += f" {name!r} is a field (\"output.field\"); the grid's name is the step's \"output.grid\"."
     if steps:
-        text += f" Grids made by \"deposit\": {sorted({s.get('grid', 'grid') for s in steps})}."
+        text += f" Grids made by \"deposit\": {sorted({o['output']['grid'] for o in steps})}."
     return text
 
 
@@ -81,21 +82,22 @@ def _as_list(v):
     return v if isinstance(v, list) else [v]
 
 
-def _unnamed(o, *names):
+def _unnamed(o, *names, prefix="input."):
     """What check says about options that name an input and were left out: a step never picks a field by itself."""
-    return [f"\"{n}\" is missing: name the field to use." for n in names if not o[n]]
+    return [f"\"{prefix}{n}\" is missing: name the field to use." for n in names if not o[n]]
 
 
 def _particle_fields(cfg):
     """The particle fields a pipeline has: loading.fields and what the built-in steps make."""
-    made = {s.get("as", "smoothing_length") for s in cfg.get("calculation") or [] if s.get("op") == "smoothing_length"}
+    made = {step_options("smoothing_length", s)["output"]["field"]
+            for s in cfg.get("calculation") or [] if s.get("op") == "smoothing_length"}
     return set(_as_list(cfg["loading"].get("fields") or [])) | made | _flow_fields_from_steps(cfg)
 
 
 def _not_loaded(cfg, name, option=None):
     where = f"field {name!r}" if option is None else f"{option} names {name!r}, which"
     hint = (" If the snapshot has none (dark matter, stars), calculate it with a {\"op\": \"smoothing_length\"} step."
-            if option == "smoothing_length" else "")
+            if option in ("smoothing_length", "input.smoothing_length") else "")
     return (f"{where} is not in loading.fields; loaded: {_as_list(cfg['loading'].get('fields') or [])}. "
             f"Add it to loading.fields.{hint}")
 
@@ -141,14 +143,15 @@ def flow_coordinates(data, options, context):
     """
     if not is_particles(data):
         raise ValueError("flow_coordinates needs the particles loader.")
+    inp, s_opts, out_opts = options["input"], options["settings"], options["output"]
     files = context["snapshots"]
-    first, second, weight = flow_references(files.index(data.snapshot), options["period"])
-    ids = np.asarray(data[options["id_field"]])
+    first, second, weight = flow_references(files.index(data.snapshot), s_opts["period"])
+    ids = np.asarray(data[inp["id_field"]])
     here = np.asarray(data.coordinates)
-    names = flow_names(options["as"])
+    names = flow_names(out_opts["prefix"])
     out = {names[-1]: np.full(len(ids), weight, dtype=np.float32)}
     for part, ref in enumerate((first, second)):
-        known, places = _sorted_positions(files[ref], json.dumps(context["loading"], sort_keys=True), options["id_field"])
+        known, places = _sorted_positions(files[ref], json.dumps(context["loading"], sort_keys=True), inp["id_field"])
         at = np.minimum(np.searchsorted(known, ids), len(known) - 1)
         way = np.where((known[at] == ids)[:, None], places[at] - here, 0.0)       # 0 for a particle that is new
         out.update({names[3 * part + i]: way[:, i].astype(np.float32) for i in range(3)})
@@ -157,22 +160,30 @@ def flow_coordinates(data, options, context):
 
 def _flow_fields_from_steps(cfg):
     """The particle fields that the flow_coordinates steps of a pipeline make."""
-    return {n for s in cfg.get("calculation") or [] if s.get("op") == "flow_coordinates" for n in flow_names(s.get("as", "flow"))}
+    return {n for s in cfg.get("calculation") or [] if s.get("op") == "flow_coordinates"
+            for n in flow_names(step_options("flow_coordinates", s)["output"]["prefix"])}
 
 
 def _flow_validate(o, cfg):
+    inp, s_opts = o["input"], o["settings"]
     problems = []
-    if not isinstance(o["period"], int) or o["period"] < 2 or o["period"] % 2:
-        problems.append(f"period must be an even number of snapshots, not {o['period']!r}")
-    if cfg["loading"].get("type") == "particles" and o["id_field"] not in _as_list(cfg["loading"].get("fields") or []):
-        problems.append(f"id_field {o['id_field']!r} is not in loading.fields; add it.")
+    if not isinstance(s_opts["period"], int) or s_opts["period"] < 2 or s_opts["period"] % 2:
+        problems.append(f"settings.period must be an even number of snapshots, not {s_opts['period']!r}")
+    if cfg["loading"].get("type") == "particles" and inp["id_field"] not in _as_list(cfg["loading"].get("fields") or []):
+        problems.append(f"input.id_field {inp['id_field']!r} is not in loading.fields; add it.")
     return problems
 
 
 flow_coordinates.options = {
-    "id_field": "ParticleIDs",   # particle field that names each particle in every snapshot
-    "period": 40,                # snapshots after which a reference moves on: less = less stretched, more = steadier
-    "as": "flow",                # prefix of the new fields
+    "input": {
+        "id_field": "ParticleIDs",   # particle field that names each particle in every snapshot
+    },
+    "settings": {
+        "period": 40,                # snapshots after which a reference moves on: less = less stretched, more = steadier
+    },
+    "output": {
+        "prefix": "flow",            # prefix of the new fields
+    },
 }
 flow_coordinates.validate = _flow_validate
 register("op", "flow_coordinates")(flow_coordinates)
@@ -187,24 +198,31 @@ def smoothing_length(data, options, context):
     from .field_ops import neighbour_smoothing_length
     if not is_particles(data):
         raise ValueError("smoothing_length needs the particles loader.")
-    logger.info(f"  smoothing_length: finding the {options['neighbours']} nearest neighbours of {data.N} particles")
-    return {options["as"]: neighbour_smoothing_length(data, options["neighbours"])}
+    neighbours = options["settings"]["neighbours"]
+    logger.info(f"  smoothing_length: finding the {neighbours} nearest neighbours of {data.N} particles")
+    return {options["output"]["field"]: neighbour_smoothing_length(data, neighbours)}
 
 
 def _smoothing_length_validate(o, cfg):
+    s_opts, out_opts = o["settings"], o["output"]
     problems = []
     if cfg["loading"].get("type") != "particles":
         problems.append("smoothing_length needs the \"particles\" loader.")
-    if not isinstance(o["neighbours"], int) or isinstance(o["neighbours"], bool) or o["neighbours"] < 2:
-        problems.append(f"neighbours must be a whole number >= 2, not {o['neighbours']!r}")
-    if o["as"] in _as_list(cfg["loading"].get("fields") or []):
-        problems.append(f"{o['as']!r} is already in loading.fields: leave out this step, or give it another \"as\".")
+    if not isinstance(s_opts["neighbours"], int) or isinstance(s_opts["neighbours"], bool) or s_opts["neighbours"] < 2:
+        problems.append(f"settings.neighbours must be a whole number >= 2, not {s_opts['neighbours']!r}")
+    if out_opts["field"] in _as_list(cfg["loading"].get("fields") or []):
+        problems.append(f"{out_opts['field']!r} is already in loading.fields: leave out this step, or give it another \"output.field\".")
     return problems
 
 
 smoothing_length.options = {
-    "neighbours": 64,           # each kernel ends at the particle with this number, counted from the particle itself
-    "as": "smoothing_length",   # name of the new particle field
+    "input": {},
+    "settings": {
+        "neighbours": 64,           # each kernel ends at the particle with this number, counted from the particle itself
+    },
+    "output": {
+        "field": "smoothing_length",   # name of the new particle field
+    },
 }
 smoothing_length.validate = _smoothing_length_validate
 register("op", "smoothing_length")(smoothing_length)
@@ -225,33 +243,34 @@ def deposit(data, options, context):
     from .field_ops import crop_particles
     if not is_particles(data):
         raise ValueError("deposit needs the particles loader.")
+    inp, s_opts, out_opts = options["input"], options["settings"], options["output"]
     grids = getattr(data, "grids", None)
     if grids is None:
         grids = data.grids = {}
-    fields = _as_list(options["field"])
-    names = _as_list(options["as"] or fields)
+    fields = _as_list(inp["field"])
+    names = _as_list(out_opts["field"] or fields)
     if len(names) != len(fields):
-        raise ValueError(f"deposit: \"as\" needs one name per field ({fields}).")
-    old = grids.get(options["grid"])
-    box, res = (old.box, old.res) if old is not None else (box_from_context(options["box"], context), options["res"])
-    mask = data.fields[options["where"]] if options["where"] else None
-    h = options["smoothing_length"]
-    q = crop_particles(data, box, h, options["kernel_scale"], mask=mask)
-    if options["kernel_gamma"] is not None:
-        q = replace(q, kernel_gamma=float(options["kernel_gamma"]))
+        raise ValueError(f"deposit: \"output.field\" needs one name per field ({fields}).")
+    old = grids.get(out_opts["grid"])
+    box, res = (old.box, old.res) if old is not None else (box_from_context(s_opts["box"], context), s_opts["res"])
+    mask = data.fields[inp["where"]] if inp["where"] else None
+    h = inp["smoothing_length"]
+    q = crop_particles(data, box, h, s_opts["kernel_scale"], mask=mask)
+    if s_opts["kernel_gamma"] is not None:
+        q = replace(q, kernel_gamma=float(s_opts["kernel_gamma"]))
     logger.debug(f"  deposit {fields}: kernels end at {q.kernel_gamma:g} x {h}")
-    g = sph_to_grid(q, fields=fields, smoothing_length=h, mass=options["mass"], density=options["density"],
-                    res=res, intensive=options["intensive"], center=False)
-    scale = float(from_context(options["scale"], context))
+    g = sph_to_grid(q, fields=fields, smoothing_length=h, mass=inp["mass"], density=inp["density"],
+                    res=res, intensive=s_opts["intensive"], center=False)
+    scale = float(from_context(s_opts["scale"], context))
     for f, n in zip(fields, names):
         a = g.fields[f] * scale if scale != 1.0 else g.fields[f]
-        if options["blur"]:
-            a = gaussian_filter(a, options["blur"])
+        if s_opts["blur"]:
+            a = gaussian_filter(a, s_opts["blur"])
         g.fields[n] = a
     if old is None:
         g.fields = {n: g.fields[n] for n in names}
         g.box, g.res = box, res
-        grids[options["grid"]] = g
+        grids[out_opts["grid"]] = g
     else:
         old.fields.update({n: g.fields[n] for n in names})
     return data
@@ -274,33 +293,44 @@ def _has_custom_fields(cfg, before):
 
 
 def _deposit_validate(o, cfg):
-    problems = _unnamed(o, "field", "smoothing_length", *(["mass"] if o["intensive"] else []))
-    if cfg["loading"].get("type") != "particles" or _has_custom_fields(cfg, lambda s: (
-            s.get("op") == "deposit" and s.get("grid", "grid") == o["grid"] and s.get("field") == o["field"])):
+    inp, s_opts, out_opts = o["input"], o["settings"], o["output"]
+    problems = _unnamed(inp, "field", "smoothing_length", *(["mass"] if s_opts["intensive"] else []))
+    def _is_this(s):
+        if s.get("op") != "deposit":
+            return False
+        so = step_options("deposit", s)
+        return so["output"]["grid"] == out_opts["grid"] and so["input"]["field"] == inp["field"]
+    if cfg["loading"].get("type") != "particles" or _has_custom_fields(cfg, _is_this):
         return problems
     available = _particle_fields(cfg)
-    problems += [_not_loaded(cfg, f) for f in _as_list(o["field"] or []) if f not in available]
-    problems += [_not_loaded(cfg, o[k], k) for k in ("smoothing_length", "mass", "density", "where")
-                 if o[k] and o[k] not in available]
+    problems += [_not_loaded(cfg, f) for f in _as_list(inp["field"] or []) if f not in available]
+    problems += [_not_loaded(cfg, inp[k], f"input.{k}") for k in ("smoothing_length", "mass", "density", "where")
+                 if inp[k] and inp[k] not in available]
     return problems
 
 
 deposit.options = {
-    "grid": "grid",          # name of the grid; later steps and export objects use it with "grid"
-    "field": None,           # particle field (or list) to deposit
-    "as": None,              # name(s) on the grid (default: the particle field names)
-    "smoothing_length": None,   # particle field with the smoothing lengths: sets the size of every kernel
-    "intensive": True,       # average of the field (True), or sum per volume (False: particle_mass gives the density)
-    "mass": None,            # average only: particle field with the masses
-    "density": None,         # average only: particle field with the densities. Each particle then counts with its
-                             # volume, mass / density; without it, with its mass
-    "res": 256,              # cells per side (first deposit into the grid)
-    "box": None,             # {"center": [x, y, z] or "context:key", "size": L} (first deposit; default: all particles)
-    "kernel_scale": 1.0,     # widen every kernel by this factor
-    "kernel_gamma": None,    # kernel radius / smoothing length (default: that of the code, 1.936 for SWIFT and AREPO, else 1)
-    "where": None,           # only particles where this (boolean) particle field is true
-    "blur": 0.0,             # Gaussian blur, in cells
-    "scale": 1.0,            # multiply the values (number or "context:key"), e.g. a unit factor
+    "input": {
+        "field": None,           # particle field (or list) to deposit
+        "smoothing_length": None,   # particle field with the smoothing lengths: sets the size of every kernel
+        "mass": None,            # average only: particle field with the masses
+        "density": None,         # average only: particle field with the densities. Each particle then counts with its
+                                 # volume, mass / density; without it, with its mass
+        "where": None,           # only particles where this (boolean) particle field is true
+    },
+    "settings": {
+        "intensive": True,       # average of the field (True), or sum per volume (False: particle_mass gives the density)
+        "res": 256,              # cells per side (first deposit into the grid)
+        "box": None,             # {"center": [x, y, z] or "context:key", "size": L} (first deposit; default: all particles)
+        "kernel_scale": 1.0,     # widen every kernel by this factor
+        "kernel_gamma": None,    # kernel radius / smoothing length (default: that of the code, 1.936 for SWIFT and AREPO, else 1)
+        "blur": 0.0,             # Gaussian blur, in cells
+        "scale": 1.0,            # multiply the values (number or "context:key"), e.g. a unit factor
+    },
+    "output": {
+        "grid": "grid",          # name of the grid; later steps and export objects use it with "grid"
+        "field": None,           # name(s) on the grid (default: the particle field names)
+    },
 }
 deposit.validate = _deposit_validate
 register("op", "deposit")(deposit)
@@ -313,44 +343,53 @@ register("op", "deposit")(deposit)
 def filter_particles(data, options, context):
     """
     Filter, shift, crop, and project SPH particles into a named particle set
-    ``data.particle_sets[as]`` so export objects only write what calculation prepared.
+    ``data.particle_sets[output.particles]`` so export objects only write what calculation prepared.
     """
     from .field_ops import crop_particles
     if not is_particles(data):
         raise ValueError("filter_particles needs the particles loader.")
+    inp, s_opts, out_opts = options["input"], options["settings"], options["output"]
     p = data
-    if options["where"]:
-        p = p.filter(np.asarray(p.fields[options["where"]], dtype=bool))
-    if options["origin"] is not None:
-        c = np.asarray(from_context(options["origin"], context), dtype=np.float64)
+    if inp["where"]:
+        p = p.filter(np.asarray(p.fields[inp["where"]], dtype=bool))
+    if s_opts["origin"] is not None:
+        c = np.asarray(from_context(s_opts["origin"], context), dtype=np.float64)
         p = replace(p, coordinates=np.asarray(p.coordinates) - c, left_edge=np.asarray(p.left_edge) - c,
                     right_edge=np.asarray(p.right_edge) - c, period=None)
-    p = crop_particles(p, box_from_context(options["box"], context), options["smoothing_length"], options["kernel_scale"])
+    p = crop_particles(p, box_from_context(s_opts["box"], context), inp["smoothing_length"], s_opts["kernel_scale"])
     sets = getattr(data, "particle_sets", None)
     if sets is None:
         sets = data.particle_sets = {}
-    sets[options["as"]] = p
+    sets[out_opts["particles"]] = p
     return data
 
 
 def _filter_particles_validate(o, cfg):
-    if cfg["loading"].get("type") != "particles" or _has_custom_fields(cfg, lambda s: (
-            s.get("op") == "filter_particles" and s.get("as", "particles") == o["as"])):
+    inp, s_opts, out_opts = o["input"], o["settings"], o["output"]
+    def _is_this(s):
+        return s.get("op") == "filter_particles" and step_options("filter_particles", s)["output"]["particles"] == out_opts["particles"]
+    if cfg["loading"].get("type") != "particles" or _has_custom_fields(cfg, _is_this):
         return []
     available = _particle_fields(cfg)
-    problems = [_not_loaded(cfg, o[k], k) for k in ("where", "smoothing_length") if o[k] and o[k] not in available]
-    if o["kernel_scale"] != 1.0 and not o["smoothing_length"]:
-        problems.append("kernel_scale needs \"smoothing_length\": the field it widens.")
+    problems = [_not_loaded(cfg, inp[k], f"input.{k}") for k in ("where", "smoothing_length") if inp[k] and inp[k] not in available]
+    if s_opts["kernel_scale"] != 1.0 and not inp["smoothing_length"]:
+        problems.append("settings.kernel_scale needs \"input.smoothing_length\": the field it widens.")
     return problems
 
 
 filter_particles.options = {
-    "as": "particles",       # name of the particle set (read by export particles "particles": ...)
-    "where": None,           # only particles where this (boolean) particle field is true
-    "origin": None,          # subtract this point from positions ([x, y, z] or "context:key")
-    "box": None,             # {"center": [x, y, z] or "context:key", "size": L}
-    "smoothing_length": None,   # box: keep a particle only if its whole kernel is inside (default: its centre)
-    "kernel_scale": 1.0,     # multiply the smoothing_length field of the set by this factor
+    "input": {
+        "where": None,           # only particles where this (boolean) particle field is true
+        "smoothing_length": None,   # box: keep a particle only if its whole kernel is inside (default: its centre)
+    },
+    "settings": {
+        "origin": None,          # subtract this point from positions ([x, y, z] or "context:key")
+        "box": None,             # {"center": [x, y, z] or "context:key", "size": L}
+        "kernel_scale": 1.0,     # multiply the smoothing_length field of the set by this factor
+    },
+    "output": {
+        "particles": "particles",   # name of the particle set (read by export particles "particles": ...)
+    },
 }
 filter_particles.validate = _filter_particles_validate
 register("op", "filter_particles")(filter_particles)
@@ -370,36 +409,42 @@ def ridges(data, options, context):
     """
     from scipy.ndimage import gaussian_filter
     from .field_ops import ridge_relative_field, detect_ridges, poisson_chi
-    g = named_grid(data, options["grid"])
-    find = {k: options[k] for k in ("sigma", "lambda_pct", "min_cluster_size")}
-    for f in _as_list(options["field"]):
+    inp, s_opts = options["input"], options["settings"]
+    g = named_grid(data, inp["grid"])
+    find = {k: s_opts[k] for k in ("sigma", "lambda_pct", "min_cluster_size")}
+    for f in _as_list(inp["field"]):
         a = np.nan_to_num(np.asarray(g.fields[f], dtype=np.float64))
-        if options["smooth"]:
-            a = gaussian_filter(a, options["smooth"])
-        floor = options["min_height"] * float(a.max()) if a.size else 0.0
-        g.fields[f"{f}_ridge"] = ridge_relative_field(a, max_distance=options["max_distance"],
+        if s_opts["smooth"]:
+            a = gaussian_filter(a, s_opts["smooth"])
+        floor = s_opts["min_height"] * float(a.max()) if a.size else 0.0
+        g.fields[f"{f}_ridge"] = ridge_relative_field(a, max_distance=s_opts["max_distance"],
                                                       min_height=floor, **find).astype(np.float32)
-        if options["surface"]:
+        if s_opts["surface"]:
             mask = detect_ridges(a, **find)["mask"]
-            chi, iso = poisson_chi(mask, normal_k=options["normal_k"], grid_sigma=options["grid_sigma"],
-                                   isovalue_pct=options["isovalue_pct"])
+            chi, iso = poisson_chi(mask, normal_k=s_opts["normal_k"], grid_sigma=s_opts["grid_sigma"],
+                                   isovalue_pct=s_opts["isovalue_pct"])
             g.fields[f"{f}_ridge_surface"] = chi - iso
     return data
 
 
 def _ridges_validate(o, cfg):
-    if not o["field"]:
-        return _unnamed(o, "field")
-    grid = o["grid"]
+    inp = o["input"]
+    if not inp["field"]:
+        return _unnamed(inp, "field")
+    grid = inp["grid"]
     deposited = set()
     has_custom = False
     for step in cfg.get("calculation") or []:
         op_name = step.get("op")
-        if op_name == "ridges" and step.get("grid", "grid") == grid and step.get("field") == o["field"]:
-            break
-        if op_name == "deposit" and step.get("grid", "grid") == grid:
-            names = step.get("as") or step.get("field") or []
-            deposited.update(_as_list(names))
+        if op_name == "ridges":
+            so = step_options("ridges", step)
+            if so["input"]["grid"] == grid and so["input"]["field"] == inp["field"]:
+                break
+        if op_name == "deposit":
+            so = step_options("deposit", step)
+            if so["output"]["grid"] == grid:
+                names = so["output"]["field"] or so["input"]["field"] or []
+                deposited.update(_as_list(names))
         elif op_name not in _BUILTIN_OPS:
             has_custom = True
     if has_custom:
@@ -407,23 +452,28 @@ def _ridges_validate(o, cfg):
     if not deposited:
         return [no_grid(cfg, grid)]
     problems = []
-    for f in _as_list(o["field"]):
+    for f in _as_list(inp["field"]):
         if f not in deposited:
-            problems.append(f"field {f!r} is not on grid {grid!r}; deposited: {sorted(deposited)}.")
+            problems.append(f"input.field {f!r} is not on grid {grid!r}; deposited: {sorted(deposited)}.")
     return problems
 
 
 ridges.options = {
-    "grid": "grid",          # grid made by "deposit"
-    "field": None,           # field (or list) to find ridges in
-    "smooth": 0.8,           # Gaussian smoothing (cells) first
-    "sigma": 1.2,            # smoothing of the Hessian ridge finder
-    "lambda_pct": 10,        # percentile of the Hessian eigenvalue that counts as a ridge (higher: more)
-    "min_cluster_size": 250, # drop ridge pieces smaller than this (cells)
-    "max_distance": 12.0,    # f_ridge is 0 further than this (cells) from any ridge
-    "min_height": 1e-3,      # ignore ridges lower than this fraction of the field's maximum
-    "surface": False,        # also make f_ridge_surface (isosurface at 0 = the ridge surface)
-    "normal_k": 20, "grid_sigma": 1.5, "isovalue_pct": 50,   # surface: Poisson reconstruction
+    "input": {
+        "grid": "grid",          # grid made by "deposit"
+        "field": None,           # field (or list) to find ridges in
+    },
+    "settings": {
+        "smooth": 0.8,           # Gaussian smoothing (cells) first
+        "sigma": 1.2,            # smoothing of the Hessian ridge finder
+        "lambda_pct": 10,        # percentile of the Hessian eigenvalue that counts as a ridge (higher: more)
+        "min_cluster_size": 250, # drop ridge pieces smaller than this (cells)
+        "max_distance": 12.0,    # f_ridge is 0 further than this (cells) from any ridge
+        "min_height": 1e-3,      # ignore ridges lower than this fraction of the field's maximum
+        "surface": False,        # also make f_ridge_surface (isosurface at 0 = the ridge surface)
+        "normal_k": 20, "grid_sigma": 1.5, "isovalue_pct": 50,   # surface: Poisson reconstruction
+    },
+    "output": {},
 }
 ridges.validate = _ridges_validate
 register("op", "ridges")(ridges)
@@ -497,29 +547,30 @@ def bands(data, options, context):
     import copy
     from scipy.ndimage import gaussian_filter
     from .field_ops import band_grid_name
-    g = named_grid(data, options["grid"])
+    inp, s_opts, out_opts = options["input"], options["settings"], options["output"]
+    g = named_grid(data, inp["grid"])
     arrays = {}
-    for b in options["bands"]:
+    for b in s_opts["bands"]:
         name = band_grid_name(b)
         if name in arrays:
             continue
         if b.get("mode", "contour") == "ridge":
             if name not in g.fields:
                 raise KeyError(f"bands: a \"ridge\" band of {b['field']!r} needs {name!r}; add "
-                               f"{{\"op\": \"ridges\", \"field\": \"{b['field']}\"}} before \"bands\".")
+                               f"{{\"op\": \"ridges\", \"input\": {{\"field\": \"{b['field']}\"}}}} before \"bands\".")
             arrays[name] = np.asarray(g.fields[name], dtype=np.float32)
         elif b.get("mode", "contour") == "contour":
             a = np.nan_to_num(np.asarray(g.fields[b["field"]], dtype=np.float64))
-            if options["smooth"]:
-                a = gaussian_filter(a, options["smooth"])
+            if s_opts["smooth"]:
+                a = gaussian_filter(a, s_opts["smooth"])
             arrays[name] = a.astype(np.float32)
         else:
             raise ValueError(f"bands: mode {b.get('mode')!r}; use \"contour\" or \"ridge\".")
-    grid_key = options["as"] or options["grid"]
+    grid_key = out_opts["grid"] or inp["grid"]
     cache = context.setdefault("auto_bands", {}) if context is not None else {}
     cached = cache.get(grid_key)
     layers = []
-    for idx, b in enumerate(options["bands"]):
+    for idx, b in enumerate(s_opts["bands"]):
         mode = b.get("mode", "contour")
         gname = band_grid_name(b)
         if cached is not None and idx < len(cached):
@@ -532,14 +583,14 @@ def bands(data, options, context):
         layers.append(dict(b, grid=gname, level=float(level), width=float(width)))
     if cached is None:
         cache[grid_key] = [(l["level"], l["width"]) for l in layers]
-    if options["both_modes"]:
+    if s_opts["both_modes"]:
         for layer in layers:
-            other = _other_form(g, layer, arrays, options["smooth"])
+            other = _other_form(g, layer, arrays, s_opts["smooth"])
             if other:
                 layer["other"] = other
     out = copy.copy(g)
     out.fields, out.band_layers = arrays, layers
-    data.grids[options["as"] or options["grid"]] = out
+    data.grids[grid_key] = out
     return data
 
 
@@ -571,41 +622,54 @@ def _grid_fields_from_steps(cfg, grid, stop_fn=None):
         if stop_fn and stop_fn(step):
             break
         op_name = step.get("op")
-        if op_name == "deposit" and step.get("grid", "grid") == grid:
-            names = step.get("as") or step.get("field") or []
-            fields.update(_as_list(names))
-        elif op_name == "ridges" and step.get("grid", "grid") == grid:
-            for f in _as_list(step.get("field") or []):
-                fields.add(f"{f}_ridge")
-                if step.get("surface"):
-                    fields.add(f"{f}_ridge_surface")
-        elif op_name == "bands" and (step.get("as") or step.get("grid", "grid")) == grid:
-            band_fields = set()
-            for b in step.get("bands") or []:
-                if isinstance(b, dict) and "field" in b:
-                    names = {b["field"], f"{b['field']}_ridge"}
-                    own = f"{b['field']}_ridge" if b.get("mode", "contour") == "ridge" else b["field"]
-                    band_fields |= (names & fields) | {own} if step.get("both_modes") else {own}
-            fields = band_fields
+        if op_name == "deposit":
+            so = step_options("deposit", step)
+            if so["output"]["grid"] == grid:
+                names = so["output"]["field"] or so["input"]["field"] or []
+                fields.update(_as_list(names))
+        elif op_name == "ridges":
+            so = step_options("ridges", step)
+            if so["input"]["grid"] == grid:
+                for f in _as_list(so["input"]["field"] or []):
+                    fields.add(f"{f}_ridge")
+                    if so["settings"]["surface"]:
+                        fields.add(f"{f}_ridge_surface")
+        elif op_name == "bands":
+            so = step_options("bands", step)
+            if (so["output"]["grid"] or so["input"]["grid"]) == grid:
+                band_fields = set()
+                for b in so["settings"]["bands"] or []:
+                    if isinstance(b, dict) and "field" in b:
+                        names = {b["field"], f"{b['field']}_ridge"}
+                        own = f"{b['field']}_ridge" if b.get("mode", "contour") == "ridge" else b["field"]
+                        band_fields |= (names & fields) | {own} if so["settings"]["both_modes"] else {own}
+                fields = band_fields
         elif op_name not in _BUILTIN_OPS:
             has_custom = True
     return fields, has_custom
 
 
 def _bands_validate(o, cfg):
-    grid = o["grid"]
+    inp, s_opts = o["input"], o["settings"]
+    grid = inp["grid"]
     deposited = set()
     ridged = set()
     has_custom = False
     for step in cfg.get("calculation") or []:
         op_name = step.get("op")
-        if op_name == "bands" and step.get("grid", "grid") == grid and step.get("bands", []) == o["bands"]:
-            break
-        if op_name == "deposit" and step.get("grid", "grid") == grid:
-            names = step.get("as") or step.get("field") or []
-            deposited.update(_as_list(names))
-        elif op_name == "ridges" and step.get("grid", "grid") == grid:
-            ridged.update(_as_list(step.get("field") or []))
+        if op_name == "bands":
+            so = step_options("bands", step)
+            if so["input"]["grid"] == grid and so["settings"]["bands"] == s_opts["bands"]:
+                break
+        if op_name == "deposit":
+            so = step_options("deposit", step)
+            if so["output"]["grid"] == grid:
+                names = so["output"]["field"] or so["input"]["field"] or []
+                deposited.update(_as_list(names))
+        elif op_name == "ridges":
+            so = step_options("ridges", step)
+            if so["input"]["grid"] == grid:
+                ridged.update(_as_list(so["input"]["field"] or []))
         elif op_name not in _BUILTIN_OPS:
             has_custom = True
     if has_custom:
@@ -613,7 +677,7 @@ def _bands_validate(o, cfg):
     if not deposited:
         return [no_grid(cfg, grid)]
     problems = []
-    for b in o["bands"] or []:
+    for b in s_opts["bands"] or []:
         if not isinstance(b, dict) or "field" not in b:
             continue
         f = b["field"]
@@ -635,11 +699,17 @@ def _bands_validate(o, cfg):
 
 
 bands.options = {
-    "grid": "grid",          # grid made by "deposit"
-    "as": None,              # name of the band grid (default: replace the fields of "grid")
-    "bands": [],             # [{"field", "mode": "contour" | "ridge", "level", "width"}]
-    "smooth": 0.8,           # contour bands: Gaussian smoothing (cells) first
-    "both_modes": False,     # keep each field as contour and as ridge, so the viewer can switch
+    "input": {
+        "grid": "grid",          # grid made by "deposit"
+    },
+    "settings": {
+        "bands": [],             # [{"field", "mode": "contour" | "ridge", "level", "width"}]
+        "smooth": 0.8,           # contour bands: Gaussian smoothing (cells) first
+        "both_modes": False,     # keep each field as contour and as ridge, so the viewer can switch
+    },
+    "output": {
+        "grid": None,            # name of the band grid (default: replace the fields of "input.grid")
+    },
 }
 bands.validate = _bands_validate
 register("op", "bands")(bands)
@@ -689,13 +759,14 @@ def isosurface(data, options, context):
     from ..load.volume_data import data_bounds
     from .field_ops import grid_to_surface
     from .surface import drop_faces_inside, merge_surfaces
-    src = grid_or_data(data, options["grid"], "isosurface")
-    field, threshold = options["field"], from_context(options["threshold"], context)
+    inp, s_opts, out_opts = options["input"], options["settings"], options["output"]
+    src = grid_or_data(data, inp["grid"], "isosurface")
+    field, threshold = inp["field"], from_context(s_opts["threshold"], context)
     q_thresh = _parse_quantile(threshold)
     if threshold is None or threshold == "auto" or q_thresh is not None:
-        pct = q_thresh if q_thresh is not None else options["percentile"]
+        pct = q_thresh if q_thresh is not None else s_opts["percentile"]
         cache = context.setdefault("auto_thresholds", {}) if context is not None else {}
-        key = f"{options['as']}:{options['grid'] or ''}:{field}:p{pct:g}"
+        key = f"{out_opts['surface']}:{inp['grid'] or ''}:{field}:p{pct:g}"
         if key in cache:
             threshold = cache[key]
         else:
@@ -704,13 +775,13 @@ def isosurface(data, options, context):
                 logger.warning(f"  isosurface: no finite values for {field!r}; skipping")
                 if getattr(data, "surfaces", None) is None:
                     data.surfaces = {}
-                data.surfaces[options["as"]] = None
+                data.surfaces[out_opts["surface"]] = None
                 return data
             cache[key] = threshold
             logger.info(f"  isosurface: automatic threshold for {field!r} (p{pct:g}) = {threshold:.6g}")
     if hasattr(src, "levels"):
-        if options["attributes"]:
-            raise ValueError("isosurface: \"attributes\" need a uniform grid (a \"deposit\" grid).")
+        if inp["attributes"]:
+            raise ValueError("isosurface: \"input.attributes\" need a uniform grid (a \"deposit\" grid).")
         level_ids = sorted(src.levels)
         parts = []
         for k, level in enumerate(level_ids):
@@ -724,8 +795,8 @@ def isosurface(data, options, context):
         surface = merge_surfaces(parts) if parts else None
     else:
         surface = grid_to_surface(src, threshold, field)
-        if surface is not None and options["attributes"]:
-            surface = _sample_attributes(surface, src, options["attributes"])
+        if surface is not None and inp["attributes"]:
+            surface = _sample_attributes(surface, src, inp["attributes"])
     if surface is None:
         logger.warning(f"  isosurface: no surface of {field!r} at {threshold}")
     else:
@@ -733,26 +804,31 @@ def isosurface(data, options, context):
         surface.threshold = float(threshold)
     if getattr(data, "surfaces", None) is None:
         data.surfaces = {}
-    data.surfaces[options["as"]] = surface
+    data.surfaces[out_opts["surface"]] = surface
     return data
 
 
 def _isosurface_validate(o, cfg):
-    problems = _unnamed(o, "field")
+    inp, s_opts, out_opts = o["input"], o["settings"], o["output"]
+    problems = _unnamed(inp, "field")
     if problems:
         return problems
-    if o["threshold"] is None:
-        pct = o["percentile"]
+    if s_opts["threshold"] is None:
+        pct = s_opts["percentile"]
         if not isinstance(pct, (int, float)) or not (0 < float(pct) < 100):
-            problems.append(f"percentile must be between 0 and 100, not {pct!r}")
-    grid = o["grid"]
-    field = o["field"]
-    err = _validate_threshold(o.get("threshold"), "threshold", allow_context=True)
+            problems.append(f"settings.percentile must be between 0 and 100, not {pct!r}")
+    grid = inp["grid"]
+    field = inp["field"]
+    err = _validate_threshold(s_opts.get("threshold"), "settings.threshold", allow_context=True)
     if err:
         problems.append(err)
-    attrs = o["attributes"] or {}
-    stop = lambda s: (s.get("op") == "isosurface" and s.get("grid") == grid
-                      and s.get("field") == field and s.get("as", "surface") == o["as"])
+    attrs = inp["attributes"] or {}
+    def stop(s):
+        if s.get("op") != "isosurface":
+            return False
+        so = step_options("isosurface", s)
+        return (so["input"]["grid"] == grid and so["input"]["field"] == field
+                and so["output"]["surface"] == out_opts["surface"])
     if grid is None:
         if cfg["loading"].get("type") == "volume":
             has_custom = False
@@ -765,11 +841,11 @@ def _isosurface_validate(o, cfg):
                 loaded = _as_list(cfg["loading"].get("fields") or [])
                 available = set(loaded)
                 if field not in available:
-                    problems.append(f"field {field!r} is not in loading.fields; loaded: {loaded}. Add it to loading.fields.")
+                    problems.append(f"input.field {field!r} is not in loading.fields; loaded: {loaded}. Add it to loading.fields.")
                 for aname, spec in attrs.items():
                     af = spec if isinstance(spec, str) else (spec.get("field") if isinstance(spec, dict) else None)
                     if af and af not in available:
-                        problems.append(f"attribute {aname!r} field {af!r} is not in loading.fields; loaded: {loaded}.")
+                        problems.append(f"input.attributes {aname!r} field {af!r} is not in loading.fields; loaded: {loaded}.")
     else:
         grid_fields, has_custom = _grid_fields_from_steps(cfg, grid, stop_fn=stop)
         if not has_custom:
@@ -777,22 +853,28 @@ def _isosurface_validate(o, cfg):
                 problems.append(no_grid(cfg, grid))
             else:
                 if field not in grid_fields:
-                    problems.append(f"field {field!r} is not on grid {grid!r}; available: {sorted(grid_fields)}.")
+                    problems.append(f"input.field {field!r} is not on grid {grid!r}; available: {sorted(grid_fields)}.")
                 for aname, spec in attrs.items():
                     af = spec if isinstance(spec, str) else (spec.get("field") if isinstance(spec, dict) else None)
                     if af and af not in grid_fields:
-                        problems.append(f"attribute {aname!r} field {af!r} is not on grid {grid!r}; available: {sorted(grid_fields)}.")
+                        problems.append(f"input.attributes {aname!r} field {af!r} is not on grid {grid!r}; available: {sorted(grid_fields)}.")
     return problems
 
 
 isosurface.options = {
-    "grid": None,            # a grid made by "deposit" (default: the loaded grids)
-    "field": None,           # field whose surface is taken
-    "threshold": None,       # surface value in linear units, "auto", "p<N>", or "context:<key>" (None = automatic from percentile)
-    "percentile": 95.0,      # used when threshold is None (percentile of positive finite values)
-    "attributes": {},        # uniform grid: per-vertex values sampled from grid fields,
-                             # {name: field} or {name: {"field": f, "inward": cells}}
-    "as": "surface",         # name of the mesh, for the "surface" export object
+    "input": {
+        "grid": None,            # a grid made by "deposit" (default: the loaded grids)
+        "field": None,           # field whose surface is taken
+        "attributes": {},        # uniform grid: per-vertex values sampled from grid fields,
+                                 # {name: field} or {name: {"field": f, "inward": cells}}
+    },
+    "settings": {
+        "threshold": None,       # surface value in linear units, "auto", "p<N>", or "context:<key>" (None = automatic from percentile)
+        "percentile": 95.0,      # used when threshold is None (percentile of positive finite values)
+    },
+    "output": {
+        "surface": "surface",    # name of the mesh, for the "surface" export object
+    },
 }
 isosurface.validate = _isosurface_validate
 register("op", "isosurface")(isosurface)
@@ -804,33 +886,34 @@ register("op", "isosurface")(isosurface)
 
 def _resolve_field_lines_fields(o, loaded):
     """Return (B, V, rho, problems) against the list of `loaded` field names."""
+    inp, s_opts = o["input"], o["settings"]
     problems = []
     loaded_list = list(loaded)
     loaded_set = set(loaded_list)
 
     def _check_triple(opt_name, required):
-        val = o.get(opt_name)
+        val = inp.get(opt_name)
         if val is None:
             if not required:
                 return None
-            problems.append(f"{opt_name} is missing: name its 3 fields, e.g. [\"{opt_name}_x\", \"{opt_name}_y\", \"{opt_name}_z\"].")
+            problems.append(f"input.{opt_name} is missing: name its 3 fields, e.g. [\"{opt_name}_x\", \"{opt_name}_y\", \"{opt_name}_z\"].")
             return None
         if not isinstance(val, (list, tuple)) or len(val) != 3 or not all(isinstance(x, str) for x in val):
-            problems.append(f"{opt_name} must be a list of 3 field names, not {val!r}")
+            problems.append(f"input.{opt_name} must be a list of 3 field names, not {val!r}")
             return None
         for f in val:
             if f not in loaded_set:
-                problems.append(f"{opt_name} names \"{f}\" which is not in loading.fields; "
+                problems.append(f"input.{opt_name} names \"{f}\" which is not in loading.fields; "
                                 f"loaded: {loaded_list}. Add it to loading.fields.")
         return list(val)
 
     B = _check_triple("magnetic_field", required=True)
-    V = _check_triple("velocity", required=bool(o["track"]))
-    rho = o["density"]
+    V = _check_triple("velocity", required=bool(s_opts["track"]))
+    rho = inp["density"]
     if not isinstance(rho, str) or not rho:
-        problems.append(f"density must be the name of a loaded field, not {rho!r}")
+        problems.append(f"input.density must be the name of a loaded field, not {rho!r}")
     elif rho not in loaded_set:
-        problems.append(f"density names \"{rho}\" which is not in loading.fields; "
+        problems.append(f"input.density names \"{rho}\" which is not in loading.fields; "
                         f"loaded: {loaded_list}. Add it to loading.fields.")
     return B, V, rho, problems
 
@@ -840,27 +923,28 @@ def field_lines(data, options, context):
     box down to the finest AMR level, each with its r_scale (closest approach to the densest cell) and logB.
     Reads the loaded AMR 'levels' grids (magnetic_field, density, and velocity when "track" is true).
     With "track" the same lines are followed from snapshot to snapshot: their seeds move with the gas
-    velocity. The lines go to data.lines[<as>]."""
+    velocity. The lines go to data.lines[<output.lines>]."""
     from .field_lines import LevelField, UnifiedLineTracker, trace_unified
     if not hasattr(data, "levels") or getattr(data, "layout", None) != "levels":
         raise ValueError("field_lines needs the volume loader with layout=\"levels\".")
+    s_opts, out_opts = options["settings"], options["output"]
     first_block = next(iter(data.levels.values())).blocks[0]
     loaded = list(first_block.fields.keys())
     B, V, rho, problems = _resolve_field_lines_fields(options, loaded)
     if problems:
         raise ValueError("field_lines: " + "; ".join(problems))
-    F = LevelField(data, B, V if options["track"] else None, rho, time=getattr(data, "time", 0.0))
-    if options["track"]:
+    F = LevelField(data, B, V if s_opts["track"] else None, rho, time=getattr(data, "time", 0.0))
+    if s_opts["track"]:
         trackers = context.setdefault("_line_trackers", {})
-        if options["as"] not in trackers:
+        if out_opts["lines"] not in trackers:
             tr = UnifiedLineTracker(
-                n_lines=options["n_lines"], seed=options["seed"],
-                npts=options["points_per_line"], max_jump=options["max_jump"],
+                n_lines=s_opts["n_lines"], seed=s_opts["seed"],
+                npts=s_opts["points_per_line"], max_jump=s_opts["max_jump"],
                 log=logger.info,
             )
             _maybe_restore_tracker(tr, options, B, V, rho, context)
-            trackers[options["as"]] = tr
-        fr, gap = trackers[options["as"]].step(F)
+            trackers[out_opts["lines"]] = tr
+        fr, gap = trackers[out_opts["lines"]].step(F)
         lines = dict(time=fr["time"], core=fr["core"], sets={})
         for name, d in fr["sets"].items():
             L, n = d["points"].shape[:2]
@@ -871,25 +955,26 @@ def field_lines(data, options, context):
                 centre=d["centre"], R=d["R"], gap=gap,
             )
     else:
-        lines = trace_unified(F, n_lines=options["n_lines"], seed=options["seed"],
-                              npts=options["points_per_line"])
+        lines = trace_unified(F, n_lines=s_opts["n_lines"], seed=s_opts["seed"],
+                              npts=s_opts["points_per_line"])
     lines["bounds"] = (F.lo, F.hi)          # the data box, for export.space
     if getattr(data, "lines", None) is None:
         data.lines = {}
-    data.lines[options["as"]] = lines
+    data.lines[out_opts["lines"]] = lines
     return data
 
 
 def _maybe_restore_tracker(tracker, options, B, V, rho, context):
     """If resuming (--resume), restore `tracker` from the last exported HDF5 frame + its velocity field."""
-    res = (context or {}).get("_resume_lines", {}).get(options["as"])
+    name = options["output"]["lines"]
+    res = (context or {}).get("_resume_lines", {}).get(name)
     if not res:
         return
     from .field_lines import LevelField
     prev_data = res["load_prev"]()
     prev_F = LevelField(prev_data, B, V, rho, time=getattr(prev_data, "time", res["frame_dict"]["time"]))
     tracker.restore_from_frame(res["frame_dict"], prev_F, k=res["k"])
-    logger.info(f"field_lines: resumed '{options['as']}' from frame {res['frame_num']}")
+    logger.info(f"field_lines: resumed '{name}' from frame {res['frame_num']}")
 
 
 def _field_lines_validate(o, cfg):
@@ -903,24 +988,30 @@ def _field_lines_validate(o, cfg):
         loaded = _as_list(loading.get("fields") or [])
         _, _, _, field_problems = _resolve_field_lines_fields(o, loaded)
         problems.extend(field_problems)
-    if o["track"]:
+    if o["settings"]["track"]:
         if cfg["export"].get("workers", 1) > 1:
             problems.append("tracked lines follow the snapshots in order: set export.workers to 1")
     return problems
 
 
 field_lines.options = {
-    "magnetic_field": None,  # 3 loaded fields, e.g. ["magnetic_field_x", "magnetic_field_y", "magnetic_field_z"]
-    "velocity": None,        # 3 loaded fields; needed when track is true
-    "density": None,         # loaded field used for the core and the dense seeds
-    "n_lines": 200,          # number of field lines, shared by all scales
-    "track": True,           # follow the same lines over time (seeds move with the gas); false: new lines per snapshot
-    "points_per_line": 96,   # tracked lines: every line resampled to this many points
-    "max_jump": 0.25,        # tracked lines: replace a line that moved further than this x its own size (1/4 of its
-                             # length) from where the gas carried it
-    "seed": 1,               # random seed of the seeding
-    "as": "field_lines",     # name of the line data, for the "lines" export object
+    "input": {
+        "magnetic_field": None,  # 3 loaded fields, e.g. ["magnetic_field_x", "magnetic_field_y", "magnetic_field_z"]
+        "velocity": None,        # 3 loaded fields; needed when track is true
+        "density": None,         # loaded field used for the core and the dense seeds
+    },
+    "settings": {
+        "n_lines": 200,          # number of field lines, shared by all scales
+        "track": True,           # follow the same lines over time (seeds move with the gas); false: new lines per snapshot
+        "points_per_line": 96,   # tracked lines: every line resampled to this many points
+        "max_jump": 0.25,        # tracked lines: replace a line that moved further than this x its own size (1/4 of its
+                                 # length) from where the gas carried it
+        "seed": 1,               # random seed of the seeding
+    },
+    "output": {
+        "lines": "field_lines",  # name of the line data, for the "lines" export object
+    },
 }
 field_lines.validate = _field_lines_validate
-field_lines.needs_every_snapshot = lambda o: bool(o["track"])      # each snapshot continues the lines of the last
+field_lines.needs_every_snapshot = lambda o: bool(o["settings"]["track"])      # each snapshot continues the lines of the last
 register("op", "field_lines")(field_lines)

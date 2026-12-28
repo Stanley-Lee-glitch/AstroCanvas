@@ -14,7 +14,7 @@ downloaded once and cached as .npz. Only numpy is needed.
 
 pipeline.json:
   "plugins": ["aneos_phase"],
-  "ops": [{"op": "phase_fields", "eos_dir": "Data/EoS"}]
+  "calculation": [{"op": "phase_fields", "input": {"eos_dir": "Data/EoS"}}]
 The op adds the arrays temperature, logT, phase_state, melt_fraction, vapour_fraction ...
 to the particles; later steps use them by name.
 """
@@ -272,15 +272,20 @@ from astrocanvas import register   # noqa: E402
 
 def phase_fields(data, options, context):
     """ANEOS phase fields on particles (add_phase_fields)."""
-    eos_dir = options["eos_dir"]
+    inp, cfg = options["input"], options["settings"]
+    eos_dir = inp["eos_dir"]
     if eos_dir is not None and not os.path.isabs(eos_dir):
         eos_dir = os.path.join(context.get("base_dir", ""), eos_dir)
-    materials = {int(k): v for k, v in options["materials"].items()} if options["materials"] else None
-    return add_phase_fields(data, material_field=options["material_field"], energy_field=options["energy_field"],
-                            density_field=options["density_field"],
-                            materials=materials, eos_dir=eos_dir, vapour_threshold=options["vapour_threshold"])
+    materials = {int(k): v for k, v in cfg["materials"].items()} if cfg["materials"] else None
+    return add_phase_fields(data, material_field=inp["material_field"], energy_field=inp["energy_field"],
+                            density_field=inp["density_field"],
+                            materials=materials, eos_dir=eos_dir, vapour_threshold=cfg["vapour_threshold"])
 
 
-phase_fields.options = {"material_field": "MaterialIDs", "energy_field": "InternalEnergies", "density_field": "density",
-                        "materials": None, "eos_dir": None, "vapour_threshold": 0.9}
+phase_fields.options = {
+    "input": {"material_field": "MaterialIDs", "energy_field": "InternalEnergies", "density_field": "density",
+              "eos_dir": None},
+    "settings": {"materials": None, "vapour_threshold": 0.9},
+    "output": {},
+}
 register("op", "phase_fields")(phase_fields)

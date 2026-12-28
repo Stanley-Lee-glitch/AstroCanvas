@@ -147,6 +147,61 @@ def object_name(cfg: dict, i: int, obj: dict) -> str:
 
 
 STEP_KEYS = ("type", "name", "op", "once", "only")
+STEP_GROUPS = ("input", "settings", "output")
+STEP_META_KEYS = ("op", "once", "only")
+_OLD_AS_NAME = {
+    "flow_coordinates": "prefix",
+    "smoothing_length": "field",
+    "deposit": "field",
+    "filter_particles": "particles",
+    "bands": "grid",
+    "isosurface": "surface",
+    "field_lines": "lines",
+}
+
+
+def step_options(op, step: dict, where: str = "", problems: Optional[List[str]] = None) -> dict:
+    """Complete options of a calculation step: defaults per group (input, settings, output)
+    plus the keys given in ``step``. When ``problems`` is given, reports misplaced or unknown keys."""
+    if isinstance(op, str):
+        op = get_plugin("op", op)
+    raw_defaults = getattr(op, "options", None) or {}
+    op_name = step.get("op")
+    # a key that is in "input" and in "output" (deposit "field", bands "grid"): the old flat key was the input
+    key_to_group = {k: g for g in reversed(STEP_GROUPS) for k in (raw_defaults.get(g) or {})}
+    if problems is not None:
+        for k in sorted(step):
+            if str(k).startswith("_") or k in STEP_META_KEYS or k in STEP_GROUPS:
+                continue
+            if k in key_to_group:
+                problems.append(f"{where}: \"{k}\" belongs in \"{key_to_group[k]}\".")
+            elif k == "as" and op_name in _OLD_AS_NAME:
+                problems.append(f"{where}: \"as\" is now \"{_OLD_AS_NAME[op_name]}\" in \"output\".")
+            else:
+                problems.append(f"{where}: unknown option(s) {[k]}; known: {sorted({*STEP_META_KEYS, *STEP_GROUPS})}")
+    out = {}
+    for g in STEP_GROUPS:
+        defaults_g = copy.deepcopy(raw_defaults.get(g) or {})
+        if g in step:
+            given_g = step[g]
+            if not isinstance(given_g, dict):
+                if problems is not None:
+                    problems.append(f"{where}: \"{g}\" must be an object {{...}}.")
+            else:
+                for k, v in given_g.items():
+                    if str(k).startswith("_"):
+                        continue
+                    if k in defaults_g:
+                        defaults_g[k] = copy.deepcopy(v)
+                    elif problems is not None:
+                        if k in key_to_group:
+                            problems.append(f"{where}: \"{k}\" is in \"{g}\", but belongs in \"{key_to_group[k]}\".")
+                        elif k == "as" and op_name in _OLD_AS_NAME:
+                            problems.append(f"{where}: \"as\" is now \"{_OLD_AS_NAME[op_name]}\" in \"output\".")
+                        else:
+                            problems.append(f"{where}: unknown option(s) {[k]} in \"{g}\"; known: {sorted(defaults_g)}")
+        out[g] = defaults_g
+    return out
 
 
 def _options(plugin, given: dict, where: str, problems: List[str], keys=("type",)) -> dict:
@@ -235,7 +290,11 @@ def check_environment(cfg: dict) -> List[str]:
 
 def _grid_missing(cfg: dict, opts: dict) -> bool:
     """A step or object that works on a grid, with no "grid", on particle data."""
-    return cfg["loading"].get("type") == "particles" and "grid" in opts and not opts["grid"]
+    if cfg["loading"].get("type") != "particles":
+        return False
+    if "input" in opts and isinstance(opts["input"], dict):
+        return "grid" in opts["input"] and not opts["input"]["grid"]
+    return "grid" in opts and not opts["grid"]
 
 
 def check(config: Union[str, dict], raise_on_error: bool = False, check_env: bool = True) -> List[str]:
@@ -319,8 +378,7 @@ def check(config: Union[str, dict], raise_on_error: bool = False, check_env: boo
         for i, step in enumerate(cfg["calculation"]):
             try:
                 op = get_plugin("op", step.get("op"))
-                opts = _options(op, step, f"calculation[{i}] {step.get('op')}", problems,
-                                keys=("op", "once", "only"))
+                opts = step_options(op, step, f"calculation[{i}] {step.get('op')}", problems)
                 if getattr(op, "validate", None):
                     problems += [f"calculation[{i}] {step.get('op')}: {p}" for p in op.validate(opts, cfg)]
                 if _grid_missing(cfg, opts):

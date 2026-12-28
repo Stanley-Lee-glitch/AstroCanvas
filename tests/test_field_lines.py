@@ -267,8 +267,10 @@ def test_field_lines_step():
         "loading": {"type": "volume", "layout": "levels", "fields": ["Bx", "By", "Bz", "vx", "vy", "vz", "density"]},
         "export": {"workers": 1, "resume": True},
     }
-    opts = dict(field_lines.options, magnetic_field=["Bx", "By", "Bz"], velocity=["vx", "vy", "vz"], density="density",
-                n_lines=24, points_per_line=16)
+    from astrocanvas.backend.settings import step_options
+    opts = step_options(field_lines, {"op": "field_lines",
+                                      "input": {"magnetic_field": ["Bx", "By", "Bz"], "velocity": ["vx", "vy", "vz"], "density": "density"},
+                                      "settings": {"n_lines": 24, "points_per_line": 16}})
     assert field_lines.validate(opts, cfg) == []
     ctx = {}
     field_lines(h_amr, opts, ctx)
@@ -308,8 +310,10 @@ def test_field_lines_work_in_any_box(tmp_path, monkeypatch, lo, size, n, strengt
     from astrocanvas.viewer import build as viewer
     size = np.asarray(size, float)
     h, lo, hi = _general_box(lo, size, n, strength, levels)
-    field_lines(h, dict(field_lines.options, magnetic_field=["Bx", "By", "Bz"], velocity=["vx", "vy", "vz"], density="density",
-                        n_lines=60, points_per_line=32), {})
+    from astrocanvas.backend.settings import step_options
+    field_lines(h, step_options(field_lines, {"op": "field_lines",
+                                              "input": {"magnetic_field": ["Bx", "By", "Bz"], "velocity": ["vx", "vy", "vz"], "density": "density"},
+                                              "settings": {"n_lines": 60, "points_per_line": 32}}), {})
     d = h.lines["field_lines"]["sets"]["unified"]
     assert len(d["ids"]) > 30 and np.abs(d["points"]).max() <= 1.0001
     P = d["points"] * d["R"] + d["centre"]

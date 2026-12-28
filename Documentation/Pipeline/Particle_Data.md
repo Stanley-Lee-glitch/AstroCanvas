@@ -14,9 +14,11 @@ with the `particles` loader, a `deposit` step and one or more export objects (al
 {
   "snapshot": {"name": "Gas", "input": {"dir": "snapshots", "pattern": "*.hdf5"}},
   "loading":  {"type": "particles", "ptype": "PartType0", "fields": ["particle_mass", "smoothing_length", "Temperatures"]},
-  "calculation": [{"op": "deposit", "grid": "gas", "field": "particle_mass", "as": "density", "intensive": false,
-                   "smoothing_length": "smoothing_length", "res": 256},
-                  {"op": "isosurface", "grid": "gas", "field": "density", "threshold": 0.5}],
+  "calculation": [{"op": "deposit",
+                   "input": {"field": "particle_mass", "smoothing_length": "smoothing_length"},
+                   "settings": {"intensive": false, "res": 256},
+                   "output": {"grid": "gas", "field": "density"}},
+                  {"op": "isosurface", "input": {"grid": "gas", "field": "density"}, "settings": {"threshold": 0.5}}],
   "export": {
     "space": {"center": true, "fit": 1},
     "blender": {"enabled": true, "dir": "Output"},
@@ -50,10 +52,10 @@ A wrong `ptype` stops the run at the first snapshot and lists the particle types
 
 | Step or object | Options | Makes or writes |
 |---|---|---|
-| `smoothing_length` step | `neighbours`, `as` | a smoothing length for particles that have none (dark matter), from their nearest neighbours |
-| `deposit` step | `grid`, `field`, `smoothing_length`, `mass` and `density` (for an average), `res` (cells per side, the same every frame so missing frames can be interpolated), `intensive` (kernel-weighted average, `true`, or per-volume deposit), `kernel_scale` (widen every kernel), `box` | the named grid |
-| `filter_particles` step | `as`, `where`, `origin`, `box` | a named set of particles |
-| `isosurface` step | `grid`, `field`, `threshold` | a mesh |
+| `smoothing_length` step | `settings.neighbours`, `output.field` | a smoothing length for particles that have none (dark matter), from their nearest neighbours |
+| `deposit` step | `input` (`field`, `smoothing_length`, `mass`, `density`, `where`), `settings` (`res`, `intensive`, `kernel_scale`, `box`), `output` (`grid`, `field`) | the named grid |
+| `filter_particles` step | `input` (`where`, `smoothing_length`), `settings` (`origin`, `box`, `kernel_scale`), `output.particles` | a named set of particles |
+| `isosurface` step | `input` (`grid`, `field`, `attributes`), `settings.threshold`, `output.surface` | a mesh |
 | `volume` object | `grid`, `fields`, `log` | the grid as VDB |
 | `surface` object | `surface` | the mesh as `.h5`; not interpolated |
 | `particles` object | `particles`, `fields` | positions in world units and `fields`; not interpolated |
@@ -71,12 +73,14 @@ Glass bands (the Strömgren example): one thin shell per ion, rendered in Blende
 "loading": {"type": "particles", "ptype": "PartType0", "fields": ["particle_mass", "smoothing_length", "density"],
             "derived": [{"type": "species_fraction", "element": "N"}]},
 "calculation": [
-  {"op": "deposit", "grid": "ions", "field": ["NI_fraction", "NII_fraction"], "smoothing_length": "smoothing_length",
-   "mass": "particle_mass", "density": "density", "res": 256},
-  {"op": "ridges", "grid": "ions", "field": "NII_fraction"},
-  {"op": "bands", "grid": "ions", "bands": [
+  {"op": "deposit",
+   "input": {"field": ["NI_fraction", "NII_fraction"], "smoothing_length": "smoothing_length",
+             "mass": "particle_mass", "density": "density"},
+   "settings": {"res": 256}, "output": {"grid": "ions"}},
+  {"op": "ridges", "input": {"grid": "ions", "field": "NII_fraction"}},
+  {"op": "bands", "input": {"grid": "ions"}, "settings": {"bands": [
     {"field": "NI_fraction",  "mode": "contour", "level": 0.5, "width": 0.02},
-    {"field": "NII_fraction", "mode": "ridge",   "level": 0.9, "width": 0.04}]}
+    {"field": "NII_fraction", "mode": "ridge",   "level": 0.9, "width": 0.04}]}}
 ],
 "export": {"space": {"center": true, "fit": 1}, "blender": {"enabled": true, "dir": "Output"},
            "objects": [{"type": "volume", "grid": "ions", "half_float": true}]}

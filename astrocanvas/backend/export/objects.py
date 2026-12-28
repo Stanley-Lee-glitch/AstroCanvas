@@ -18,7 +18,7 @@ from dataclasses import replace
 import numpy as np
 
 from ..registry import register
-from ..settings import blender_enabled, output_dir
+from ..settings import blender_enabled, output_dir, step_options
 from ..calculate.steps import (
     is_particles, from_context, box_from_context, grid_or_data,
     _as_list, _BUILTIN_OPS, _grid_fields_from_steps, _not_loaded, _particle_fields, no_grid,
@@ -221,7 +221,7 @@ class SurfaceObject:
     kind = "surface"
     interpolable = False      # meshes differ in vertex count between snapshots
     options = {
-        "surface": None,         # which "isosurface" result ("as" of the step; default: the only one)
+        "surface": None,         # which "isosurface" result ("output.surface" of the step; default: the only one)
     }
 
     def prepare(self, data, o, cfg, context):
@@ -268,7 +268,8 @@ class ParticlesObject:
         if cfg["loading"].get("type") != "particles":
             return []
         if o["particles"] is not None:
-            defined = {s.get("as", "particles") for s in (cfg.get("calculation") or [])
+            defined = {step_options("filter_particles", s)["output"]["particles"]
+                       for s in (cfg.get("calculation") or [])
                        if s.get("op") == "filter_particles"}
             if o["particles"] not in defined:
                 return [f"particles {o['particles']!r} has no earlier \"filter_particles\" step (defined: {sorted(defined)})."]
@@ -315,7 +316,7 @@ class LinesObject:
     kind = "lines"
     interpolable = False      # lines differ in number between snapshots
     options = {
-        "lines": None,           # which field_lines result ("as" of the step; default: the only one)
+        "lines": None,           # which field_lines result ("output.lines" of the step; default: the only one)
     }
 
     def prepare(self, data, o, cfg, context):

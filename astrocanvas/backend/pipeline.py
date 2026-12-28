@@ -71,7 +71,7 @@ from .export.manifest import build_manifest, export_info, finish_manifest, read_
 from .load import loaders as _loaders  # noqa: F401
 from .registry import ensure_handler, get_plugin
 from .settings import (_ensure_plugins, _options, blender_enabled, check, load_config, object_name, output_dir,
-                       viewer_enabled)
+                       step_options, viewer_enabled)
 from .snapshot_loop import _build_snapshot_slots, collect_snapshot_files, export_sequence
 
 logger = logging.getLogger("astrocanvas")
@@ -101,7 +101,7 @@ def run_step(data, step: dict, context: dict):
     """One calculation step. An op returns the data, or a dict of results: new fields
     (add_results), or for a "once" step, values that go into the context."""
     op = get_plugin("op", step["op"])
-    out = op(data, _options(op, step, "op", []), context)
+    out = op(data, step_options(op, step), context)
     if step.get("once"):
         if isinstance(out, dict):
             context.update(out)
@@ -172,21 +172,23 @@ def _first_snapshot(cfg):
 def _needs_auto_threshold(step: dict, context: dict) -> bool:
     op = step.get("op")
     if op == "isosurface":
-        t = step.get("threshold")
+        o = step_options(op, step)
+        t = o["settings"]["threshold"]
         if t is not None and t != "auto" and not (isinstance(t, str) and len(t) > 1 and t[0] in ("p", "P")):
             return False
-        pct = float(t[1:]) if isinstance(t, str) and t != "auto" else float(step.get("percentile", 95.0))
-        key = f"{step.get('as', 'surface')}:{step.get('grid') or ''}:{step.get('field', 'density')}:p{pct:g}"
+        pct = float(t[1:]) if isinstance(t, str) and t != "auto" else float(o["settings"]["percentile"])
+        key = f"{o['output']['surface']}:{o['input']['grid'] or ''}:{o['input']['field']}:p{pct:g}"
         return key not in (context.get("auto_thresholds") or {})
     if op == "bands":
-        grid = step.get("as") or step.get("grid", "grid")
+        o = step_options(op, step)
+        grid = o["output"]["grid"] or o["input"]["grid"]
         if grid in (context.get("auto_bands") or {}):
             return False
         return any(
             b.get("level") in (None, "auto")
             or (isinstance(b.get("level"), str) and len(b["level"]) > 1 and b["level"][0] in ("p", "P"))
             or b.get("width") in (None, "auto")
-            for b in (step.get("bands") or [])
+            for b in (o["settings"]["bands"] or [])
             if isinstance(b, dict)
         )
     return False
@@ -218,7 +220,7 @@ def _snapshots_every(cfg: dict) -> int:
         for step in cfg["calculation"]:
             op = get_plugin("op", step["op"])
             needs = getattr(op, "needs_every_snapshot", None)
-            if needs and needs(_options(op, step, "op", [])):
+            if needs and needs(step_options(op, step)):
                 logger.info(f"Step {step['op']!r} follows the snapshots in order, so all of them are computed; "
                             f"the page shows 1 in {every}.")
                 return 1
@@ -303,7 +305,8 @@ def _run(cfg: dict) -> dict:
                 if h5s:
                     last_f = max(h5s)
                     if last_f in snap_map:
-                        made = [s.get("as", "field_lines") for s in cfg["calculation"] if s.get("op") == "field_lines"]
+                        made = [step_options("field_lines", s)["output"]["lines"]
+                                for s in cfg["calculation"] if s.get("op") == "field_lines"]
                         as_name = obj.get("lines") or (made[0] if made else "field_lines")
                         resume_lines[as_name] = dict(
                             frame_num=last_f, k=len(h5s),

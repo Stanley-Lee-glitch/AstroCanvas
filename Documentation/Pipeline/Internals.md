@@ -7,7 +7,7 @@ plugins (`astrocanvas/backend/load/loaders.py`, `astrocanvas/backend/calculate/s
 ## From the command to the loop
 
 ```text
-astrocanvas run pipeline.json --set calculation.3.res=128
+astrocanvas run pipeline.json --set calculation.3.settings.res=128
   cli.py            parse arguments, turn --set into an overrides dict
   pipeline.run      load_config -> check -> "once" steps -> export_sequence -> finish sequence.json
   snapshot_loop.export_sequence
@@ -26,7 +26,7 @@ astrocanvas run pipeline.json --set calculation.3.res=128
 | `astrocanvas fields <snapshot>` | lists what is in a snapshot: its fields, AMR levels or particle types |
 
 `--set a.b=value` reads the value as JSON when it parses (numbers, `true`, lists), else as a string.
-`--set calculation.N.key=value` or `--set export.objects.N.key=value` edits a copy of that list, because
+`--set calculation.N.settings.key=value` or `--set export.objects.N.key=value` edits a copy of that list, because
 lists can't be merged by key.
 Without a pip install, `python <clone>/cli.py run pipeline.json` does the same.
 

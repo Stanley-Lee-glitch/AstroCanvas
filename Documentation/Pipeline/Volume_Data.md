@@ -36,7 +36,7 @@ reads this file instead of guessing from file names.
 **Volume → surface HDF5 sequence**, for isosurface rendering instead of a volume: an `isosurface` step
 makes the mesh and a `surface` object writes it (it can sit next to the `volume` object in the same pipeline):
 ```json
-"calculation": [{"op": "isosurface", "field": "density", "threshold": 1e-21}],
+"calculation": [{"op": "isosurface", "input": {"field": "density"}, "settings": {"threshold": 1e-21}}],
 "export": {"blender": {"enabled": true, "dir": "Output"}, "objects": [{"type": "surface"}]}
 ```
 > **Note:** on AMR data the surface is stitched together per block (or, with `layout="levels"`, per

@@ -36,10 +36,10 @@ def test_tracked_lines_need_one_worker(tmp_path):
                        "fields": ["density", "magnetic_field_x", "magnetic_field_y", "magnetic_field_z",
                                   "velocity_x", "velocity_y", "velocity_z"]},
            "calculation": [{"op": "field_lines",
-                            "magnetic_field": ["magnetic_field_x", "magnetic_field_y", "magnetic_field_z"],
-                            "velocity": ["velocity_x", "velocity_y", "velocity_z"],
-                            "density": "density",
-                            "n_lines": 10}],
+                            "input": {"magnetic_field": ["magnetic_field_x", "magnetic_field_y", "magnetic_field_z"],
+                                      "velocity": ["velocity_x", "velocity_y", "velocity_z"],
+                                      "density": "density"},
+                            "settings": {"n_lines": 10}}],
            "export": {"workers": 2, "blender": {"dir": str(tmp_path / "Out")}, "objects": [{"type": "lines"}]}}
     problems = check(cfg)
     assert any("workers" in p for p in problems), problems
@@ -53,18 +53,18 @@ def test_field_lines_check_rejects_unloaded_fields(tmp_path):
     cfg = {"snapshot": {"name": "x", "input": {"dir": str(tmp_path / "Data")}},
            "loading": {"type": "volume", "layout": "levels", "fields": ["density"]},
            "calculation": [{"op": "field_lines",
-                            "magnetic_field": ["magnetic_field_x", "magnetic_field_y", "magnetic_field_z"],
-                            "velocity": ["velocity_x", "velocity_y", "velocity_z"],
-                            "density": "density",
-                            "n_lines": 10}],
+                            "input": {"magnetic_field": ["magnetic_field_x", "magnetic_field_y", "magnetic_field_z"],
+                                      "velocity": ["velocity_x", "velocity_y", "velocity_z"],
+                                      "density": "density"},
+                            "settings": {"n_lines": 10}}],
            "export": {"blender": {"dir": str(tmp_path / "Out")}, "objects": [{"type": "lines"}]}}
     problems = check(cfg)
     assert any('magnetic_field names "magnetic_field_x" which is not in loading.fields' in p for p in problems), problems
     assert any('velocity names "velocity_x" which is not in loading.fields' in p for p in problems), problems
 
     # A step never picks its fields by itself, also when loading.fields has them
-    cfg["calculation"][0].pop("magnetic_field")
-    cfg["calculation"][0].pop("velocity")
+    cfg["calculation"][0]["input"].pop("magnetic_field")
+    cfg["calculation"][0]["input"].pop("velocity")
     problems2 = check(cfg)
     assert any("magnetic_field is missing" in p for p in problems2), problems2
     assert any("velocity is missing" in p for p in problems2), problems2

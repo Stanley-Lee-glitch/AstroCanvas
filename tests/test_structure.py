@@ -12,7 +12,7 @@ ALLOWED = {
     "backend/registry.py": set(),
     "backend/settings.py": {"backend/registry.py"},
     "backend/load": {"backend/registry.py", "backend/settings.py"},
-    "backend/calculate": {"backend/registry.py", "backend/load"},
+    "backend/calculate": {"backend/registry.py", "backend/settings.py", "backend/load"},
     "backend/export": {"backend/registry.py", "backend/settings.py", "backend/load", "backend/calculate"},
     "viewer": {"backend/load", "backend/calculate", "backend/export"},
     "blender": {"backend/load", "backend/calculate", "backend/export"},

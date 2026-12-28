@@ -2,7 +2,7 @@
 Command line:
 
     astrocanvas run pipeline.json [--start N] [--end M] [--workers K] [--resume]
-                                  [--set export.blender.dir=Out2 --set export.objects.0.res=128 --set calculation.3.res=128 ...]
+                                  [--set export.blender.dir=Out2 --set export.objects.0.res=128 --set calculation.3.settings.res=128 ...]
     astrocanvas check pipeline.json
     astrocanvas plugins [pipeline.json]      (with a pipeline: its plugin files too)
     astrocanvas fields snapshot              (what is in a snapshot, to write pipeline.json)
@@ -38,7 +38,7 @@ def _set(cfg_overrides: dict, assignment: str) -> None:
 
 def _apply_list_sets(cfg_path, overrides):
     """
-    Overrides that reach into a list (calculation.3.box.size=80, export.objects.0.res=64)
+    Overrides that reach into a list (calculation.3.settings.box.size=80, export.objects.0.res=64)
     edit a copy of that list from pipeline.json, since a list can't be merged by key.
     """
     from .backend.settings import _merge
@@ -133,8 +133,16 @@ def main(argv=None):
                 doc = (plugin.__doc__ or "").strip().splitlines()
                 print(f"{kind} {name}: {doc[0] if doc else ''}")
                 options = getattr(plugin, "options", {}) or {}
-                for key, value in options.items():
-                    print(f"    {key} = {json.dumps(value, default=str)}")
+                if kind == "op":
+                    for group in ("input", "settings", "output"):
+                        gopts = options.get(group) or {}
+                        if gopts:
+                            print(f"    {group}:")
+                            for key, value in gopts.items():
+                                print(f"        {key} = {json.dumps(value, default=str)}")
+                else:
+                    for key, value in options.items():
+                        print(f"    {key} = {json.dumps(value, default=str)}")
         return 0
     if a.command == "check":
         problems = pipeline.check(a.pipeline)
