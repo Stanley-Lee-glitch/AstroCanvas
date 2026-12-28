@@ -75,7 +75,7 @@ jobs:
             echo "== $folder"
             (cd "$folder" && astrocanvas check pipeline.json) || { echo "::error::$folder pipeline.json does not fit this code"; failed=1; }
           done
-          exit $failed
+          [ $failed = 0 ]                  # not "exit 0": that runs ~/.bash_logout, which fails here
       - name: Snapshots of the small runs
         run: |
           python Tools/get_example_data.py star_formation --only '*DiskForm.hydro.00005.athdf'
@@ -101,9 +101,9 @@ jobs:
           { echo '```'; sed -n '/^Result:/,$p' result.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           if [ $code = 3 ]; then
             echo "::warning title=The results changed::The pull request must say that this is intended. The list is in the summary of this run."
-            exit 0
+          else
+            [ $code = 0 ]
           fi
-          exit $code
 
   # Blender side, headless through the bpy module: Geometry Nodes builders, materials,
   # glass-band live compositor (Eevee), save and reopen (tests/blender_smoke.py).
