@@ -179,7 +179,7 @@ name is a file in `astrocanvas/backend/plugin/`).
 **`calculation`: one ordered list of steps**
 
 Each step is `{"op": name, "input": {...}, "settings": {...}, "output": {...}}` and runs on every snapshot, in the order written. A group may be left out when every key in it has a default. A step with
-**`"once": true`** runs only on the first snapshot, at its place in the list, and what it returns goes
+**`"once": true`** runs only on the first snapshot of the data (also when `--start` is later), at its place in the list, and what it returns goes
 into the **context**; later steps (and export objects) read it as `"context:<key>"`. Planet Impact's
 `impact_center` is such a step: it needs the phases from `phase_fields` before it, and the deposits
 after it use its centre. The context is also stored in `sequence.json`.
