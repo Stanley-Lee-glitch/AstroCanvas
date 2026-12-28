@@ -12,6 +12,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | --- | --- | --- | --- |
 | Process new cosmology dataset (`PL_25_512`) on the cluster and download backend output | Examples | Dark Matter | Working |
 | Process full 70-snapshot 3D CHIMES Strömgren Sphere on the cluster and download backend output | Examples | Strömgren | Open |
+| OK the merge of PR 103, 105, 104 and 108, in this order | Table 3 | All | Open |
 | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | All | Open |
 | Read the comparison write-up | [T8](#t8-comparison-write-up) | All | Open |
 
@@ -29,10 +30,6 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 ### Claude (to-do + doing)
 | To do | Belongs to | Example | Status |
 | --- | --- | --- | --- |
-| Finish PR 104 (settings groups): one wrong message, then the Drive files | [R4](#r4-group-the-keys-of-every-calculation-step) | All | Working (moved from Antigravity on 28 December) |
-| Fix the three failing tests of PR 103 (package check) | [Env check](#env-check-required-packages-in-astrocanvas-check) | All | Working (moved from Antigravity on 28 December) |
-| Add `Tools/check_example_baseline.py`, which PR 106 (five stages) asks everyone to run | [Five stages](#five-stages-pr-106) | All | Working (moved from Antigravity on 28 December) |
-| Redo PR 105: work files in a temporary folder that is deleted once the page is built | [D4](#d4-build-viewer-without-temporary-viewer_work-files-proposal) | All | Working (moved from Antigravity on 28 December) |
 | Rock-shaped debris in cinematic Planet Impact (small test) | C3 | Planet Impact | Ready |
 | Smooth in-between frames for cinematic volumes in the viewer (blending two 3D textures in WebGL2) | C5 | Star Formation | Ready (1. Idea) |
 
@@ -69,7 +66,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 | D1. Fix the crash with glass shells | 5. Complete test | Done, PR 89 is merged |  |  |
 | D2. Page works for any surface or particle data | 5. Complete test | Done, PR 90 is merged |  |  |
 | D3. Speed on full-size data | 5. Complete test | The fix works. Time the playback in a normal Windows browser | Antigravity; Claude checks |  |
-| D4. Build viewer without temporary `viewer_work/` files | 4. Build | Redo PR 105 with a temporary folder | Claude |  |
+| D4. Build viewer without temporary `viewer_work/` files | 4. Build | PR 105 is ready to merge | Claude | User's OK |
 
 ## Table 2: comparison of visualization tools
 Each part of AstroCanvas is one goal, compared with the strongest tools for that part. Results stay in the private write-up.
@@ -98,10 +95,10 @@ High-level standing rules live in `AGENTS.md` (checked periodically; any violati
 | [R1](#r1-remove-old-code-and-rename-astrovis) | Remove old code & rename `astrovis_*` | Waits for R2 | Remaining: `astrovis_*` names, old viewer helpers (`add_close_views`, `add_views`, `viewer.html`), `h5.py` default, rebuild examples |
 | [R2](#r2-move-the-last-calculations-out-of-export) | Move last calculations out of `export/` | Waits for R4 | Export still computes `log10`, `colour_range`, `read_lines` filling, and calls `value_distribution`, `find_core`, `volume_ladder` |
 | [R3](#r3-write-the-planet-impact-density-once) | Write Planet Impact surface density once | Done | PR 92 merged, old Drive files moved |
-| [R4](#r4-group-the-keys-of-every-calculation-step) | Group `pipeline.json` step keys into `input`, `settings`, `output` | Ready | PR 104 reviewed: same results as `main` on the three examples; one message to fix, Drive files to prepare before the merge |
-| [D4](#d4-build-viewer-without-temporary-viewer_work-files-proposal) | Build viewer without temporary `viewer_work/` files | Ready | The user chose a temporary folder that is deleted once the page is built; PR 105 is to be redone |
-| [Env check](#env-check-required-packages-in-astrocanvas-check) | Validate required Python packages inside `astrocanvas check` | Ready | PR 103 reviewed: three tests fail on GitHub |
-| [Five stages](#five-stages-pr-106) | New workflow table and example baseline in `AGENTS.md` | Ready | PR 106 reviewed: the script it names does not exist yet |
+| [R4](#r4-group-the-keys-of-every-calculation-step) | Group `pipeline.json` step keys into `input`, `settings`, `output` | Waits for the user's OK | PR 104: same results as `main` on the three examples; the new example files are on Drive |
+| [D4](#d4-build-viewer-without-temporary-viewer_work-files-proposal) | Build viewer without temporary `viewer_work/` files | Waits for the user's OK | PR 105: the work folder is deleted once the page is built; merge after PR 103 |
+| [Env check](#env-check-required-packages-in-astrocanvas-check) | Validate required Python packages inside `astrocanvas check` | Waits for the user's OK | PR 103: tests pass with and without `openvdb` |
+| [Five stages](#five-stages-pr-106) | New workflow table and example baseline in `AGENTS.md` | Waits for the user's OK | PR 106 is merged; PR 108 adds `Tools/check_example_baseline.py` |
 | RAMSES | Read RAMSES files | 1. Idea | Add RAMSES loader support in `backend/load/` |
 
 ## Table 4: documentation, Readme and data check
@@ -633,14 +630,17 @@ Goal: when `"blender"` output is disabled (viewer-only runs, e.g. large cluster 
   6. Add tests: the folder is gone after a good run; it is kept after a failed page, and `--resume` then uses it; a page-only run of particle data with `--workers 2` works.
 
   Check: the `Viewer` folder is the same, file by file, as on `main` for the three examples (Planet Impact also with `--workers 2`), and the largest memory use stays about the same as on `main`.
+- 2026-12-28, Claude: redid PR 105 at the user's request, following the steps above. The page is the same as on `main` for the three examples (Planet Impact with `--workers 2`), and no folder is left. A folder that holds other files is never deleted.
 
 ### Env check. Required packages in `astrocanvas check`
 **Comments**
 - 2026-12-28, Claude: reviewed PR 103 (`843ef1b`). The idea is right, but three tests fail on GitHub: `test_check_requires_at_least_one_target_and_validates_fields`, `test_only_blender_is_left_out_of_a_viewer_only_run` and `test_emission_bands_are_checked`. They expect no problems, and the new check reports that `openvdb` is missing there. They pass where openvdb is installed. Let these tests call `pipeline.check(..., check_env=False)`, since they test the settings. Also add `skimage` (step `isosurface`) and `PIL` (the page) to the check: both are needed and not checked now. `tests/test_pipeline.py` conflicts with PR 104, only because both add tests at the end; keep both sets.
+- 2026-12-28, Claude: fixed PR 103 at the user's request, with `scikit-image` and `pillow` added to the check.
 
 ### Five stages (PR 106)
 **Comments**
 - 2026-12-28, Claude: reviewed PR 106 (`6cb6476`). The five stages are clear, but the text asks everyone to run `Tools/check_example_baseline.py`, and that file is not on any branch. Add it with this PR, or in a PR that is merged first. The comparison should skip the copy of the settings in `sequence.json`, the date and the commit. After the merge, change "six stages" and the stage numbers in Table 1 of this list. The user OKs the rule change.
+- 2026-12-28, Claude: PR 106 was merged before the script was there; PR 108 adds it. PR 103, 104 and 105 merged together in a test copy give the same results as `main`, and all tests pass.
 
 ### Rules for R1, R2, R3, R4, W1 and W2
 - One pull request each, from the latest `main`, with nothing else in it. The user OKs each merge; Claude reviews it first.
@@ -741,6 +741,7 @@ If a key doesn't fit the table, or a result changes, stop and write it here. The
   1. A key directly in the step can get the wrong group when `input` and `output` both have it. An old `deposit` with `"field": "density"` is told `"field" belongs in "output"`, and so is `"grid"` of `bands`; both were inputs. In `step_options` (`settings.py`), name `input` when the key is in `input` as well, and add a test for both.
   2. Step 8 is still open, and it cannot wait until after the merge: the download on `main` would then bring files that the new code refuses. Upload the new `pipeline.json` files, `planet_impact.py` and notebooks as new files, and put their ids and sizes in `Tools/example_data.json` in this PR.
   3. `run.sh` of Planet Impact sets `calculation.3`, `5`, `9` and `10`. These numbers are already wrong today, since `flow_coordinates` was added. The new paths are `calculation.4.settings.res`, `calculation.7.settings.res`, `calculation.4.settings.box.size`, `calculation.7.settings.box.size` and `calculation.1.settings.surface_density`. Upload this file too.
+- 2026-12-28, Claude: fixed PR 104 at the user's request. The message names the input now, and the eight new example files are on Drive and in `Tools/example_data.json`. After a fresh download, all ten examples pass `astrocanvas check`. After the merge: move the old files to `Old_versions`. Then R2 can start.
 
 ### R2. Move the last calculations out of export
 Goal: files in `astrocanvas/backend/export/` only write. All arrays and numbers are made in `astrocanvas/backend/calculate/` before the writing starts. Nothing in the output changes. Start after R4 is merged.
