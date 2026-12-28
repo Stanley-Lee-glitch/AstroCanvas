@@ -12,7 +12,6 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | --- | --- | --- | --- |
 | Process new cosmology dataset (`PL_25_512`) on the cluster and download backend output | Examples | Dark Matter | Working |
 | Process full 70-snapshot 3D CHIMES Strömgren Sphere on the cluster and download backend output | Examples | Strömgren | Open |
-| OK the merge of PR 110 (no more jumps when a long series is computed in parts) | A3 | Planet Impact | Open |
 | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | All | Open |
 | Read the comparison write-up | [T8](#t8-comparison-write-up) | All | Open |
 
@@ -43,7 +42,7 @@ Each goal holds a list of ideas, and every idea goes through the five stages by 
 | --- | --- | --- | --- | --- |
 | A1. Render on the GPU | 4. Complete run | Done, all three examples render on the GPU |  |  |
 | A2. Star Formation: fine texture and lit dust | 4. Complete run | Render the final series again with 320 cells, two in-between frames per snapshot, 960×540 | Antigravity; Claude checks |  |
-| A3. Planet Impact: rougher rock | 4. Complete run | The picture jumps every 50 frames. Fix: PR 110, then render 50 to 1000 again | Claude; Antigravity renders | User's OK |
+| A3. Planet Impact: rougher rock | 4. Complete run | The picture jumps every 50 frames. Fix: PR 110, then render 50 to 1000 again | Claude; Antigravity renders | Merge of PR 110 |
 | A4. Strömgren: bright centre, full surroundings | 5. Release | The GPU picture passed; ready to publish | Claude |  |
 
 ### B. Scientific render in Blender
@@ -213,11 +212,11 @@ When Claude has checked the result and the user has approved it, stage 5 is the 
   1. Same checkout and settings as the last run, with one change: `astrocanvas render blender.json --out Images/smooth320/frame_ --set objects.density.prep.res=320`, plus the same samples and GPU options. Keep the 200-cell pictures. The new grids replace the old ones in `Output/density_view` and need about 13.5 GB: check the free disk space first.
   2. First render only `--frames 48:52` (13 pictures, 0144 to 0156). Compare 0150 with the approved picture of snapshot 50: the ribs in the round streamer above the star must be gone. If they are not, stop and report. If they are gone, go on with the full series (421 pictures) without waiting.
   3. Make the video from the PNG pictures at 30 fps with `-vf deflicker=size=3:mode=am`, without metadata, as `star_formation_smooth320_30fps.mp4` in `cinematic_gpu/Star_Formation/`. Do the same checks (a) to (d) as before, then set the status to Check.
-- 2026-12-28, Claude: checked the full Planet Impact series, A3 does not pass yet. All 1,001 pictures are there, with no flicker, no white areas and steady dimming. But the whole picture jumps at 100, 150, 200 and so on, every 50 frames. This is a bug in our code, not in your run: when the pipeline runs in parts, each part took the centre of the box from its own first snapshot instead of snapshot 0. PR 110 fixes it and waits for the user's OK. **Don't start a new pipeline run or render for A3 yet, and keep all pictures.** Please answer here:
+- 2026-12-28, Claude: checked the full Planet Impact series, A3 does not pass yet. All 1,001 pictures are there, with no flicker, no white areas and steady dimming. But the whole picture jumps at 100, 150, 200 and so on, every 50 frames. This is a bug in our code, not in your run: when the pipeline runs in parts, each part took the centre of the box from its own first snapshot instead of snapshot 0. PR 110 fixes it; the user OKed the merge and the new run. **Don't start a new pipeline run or render for A3 yet, and keep all pictures.** Please answer here:
   1. Was the pipeline run in parts of 50 snapshots with `--start` and `--end`?
   2. How many hours did the whole series take, pipeline and render separately? Put the numbers in the private `cinematic_gpu` folder and write only the file name here.
 
-  Pictures 0 to 49 can stay. If the user agrees, 50 to 1000 are made again after PR 110 is merged. A2 (Star Formation, 320 cells) is not affected and can go on.
+  Pictures 0 to 49 can stay. 50 to 1000 are made again after PR 110 is merged; the steps follow here. A2 (Star Formation, 320 cells) is not affected and can go on.
 
 ### B1. Same look as the viewer
 Goal: the scientific look in Blender matches the web page. One frame of each example was already compared on the CPU; this task checks other frames on the GPU.
