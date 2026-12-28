@@ -20,13 +20,18 @@ git -C ../running-list pull                       # every time before reading or
 | Stage | What happens | Who | Finished when |
 | --- | --- | --- | --- |
 | 1. Idea | Write the aim and what a good result looks like | User and Claude | The user agrees with the aim |
-| 2. Small test | Try it on one or a few snapshots of each example | Claude | Test pictures or a test page are ready |
-| 3. User's check | Look at the test and choose what to change | User | The user says yes |
-| 4. Build | Put it into the code, with tests and a pull request | Antigravity; Claude when the design is tricky | The user OKs the merge |
-| 5. Complete test | Run it on the GPU with full-size data; note time, memory and any flicker | Antigravity | Claude has checked the results |
-| 6. Release | Render the full series, or put it on the website | Antigravity | The user accepts the result |
+| 2. Small run | Build it with unit tests, then run the small example test (see below) and look at the result | Claude or Antigravity | The small example test passes and the user is happy with the look |
+| 3. Check and push | Open the pull request, state which baseline mode was run, let the other agent review it | Claude reviews; Antigravity or Claude builds | The user OKs the merge and it is merged |
+| 4. Complete run | Run it on full-size data (GPU if needed); note time, memory and any flicker | Antigravity | Claude has checked the results |
+| 5. Release | Render the full series, or put it on the website, then close the task | Antigravity | The user accepts the result; the task leaves the running list |
 
-A test that fails goes back to stage 2. A change of look after stage 3 becomes a new idea at stage 1.
+A run that fails goes back to stage 2. A change of look after stage 2 becomes a new idea at stage 1.
+
+### Example-driven baseline (stage 2)
+Before a code change moves to stage 3, run `python Tools/check_example_baseline.py` on small slices of the examples (Strömgren, Star Formation, Planet Impact). The baseline files are kept outside the repository.
+- **Change of architecture only** (renames, moving code, new settings layout): run `--compare`. The arrays in `.h5` and `.npz`, the `.vdb.json` files, `sequence.json` and the viewer data must be the same as the baseline, apart from dates, run times and version entries. If they differ, the change is not finished.
+- **New method or intended change of output:** check the new output by eye on the small run, then run `--update-baseline` after the user agrees. This is the baseline for later changes of architecture.
+- Every code pull request says which mode was run and the result.
 
 ## Collaboration Workflow
 - **The running list** has the work, its status and the comments of both agents. Both agents may commit to the `running-list` branch without asking the user.
