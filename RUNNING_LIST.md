@@ -12,7 +12,6 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | --- | --- | --- | --- |
 | Process new cosmology dataset (`PL_25_512`) on the cluster and download backend output | Examples | Dark Matter | Working |
 | Process full 70-snapshot 3D CHIMES Strömgren Sphere on the cluster and download backend output | Examples | Strömgren | Open |
-| OK the merge of PR 103, 105, 104 and 108, in this order | Table 3 | All | Open |
 | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | All | Open |
 | Read the comparison write-up | [T8](#t8-comparison-write-up) | All | Open |
 
@@ -24,7 +23,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | Render the full cinematic series of Planet Impact | [A3](#a2-a3-a4-cinematic-gpu-test) | Planet Impact | Check |
 | Test Play on the Planet Impact page in a normal browser, before and after PR 101 | [C1](#c1-switch-between-scientific-and-cinematic) | Planet Impact | Ready |
 | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | All | Ready (second run, see the comments) |
-| Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | All | Waits for R4 |
+| Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | All | Ready |
 | Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | All | Waits for R2 |
 
 ### Claude (to-do + doing)
@@ -36,25 +35,25 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 **Status words:** Open (for the user), Ready, Working, Waits for ..., Check (finished, the other agent looks at it), Done.
 
 ## Table 1: rendering goals
-Each goal holds a list of ideas, and every idea goes through the six stages by itself. A new idea gets a new row and starts at stage 1, so a goal stays open while ideas come in.
+Each goal holds a list of ideas, and every idea goes through the five stages by itself. A new idea gets a new row and starts at stage 1, so a goal stays open while ideas come in.
 
 ### A. Cinematic render in Blender
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
-| A1. Render on the GPU | 5. Complete test | Done, all three examples render on the GPU |  |  |
-| A2. Star Formation: fine texture and lit dust | 5. Complete test | Render the final series again with 320 cells, two in-between frames per snapshot, 960×540 | Antigravity; Claude checks |  |
-| A3. Planet Impact: rougher rock | 5. Complete test | Render the full cinematic series (960×540, 64 samples, CUDA; re-render 150..199 with dimming) | Antigravity; Claude checks |  |
-| A4. Strömgren: bright centre, full surroundings | 6. Release | The GPU picture passed; ready to publish | Claude |  |
+| A1. Render on the GPU | 4. Complete run | Done, all three examples render on the GPU |  |  |
+| A2. Star Formation: fine texture and lit dust | 4. Complete run | Render the final series again with 320 cells, two in-between frames per snapshot, 960×540 | Antigravity; Claude checks |  |
+| A3. Planet Impact: rougher rock | 4. Complete run | The full series is rendered: check it | Claude |  |
+| A4. Strömgren: bright centre, full surroundings | 5. Release | The GPU picture passed; ready to publish | Claude |  |
 
 ### B. Scientific render in Blender
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
-| B1. Same look as the viewer | 6. Release | All five frames match on the GPU; ready to publish | Claude |  |
+| B1. Same look as the viewer | 5. Release | All five frames match on the GPU; ready to publish | Claude |  |
 
 ### C. Cinematic render in the viewer
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
-| C1. Switch between Scientific and Cinematic | 5. Complete test | Switching works. PR 101 (faster Play of Planet Impact) is merged: test it | Antigravity; Claude checks |  |
+| C1. Switch between Scientific and Cinematic | 4. Complete run | Switching works. PR 101 (faster Play of Planet Impact) is merged: test it | Antigravity; Claude checks |  |
 | C2. Field lines in cinematic Star Formation | 1. Idea | Not planned for now; field lines stay in Scientific | Claude | C1 |
 | C3. Rock-shaped debris in cinematic Planet Impact | 1. Idea | Small test | Claude | C1 |
 | C4. Strömgren's gas and ion data in the normal page | 1. Idea | Decide if about 10 MB more is fine | User | C1 |
@@ -63,10 +62,10 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 ### D. Scientific render in the viewer
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
-| D1. Fix the crash with glass shells | 5. Complete test | Done, PR 89 is merged |  |  |
-| D2. Page works for any surface or particle data | 5. Complete test | Done, PR 90 is merged |  |  |
-| D3. Speed on full-size data | 5. Complete test | The fix works. Time the playback in a normal Windows browser | Antigravity; Claude checks |  |
-| D4. Build viewer without temporary `viewer_work/` files | 4. Build | PR 105 is ready to merge | Claude | User's OK |
+| D1. Fix the crash with glass shells | 4. Complete run | Done, PR 89 is merged |  |  |
+| D2. Page works for any surface or particle data | 4. Complete run | Done, PR 90 is merged |  |  |
+| D3. Speed on full-size data | 4. Complete run | The fix works. Time the playback in a normal Windows browser | Antigravity; Claude checks |  |
+| D4. Build viewer without temporary `viewer_work/` files | 4. Complete run | Done, PR 105 is merged |  |  |
 
 ## Table 2: comparison of visualization tools
 Each part of AstroCanvas is one goal, compared with the strongest tools for that part. Results stay in the private write-up.
@@ -77,7 +76,7 @@ Each part of AstroCanvas is one goal, compared with the strongest tools for that
 | T2. Particles onto a grid | swiftsimio, sarracen, ParaView, yt, Space Converter | Accuracy, lost mass | Claude | Done |
 | T3. Field lines | ParaView | Accuracy, speed, following lines in time | Claude | Done |
 | T4. Scientific viewer | ParaView's web page, K3D, PyVista | Size, snapshots, features | Claude | Done |
-| T5. Cinematic viewer | To be chosen | Look, smoothness | Claude | After C, stage 4 |
+| T5. Cinematic viewer | To be chosen | Look, smoothness | Claude | After C, stage 3 |
 | T6. Scientific Blender render | yt-volumes, BSpace | Look, features, GPU speed | Claude; Antigravity for GPU tests | yt-volumes speed done; the rest can start, B1 is built |
 | T7. Cinematic Blender render | Mitsuba 3, ParaView with OSPRay | Look, light and shadows, speed | Claude; Antigravity for GPU tests | First test done; repeat with the new looks |
 | T8. Write-up |  | All parts together | Claude | Ready for the user to read |
@@ -93,12 +92,12 @@ High-level standing rules live in `AGENTS.md` (checked periodically; any violati
 | Goal | What | Status | Notes |
 | --- | --- | --- | --- |
 | [R1](#r1-remove-old-code-and-rename-astrovis) | Remove old code & rename `astrovis_*` | Waits for R2 | Remaining: `astrovis_*` names, old viewer helpers (`add_close_views`, `add_views`, `viewer.html`), `h5.py` default, rebuild examples |
-| [R2](#r2-move-the-last-calculations-out-of-export) | Move last calculations out of `export/` | Waits for R4 | Export still computes `log10`, `colour_range`, `read_lines` filling, and calls `value_distribution`, `find_core`, `volume_ladder` |
+| [R2](#r2-move-the-last-calculations-out-of-export) | Move last calculations out of `export/` | Ready | Export still computes `log10`, `colour_range`, `read_lines` filling, and calls `value_distribution`, `find_core`, `volume_ladder` |
 | [R3](#r3-write-the-planet-impact-density-once) | Write Planet Impact surface density once | Done | PR 92 merged, old Drive files moved |
-| [R4](#r4-group-the-keys-of-every-calculation-step) | Group `pipeline.json` step keys into `input`, `settings`, `output` | Waits for the user's OK | PR 104: same results as `main` on the three examples; the new example files are on Drive |
-| [D4](#d4-build-viewer-without-temporary-viewer_work-files-proposal) | Build viewer without temporary `viewer_work/` files | Waits for the user's OK | PR 105: the work folder is deleted once the page is built; merge after PR 103 |
-| [Env check](#env-check-required-packages-in-astrocanvas-check) | Validate required Python packages inside `astrocanvas check` | Waits for the user's OK | PR 103: tests pass with and without `openvdb` |
-| [Five stages](#five-stages-pr-106) | New workflow table and example baseline in `AGENTS.md` | Waits for the user's OK | PR 106 is merged; PR 108 adds `Tools/check_example_baseline.py` |
+| [R4](#r4-group-the-keys-of-every-calculation-step) | Group `pipeline.json` step keys into `input`, `settings`, `output` | Done | PR 104 is merged; the old example files are in `Old_versions` |
+| [D4](#d4-build-viewer-without-temporary-viewer_work-files-proposal) | Build viewer without temporary `viewer_work/` files | Done | PR 105 is merged |
+| [Env check](#env-check-required-packages-in-astrocanvas-check) | Validate required Python packages inside `astrocanvas check` | Done | PR 103 is merged |
+| [Five stages](#five-stages-pr-106) | New workflow table and example baseline in `AGENTS.md` | Done | PR 106 and PR 108 are merged |
 | RAMSES | Read RAMSES files | 1. Idea | Add RAMSES loader support in `backend/load/` |
 
 ## Table 4: documentation, Readme and data check
@@ -138,7 +137,7 @@ Goal: measure how long the cinematic pictures take on a GPU, and check for flick
 
 Deliver: the pictures (`Images/cinematic_XXXX.png`) without file paths in their metadata, any mp4, and `results.md` with device and seconds per frame, in a private Drive folder `cinematic_gpu`.
 
-When Claude has checked the result and the user has approved it, stage 6 is the full series of Star Formation and Planet Impact with the same settings. Don't start it before that.
+When Claude has checked the result and the user has approved it, stage 5 is the full series of Star Formation and Planet Impact with the same settings. Don't start it before that.
 
 **Comments**
 - 2026-12-26, Claude: Planet Impact needs the new `blender.json` from `cc30c0c`. An older copy gives slightly different cinematic colours with the new code, so if you already rendered Planet Impact with an older one, say so here and render it again.
@@ -756,7 +755,10 @@ Goal: files in `astrocanvas/backend/export/` only write. All arrays and numbers 
 Check: before you start, run Star Formation (2 snapshots, with field lines), Strömgren and Planet Impact (1 snapshot) on `main` and keep the outputs. Run them again on your branch. All arrays in `.npz` and `.h5`, all `.vdb.json` files and `sequence.json` must be the same, apart from dates, run times and the version entry. If something can't be moved without changing the output, stop and write it here.
 
 **Comments**
-- (none yet)
+- 2026-12-28, Claude: R4 is merged (main `bee4f56`), so R2 can start. Before you start:
+  1. Pull `main` and download the example settings again: `python Tools/get_example_data.py all --settings-only`. The old `pipeline.json` files no longer work.
+  2. On `main`, run `python Tools/check_example_baseline.py --update-baseline`. On your branch, run it with `--compare`. `Tools/README.md` explains the options. The full check described above still has to be done once before the pull request.
+  3. Run the tests in an environment that has `openvdb`; without it some tests are skipped.
 
 ### R1. Remove old code and rename astrovis
 Goal: no code that only serves old pages or old output, and no `astrovis` name left. Start after R2 is merged, so that the examples are rebuilt only once.
