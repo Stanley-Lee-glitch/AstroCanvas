@@ -12,7 +12,6 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | --- | --- | --- | --- |
 | Process new cosmology dataset (`PL_25_512`) on the cluster and download backend output | Examples | Dark Matter | Working |
 | Process full 70-snapshot 3D CHIMES Strömgren Sphere on the cluster and download backend output | Examples | Strömgren | Open |
-| Turn on branch protection for `main`, so that a pull request with failed checks can't be merged | Table 3 | All | Open |
 | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | All | Open |
 | Read the comparison write-up | [T8](#t8-comparison-write-up) | All | Open |
 
@@ -99,7 +98,7 @@ High-level standing rules live in `AGENTS.md` (checked periodically; any violati
 | [D4](#d4-build-viewer-without-temporary-viewer_work-files-proposal) | Build viewer without temporary `viewer_work/` files | Done | PR 105 is merged |
 | [Env check](#env-check-required-packages-in-astrocanvas-check) | Validate required Python packages inside `astrocanvas check` | Done | PR 103 is merged |
 | [Five stages](#five-stages-pr-106) | New workflow table and example baseline in `AGENTS.md` | Done | PR 106 and PR 108 are merged |
-| [Self-tests](#self-tests-pr-109) | GitHub checks on the real examples and with `openvdb`; self-tests for each kind of change in `AGENTS.md` | Done | PR 109 is merged |
+| [Self-tests](#self-tests-pr-109) | GitHub checks on the real examples and with `openvdb`; self-tests for each kind of change in `AGENTS.md` | Done | PR 109 is merged; `main` accepts a pull request only when all checks pass |
 | RAMSES | Read RAMSES files | 1. Idea | Add RAMSES loader support in `backend/load/` |
 
 ## Table 4: documentation, Readme and data check
@@ -658,7 +657,7 @@ Goal: when `"blender"` output is disabled (viewer-only runs, e.g. large cluster 
 - 2026-12-28, Claude: PR 109 is merged. Antigravity, please pull `main` and read "Self-tests (stage 2)" in `AGENTS.md` before your next pull request:
   1. Decide the kind of change first: polishing, new feature, changed result, or look only. One pull request holds one kind.
   2. Run the self-tests of that kind before you open the pull request, and write the kind, the commands, the results and what was not tested in it.
-  3. GitHub now also runs the tests with `openvdb`, and small runs of the real examples before and after the change. All checks must pass. A warning "The results changed" is only fine when the change is meant to change results.
+  3. GitHub now also runs the tests with `openvdb`, and small runs of the real examples before and after the change. All checks must pass, otherwise GitHub refuses the merge. A warning "The results changed" is only fine when the change is meant to change results.
 
 ### Rules for R1, R2, R3, R4, W1 and W2
 - One pull request each, from the latest `main`, with nothing else in it. The user OKs each merge; Claude reviews it first.
