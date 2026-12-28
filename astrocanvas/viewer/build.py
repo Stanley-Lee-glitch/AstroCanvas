@@ -56,9 +56,10 @@ from .close_views import add_close_views, close_views, gas
 from .page import page_html
 from .surfaces import add_surfaces, data_box
 from ..backend.calculate.camera_path import TRACK_KEYS, read_camera_track
+from ..backend.calculate.field_lines import colour_range
 from ..backend.export.bands import read_emission_bands
 from ..backend.export.h5 import load
-from ..backend.export.lines import colour_range, read_frame
+from ..backend.export.lines import read_frame
 from ..backend.export.manifest import read_sequence_manifest
 from ..backend.export.vdb import read_vdb_metadata, read_volume_arrays
 

@@ -2,6 +2,7 @@
 import numpy as np
 import pytest
 
+from astrocanvas.backend.calculate.volume import prepare_volume_data
 from astrocanvas.backend.export.vdb import read_vdb_metadata, write_volume
 from astrocanvas.backend.load.volume_data import load_volume
 
@@ -37,7 +38,7 @@ def test_label_matches_the_values(ds, layout):
 
 def test_sidecar_keeps_the_unit(ds, tmp_path):
     h = load_volume(ds, fields=["density"], layout="levels")
-    paths = write_volume(h, str(tmp_path / "gas"), frame=0, log=True, units=h.field_units, npz=True, vdb_file=False)
+    paths = write_volume(prepare_volume_data(h, log=True), str(tmp_path / "gas"), frame=0, log=True, units=h.field_units, npz=True, vdb_file=False)
     for p in paths:
         assert read_vdb_metadata(p[:-len(".json")])["grids"][0]["units"] == "code_mass/code_length**3"
 
