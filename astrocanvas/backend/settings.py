@@ -130,7 +130,7 @@ def viewer_enabled(cfg: dict) -> bool:
 def output_dir(cfg: dict) -> str:
     """Where the objects and sequence.json are written: ``blender.dir``, or for a viewer-only run
     ``<viewer.dir>_work``, so the viewer folder holds nothing but the page and an earlier Blender
-    export is left alone."""
+    export is left alone. The pipeline deletes that folder once the page is built."""
     if blender_enabled(cfg):
         return cfg["export"]["blender"]["dir"]
     if viewer_enabled(cfg):

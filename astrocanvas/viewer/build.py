@@ -6,7 +6,7 @@
 Or enable ``"viewer": {"enabled": true, "dir": "Viewer"}`` under ``export`` in ``pipeline.json``
 so ``astrocanvas run pipeline.json`` builds the viewer automatically at the end of the run.
 
-OUTPUT_DIR is the folder `astrocanvas run pipeline.json` wrote (Output/, or Viewer_work/ after a viewer-only run): sequence.json plus one folder per export
+OUTPUT_DIR is the folder `astrocanvas run pipeline.json` wrote (Output/): sequence.json plus one folder per export
 object. Everything calculated from the data comes from there; this module only encodes it for the browser
 (resamples to the viewer's cubes, quantises to 8 bits with the value ranges the pipeline recorded, packs
 PNG mosaics). What the viewer shows depends on the export objects:

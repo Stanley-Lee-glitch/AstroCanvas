@@ -91,7 +91,7 @@ def test_uniform_field_still_makes_a_page(tmp_path):
     assert d["hi"] > d["lo"]
 
 
-def test_log_is_set_field_by_field(tmp_path):
+def test_log_is_set_field_by_field(tmp_path, keep_work_folder):
     """density in log, velocity as it is, in one volume; the page shows the first field on its own scale."""
     from astrocanvas.backend import pipeline
     yt = pytest.importorskip("yt")

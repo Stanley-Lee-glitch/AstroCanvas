@@ -282,6 +282,24 @@ def test_workers_give_the_same_files(tmp_path, snapshots):
         np.testing.assert_array_equal(x.vertices, y.vertices)
 
 
+
+@pytest.mark.skipif(multiprocessing.get_start_method(allow_none=False) != "fork",
+                    reason="the patched yt.load only reaches worker processes with fork")
+def test_workers_give_the_same_page(tmp_path, snapshots):
+    """A page-only run of particle data: the page is the same with 1 and with 2 processes."""
+    pytest.importorskip("PIL")
+    snapshots("par", numbers=(0, 1, 2))
+    pages = []
+    for workers in (1, 2):
+        out = tmp_path / f"V{workers}"
+        r = pipeline.run(_cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": FIELDS},
+                              calculation=[RHO, ISO], objects=[{"type": "surface"}],
+                              export_extra={"blender": {"enabled": False}, "viewer": {"dir": str(out)}, "workers": workers}))
+        assert r["failed_frames"] == [] and not (tmp_path / f"V{workers}_work").exists()
+        pages.append({str(f.relative_to(out)): f.read_bytes() for f in out.rglob("*") if f.is_file() and f.name != "blender.json"})
+    assert pages[0] == pages[1] and len(pages[0]) > 2
+
+
 def test_volume_levels_end_to_end(tmp_path, snapshots):
     pytest.importorskip("openvdb")
     snapshots("amr")
@@ -400,7 +418,7 @@ def test_bands_step_gives_the_glass_band_volume(tmp_path, snapshots):
     assert side["extra"]["layout"] == "glass_bands" and side["extra"]["layers"][0]["grid"] == "frac"
 
 
-def test_page_builds_when_a_glass_shell_snapshot_is_interpolated(tmp_path, snapshots):
+def test_page_builds_when_a_glass_shell_snapshot_is_interpolated(tmp_path, snapshots, keep_work_folder):
     """Snapshot 2 is missing: its interpolated frame keeps the band list, the units and its own time."""
     pytest.importorskip("PIL")
     snapshots("par", numbers=(0, 1, 3))
@@ -760,7 +778,7 @@ def test_isosurface_context_threshold(tmp_path, snapshots):
             np.testing.assert_array_equal(d_num[k], d_ctx[k])
 
 
-def test_bands_auto_levels(tmp_path, snapshots):
+def test_bands_auto_levels(tmp_path, snapshots, keep_work_folder):
     snapshots("sph", numbers=(0, 1))
     cfg = _cfg(tmp_path, loading={"type": "particles", "ptype": "io", "fields": FIELDS},
                calculation=[{**MEAN, "grid": "g", "field": "frac", "res": 12},

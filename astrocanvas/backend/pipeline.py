@@ -24,7 +24,8 @@ the work happens, plus the plugin files it uses:
                                                 "lines" (.h5)]}
                                    Each object writes its own file per frame:
                                    <output>/<object name>/<object name>_NNNN.vdb or .h5
-                                   (<output>: blender.dir, or <viewer.dir>_work without blender)
+                                   (<output>: blender.dir, or <viewer.dir>_work without blender,
+                                   deleted once the page is built)
 
 A minimal pipeline:
 
@@ -51,8 +52,10 @@ and export/objects.py.
 
 import copy
 import functools
+import glob
 import logging
 import os
+import shutil
 from typing import Dict, Union
 
 import numpy as np
@@ -227,11 +230,43 @@ def run(config: Union[str, dict], **overrides) -> dict:
     Run a pipeline (path to pipeline.json, or the same as a dict). Keyword overrides
     are merged on top, e.g. ``run("pipeline.json", snapshot={"frames": {"start": 10, "end": 12}})``.
     Returns the summary of the export (see snapshot_loop.export_sequence).
+
+    A run without Blender files deletes its work folder once the page is built. When the run
+    stops or a snapshot fails, the folder stays, so that "resume" can continue.
     """
     ensure_handler()
 
     cfg = load_config(config, overrides)
     check(dict(cfg, _checked=True), raise_on_error=True, check_env=False)
+    if blender_enabled(cfg):
+        return _run(cfg)
+
+    work = output_dir(cfg)
+    ours = _is_work_folder(work)
+    try:
+        result = _run(cfg)
+    except BaseException:                  # also Ctrl+C
+        if os.path.isdir(work):
+            logger.error(f"The run stopped. Its work files are kept in {work}: run again with --resume to continue.")
+        raise
+    if result["failed_frames"]:
+        logger.warning(f"Snapshots failed, so the work files are kept in {work}: run again with --resume to try only those.")
+    elif ours:
+        shutil.rmtree(work)
+    else:
+        logger.warning(f"{work} already held other files, so it is not deleted.")
+    return result
+
+
+def _is_work_folder(path: str) -> bool:
+    """True when nothing but a run without Blender files uses this folder: it is new, empty, or left by
+    such a run that stopped. Only then may it be deleted."""
+    names = os.listdir(path) if os.path.isdir(path) else []
+    return not names or ("sequence.json" in names and not glob.glob(os.path.join(glob.escape(path), "*", "*.vdb")))
+
+
+def _run(cfg: dict) -> dict:
+    """The run itself, for a loaded and checked pipeline."""
     snap, out = cfg["snapshot"], output_dir(cfg)
     name = snap["name"]
     b_on, v_on = blender_enabled(cfg), viewer_enabled(cfg)
@@ -370,7 +405,7 @@ def run(config: Union[str, dict], **overrides) -> dict:
                                     res=vcfg["res"], every=1 if result["every"] > 1 else vcfg["every"])
         result["viewer_path"] = str(viewer_index)
     result.update({"object_name": name, "field_ranges": ranges})
-    logger.info(f"Done: {len(result['exports'])} frame(s) in {out}"
+    logger.info(f"Done: {len(result['exports'])} frame(s) in {out if b_on else result['viewer_path']}"
                 + (f"; interpolated {result['interpolated_frames']}" if result["interpolated_frames"] else "")
                 + (f"; missing {result['unfilled_frames']}" if result["unfilled_frames"] else ""))
     return result

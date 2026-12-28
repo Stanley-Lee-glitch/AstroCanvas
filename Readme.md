@@ -331,9 +331,10 @@ Write out a `blender` block, a `viewer` block or both; a block that is left out 
 }
 ```
 
-With `blender` off, the run needs no `openvdb` and keeps its working files (`.npz`, `.h5`, `sequence.json`) in
-`<viewer.dir>_work`, so `Viewer/` holds only the page. The work folder is there for `resume` and `astrocanvas viewer`, and
-can be deleted. Such a run also computes only the snapshots the page shows, except when tracked field lines or
+With `blender` off, the run needs no `openvdb` and leaves only the page, in `Viewer/`. While it runs, its working files
+(`.npz`, `.h5`, `sequence.json`) are in `<viewer.dir>_work`; that folder is deleted once the page is built. When the run
+stops or a snapshot fails, the folder stays, and `--resume` continues from there. `astrocanvas viewer` builds a page again
+only from a run with `blender` on. Such a page-only run also computes only the snapshots the page shows, except when tracked field lines or
 the interpolation of missing snapshots need the others. Its colour range and automatic camera then come from those
 snapshots alone. So a quick review looks like this (use the position of your own `deposit` step; a volume without
 one has no `res` to lower):
