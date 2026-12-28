@@ -159,7 +159,7 @@ def test_only_blender_is_left_out_of_a_viewer_only_run(tmp_path):
         cfg = _cfg(tmp_path, calculation=[RHO, {**RHO, "grid": "b", "only": "blender"}],
                    objects=[{"type": "volume", "grid": "grid", "name": "a"}, {"type": "volume", "grid": "b", "name": "b", "only": "blender"}],
                    export_extra={"blender": {"enabled": blender, "dir": str(tmp_path / "Output")}, "viewer": {"dir": str(tmp_path / "V")}})
-        assert pipeline.check(cfg) == []
+        assert pipeline.check(cfg, check_env=False) == []      # must pass without openvdb
         full = pipeline.load_config(cfg)
         assert len(full["calculation"]) == len(full["export"]["objects"]) == (2 if blender else 1)
 
@@ -502,7 +502,7 @@ def test_emission_bands_are_checked(tmp_path):
                objects=[{"type": "volume", "emission_bands": {"levels": [1.0], "colour": "x"}}])
     assert any("emission_bands: " in p and "colour" in p for p in pipeline.check(bad))
     ok = _cfg(tmp_path, loading={"type": "volume", "fields": ["density"]}, objects=[{"type": "volume", "emission_bands": {"count": 6}}])
-    assert pipeline.check(ok) == []
+    assert pipeline.check(ok, check_env=False) == []           # must pass without openvdb
 
 
 def test_isosurface_step_on_amr_levels_and_export_only_writes(tmp_path, snapshots):
@@ -838,3 +838,11 @@ def test_check_environment_missing_core_and_numba(tmp_path, monkeypatch):
                        calculation=[RHO, ISO], objects=[{"type": "surface"}])
     assert any("numba" in p for p in pipeline.check(cfg_deposit))
     assert pipeline.check(cfg_vol) == []
+
+    # Missing scikit-image -> the isosurface step; missing Pillow -> the page
+    monkeypatch.setattr(importlib.util, "find_spec",
+                        lambda name, *a, **k: None if name in ("skimage", "PIL") else real_find_spec(name, *a, **k))
+    problems = pipeline.check(cfg_deposit)
+    assert any("scikit-image" in p for p in problems) and not any("pillow" in p for p in problems)
+    problems = pipeline.check(cfg_vol)
+    assert any("pillow" in p for p in problems) and not any("scikit-image" in p for p in problems)

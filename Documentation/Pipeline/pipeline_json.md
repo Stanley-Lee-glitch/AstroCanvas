@@ -333,9 +333,10 @@ astrocanvas check pipeline.json
 
 lists every problem at once (unknown keys with the known ones beside them, missing options, steps naming
 fields that are not loaded, an empty input folder, a plugin name that does not exist, and missing Python
-packages required by the pipeline such as `yt`, `h5py`, `scipy`, `numpy`, `numba` for SPH `deposit`, or
+packages required by the pipeline such as `yt`, `h5py`, `scipy`, `numpy`, `numba` for SPH `deposit`,
+`scikit-image` for `isosurface`, `pillow` for the viewer, or
 `openvdb` when `export.blender` writes a `volume` object) before anything heavy
-starts. `run` does the same check first and stops on a problem.
+starts. `run` checks the settings the same way first and stops on a problem.
 
 ## Command line
 

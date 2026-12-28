@@ -222,12 +222,13 @@ def check_environment(cfg: dict) -> List[str]:
                 "\"viewer\" without \"blender\" (or set \"blender\": {\"enabled\": false}) under export in pipeline.json."
             )
 
-    calc = cfg.get("calculation") or []
-    if any(isinstance(step, dict) and step.get("op") == "deposit" for step in calc):
-        if not _has_package("numba"):
-            problems.append(
-                "environment: calculation includes a \"deposit\" step (SPH deposition), which requires numba."
-            )
+    ops = {step.get("op") for step in cfg.get("calculation") or [] if isinstance(step, dict)}
+    if "deposit" in ops and not _has_package("numba"):
+        problems.append("environment: calculation includes a \"deposit\" step (SPH deposition), which requires numba.")
+    if "isosurface" in ops and not _has_package("skimage"):
+        problems.append("environment: calculation includes an \"isosurface\" step, which requires scikit-image.")
+    if viewer_enabled(cfg) and not _has_package("PIL"):
+        problems.append("environment: export.viewer is enabled, which requires pillow.")
 
     return problems
 
