@@ -23,16 +23,16 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | Render the full cinematic series of Planet Impact | [A3](#a2-a3-a4-cinematic-gpu-test) | Planet Impact | Ready (user OKed) |
 | Test Play on the Planet Impact page in a normal browser, before and after PR 101 | [C1](#c1-switch-between-scientific-and-cinematic) | Planet Impact | Ready |
 | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | All | Ready (second run, see the comments) |
-| Finish PR 104 (settings groups): one wrong message, then the Drive files | [R4](#r4-group-the-keys-of-every-calculation-step) | All | Ready (see the review) |
-| Fix the three failing tests of PR 103 (package check) | [Env check](#env-check-required-packages-in-astrocanvas-check) | All | Ready (see the review) |
-| Add `Tools/check_example_baseline.py`, which PR 106 (five stages) asks everyone to run | [Five stages](#five-stages-pr-106) | All | Ready (see the review) |
-| Redo PR 105: work files in a temporary folder that is deleted once the page is built | [D4](#d4-build-viewer-without-temporary-viewer_work-files-proposal) | All | Ready (see the steps) |
 | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | All | Waits for R4 |
 | Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | All | Waits for R2 |
 
 ### Claude (to-do + doing)
 | To do | Belongs to | Example | Status |
 | --- | --- | --- | --- |
+| Finish PR 104 (settings groups): one wrong message, then the Drive files | [R4](#r4-group-the-keys-of-every-calculation-step) | All | Working (moved from Antigravity on 28 December) |
+| Fix the three failing tests of PR 103 (package check) | [Env check](#env-check-required-packages-in-astrocanvas-check) | All | Working (moved from Antigravity on 28 December) |
+| Add `Tools/check_example_baseline.py`, which PR 106 (five stages) asks everyone to run | [Five stages](#five-stages-pr-106) | All | Working (moved from Antigravity on 28 December) |
+| Redo PR 105: work files in a temporary folder that is deleted once the page is built | [D4](#d4-build-viewer-without-temporary-viewer_work-files-proposal) | All | Working (moved from Antigravity on 28 December) |
 | Rock-shaped debris in cinematic Planet Impact (small test) | C3 | Planet Impact | Ready |
 | Smooth in-between frames for cinematic volumes in the viewer (blending two 3D textures in WebGL2) | C5 | Star Formation | Ready (1. Idea) |
 
@@ -69,7 +69,7 @@ Each goal holds a list of ideas, and every idea goes through the six stages by i
 | D1. Fix the crash with glass shells | 5. Complete test | Done, PR 89 is merged |  |  |
 | D2. Page works for any surface or particle data | 5. Complete test | Done, PR 90 is merged |  |  |
 | D3. Speed on full-size data | 5. Complete test | The fix works. Time the playback in a normal Windows browser | Antigravity; Claude checks |  |
-| D4. Build viewer without temporary `viewer_work/` files | 4. Build | Redo PR 105 with a temporary folder | Antigravity; Claude checks |  |
+| D4. Build viewer without temporary `viewer_work/` files | 4. Build | Redo PR 105 with a temporary folder | Claude |  |
 
 ## Table 2: comparison of visualization tools
 Each part of AstroCanvas is one goal, compared with the strongest tools for that part. Results stay in the private write-up.
