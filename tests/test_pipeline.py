@@ -644,6 +644,28 @@ def test_field_lines_end_to_end_exports_density_only_vdb_and_tracked_lines(tmp_p
     assert list(seq["field_ranges"]["Star_Formation"]) == ["density"]
 
 
+def test_once_steps_do_not_depend_on_where_the_run_starts(tmp_path, snapshots):
+    """A run in parts must use the same box as a run in one go, or the picture jumps between the parts."""
+    snapshots("par", numbers=(0, 1, 2, 3))
+    plugin = tmp_path / "which.py"
+    plugin.write_text('''
+import os
+from astrocanvas import register
+
+@register("op", "which_snapshot")
+def which_snapshot(data, options, context):
+    return {"seen": os.path.basename(data.snapshot)}
+which_snapshot.options = {}
+''')
+    seen = []
+    for start, end in ((0, 1), (2, 3)):
+        pipeline.run(_cfg(tmp_path, calculation=[{"op": "which_snapshot", "once": True}, RHO, ISO],
+                          objects=[{"type": "surface"}], frames={"start": start, "end": end},
+                          plugins=[str(plugin)]))
+        seen.append(json.loads((tmp_path / "Output" / "sequence.json").read_text())["context"]["seen"])
+    assert seen == ["snap_0000.hdf5"] * 2
+
+
 def test_auto_threshold_does_not_track_the_first_snapshot_twice(tmp_path, snapshots):
     snapshots("amr_mhd", numbers=(0, 1))
     B, V = [[f"{f}_{a}" for a in "xyz"] for f in ("magnetic_field", "velocity")]

@@ -163,10 +163,10 @@ def write_frame(cfg: dict, context: dict, frame: Frame, frame_num: int, interpol
 # ==================================================================
 
 def _first_snapshot(cfg):
+    """The first snapshot of the data, also when the run starts later: a run in parts (--start, --end) must
+    give the same boxes and levels as a run in one go."""
     inp = cfg["snapshot"]["input"]
-    files = collect_snapshot_files(inp["dir"], patterns=inp["pattern"])
-    start = cfg["snapshot"]["frames"]["start"] or 0
-    return files[min(start, len(files) - 1)]
+    return collect_snapshot_files(inp["dir"], patterns=inp["pattern"])[0]
 
 
 def _needs_auto_threshold(step: dict, context: dict) -> bool:
