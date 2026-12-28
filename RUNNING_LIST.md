@@ -8,32 +8,32 @@ The to-do list, ideas, tasks and comments of the user, Claude and Antigravity. T
 Take a line only when it is yours and its status is **Ready**. Take the lines in the order of the table: goal D comes first. A job that is already running can finish.
 
 ### User (to-do)
-| To do | Belongs to | Status |
-| --- | --- | --- |
-| Process new cosmology dataset (`PL_25_512`) on the cluster and download backend output | Examples | Working |
-| Process full 70-snapshot 3D CHIMES Strömgren Sphere on the cluster and download backend output | Examples | Open |
-| Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | Open |
-| Read the comparison write-up | [T8](#t8-comparison-write-up) | Open |
+| To do | Belongs to | Example | Status |
+| --- | --- | --- | --- |
+| Process new cosmology dataset (`PL_25_512`) on the cluster and download backend output | Examples | Dark Matter | Working |
+| Process full 70-snapshot 3D CHIMES Strömgren Sphere on the cluster and download backend output | Examples | Strömgren | Open |
+| Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | All | Open |
+| Read the comparison write-up | [T8](#t8-comparison-write-up) | All | Open |
 
 ### Antigravity (to-do + doing)
-| To do | Belongs to | Status |
-| --- | --- | --- |
-| Time the playback of the web page in a normal Windows browser | [D3](#d3-speed-on-full-size-data) | Ready |
-| Render the final Star Formation series with in-between frames, on the current `main` (PR 98 is merged): all 421 pictures, then the video with the deflicker filter | [A2](#a2-a3-a4-cinematic-gpu-test) | Check |
-| Render the full cinematic series of Planet Impact | [A3](#a2-a3-a4-cinematic-gpu-test) | Ready (user OKed) |
-| Test Play on the Planet Impact page in a normal browser, before and after PR 101 | [C1](#c1-switch-between-scientific-and-cinematic) | Ready |
-| Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | Ready (second run, see the comments) |
-| Group the keys of every calculation step in `pipeline.json` into input, settings and output | [R4](#r4-group-the-keys-of-every-calculation-step) | Check (PR 104) |
-| Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | Waits for R4 |
-| Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | Waits for R2 |
+| To do | Belongs to | Example | Status |
+| --- | --- | --- | --- |
+| Time the playback of the web page in a normal Windows browser | [D3](#d3-speed-on-full-size-data) | Star Formation | Ready |
+| Render the final Star Formation series with in-between frames, on the current `main` (PR 98 is merged): all 421 pictures, then the video with the deflicker filter | [A2](#a2-a3-a4-cinematic-gpu-test) | Star Formation | Check |
+| Render the full cinematic series of Planet Impact | [A3](#a2-a3-a4-cinematic-gpu-test) | Planet Impact | Ready (user OKed) |
+| Test Play on the Planet Impact page in a normal browser, before and after PR 101 | [C1](#c1-switch-between-scientific-and-cinematic) | Planet Impact | Ready |
+| Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | All | Ready (second run, see the comments) |
+| Group the keys of every calculation step in `pipeline.json` into input, settings and output | [R4](#r4-group-the-keys-of-every-calculation-step) | All | Check (PR 104) |
+| Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | All | Waits for R4 |
+| Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | All | Waits for R2 |
 
 ### Claude (to-do + doing)
-| To do | Belongs to | Status |
-| --- | --- | --- |
-| Review PR 105: build viewer without temporary `viewer_work/` files | [D4](#d4-build-viewer-without-temporary-viewer_work-files-proposal) | Check (PR 105) |
-| Review PR 103: environment check inside `astrocanvas check pipeline.json` | Table 3 | Check (PR 103) |
-| Rock-shaped debris in cinematic Planet Impact (small test) | C3 | Ready |
-| Smooth in-between frames for cinematic volumes in the viewer (blending two 3D textures in WebGL2) | C5 | Ready (1. Idea) |
+| To do | Belongs to | Example | Status |
+| --- | --- | --- | --- |
+| Review PR 105: build viewer without temporary `viewer_work/` files | [D4](#d4-build-viewer-without-temporary-viewer_work-files-proposal) | All | Check (PR 105) |
+| Review PR 103: environment check inside `astrocanvas check pipeline.json` | Table 3 | All | Check (PR 103) |
+| Rock-shaped debris in cinematic Planet Impact (small test) | C3 | Planet Impact | Ready |
+| Smooth in-between frames for cinematic volumes in the viewer (blending two 3D textures in WebGL2) | C5 | Star Formation | Ready (1. Idea) |
 
 **Status words:** Open (for the user), Ready, Working, Waits for ..., Check (finished, the other agent looks at it), Done.
 
