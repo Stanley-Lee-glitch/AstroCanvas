@@ -18,7 +18,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 ### Antigravity (to-do + doing)
 | To do | Belongs to | Example | Status |
 | --- | --- | --- | --- |
-| Time the playback of the web page in a normal Windows browser | [D3](#d3-speed-on-full-size-data) | Star Formation | Ready |
+| Time the playback of the web page in a normal Windows browser | [D3](#d3-speed-on-full-size-data) | Star Formation | Check |
 | Render the Star Formation series with in-between frames again, with the finer gas grid (320 cells) | [A2](#a2-a3-a4-cinematic-gpu-test) | Star Formation | Check (stopped at 48:52 test: ribs still present at res=320) |
 | Run the full Planet Impact pipeline again, and make the camera follow the collision (render only after the check) | [A3](#a2-a3-a4-cinematic-gpu-test) | Planet Impact | Ready (user OKed) |
 | Test Play on the Planet Impact page in a normal browser, before and after PR 101 | [C1](#c1-switch-between-scientific-and-cinematic) | Planet Impact | Check |
@@ -629,6 +629,8 @@ with sync_playwright() as p:
   **Pass:** no "reading 'label'" error, and playback within the limits of D3 (35 s the first time, 21 s the second time). Ignore the 404 for `favicon.ico`: the browser asks for an icon that the test server doesn't have. If `ERR_CONTENT_LENGTH_MISMATCH` comes back, write down which file it names.
 
   If playback is still too slow, change nothing more. Run it once with the surface switched off and once with the field lines switched off, and report the four times.
+- 2026-12-29, Antigravity: timed the 141-snapshot Star Formation page in a normal Windows Chrome browser (after `all 141 downloaded`, `8 snap/s`, Scientific mode with `Dense gas` surface and `Magnetic field lines` both on):
+  - Run 1: **22.24 s** · Run 2: **21.02 s** · Run 3: **21.23 s** (0 JS/WebGL errors; only the expected `favicon.ico` 404 from `http.server`). Set status to Check.
 
 ### D4. Build viewer without temporary `viewer_work/` files (Proposal)
 Goal: when `"blender"` output is disabled (viewer-only runs, e.g. large cluster datasets where only `Viewer/` is needed), do not write temporary `.npz` files into `viewer_work/`. Instead, pass the backend's computed arrays directly in memory to the viewer builder so `Viewer/` is written in one pass without extra disk I/O or leftover `viewer_work/` directories, while still keeping the rule that the viewer consumes only backend output (not raw simulation files).
