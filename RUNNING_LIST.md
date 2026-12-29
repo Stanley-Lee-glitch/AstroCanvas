@@ -66,6 +66,9 @@ Each goal holds a list of ideas, and every idea goes through the five stages by 
 | D2. Page works for any surface or particle data | 4. Complete run | Done, PR 90 is merged |  |  |
 | D3. Speed on full-size data | 4. Complete run | The fix works. Time the playback in a normal Windows browser | Antigravity; Claude checks |  |
 | D4. Build viewer without temporary `viewer_work/` files | 4. Complete run | Done, PR 105 is merged |  |  |
+| D5. Viewer for cosmology dark matter (`PL_25_512`) | 1. Idea | Build scientific viewer page for dark matter cosmic web | User / Antigravity |  |
+| D6. Viewer for `SmallCosmoVolume_hydro` | 1. Idea | Build scientific viewer page for cosmological hydro (gas + dark matter, 200 snapshots) | User / Antigravity |  |
+| D7. Viewer for `IsolatedGalaxy_EAGLE` | 1. Idea | Build scientific viewer page for multi-component spiral galaxy (gas + stars + dark matter) | User / Antigravity |  |
 
 ## Table 2: comparison of visualization tools
 Each part of AstroCanvas is one goal, compared with the strongest tools for that part. Results stay in the private write-up.
