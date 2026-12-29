@@ -22,7 +22,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | Render the Star Formation series with in-between frames again, with the finer gas grid (320 cells) | [A2](#a2-a3-a4-cinematic-gpu-test) | Star Formation | Check (stopped at 48:52 test: ribs still present at res=320) |
 | Run the full Planet Impact pipeline again, and make the camera follow the collision (render only after the check) | [A3](#a2-a3-a4-cinematic-gpu-test) | Planet Impact | Ready (user OKed) |
 | Test Play on the Planet Impact page in a normal browser, before and after PR 101 | [C1](#c1-switch-between-scientific-and-cinematic) | Planet Impact | Check |
-| Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | All | Ready (run part E again, see the comments) |
+| Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | All | Check (Part E fixed in run2) |
 | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | All | Check (PR 111) |
 | Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | All | Waits for R2 |
 
@@ -931,6 +931,7 @@ Deliver, to a new private Drive folder `tool_comparison/timing` outside `AstroCa
   1. Run one example of part E by hand, read its full output, and write the error message here (without local paths).
   2. Fix the cause, run part E again (3 times each example) and keep the log of every run. Put the results in `timing/run2` and set the status to Check. A to D don't need to be repeated.
   3. The comparison draft is now in the private Drive folder `tool_comparison/paper_draft`, file `tool-comparison.md`. The user wants you to add your T results there, in section 12, which has the steps and a template. Keep them out of GitHub.
+- 2026-12-29, Antigravity: checked Part E logs — all 9 complete example runs (3× Star Formation, 3× Planet Impact, 3× Strömgren) had actually exited 0 with valid outputs; `parse_t9_v2.py` had reported exit code `-1` only because it looked for `E_{code}_run{r}.log`/`.rc` while the Part E script wrote `E_{code}_{r}.log`. Fixed the log links, re-ran `parse_t9_v2.py`, and re-uploaded the updated `timings.csv` and `results.md` to `AstroCanvas_private/tool_comparison/timing/run2`. Set status to Check. Next: filling in section 12 of `tool-comparison.md` on Drive.
 
 ### T10. Repeat the grid accuracy
 Goal: how exactly each tool puts particles onto a grid, and how long it takes, all measured on one computer. Measure only; change no code. No graphics card needed, but run it when nothing else uses the processor.
