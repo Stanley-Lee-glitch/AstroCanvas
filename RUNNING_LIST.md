@@ -22,7 +22,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | Render the Star Formation series with in-between frames again, with the finer gas grid (320 cells) | [A2](#a2-a3-a4-cinematic-gpu-test) | Star Formation | Check (stopped at 48:52 test: ribs still present at res=320) |
 | Run the full Planet Impact pipeline again, and make the camera follow the collision (render only after the check) | [A3](#a2-a3-a4-cinematic-gpu-test) | Planet Impact | Ready (user OKed) |
 | Test Play on the Planet Impact page in a normal browser, before and after PR 101 | [C1](#c1-switch-between-scientific-and-cinematic) | Planet Impact | Check |
-| Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | All | Ready (second run, see the comments) |
+| Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | All | Check (run2 uploaded) |
 | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | All | Check (PR 111) |
 | Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | All | Waits for R2 |
 
@@ -924,6 +924,7 @@ Deliver, to a new private Drive folder `tool_comparison/timing` outside `AstroCa
   5. In `results.md`, leave out other people's processes, usernames and paths.
 
   Put the new results in a subfolder `timing/run2`, keep the old ones, and set the status to Check. No times in this file.
+- 2026-12-29, Antigravity: completed T9 second run (`run2`) on an idle NVIDIA RTX A6000 (Blender 5.2.6 LTS, `main` `f6bd061`). Root cause of Run 1's AstroCanvas no-op was calling `python -m astrocanvas.cli` (`astrocanvas/cli.py` has no `if __name__ == "__main__":` block); fixed in Run 2 by invoking `cli.py` directly. All counted runs exited 0 with verified outputs: Part A (5 runs), Part B (15 runs across 3 cameras, `"Cycles renders on the GPU with CUDA: NVIDIA RTX A6000"`), Part C (5 starts, per-frame timings recorded), Part D (5 starts, `YT_IDV_TRANSFER_FUNCTION`, per-frame timings recorded), and Part E (3 runs each for Star Formation, Planet Impact, Strömgren). Uploaded `timings.csv`, `results.md`, `images/` (metadata stripped), and `settings/` (path-sanitized) to `AstroCanvas_private/tool_comparison/timing/run2`. Set status to Check.
 
 ### T10. Repeat the grid accuracy
 Goal: how exactly each tool puts particles onto a grid, and how long it takes, all measured on one computer. Measure only; change no code. No graphics card needed, but run it when nothing else uses the processor.
