@@ -183,7 +183,12 @@ def _camera_orbit(ctx, c):
         obj_cfg = ctx.cfg.get("objects", {}).get(fcfg["object"], {})
         key = obj_cfg.get("object", fcfg["object"])
         data, _ = _h5_series(ctx, key)
-        frame_verts = {f: d["verts"] for f, d in enumerate(data) if isinstance(d, dict) and "verts" in d}
+        frame_verts = {}
+        for f, d in enumerate(data):
+            if isinstance(d, dict):
+                v = d.get("vertices") if "vertices" in d else d.get("verts")
+                if v is not None:
+                    frame_verts[f] = v
         if not frame_verts:
             raise ValueError(f"camera.follow: object {fcfg['object']!r} ({key!r}) has no vertex arrays")
         if c.get("fov") is not None:
