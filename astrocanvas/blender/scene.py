@@ -186,13 +186,15 @@ def _camera_orbit(ctx, c):
         import numpy as np
         frame_verts = {}
         for f, d in enumerate(data):
-            items = d if isinstance(d, list) else ([d] if isinstance(d, dict) else [])
+            items = d if isinstance(d, list) else ([d] if d is not None else [])
             parts = []
             for item in items:
                 if isinstance(item, dict):
                     v = item.get("vertices") if "vertices" in item else item.get("verts")
-                    if v is not None and len(v) > 0:
-                        parts.append(np.asarray(v, dtype=np.float64))
+                else:
+                    v = getattr(item, "vertices", None)
+                if v is not None and len(v) > 0:
+                    parts.append(np.asarray(v, dtype=np.float64))
             if parts:
                 frame_verts[f] = np.concatenate(parts, axis=0) if len(parts) > 1 else parts[0]
         if not frame_verts:
