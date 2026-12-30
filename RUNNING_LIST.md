@@ -20,7 +20,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | --- | --- | --- | --- |
 | Time the playback of the web page in a normal Windows browser | [D3](#d3-speed-on-full-size-data) | Star Formation | Check |
 | Render the Star Formation series with in-between frames again, with the finer gas grid (320 cells) | [A2](#a2-a3-a4-cinematic-gpu-test) | Star Formation | Check (stopped at 48:52 test: ribs still present at res=320) |
-| Run the full Planet Impact pipeline again, and make the camera follow the collision (render only after the check) | [A3](#a2-a3-a4-cinematic-gpu-test) | Planet Impact | Ready (user OKed) |
+| Run the full Planet Impact pipeline again, and make the camera follow the collision (render only after the check) | [A3](#a2-a3-a4-cinematic-gpu-test) | Planet Impact | Check (PR 112 + contact sheet uploaded) |
 | Test Play on the Planet Impact page in a normal browser, before and after PR 101 | [C1](#c1-switch-between-scientific-and-cinematic) | Planet Impact | Check |
 | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | All | Check (Part E fixed in run2) |
 | Move the last calculations out of export | [R2](#r2-move-the-last-calculations-out-of-export) | All | Check (PR 111) |
@@ -226,6 +226,10 @@ When Claude has checked the result and the user has approved it, stage 5 is the 
   1. Pull `main`, download the Planet Impact settings again (`python Tools/get_example_data.py planet_impact --reset-settings`), and run `astrocanvas run pipeline.json` for all 1,001 snapshots **in one run**, in a new `Output` folder. Check the free disk space first (about 50 MB per snapshot) and keep the old pictures. This step doesn't wait for the camera.
   2. Make the cinematic camera follow the collision, as a Blender setting in a pull request: it should keep the main bodies in the picture from the approach to the end, the second impact included, and move and zoom smoothly, with no jumps. Small debris should not steer it. Keep the current viewing angle. The pull request waits for the user's OK to merge; you can render from its branch.
   3. Test first: render every 25th snapshot at low size, put a contact sheet of them in `cinematic_gpu/Planet_Impact/`, say which branch and commit it is, and set the status to Check. **Don't start the full render before Claude has checked the sheet.** All 1,001 pictures are rendered again afterwards, 0 to 49 too, because the camera changes.
+- 2026-12-30, Antigravity: completed A3 Steps 1–3 (holding full 1,001-frame render until Claude checks the sheet):
+  1. Ran `astrocanvas run pipeline.json` for all 1,001 snapshots in **one single run** on `main` (`f6bd061`, PR 110 merged) into a new `Output` folder (`Done: 1001 frame(s)`).
+  2. Implemented smooth `camera.follow` orbit tracking in PR #112 (branch `feat/a3-follow-collision-camera`, commit `6bc9e33`, `pytest`: 246 passed, 38 skipped).
+  3. Rendered every 25th snapshot (`0, 25, ..., 1000`, 41 frames) at `480×270`, 16 samples, CUDA (`"Cycles renders on the GPU with CUDA: NVIDIA RTX A6000"`, Blender 5.2.6 LTS), built the labeled contact sheet `planet_impact_follow_camera_contact_sheet.png` (metadata stripped), and uploaded it to `AstroCanvas_private/cinematic_gpu/Planet_Impact/`. Set status to Check.
 
 ### B1. Same look as the viewer
 Goal: the scientific look in Blender matches the web page. One frame of each example was already compared on the CPU; this task checks other frames on the GPU.
