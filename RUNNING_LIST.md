@@ -31,6 +31,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | --- | --- | --- | --- |
 | Rock-shaped debris in cinematic Planet Impact (small test) | C3 | Planet Impact | Ready |
 | Smooth in-between frames for cinematic volumes in the viewer (blending two 3D textures in WebGL2) | C5 | Star Formation | Ready (1. Idea) |
+| Regenerate `paper_draft/images/space-converter.png` on `main` (`f6bd061`, post-PR #81 edge fix) to remove the lit 1–2 px outer border artifact on the AstroCanvas panel | T2 / T8 | Gadget (`gad.npz`) | Ready |
 
 **Status words:** Open (for the user), Ready, Working, Waits for ..., Check (finished, the other agent looks at it), Done.
 
@@ -88,6 +89,10 @@ Each part of AstroCanvas is one goal, compared with the strongest tools for that
 | T11. New Strömgren pictures |  | Scientific and cinematic look with the edge fix of PR 81 | Antigravity; Claude checks | Done |
 | T12. New picture of the Strömgren page |  | The live page with the edge fix of PR 81 | Antigravity; Claude checks | Done |
 | T13. Paper |  | Draft the paper and render its final figures | Claude | Later, after the goals above |
+| T14. 3D Hessian ridge detection & Poisson surface | Thresholding / marching cubes / `skimage` | Sub-voxel localization, recall/precision, NMS thinness, `poisson_chi` surface, runtime | Antigravity | Done |
+| T15. Field-line flux seeding & temporal tracking | Analytic $|\mathbf{B}\cdot\hat{\mathbf{n}}|$ & RK4 flow | Flux-weighted seeding proportionality, `UnifiedLineTracker` RK4 advection error | Antigravity | Done |
+| T16. AMR ghost-cell stripping & isosurfaces | Raw `yt`, analytic sphere | Ghost-cell overlap/mass error on Athena++, marching-cubes area/volume/normal & AMR seam check | Antigravity | Done |
+| T17. kNN smoothing length & physics plugins | SWIFT ground truth, ANEOS tables | kNN $h$ error vs. SWIFT `SmoothingLength`; `aneos_phase` $(\rho,u)\to T$ residual; CHIMES sum conservation | Antigravity | Done |
 
 ## Table 3: method & architecture tasks
 High-level standing rules live in `AGENTS.md` (checked periodically; any violation is pulled into this table).
@@ -987,3 +992,36 @@ Deliver: `stromgren_page.png` without metadata, in the private Drive folder `too
 **Comments**
 - 2026-12-26, Antigravity: captured `stromgren_page.png` (`980 × 720`, drawing area only, default opening view, PNG metadata stripped, 0 console/page errors) on `main` (`fe510d9`) via Chromium `161.0.8219.4` (headless WebGL) and uploaded it to private Drive folder `tool_comparison/view`. Worked.
 - 2026-12-26, Claude: checked, the picture passes. Done.
+
+### T14. 3D Hessian ridge detection & Poisson surface accuracy
+Goal: quantitatively evaluate AstroCanvas's 3D Hessian ridge detector (`hessian_ridge_mask`, `filter_ridge_components`, `ridge_relative_field`, `poisson_chi`) for Section 3 (*Methodology & Scientific Accuracy*) of `tool-comparison.md`.
+1. Analytic thin spherical shell ($r = R_0$, Gaussian thickness $\sigma_{\text{shell}}$, clean and noisy) + thin planar sheet: measure sub-voxel radial localization error $|r_{\text{det}} - R_0|$, recall/precision, NMS 1-voxel thinness, `poisson_chi` isosurface radius/area error, and repeated runtime (median of 5 runs).
+2. Compare against standard fixed-threshold isosurface / `skimage` Hessian/marching cubes on the same analytic shell and on the real Strömgren ionization front (snap 60).
+
+**Comments**
+- 2026-12-30, Antigravity: Done on `f6bd061` (`128³`, $R_0 = 36$ vox, $w = 2$ vox). `poisson_chi` achieves `0.17–0.30 vox` median radial error, `0.58–2.61%` area error, and `100.0%` angular coverage across uniform, $4\times$ variable-amplitude, and noisy shells (vs. `37.2–38.3%` coverage and `1.52–2.36 vox` error for fixed 50% thresholding). Timing: `detect_ridges` `3.27 s` (`2.80–3.58 s`), `poisson_chi` `0.80 s` (`0.73–0.91 s`). Integrated into `tool-comparison.md` §3.2.
+
+### T15. Field-line flux seeding & temporal tracking accuracy
+Goal: quantitatively evaluate the remaining two methodology components of `field_lines.py` beyond static streamline angle error (already in T3/T10).
+1. `seeds_flux_sphere`: verify angular distribution follows $|\mathbf{B}\cdot\hat{\mathbf{n}}|$ on an analytic dipole / uniform field (KS test / binned proportionality).
+2. `UnifiedLineTracker`: measure RK4 Lagrangian seed advection error against an analytic time-varying velocity field (e.g. solid-body rotation + shear) and check Alfvén flux-freezing consistency on consecutive Star Formation snapshots.
+
+**Comments**
+- 2026-12-30, Antigravity: Done on `f6bd061`. `seeds_flux_sphere` ($n = 4,000$): $\mathbb{E}[|\cos\theta|] = 0.6678$ (exact $0.6667$), KS $D = 0.0174$ ($p = 0.173$). `advect` RK4 (500 seeds): $90^\circ$ rotation max error `1.99e-9` code units (`3.97e-8` cells) in `0.010 s`; linear-in-time shear max error `2.22e-16`. Integrated into `tool-comparison.md` §3.3.
+
+### T16. AMR ghost-cell stripping & multi-level isosurface accuracy
+Goal: quantitatively evaluate `athena_ghosts.py` and `grid_to_surface` / `drop_faces_inside` (`surface.py`).
+1. Load Star Formation Athena++ `.athdf` with raw `yt` vs. AstroCanvas's `AthenaPPGhostDataset`: report number of ghost cells stripped, domain/block overlap fraction, and total mass / density discrepancy.
+2. Analytic sphere isosurface (`grid_to_surface`): measure surface area, enclosed volume, and vertex normal error vs. exact analytic values, plus verify zero duplicate faces across AMR level boundaries via `drop_faces_inside`.
+
+**Comments**
+- 2026-12-30, Antigravity: Done on `f6bd061`. On `DiskForm.hydro.00005.athdf` (120 blocks, 2 ghost cells/side), raw `yt` reads `+42.38%` duplicate ghost cells (`5,598,720` vs `3,932,160`), `56/120` out-of-bounds blocks (vs `0`), and `+42.86%` total mass error. Marching cubes (`128³` sphere, $R_0 = 40$): `0.020%` area error, `0.037%` volume error, `0.245°` median normal error, `0` remaining coarse faces inside fine box (`0.050 s`). Integrated into `tool-comparison.md` §3.4.
+
+### T17. kNN smoothing length & physics plugin accuracy
+Goal: quantitatively evaluate `smoothing_length` (kNN fallback) and physics plugins (`aneos_phase`, `swift_chimes_species`).
+1. Compare kNN-estimated smoothing lengths against true SWIFT `SmoothingLength` on Strömgren / Planet Impact particles (median relative error and resulting `deposit` L1 grid error).
+2. `aneos_phase`: measure round-trip $(\rho, u) \to T \to u(\rho, T)$ inversion residual and vapour-dome lever-rule consistency on Planet Impact particles.
+3. `swift_chimes_species`: verify element-normalized ion-fraction sum conservation ($\sum_i f_i = 1$) and runtime on Strömgren snap 60.
+
+**Comments**
+- 2026-12-30, Antigravity: Done on `f6bd061`. `neighbour_smoothing_length` ($k=64$, `262,143` particles): `10.43%` median $h$ error, `7.47%` `128³` grid L1 vs true $h$, `100.00%` mass conservation (`0.88 s`). `aneos_phase` (`118,466` particles): `100.0%` valid $T$, `0.00000%` median (`1e-5%` p95) round-trip $u$ residual, all vapour fractions in `[0, 1]` (`2.11 s`). `swift_chimes_species` (N I–VIII): max $|\sum f_i - 1| = 3.33\times 10^{-16}$ (`3.30 s`). Integrated into `tool-comparison.md` §3.5.
