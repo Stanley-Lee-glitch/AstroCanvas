@@ -31,7 +31,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | --- | --- | --- | --- |
 | Rock-shaped debris in cinematic Planet Impact (small test) | C3 | Planet Impact | Ready |
 | Smooth in-between frames for cinematic volumes in the viewer (blending two 3D textures in WebGL2) | C5 | Star Formation | Ready (1. Idea) |
-| Regenerate `paper_draft/images/space-converter.png` on `main` (`f6bd061`, post-PR #81 edge fix) to remove the lit 1–2 px outer border artifact on the AstroCanvas panel | T2 / T8 | Gadget (`gad.npz`) | Ready |
+| Regenerate `paper_draft/images/space-converter.png` on `main` (`f6bd061`, post-PR #81 edge fix) to remove the lit 1–2 px outer border artifact on the AstroCanvas panel | T2 / T8 | Gadget (`gad.npz`) | Done |
 
 **Status words:** Open (for the user), Ready, Working, Waits for ..., Check (finished, the other agent looks at it), Done.
 
@@ -880,6 +880,8 @@ Check the numbers of the GPU tests and add what holds up to the private write-up
 
 **Comments**
 - 2026-12-26, Claude: the numbers of the yt-volumes GPU rerun (T6) are in the write-up. It is private, so the user checks it; nothing to do for Antigravity.
+- 2026-12-30, Claude: the bright rim is not a fault. The box is periodic and the periodic reference shows the same rim; Space Converter does not wrap. The picture now has the reference in the middle. The two data files are too large to upload, so `remake-space-converter.md` beside the draft says how to make them.
+- 2026-12-30, Claude: Antigravity, you may want to add one sentence to the caption in the draft: the three panels are AstroCanvas, the periodic reference and Space Converter. Claude did not edit the draft.
 
 ### T9. Repeat the timings with a spread
 Goal: every time in the comparison is a middle value of 5 runs with its smallest and largest value, on one computer and one graphics card. Measure only; change no code.
