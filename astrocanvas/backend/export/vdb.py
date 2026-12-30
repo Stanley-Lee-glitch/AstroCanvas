@@ -58,42 +58,6 @@ def vdb_file_path(file_path: str) -> str:
     return file_path if file_path.lower().endswith(".vdb") else f"{file_path}.vdb"
 
 
-EMPTY_LOG = -300.0   # log10 value written everywhere in a grid without a single positive value
-
-
-def log_of(log: Union[bool, Dict[str, bool]], field: str) -> bool:
-    """Whether ``field`` is written as log10: ``log`` is one answer for every field, or {field: true/false}
-    (a field that is not listed is written as it is)."""
-    return bool(log.get(field, False)) if isinstance(log, dict) else bool(log)
-
-
-def log_floor(arrays) -> Optional[float]:
-    """The smallest positive value in ``arrays``, or None when nothing is positive. Log grids store
-    it where there is no logarithm (zero, negative, NaN), so it follows the data's own units."""
-    lows = []
-    for a in arrays:
-        a = np.asarray(a, dtype=np.float64)
-        a = a[(a > 0) & np.isfinite(a)]
-        if a.size:
-            lows.append(float(a.min()))
-    return min(lows) if lows else None
-
-
-def prepare_values(values, log: bool = False, floor: Optional[float] = None) -> np.ndarray:
-    """float32 array, optionally log10. Values without a logarithm become log10(floor); the default
-    floor is log_floor of the array, so give one floor to the blocks and levels that are drawn together."""
-    a = np.asarray(values, dtype=np.float64)
-    if log:
-        floor = floor or log_floor([a]) or 10 ** EMPTY_LOG
-        a = np.log10(np.where((a > 0) & np.isfinite(a), a, floor))
-    return np.nan_to_num(a).astype(np.float32)
-
-
-def _log_floors(blocks, names) -> Dict[str, float]:
-    """{field: its log_floor over every block}, so all blocks and levels of a frame share one floor."""
-    return {n: log_floor(b.fields[n] for b in blocks if n in b.fields) or 10 ** EMPTY_LOG for n in names}
-
-
 def make_grid_entry(
     name: str,
     data: np.ndarray,
@@ -307,17 +271,20 @@ def stream_file_path(stream: str, frame: Optional[int] = None) -> str:
 # ------------------------------------------------------------------
 
 
-def _block_entries(block, names, s, shift, log10, background, grid_name=None, units=None, floors=None):
+def _is_logged(log: Union[bool, Dict[str, bool]], field: str) -> bool:
+    return bool(log.get(field, False)) if isinstance(log, dict) else bool(log)
+
+
+def _block_entries(block, names, s, shift, log, background, grid_name=None, units=None):
     le = np.asarray(block.left_edge, dtype=np.float64)
     re = np.asarray(block.right_edge, dtype=np.float64)
     entries = []
     for name in names:
-        a = block.fields[name]
-        vector = np.ndim(a) == 4 and np.shape(a)[-1] == 3
-        a = np.asarray(a, dtype=np.float32) if vector else prepare_values(a, log=log_of(log10, name), floor=(floors or {}).get(name))
+        a = np.asarray(block.fields[name], dtype=np.float32)
+        vector = a.ndim == 4 and a.shape[-1] == 3
         cell = (re - le) / np.asarray(a.shape[:3]) * s
         entry = make_grid_entry(grid_name or name, a, (le + shift) * s, cell, field=name,
-                                log=False if vector else log_of(log10, name),
+                                log=False if vector else _is_logged(log, name),
                                 background=background.get(name) if isinstance(background, dict) else background)
         if units and name in units:
             entry["units"] = units[name]
@@ -340,21 +307,22 @@ def write_volume(
     extra: Optional[dict] = None,
     background: Optional[Union[float, Dict[str, float]]] = None,
     units: Optional[Dict[str, str]] = None,
-    core_field: Optional[str] = None,
+    core: Optional[dict] = None,
 ) -> List[str]:
     """
     Write a GridBlock or a FieldHierarchy to VDB files (see the module docstring for the
     file layout and the ``space`` rule). Returns the sidecar paths.
 
+    Arrays in ``data`` must already be prepared (e.g. via ``calculate.volume.prepare_volume_data``):
+    logged fields are already in log10.
+
     fields  : field name(s) to write, each becomes a grid of that name (default: all fields)
-    log     : store log10 of the values, for every field or field by field as {field: true/false}
-              (recorded per grid in the sidecar). Zero, negative and NaN
-              cells get the smallest positive value of the field in this frame, in any units
+    log     : which grids are already in log10, for every field or field by field as {field: true/false}
+              (recorded per grid in the sidecar)
     split   : FieldHierarchy only. "levels" (one stream per level, the default for a hierarchy
               loaded with layout="levels") or "single" (every block a grid in one file)
     units   : {field: unit string}, stored per grid
-    core_field : field used to find the core (densest point) of a "levels" export,
-                 stored in each level's sidecar (default: the first field)
+    core    : precomputed core dict (from ``calculate.volume.volume_core``) stored in each level's sidecar
     """
     box_le, box_re = data_bounds(data)
     s, shift = space_transform(box_le, box_re, space)
@@ -366,8 +334,7 @@ def write_volume(
         names = [fields] if isinstance(fields, str) else list(fields or data.fields)
         info = {"block_id": int(getattr(data, "block_id", 0))}
         info.update(base_extra)
-        entries = _block_entries(data, names, s, shift, log, background, units=units,
-                                 floors=_log_floors([data], names) if log else None)
+        entries = _block_entries(data, names, s, shift, log, background, units=units)
         path = stream_file_path(stream, frame)
         logger.debug(f"  {path}: grids {names}, cell {entries[0]['cell_size'][0]:.4g}")
         return [write_vdb(path, entries, object_name=name, scale=s, extra=info, half_float=half_float, npz=npz, vdb_file=vdb_file)]
@@ -382,8 +349,6 @@ def write_volume(
     all_names = sorted({f for lvl in hierarchy.levels.values() for b in lvl.blocks for f in b.fields})
     names = [fields] if isinstance(fields, str) else list(fields or all_names)
 
-    floors = _log_floors([b for lvl in hierarchy.levels.values() for b in lvl.blocks], names) if log else None
-
     if split == "single":
         entries = []
         for level_id in level_ids:
@@ -393,23 +358,14 @@ def write_volume(
                         logger.warning(f"Block {block.block_id} has no field '{f}'; skipped.")
                         continue
                     gname = f"{name}_l{level_id}_b{block.block_id}" + ("" if len(names) == 1 else f"_{f}")
-                    entries += _block_entries(block, [f], s, shift, log, background, grid_name=gname, units=units,
-                                              floors=floors)
+                    entries += _block_entries(block, [f], s, shift, log, background, grid_name=gname, units=units)
         info = {"layout": "hierarchy_single_file"}
         info.update(base_extra)
         return [write_vdb(stream_file_path(stream, frame), entries, object_name=name, scale=s, extra=info,
                           half_float=half_float, npz=npz, vdb_file=vdb_file)]
 
     # split "levels": one stream per level; each sidecar knows the next finer box and the core
-    from ..calculate.field_ops import find_core
     to_world = lambda p: ((np.asarray(p, dtype=np.float64) + shift) * s).tolist()
-    core = None
-    finest = hierarchy.levels[level_ids[-1]].blocks[0]
-    cf = core_field or names[0]
-    if cf in finest.fields:
-        c = find_core(finest.fields[cf], finest.left_edge, hierarchy.levels[level_ids[-1]].cell_size)
-        core = {"peak": to_world(c["peak"]), "position": to_world(c["position"]),
-                "max": c["max"], "level": int(level_ids[-1])}
 
     paths = []
     for k, level_id in enumerate(level_ids):
@@ -425,7 +381,7 @@ def write_volume(
             info = {"layout": "amr_level", "level": int(level_id), "coarsest": k == 0,
                     "child_bounds": child, "core": core, "block_id": int(block.block_id)}
             info.update(base_extra)
-            entries = _block_entries(block, present, s, shift, log, background, units=units, floors=floors)
+            entries = _block_entries(block, present, s, shift, log, background, units=units)
             paths.append(write_vdb(stream_file_path(f"{stream}_level_{level_id}", frame), entries, object_name=name,
                                    scale=s, extra=info, half_float=half_float, npz=npz, vdb_file=vdb_file))
     logger.debug(f"  wrote {len(paths)} VDB files for {name} (split={split})")

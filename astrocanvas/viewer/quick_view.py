@@ -10,8 +10,9 @@ import tempfile
 import numpy as np
 
 from ..backend.calculate.auto_camera import sequence_auto_camera, volume_ladder
+from ..backend.calculate.volume import log_floor, prepare_values, prepare_volume_data, volume_core
 from ..backend.export.manifest import write_sequence_manifest
-from ..backend.export.vdb import log_floor, prepare_values, space_transform, write_volume
+from ..backend.export.vdb import space_transform, write_volume
 from ..backend.load.volume_data import data_bounds
 from .build import build
 
@@ -194,18 +195,23 @@ def view(ds, field=None, vtype="gas", ptype="gas", layout="auto", res=128, log=N
     with tempfile.TemporaryDirectory(prefix="astrocanvas_view_") as tmp:
         data_dir = os.path.join(tmp, "Output")
         viewer_dir = os.path.join(tmp, "Viewer")
+        space = {"center": True, "fit": 100.0}
+        s, shift = space_transform(*data_bounds(vol_data), space)
+        core = volume_core(vol_data, fname, s, shift) if hasattr(vol_data, "levels") and getattr(vol_data, "layout", "blocks") == "levels" else None
+        prepared = prepare_volume_data(vol_data, fields=[fname], log=log)
         sidecars = write_volume(
-            vol_data,
+            prepared,
             stream=os.path.join(data_dir, obj_name),
             frame=0,
             fields=[fname],
             log=log,
-            space={"center": True, "fit": 100.0},
+            space=space,
             vdb_file=False,
             npz=True,
             object_name=obj_name,
             extra={"distribution": dist, "emission_bands": colours},
             units={fname: unit},
+            core=core,
         )
         rel_files = [os.path.relpath(s[:-len(".json")], data_dir).replace("\\", "/") for s in sidecars]
         t_val = getattr(ds, "current_time", 0.0)

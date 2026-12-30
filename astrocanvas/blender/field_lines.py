@@ -260,11 +260,12 @@ def import_field_lines(output_dir, object_name="B_lines", sets=None, frame_start
     The web page's "Export blender.json" writes these so the lines look as on the page.
     Returns {set id: object}.
     """
-    from ..backend.export.lines import read_lines, colour_range
+    from ..backend.calculate.field_lines import colour_range, dense_lines
+    from ..backend.export.lines import read_lines
     look = sets if isinstance(sets, dict) else {}
     coll = collection or bpy.context.scene.collection
     out = {}
-    for s in read_lines(output_dir, object_name):
+    for s in dense_lines(read_lines(output_dir, object_name)):
         if sets and s["id"] not in sets and s["name"] not in sets:
             continue
         lk = look.get(s["id"], look.get(s["name"], {})) or {}

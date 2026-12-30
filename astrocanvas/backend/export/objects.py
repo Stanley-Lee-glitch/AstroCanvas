@@ -153,28 +153,56 @@ class VolumeObject:
         return problems
 
     def prepare(self, data, o, cfg, context):
-        return _volume_source(data, o["grid"])
-
-    def write(self, grid, name, frame, o, cfg, context):
-        from .vdb import EMPTY_LOG, log_of, write_volume, read_vdb_metadata
+        from .vdb import space_transform
+        from ..load.volume_data import data_bounds
+        from ..calculate.auto_camera import volume_ladder
         from ..calculate.distribution import value_distribution
+        from ..calculate.volume import log_of, prepare_volume_data, volume_core
+        raw = _volume_source(data, o["grid"])
         fields, log, background = o["fields"], o["log"], o["background"]
-        extra = dict(getattr(grid, "extra", None) or {})
-        if getattr(grid, "band_layers", None):     # a grid made by "bands"
+        extra = dict(getattr(raw, "extra", None) or {})
+        field = None
+        if getattr(raw, "band_layers", None):     # a grid made by "bands"
             log, background = False, 0.0
-            layers = [dict(layer) for layer in grid.band_layers]
+            layers = [dict(layer) for layer in raw.band_layers]
             for layer in layers:                   # a form that is not written cannot be switched to
                 if fields and layer.get("other", {}).get("grid") not in fields:
                     layer.pop("other", None)
             extra.update(layout="glass_bands", layers=layers)
         else:
-            names = fields = _field_names(grid, fields)     # in the order of "fields" or loading.fields: the page shows the first
+            names = fields = _field_names(raw, fields)     # in the order of "fields" or loading.fields: the page shows the first
             field = o["core_field"] or (names[0] if names else None)
-            dist = value_distribution(grid, field, log_of(log, field)) if field else None
+            dist = value_distribution(raw, field, log_of(log, field)) if field else None
             if dist:
                 extra["distribution"] = dist
         if o["emission_bands"] is not None:
             extra["emission_bands"] = emission_bands(o["emission_bands"])
+        split = o["split"] or ("levels" if getattr(raw, "layout", None) == "levels" else "single")
+        s, shift = space_transform(*data_bounds(raw), cfg["export"]["space"])
+        focus = volume_ladder(raw, field, s, shift) if not getattr(raw, "band_layers", None) and field else None
+        core = None
+        if hasattr(raw, "levels") and split == "levels":
+            all_names = fields if isinstance(fields, list) else ([fields] if isinstance(fields, str) else _field_names(raw, None))
+            cf = o["core_field"] or (all_names[0] if all_names else None)
+            if cf:
+                core = volume_core(raw, cf, s, shift)
+        grid = prepare_volume_data(raw, fields=fields, log=log)
+        grid.extra = extra
+        grid._focus = focus
+        grid._core = core
+        grid._fields = fields
+        grid._log = log
+        grid._background = background
+        return grid
+
+    def write(self, grid, name, frame, o, cfg, context):
+        from .vdb import write_volume, read_vdb_metadata
+        fields = getattr(grid, "_fields", o["fields"])
+        log = getattr(grid, "_log", o["log"])
+        background = getattr(grid, "_background", o["background"])
+        extra = dict(getattr(grid, "extra", None) or {})
+        core = getattr(grid, "_core", None)
+        focus = getattr(grid, "_focus", None)
         split = o["split"] or ("levels" if getattr(grid, "layout", None) == "levels" else "single")
         units = {f: str(u) for f, u in (getattr(grid, "field_units", None) or {}).items()
                  if f in (fields or grid.field_units)}
@@ -183,29 +211,23 @@ class VolumeObject:
                                 log=log, space=cfg["export"]["space"], split=split,
                                 half_float=o["half_float"], npz=bool(o["npz"]) or not vdb_file,
                                 vdb_file=vdb_file, object_name=name,
-                                units=units, core_field=o["core_field"], background=background,
+                                units=units, core=core, background=background,
                                 extra=extra or None)
-        ranges, core = {}, None
+        ranges, core_out = {}, None
         for sc in sidecars:
             meta = read_vdb_metadata(sc[:-len(".json")])
             for g in meta["grids"]:
                 lo, hi = g["range"]
-                if g["log"] and hi <= EMPTY_LOG:       # a frame without one positive value says nothing about the range
+                if g["log"] and hi <= -300.0:       # a frame without one positive value says nothing about the range
                     continue
                 r = ranges.setdefault(g["name"], [lo, hi])
                 r[0], r[1] = min(r[0], lo), max(r[1], hi)
-            core = core or (meta.get("extra") or {}).get("core")
+            core_out = core_out or (meta.get("extra") or {}).get("core")
         facts = {"ranges": ranges}
-        if core:
-            facts["core"] = core
-        if not getattr(grid, "band_layers", None) and field:     # where a camera could look, for the automatic camera
-            from .vdb import space_transform
-            from ..load.volume_data import data_bounds
-            from ..calculate.auto_camera import volume_ladder
-            s, shift = space_transform(*data_bounds(grid), cfg["export"]["space"])
-            focus = volume_ladder(grid, field, s, shift)
-            if focus:
-                facts["focus"] = focus
+        if core_out:
+            facts["core"] = core_out
+        if focus:
+            facts["focus"] = focus
         return {"files": [sc[:-len(".json")] for sc in sidecars], "facts": facts}
 
 
