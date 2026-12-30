@@ -4,9 +4,9 @@ import json
 import numpy as np
 import pytest
 
+from astrocanvas.backend.calculate.volume import EMPTY_LOG, log_floor, prepare_values, prepare_volume_data
 from astrocanvas.backend.export.manifest import write_sequence_manifest
-from astrocanvas.backend.export.vdb import (EMPTY_LOG, log_floor, prepare_values, read_vdb_metadata,
-                                            read_volume_arrays, write_volume)
+from astrocanvas.backend.export.vdb import read_vdb_metadata, read_volume_arrays, write_volume
 from astrocanvas.viewer.build import build
 from astrocanvas.backend.load.volume_data import FieldHierarchy, GridBlock, GridLevel
 
@@ -44,7 +44,7 @@ def test_all_levels_share_one_floor(tmp_path):
     coarse = np.full((4, 4, 4), 1e-27); coarse[0] = 0.0
     h = FieldHierarchy(levels={0: GridLevel(0, np.full(3, 0.25), [_block(coarse)]), 1: GridLevel(1, np.full(3, 0.125), [_block(fine, 1, 0.25, 0.75)])}, unit="cm")
     h.layout = "levels"
-    paths = write_volume(h, str(tmp_path / "v"), log=True, vdb_file=False)
+    paths = write_volume(prepare_volume_data(h, log=True), str(tmp_path / "v"), log=True, vdb_file=False)
     assert [round(read_vdb_metadata(p[:-5])["grids"][0]["range"][0], 3) for p in paths] == [-27.0, -27.0]
 
 
@@ -56,7 +56,8 @@ def _page(tmp_path, arrays):
     o = dict(VolumeObject.options, log=True)
     frames, ranges = [], []
     for i, a in enumerate(arrays):
-        r = VolumeObject().write(_block(a), "Cloud", i, o, cfg, {})
+        prepared = VolumeObject().prepare(_block(a), o, cfg, {})
+        r = VolumeObject().write(prepared, "Cloud", i, o, cfg, {})
         ranges += r["facts"]["ranges"].values()
         frames.append({"frame": i, "snapshot_number": i, "facts": {"Cloud": r["facts"]},
                        "files": [f"Cloud/Cloud_{i:04d}.vdb"]})

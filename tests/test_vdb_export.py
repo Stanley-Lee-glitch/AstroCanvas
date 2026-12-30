@@ -6,9 +6,9 @@ import pytest
 
 openvdb = pytest.importorskip("openvdb")
 
-from astrocanvas.backend.export.vdb import write_volume
-from astrocanvas.backend.export.vdb import read_vdb_metadata
-from astrocanvas.backend.load.volume_data import FieldHierarchy, GridBlock
+from astrocanvas.backend.calculate.volume import prepare_volume_data, volume_core
+from astrocanvas.backend.export.vdb import read_vdb_metadata, space_transform, write_volume
+from astrocanvas.backend.load.volume_data import FieldHierarchy, GridBlock, data_bounds
 
 
 def _read(path, name, dims):
@@ -21,7 +21,8 @@ def test_write_volume_sidecar_and_placement(tmp_path):
     data = np.random.default_rng(1).random((4, 6, 8)) + 1
     block = GridBlock(block_id=3, left_edge=np.array([-1.0, 0, 2]), right_edge=np.array([1.0, 3, 6]),
                       dims=np.array(data.shape), fields={"density": data})
-    write_volume(block, str(tmp_path / "b"), fields="density", space={"scale": 10}, log=True, background=-7.0,
+    prepared = prepare_volume_data(block, fields="density", log=True)
+    write_volume(prepared, str(tmp_path / "b"), fields="density", space={"scale": 10}, log=True, background=-7.0,
                  units={"density": "g/cm**3"})
     meta = read_vdb_metadata(str(tmp_path / "b.vdb"))
     g = meta["grids"][0]
@@ -40,7 +41,9 @@ def test_levels_hierarchy_sidecars(tmp_path):
     fine = np.ones((8, 8, 8)); fine[5, 1, 2] = 1e4
     fh.add_block(0, GridBlock(0, np.zeros(3), np.full(3, 8.0), np.array([8] * 3), {"density": coarse}), np.ones(3))
     fh.add_block(1, GridBlock(1, np.full(3, 2.0), np.full(3, 6.0), np.array([8] * 3), {"density": fine}), np.full(3, 0.5))
-    paths = write_volume(fh, str(tmp_path / "Cloud_frame_0"), fields="density", space={"scale": 2})
+    s, shift = space_transform(*data_bounds(fh), {"scale": 2})
+    core = volume_core(fh, "density", s, shift)
+    paths = write_volume(fh, str(tmp_path / "Cloud_frame_0"), fields="density", space={"scale": 2}, core=core)
     assert [os.path.basename(p) for p in paths] == ["Cloud_frame_0_level_0.vdb.json", "Cloud_frame_0_level_1.vdb.json"]
     m0, m1 = (json.load(open(p)) for p in paths)
     assert m0["extra"]["coarsest"] and not m1["extra"]["coarsest"]

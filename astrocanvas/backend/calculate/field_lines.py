@@ -589,3 +589,65 @@ class UnifiedLineTracker:
         self.prev = F._velocity_snapshot() if hasattr(F, "_velocity_snapshot") else F
         self.k += 1
         return fr, gap
+
+
+def dense_lines(frames):
+    """Turn a sequence of raw frames ({frame_num: frame_dict} from export/lines.read_lines)
+    into dense arrays for Blender or plots.
+
+    Returns [dict(id (lower-case name), name, keys (K,) frame numbers, ids (U,) every line id that ever appears,
+    points (K, U, N, 3) in code units, bmag (K, U, N), alive (K, U) bool, R (code units), centre (K, 3),
+    scale, shift (K, 3): world = (points + shift) * scale)].
+    A line that is not alive in a frame keeps the shape of its nearest alive frame, so it can fade in or out
+    where it is. Untracked lines come back with one id per line and frame, stretched to the longest line."""
+    keys = sorted(frames)
+    out = []
+    for sname in frames[keys[0]]["sets"]:
+        per = []
+        for j in keys:
+            d = frames[j]["sets"][sname]
+            off = np.asarray(d["offsets"])
+            ids = [int(i) for i in d["ids"]] if "ids" in d else [f"{j}:{i}" for i in range(len(off) - 1)]
+            per.append((d["points"], d["bmag"], off, ids, np.asarray(d["centre"], float), d["R"]))
+        n = max((int(np.max(np.diff(p[2]))) for p in per if len(p[2]) > 1), default=2)
+        all_ids = list(dict.fromkeys(i for p in per for i in p[3]))
+        col = {i: c for c, i in enumerate(all_ids)}
+        K, U = len(keys), len(all_ids)
+        pts = np.zeros((K, U, n, 3), np.float32); bm = np.zeros((K, U, n), np.float32); alive = np.zeros((K, U), bool)
+        has_meta = all("r_scale" in frames[j]["sets"][sname] and "logB" in frames[j]["sets"][sname] for j in keys)
+        r_scale = np.zeros((K, U), np.float32) if has_meta else None
+        logB = np.zeros((K, U), np.float32) if has_meta else None
+        for a, (P, B, off, ids, c, R) in enumerate(per):
+            d_raw = frames[keys[a]]["sets"][sname]
+            for i, lid in enumerate(ids):
+                q = P[off[i]:off[i + 1]]; b = B[off[i]:off[i + 1]]
+                if len(q) != n:                                      # untracked lines: stretch to n points
+                    t = np.linspace(0, len(q) - 1, n)
+                    q = np.stack([np.interp(t, np.arange(len(q)), q[:, m]) for m in range(3)], 1)
+                    b = np.interp(t, np.arange(len(b)), b)
+                pts[a, col[lid]] = q * R + c; bm[a, col[lid]] = b; alive[a, col[lid]] = True
+                if has_meta:
+                    r_scale[a, col[lid]] = float(d_raw["r_scale"][i])
+                    logB[a, col[lid]] = float(d_raw["logB"][i])
+        for u in range(U):                                           # hold the nearest alive shape
+            on = np.where(alive[:, u])[0]
+            for a in np.where(~alive[:, u])[0]:
+                src = on[np.argmin(np.abs(on - a) + 0.5 * (on > a))]   # ties: the earlier frame
+                pts[a, u] = pts[src, u]; bm[a, u] = bm[src, u]
+                if has_meta:
+                    r_scale[a, u] = r_scale[src, u]; logB[a, u] = logB[src, u]
+        entry = dict(id=sname.lower(), name=sname, keys=np.array(keys), ids=all_ids, points=pts, bmag=bm,
+                     alive=alive, R=per[0][5], centre=np.array([p[4] for p in per]),
+                     scale=frames[keys[0]]["scale"], shift=np.array([frames[k]["shift"] for k in keys]))
+        if has_meta:
+            entry["r_scale"] = r_scale
+            entry["logB"] = logB
+        out.append(entry)
+    return out
+
+
+def colour_range(bmag_all, lo_pct=5, hi_pct=99):
+    """Default |B| colour range of a set: [5th, 99th] percentile of all its values (hi at least 1.5 lo)."""
+    b = np.asarray(bmag_all).ravel()
+    lo, hi = np.percentile(b, [lo_pct, hi_pct]) if len(b) else (1.0, 10.0)
+    return float(lo), float(max(hi, lo * 1.5))

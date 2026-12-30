@@ -304,6 +304,7 @@ def _general_box(lo, size, n, strength=1.0, levels=1):
     ([3e21, 3e21, 3e21], [1e21, 1e21, 1e21], [32] * 3, 1e6, 1),    # cm and a strong field
 ])
 def test_field_lines_work_in_any_box(tmp_path, monkeypatch, lo, size, n, strength, levels):
+    from astrocanvas.backend.calculate.field_lines import dense_lines
     from astrocanvas.backend.calculate.steps import field_lines
     from astrocanvas.backend.export.lines import read_lines
     from astrocanvas.backend.export.objects import LinesObject
@@ -323,7 +324,7 @@ def test_field_lines_work_in_any_box(tmp_path, monkeypatch, lo, size, n, strengt
     # export.space moves and scales the lines like the volumes: here into [-5, 5] along the longest side
     cfg = {"export": {"blender": {"dir": str(tmp_path)}, "space": {"center": True, "fit": 10}}}
     res = LinesObject().write(h.lines["field_lines"], "L", 0, {}, cfg, {})
-    (s,) = read_lines(str(tmp_path), "L")
+    (s,) = dense_lines(read_lines(str(tmp_path), "L"))
     world = (s["points"] + s["shift"][:, None, None]) * s["scale"]
     want = 5 * size / np.max(size)
     assert np.all(np.abs(world) <= want * 1.001) and np.all(np.ptp(world[0], axis=(0, 1)) > 0.5 * np.min(want))

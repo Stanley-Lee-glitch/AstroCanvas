@@ -2,6 +2,7 @@ import os
 
 import numpy as np
 
+from astrocanvas.backend.calculate.field_lines import dense_lines
 from astrocanvas.backend.export.lines import write_lines, read_frame, read_lines, frame_files
 from astrocanvas.backend.pipeline import check
 
@@ -21,7 +22,7 @@ def test_lines_roundtrip(tmp_path):
     assert list(frame_files(d, "L")) == [0, 2]
     f = read_frame(os.path.join(d, "L", "L_0002.h5"))
     assert f["sets"]["Core"]["gap"]["survived"] == 1 and list(f["sets"]["Core"]["ids"]) == [0, 1]
-    (s,) = read_lines(d, "L")
+    (s,) = dense_lines(read_lines(d, "L"))
     assert s["id"] == "core" and list(s["keys"]) == [0, 2] and s["points"].shape == (2, 2, 8, 3)
     assert s["alive"].tolist() == [[True, False], [True, True]]
     # code units: x = centre + R * x_rel
