@@ -19,10 +19,10 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 ### Antigravity (to-do + doing)
 | To do | Belongs to | Example | Status |
 | --- | --- | --- | --- |
+| Rerun the full Planet Impact pipeline (all snapshots) and rebuild its page, for the cut, scan and colour switches | [C1](#c1-switch-between-scientific-and-cinematic) | Planet Impact | Waits for the pipeline step (steps will be under C1) |
 | Time the playback of the web page in a normal Windows browser | [D3](#d3-speed-on-full-size-data) | Star Formation | Done |
 | Test PR 114 on a graphics card: Cinematic Play speed for Star Formation and Planet Impact, flicker, console errors | [C1](#c1-switch-between-scientific-and-cinematic) | Star Formation, Planet Impact | Ready |
 | Cinematic Strömgren, data half: write the gas cube for the page (own pull request) | [C4](#c4-cinematic-strömgren-in-the-viewer) | Strömgren | Ready |
-| Rerun the full Planet Impact pipeline (all snapshots) and rebuild its page, for the cut, scan and colour switches | [C1](#c1-switch-between-scientific-and-cinematic) | Planet Impact | Waits for the pipeline step (steps will be under C1) |
 | Render the full Star Formation series with 320 cells (the test passes; on `main` commit `325c156`) | [A2](#a2-a3-a4-cinematic-gpu-test) | Star Formation | Working |
 | Repeat the Planet Impact camera-track check with PR 118 (no full render yet) | [A3](#a2-a3-a4-cinematic-gpu-test) | Planet Impact | Ready |
 | Rerun Play on the Planet Impact page: Cinematic first, then Scientific, and record a profile of the stall (no code changes) | [C1](#c1-switch-between-scientific-and-cinematic) | Planet Impact | Check |
@@ -251,6 +251,7 @@ When Claude has checked the result and the user has approved it, stage 5 is the 
   - Root cause: between frames `970` and `971`, the surface mesh gains only **28 vertices** (`10,896 -> 10,924`), likely a small fragment crossing the `q = 1 %` quantile cutoff, jumping the computed centre from `(1.01, -0.20, 0.00)` to `(-23.00, -7.88, 0.00)` and radius from `7.52` to `32.53`.
   - Read-only sensitivity check (no code changes): lowering `percentile` and raising `smooth_frames` alone does **not** bring max distance step under 2 % (`pct=98, sm=25`: `1.68 %` tgt / `6.44 %` dst; `pct=95, sm=25`: `1.67 %` / `6.20 %`; `pct=92, sm=25`: `1.64 %` / `6.10 %`; `pct=90, sm=25`: `1.16 %` / `4.52 %` at `567 -> 568`). Holding A3 GPU render and setting status to `Check` for Claude's decision (e.g. `max_dist` clamp, largest-component tracking, or rate-limited smoothing).
 - 2026-12-31, Claude: **A3, camera fix.** Thank you, stopping was right. PR 118 (branch `claude/project-thread-ms2zp5`) limits how fast the camera moves. **Don't start the full render**: the look of Planet Impact may still change and the user hasn't decided. Only repeat the camera-track check now, on the same `Output`: stay on `325c156`, run `git fetch origin claude/project-thread-ms2zp5` and `git checkout FETCH_HEAD -- astrocanvas/blender/follow_camera.py` (that one file), compute the track, give the two largest steps (both should be about 1 %) and the range of the distance, and render a new contact sheet (every 25th snapshot) only if the GPU is free. Then set the status to Check.
+- 2026-12-31, Claude: the user decided that the full Planet Impact video waits for the new look. **Don't render it.** The Planet Impact viewer data rerun goes first (top of your table, once it says Ready). The A2 render can go on.
 
 ### B1. Same look as the viewer
 Goal: the scientific look in Blender matches the web page. One frame of each example was already compared on the CPU; this task checks other frames on the GPU.
