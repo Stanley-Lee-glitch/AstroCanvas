@@ -401,7 +401,7 @@ def test_cinematic_star_formation():
 def test_cinematic_planet_impact():
     C = cinematic(IMPACT, look("Planet_Impact"))
     assert C["gas"]["densities"]["vapour"][0] == [2.9, 4] and C["gas"]["densities"]["spray"] == 4 and C["surface"]["melt_glow"][-1] == [20, 0.225] and C["gas"]["wisps"]["density"] == [0.04, 2.4]
-    assert C["surface"]["relief"] == {"scale": 0.9, "height": 1} and C["surface"]["speckle_scale"] == 1.2
+    assert C["surface"]["relief"] == {"scale": 0.9, "height": 0.35} and C["surface"]["speckle_scale"] == 0
     assert C["palette"][0] == [0, [0.055, 0.04, 0.034]] and C["camera"]["dist"] == 62 and C["camera"]["az"] == -90
 
 
