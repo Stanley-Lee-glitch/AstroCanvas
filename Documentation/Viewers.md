@@ -77,6 +77,8 @@ looks and behaves as usual.
 
 - **Cut open** (needs a `rock` grid, the density of all condensed matter in g/cm3, in the gas file): removes the near
   half of the target planet through its dense core. The cut face is coloured by density. A slider moves the cut.
+- **See-through scan** (needs the `rock` grid): shows only the condensed matter, brighter where there is more of it along
+  the line of sight, with the core (denser than 7 g/cm3) in its own colour. Core and rock colours can be chosen.
 - **Colour by** (needs a `body` or `iron` value from 0 to 1 on the surface and the debris): temperature as usual,
   origin (share of the impactor, `body`) or material (share of iron, `iron`).
 

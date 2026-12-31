@@ -14,6 +14,7 @@
        opened from disk (file://)   (browsers block reading files there, so the page asks for the folder)
      No server-side code. Source: astrocanvas/viewer/viewer.html in the AstroCanvas repository. -->
 <style>
+#cutbox [hidden]{display:none}
 :root{color-scheme:dark;--bg:#05070f;--panel:#0b1326;--ink:#e8ecf6;--dim:#93a0bd;--acc:#e0115f;--line:#1d2a48}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
@@ -2271,6 +2272,10 @@ $('aside').innerHTML = `  <h2>Views</h2>
   <div id="cutbox">${META.dmax.rock ? `<label class="chk"><input id="cut" type="checkbox"> Cut open</label>
   <label id="cutp" hidden>Cut position <output id="o_cy"></output><input id="cy" type="range" min="-8" max="8" step="0.2" value="0"></label>
   <p class="note" id="cutn" hidden>The cut face shows density: brown is rock, grey is the denser iron core.</p>` : ''}
+  ${META.dmax.rock ? `<label class="chk"><input id="scan" type="checkbox"> See-through scan</label>
+  <div id="scanp" hidden><label>Core colour <input id="scancore" type="color" value="#ff6a2a"></label>
+  <label>Rock colour <input id="scanrock" type="color" value="#9fb4d6"></label>
+  <p class="note">A scan of the solid and molten matter only: brighter means more of it along the line of sight. The iron core (denser than 7 g/cm3) has its own colour.</p></div>` : ''}
   ${META.bodies || META.iron ? `<div id="colby">Colour by
     <label class="chk"><input type="radio" name="colby" value="0" checked> Temperature (as before)</label>
     ${META.bodies ? '<label class="chk"><input type="radio" name="colby" value="1"> Origin (which planet)</label>' : ''}
@@ -2300,6 +2305,9 @@ for (const id of PAGE_SLIDERS) if (META.sliders[id] !== undefined) $(id).value =
 ['spk','sv','sm','sd'].forEach(id => $(id).addEventListener('change', () => req()));
 outputs();
 $('cut')?.addEventListener('change', () => { $('cutp').hidden = $('cutn').hidden = !$('cut').checked; $('o_cy').textContent = val('cy').toFixed(1); req(); });
+$('scan')?.addEventListener('change', () => { $('scanp').hidden = !$('scan').checked; req(); });
+for (const id of ['scancore', 'scanrock']) $(id)?.addEventListener('input', () => req());
+const rgbOf = id => { const h = $(id)?.value ?? '#000000'; return [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)/255); };
 $('cy')?.addEventListener('input', () => { $('o_cy').textContent = val('cy').toFixed(1); req(true); });
 let colBy = 0;
 document.querySelectorAll('input[name=colby]').forEach(el => el.addEventListener('change', () => { colBy = +el.value;
@@ -2373,7 +2381,7 @@ precision highp float; precision highp sampler3D;
 ${CUT}
 in vec2 uv; out vec4 o;
 uniform sampler3D vol; uniform sampler2D scene;
-uniform vec3 eye, fw, rt, up; uniform float aspect, tanf, H, qual, dmaxV, dmaxS, sprayD, vtlo, vthi, vapD, vapE, expo, showV, cy, rockMax, showS; uniform vec3 cc;
+uniform vec3 eye, fw, rt, up; uniform float aspect, tanf, H, qual, dmaxV, dmaxS, sprayD, vtlo, vthi, vapD, vapE, expo, showV, cy, rockMax, showS, scan; uniform vec3 cc, scanCore, scanRock;
 const float N = ${META.N}.0;
 ${PAL}
 // Blender's "Standard" view transform: clip to 0..1, then the sRGB curve
@@ -2383,6 +2391,12 @@ void main(){
   vec3 dir = normalize(fw + uv.x*aspect*tanf*rt + uv.y*tanf*up);
   vec3 inv = 1.0/dir, t0 = (-H - eye)*inv, t1 = (H - eye)*inv, tn0 = min(t0,t1), tx = max(t0,t1);
   float a = max(max(tn0.x,tn0.y),max(tn0.z,0.0)), z = min(min(min(tx.x,tx.y),tx.z), sc.a / dot(dir, fw) * dot(dir, fw));
+  if (scan > 0.5){                                      // see-through scan: column of rock, and of the dense core
+    float zb = min(min(tx.x, tx.y), tx.z), dt = H/N, rock = 0.0, core = 0.0;
+    for (float t = a; t < zb; t += dt){ float v = texture(vol, (eye + t*dir)/(2.0*H) + 0.5).a, rho = v*v*rockMax;
+      rock += rho*dt; core += smoothstep(6.5, 8.0, rho)*dt; }
+    vec3 c = scanRock * pow(1.0 - exp(-rock*0.02), 0.8);
+    o = vec4(mix(c, scanCore, 0.95*(1.0 - exp(-core*0.9))), 1.0); return; }
   vec3 acc = vec3(0); float T = 1.0;
   if (cy > -1e8){
     if (eye.y < cy){                                    // the near side of the planet is cut away: start at the plane
@@ -2681,7 +2695,7 @@ function draw(){
   gl.uniform1f(u('vtlo'), f.tlo); gl.uniform1f(u('vthi'), f.thi);
   gl.uniform1f(u('vapD'), f.vap_d * val('vd')); gl.uniform1f(u('vapE'), f.vap_e * val('ve')); gl.uniform1f(u('expo'), val('expo'));
   gl.uniform1f(u('showV'), $('sv').checked ? 1 : 0);
-  gl.uniform1f(u('cy'), cutAt()); gl.uniform3fv(u('cc'), coreMid); gl.uniform1f(u('rockMax'), META.dmax.rock || 0); gl.uniform1f(u('showS'), $('sm').checked ? 1 : 0);
+  gl.uniform1f(u('cy'), cutAt()); gl.uniform3fv(u('cc'), coreMid); gl.uniform1f(u('rockMax'), META.dmax.rock || 0); gl.uniform1f(u('scan'), $('scan')?.checked ? 1 : 0); gl.uniform3fv(u('scanCore'), rgbOf('scancore')); gl.uniform3fv(u('scanRock'), rgbOf('scanrock')); gl.uniform1f(u('showS'), $('sm').checked ? 1 : 0);
   gl.bindVertexArray(quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
 
