@@ -7,6 +7,14 @@ Blender and the web viewer draw.
 from .colormaps import get_cmap
 
 
+# particle types that are dark matter: the GADGET family's PartType1 and codes that name it
+DARK_MATTER_PTYPES = {"parttype1", "darkmatter", "dark_matter", "dm"}
+
+
+def is_dark_matter(ptype) -> bool:
+    return str(ptype).lower() in DARK_MATTER_PTYPES
+
+
 def auto_emission_bands(distributions, count: int = 10) -> dict:
     """
     Automatic emission bands from the value distributions of a sequence (extra.distribution of

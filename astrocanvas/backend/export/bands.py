@@ -24,7 +24,7 @@ def read_emission_bands(folder: str, obj: Optional[str] = None, override: Option
     """
     manifest = read_sequence_manifest(folder, required=True)
     base = os.path.dirname(folder) if folder.lower().endswith(".json") else folder
-    declared, dists = None, []
+    declared, dists, cmap = None, [], None
     for rec in manifest.get("frames", []):
         for f in rec.get("files", []):
             if not f.endswith(".vdb") or (obj is not None and not os.path.basename(f).startswith(obj)):
@@ -35,6 +35,7 @@ def read_emission_bands(folder: str, obj: Optional[str] = None, override: Option
             obj = obj or os.path.basename(os.path.dirname(f)).split("_level_")[0] or None
             if declared is None:
                 declared = extra.get("emission_bands") or {}
+                cmap = extra.get("cmap")
             if extra.get("distribution"):
                 dists.append(extra["distribution"])
     given = dict(declared or {})
@@ -48,6 +49,8 @@ def read_emission_bands(folder: str, obj: Optional[str] = None, override: Option
         raise KeyError(f"No value distribution in the sidecars of {folder} to set {auto_keys} automatically; "
                        f"export again with this AstroCanvas, or give them in emission_bands.")
     auto = auto_emission_bands(dists, int(given.get("count", 10))) if dists else {}
+    if cmap:
+        auto["cmap"] = cmap
     out = {k: given.get(k, auto.get(k)) for k in ("levels", "width", "cmap")}
     out["amplitude"] = dict(auto.get("amplitude", {"base": 0.003, "slope": 0.55}), **given.get("amplitude", {}))
     out["levels"] = [float(x) for x in out["levels"]]
@@ -59,6 +62,8 @@ def read_emission_bands(folder: str, obj: Optional[str] = None, override: Option
                              given.get("cmap_start", 0.15))
     if "cmap_start" in given:
         out["cmap_start"] = given["cmap_start"]
+    elif cmap and out["cmap"] == cmap:
+        out["cmap_start"] = 0.15             # its dark end does not show on the page's black background
     out["auto"] = auto_keys
     out["object"] = obj
     if dists:

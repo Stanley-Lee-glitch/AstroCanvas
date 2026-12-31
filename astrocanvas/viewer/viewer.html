@@ -324,6 +324,7 @@ function compose(D, V){
     M.autocam = {path, zoom};
     if (path.length === 1 && !M.pose) M.pose = {target: path[0].slice(0, 3), distance: path[0][3], direction: M.camdir};
   }
+  M.startView = !M.pose && W.camera?.view in M.views ? W.camera.view : null;   // "html": {"camera": {"view": "full"}}
   M.fitFull = D.mode === 'amr' && !cam.views;           // Full frames what the bands draw; hand-set distances win
   M.coreViews = cam.follow_views ?? (cores && D.mode !== 'glass' ? ['inner'].filter(v => v in M.views) : []);
   // blender.json counts Blender frames, the page its own snapshots (it can hold every N-th frame only)
@@ -1619,7 +1620,7 @@ const cam = {target:[0,0,0], dist:v0, yaw:Math.atan2(META.camdir[1], META.camdir
 let core = [0,0,0];
 // automatic camera: per-snapshot target + distance from the page builder (backend/calculate/camera_path.py, the same
 // path as the Blender example's VIEW=track). The Camera keyframes table replaces it once it is edited (kfEdited).
-let autoOn = !!AUTO && !META.pose;
+let autoOn = !!AUTO && !META.pose && !META.startView;
 $('autocam')?.classList.toggle('on', autoOn);
 function defaultAutoKeyframes(){
   if (!AUTO || AUTO.length < 2) return [];
@@ -2240,6 +2241,10 @@ cv.addEventListener('webglcontextlost', e => { e.preventDefault(); const d = doc
   setTime(tcur); while (slot[0].frame < 0) await new Promise(r => setTimeout(r, 50));
   if (SURF.length) await getMesh(slot[0].frame).p.catch(() => {});
   if (nF > 1){ dlStat(); if (nF <= 60) downloadAll(); }   // a longer run (hundreds of MB) downloads around the slider until Play
+  if (META.startView){                               // open on a named view, without gliding there
+    const v = META.startView, i = Math.round(tcur);
+    if (v === 'full' && META.fitFull){ fullOn = true; fullBall = contentBall(); const p = fullPose(); cam.target = p.target.slice(); cam.dist = p.dist; wide = 1; }
+    else { cam.dist = VIEWS[v]; cam.target = (META.viewCentres?.[v]?.[i] ?? ((META.coreViews || []).includes(v) ? coreOf(i) : [0, 0, 0])).slice(); } }
   $('load').remove(); tlabel(); req();
   window.__ready = true; window.__raw = getRaw; window.__setTime = setTime; window.__view = v => go(v);
   window.__bench = n => { const px = new Uint8Array(4), one = () => { draw(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };

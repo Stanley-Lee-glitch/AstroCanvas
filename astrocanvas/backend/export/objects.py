@@ -156,6 +156,7 @@ class VolumeObject:
         from .vdb import space_transform
         from ..load.volume_data import data_bounds
         from ..calculate.auto_camera import volume_ladder
+        from ..calculate.bands import is_dark_matter
         from ..calculate.distribution import value_distribution
         from ..calculate.volume import log_of, prepare_volume_data, volume_core
         raw = _volume_source(data, o["grid"])
@@ -177,6 +178,8 @@ class VolumeObject:
                 extra["distribution"] = dist
         if o["emission_bands"] is not None:
             extra["emission_bands"] = emission_bands(o["emission_bands"])
+        if is_dark_matter((cfg.get("loading") or {}).get("ptype")):
+            extra["cmap"] = "inferno"                  # the default colour map; emission_bands and blender.json win
         split = o["split"] or ("levels" if getattr(raw, "layout", None) == "levels" else "single")
         s, shift = space_transform(*data_bounds(raw), cfg["export"]["space"])
         focus = volume_ladder(raw, field, s, shift) if not getattr(raw, "band_layers", None) and field else None
