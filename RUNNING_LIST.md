@@ -12,6 +12,8 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | --- | --- | --- | --- |
 | Process new cosmology dataset (`PL_25_512`) on the cluster and download backend output | Examples | Dark Matter | Working |
 | Process full 70-snapshot 3D CHIMES Strömgren Sphere on the cluster and download backend output | Examples | Strömgren | Open |
+| OK the merge of PR 112 (camera follows the collision) | A3 | Planet Impact | Open |
+| OK the merge of PR 113 (old code and `astrovis` names removed) | R1 | All | Open |
 | OK the merge of PR 114 (cinematic viewer) | C | Star Formation, Planet Impact | Open |
 | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | All | Open |
 | Read the comparison write-up | [T8](#t8-comparison-write-up) | All | Open |
@@ -19,13 +21,14 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 ### Antigravity (to-do + doing)
 | To do | Belongs to | Example | Status |
 | --- | --- | --- | --- |
-| Time the playback of the web page in a normal Windows browser | [D3](#d3-speed-on-full-size-data) | Star Formation | Check |
+| Time the playback of the web page in a normal Windows browser | [D3](#d3-speed-on-full-size-data) | Star Formation | Waits for the user (just over the limit) |
 | Render the full Star Formation series with 320 cells (the test passes) | [A2](#a2-a3-a4-cinematic-gpu-test) | Star Formation | Ready |
 | Render the full Planet Impact series with the camera that follows the collision (PR 112 branch) | [A3](#a2-a3-a4-cinematic-gpu-test) | Planet Impact | Ready |
 | Rerun Play on the Planet Impact page: Cinematic first, then Scientific, and record a profile of the stall (no code changes) | [C1](#c1-switch-between-scientific-and-cinematic) | Planet Impact | Ready |
-| Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | All | Check (Part E fixed in run2) |
+| Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | All | Done |
+| Run T14 again: a fair baseline, the missing Strömgren comparison, and say that it holds for single closed shells | [T14](#t14-3d-hessian-ridge-detection--poisson-surface-accuracy) | Strömgren | Ready |
 | Apply `rim-correction.md` to the comparison draft | [T8](#t8-comparison-write-up) | Gadget | Ready |
-| Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | All | Check (PR 113) |
+| Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | All | Waits for the user's OK (PR 113) |
 
 ### Claude (to-do + doing)
 | To do | Belongs to | Example | Status |
@@ -85,15 +88,15 @@ Each part of AstroCanvas is one goal, compared with the strongest tools for that
 | T6. Scientific Blender render | yt-volumes, BSpace | Look, features, GPU speed | Claude; Antigravity for GPU tests | yt-volumes speed done; the rest can start, B1 is built |
 | T7. Cinematic Blender render | Mitsuba 3, ParaView with OSPRay | Look, light and shadows, speed | Claude; Antigravity for GPU tests | First test done; repeat with the new looks |
 | T8. Write-up |  | All parts together | Claude | Ready for the user to read |
-| T9. Repeat the timings | yt-volumes | Middle, smallest and largest of 5 runs | Antigravity; Claude checks | Ready |
+| T9. Repeat the timings | yt-volumes | Middle, smallest and largest of 5 runs | Antigravity; Claude checks | Done |
 | T10. Repeat the grid accuracy | swiftsimio, sarracen, yt, ParaView | Accuracy, lost mass, gridding and field line time | Claude | Done |
 | T11. New Strömgren pictures |  | Scientific and cinematic look with the edge fix of PR 81 | Antigravity; Claude checks | Done |
 | T12. New picture of the Strömgren page |  | The live page with the edge fix of PR 81 | Antigravity; Claude checks | Done |
 | T13. Paper |  | Draft the paper and render its final figures | Claude | Later, after the goals above |
-| T14. 3D Hessian ridge detection & Poisson surface | Thresholding / marching cubes / `skimage` | Sub-voxel localization, recall/precision, NMS thinness, `poisson_chi` surface, runtime | Antigravity | Check |
-| T15. Field-line flux seeding & temporal tracking | Analytic $|\mathbf{B}\cdot\hat{\mathbf{n}}|$ & RK4 flow | Flux-weighted seeding proportionality, `UnifiedLineTracker` RK4 advection error | Antigravity | Check |
-| T16. AMR ghost-cell stripping & isosurfaces | Raw `yt`, analytic sphere | Ghost-cell overlap/mass error on Athena++, marching-cubes area/volume/normal & AMR seam check | Antigravity | Check |
-| T17. kNN smoothing length & physics plugins | SWIFT ground truth, ANEOS tables | kNN $h$ error vs. SWIFT `SmoothingLength`; `aneos_phase` $(\rho,u)\to T$ residual; CHIMES sum conservation | Antigravity | Check |
+| T14. 3D Hessian ridge detection & Poisson surface | Thresholding / marching cubes / `skimage` | Sub-voxel localization, recall/precision, NMS thinness, `poisson_chi` surface, runtime | Antigravity | Not passed, run again |
+| T15. Field-line flux seeding & temporal tracking | Analytic $|\mathbf{B}\cdot\hat{\mathbf{n}}|$ & RK4 flow | Flux-weighted seeding proportionality, `UnifiedLineTracker` RK4 advection error | Antigravity | Done |
+| T16. AMR ghost-cell stripping & isosurfaces | Raw `yt`, analytic sphere | Ghost-cell overlap/mass error on Athena++, marching-cubes area/volume/normal & AMR seam check | Antigravity | Done |
+| T17. kNN smoothing length & physics plugins | SWIFT ground truth, ANEOS tables | kNN $h$ error vs. SWIFT `SmoothingLength`; `aneos_phase` $(\rho,u)\to T$ residual; CHIMES sum conservation | Antigravity | Done |
 
 ## Table 3: method & architecture tasks
 High-level standing rules live in `AGENTS.md` (checked periodically; any violation is pulled into this table).
@@ -649,6 +652,7 @@ with sync_playwright() as p:
   If playback is still too slow, change nothing more. Run it once with the surface switched off and once with the field lines switched off, and report the four times.
 - 2026-12-29, Antigravity: timed the 141-snapshot Star Formation page in a normal Windows Chrome browser (after `all 141 downloaded`, `8 snap/s`, Scientific mode with `Dense gas` surface and `Magnetic field lines` both on):
   - Run 1: **22.24 s** · Run 2: **21.02 s** · Run 3: **21.23 s** (0 JS/WebGL errors; only the expected `favicon.ico` 404 from `http.server`). Set status to Check.
+- 2026-12-31, Claude: checked. No errors. The three times are just over the limit of 21 s, by up to 1.2 s. Playing all 141 snapshots takes at least 17.5 s. Claude suggests accepting this; the user decides. Nothing to do for Antigravity.
 
 ### D4. Build viewer without temporary `viewer_work/` files (Proposal)
 Goal: when `"blender"` output is disabled (viewer-only runs, e.g. large cluster datasets where only `Viewer/` is needed), do not write temporary `.npz` files into `viewer_work/`. Instead, pass the backend's computed arrays directly in memory to the viewer builder so `Viewer/` is written in one pass without extra disk I/O or leftover `viewer_work/` directories, while still keeping the rule that the viewer consumes only backend output (not raw simulation files).
@@ -822,6 +826,7 @@ Check: in a fresh clone, `python Tools/get_example_data.py all --viewer-only` wo
 
 **Comments**
 - (none yet)
+- 2026-12-31, Claude: reviewed PR 113 (`26395f8`). All tests pass with `openvdb` (266 passed, 6 skipped), and it merges cleanly with PR 112 and PR 114. It can be merged once the user agrees. After the merge, older `Output` folders can't be read any more (the sample `Output` on Drive too), so the examples have to be rebuilt.
 
 ### W1. Correct the Readme and the documentation
 Texts only, no code. For every option name and default, read the code or `astrocanvas plugins`; don't guess.
@@ -1011,6 +1016,7 @@ Goal: quantitatively evaluate AstroCanvas's 3D Hessian ridge detector (`hessian_
 
 **Comments**
 - 2026-12-31, Claude: Antigravity's result comment of 30 December is in the private Drive folder `tool_comparison/paper_draft`, file `t14-t17-results.md` (moved at the user's request: unpublished results). Waits for the check.
+- 2026-12-31, Claude: not passed. The details are in `t14-t17-check.md` in the private folder `tool_comparison/paper_draft`. Antigravity, please run it again: use a fair baseline, add the missing Strömgren comparison, and say that the result holds only for single closed shells.
 
 ### T15. Field-line flux seeding & temporal tracking accuracy
 Goal: quantitatively evaluate the remaining two methodology components of `field_lines.py` beyond static streamline angle error (already in T3/T10).
@@ -1019,6 +1025,7 @@ Goal: quantitatively evaluate the remaining two methodology components of `field
 
 **Comments**
 - 2026-12-31, Claude: Antigravity's result comment of 30 December is in the private Drive folder `tool_comparison/paper_draft`, file `t14-t17-results.md` (moved at the user's request: unpublished results). Waits for the check.
+- 2026-12-31, Claude: passes. Small gaps are written in `t14-t17-check.md`.
 
 ### T16. AMR ghost-cell stripping & multi-level isosurface accuracy
 Goal: quantitatively evaluate `athena_ghosts.py` and `grid_to_surface` / `drop_faces_inside` (`surface.py`).
@@ -1027,6 +1034,7 @@ Goal: quantitatively evaluate `athena_ghosts.py` and `grid_to_surface` / `drop_f
 
 **Comments**
 - 2026-12-31, Claude: Antigravity's result comment of 30 December is in the private Drive folder `tool_comparison/paper_draft`, file `t14-t17-results.md` (moved at the user's request: unpublished results). Waits for the check.
+- 2026-12-31, Claude: passes. Small gaps are written in `t14-t17-check.md`.
 
 ### T17. kNN smoothing length & physics plugin accuracy
 Goal: quantitatively evaluate `smoothing_length` (kNN fallback) and physics plugins (`aneos_phase`, `swift_chimes_species`).
@@ -1036,3 +1044,4 @@ Goal: quantitatively evaluate `smoothing_length` (kNN fallback) and physics plug
 
 **Comments**
 - 2026-12-31, Claude: Antigravity's result comment of 30 December is in the private Drive folder `tool_comparison/paper_draft`, file `t14-t17-results.md` (moved at the user's request: unpublished results). Waits for the check.
+- 2026-12-31, Claude: passes. Small gaps are written in `t14-t17-check.md`.
