@@ -230,6 +230,50 @@ def setup_keyframe_camera(
     return frame_fade
 
 
+def setup_follow_orbit_camera(
+    track: dict,
+    elev: float = 30.0,
+    az: float = 0.0,
+    camera: bpy.types.Object = None,
+) -> bpy.types.Object:
+    """Keyframe an orbit camera at a fixed viewing angle along a smoothed follow track.
+
+    ``track`` maps ``frame -> {"target": (x, y, z), "distance": float}``.
+    """
+    scene = bpy.context.scene
+    cam = camera or scene.camera
+    if cam is None:
+        cam_data = bpy.data.cameras.new("Camera")
+        cam = bpy.data.objects.new("Camera", cam_data)
+        scene.collection.objects.link(cam)
+        scene.camera = cam
+
+    target = bpy.data.objects.get("CoreTarget")
+    if target is None:
+        target = bpy.data.objects.new("CoreTarget", None)
+        scene.collection.objects.link(target)
+    for c in list(cam.constraints):
+        if c.type == 'TRACK_TO':
+            cam.constraints.remove(c)
+    con = cam.constraints.new('TRACK_TO')
+    con.target = target
+    con.track_axis = 'TRACK_NEGATIVE_Z'
+    con.up_axis = 'UP_Y'
+
+    el, az_rad = math.radians(elev), math.radians(az)
+    d_hat = Vector((math.cos(el) * math.cos(az_rad), math.cos(el) * math.sin(az_rad), math.sin(el)))
+    for f, t in sorted(track.items()):
+        center = Vector(t["target"])
+        dist = float(t["distance"])
+        target.location = center
+        target.keyframe_insert(data_path="location", frame=f)
+        cam.location = center + d_hat * dist
+        cam.keyframe_insert(data_path="location", frame=f)
+        cam.data.clip_start = max(dist * 1e-3, 1e-4)
+        cam.data.keyframe_insert(data_path="clip_start", frame=f)
+    return cam
+
+
 _EEVEE_RANGE = {}
 
 
