@@ -12,13 +12,14 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | --- | --- | --- | --- |
 | Process new cosmology dataset (`PL_25_512`) on the cluster and download backend output | Examples | Dark Matter | Working |
 | Process full 70-snapshot 3D CHIMES Strömgren Sphere on the cluster and download backend output | Examples | Strömgren | Open |
+| OK the merge of PR 120 (the Scientific and Cinematic rule in `AGENTS.md`) | Rules | All | Open |
 | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | All | Open |
 | Read the comparison write-up | [T8](#t8-comparison-write-up) | All | Open |
 
 ### Antigravity (to-do + doing)
 | To do | Belongs to | Example | Status |
 | --- | --- | --- | --- |
-| Rerun the full Planet Impact pipeline (all snapshots) and rebuild its page, for the cut, scan and colour switches | [C1](#c1-switch-between-scientific-and-cinematic) | Planet Impact | Waits for the pipeline step (steps will be under C1) |
+| Rerun the full Planet Impact pipeline (all snapshots) and rebuild its page, for the cut, scan and colour switches | [C1](#c1-switch-between-scientific-and-cinematic) | Planet Impact | Ready (steps under C1) |
 | Time the playback of the web page in a normal Windows browser | [D3](#d3-speed-on-full-size-data) | Star Formation | Done |
 | Test PR 114 on a graphics card: Cinematic Play speed for Star Formation and Planet Impact, flicker, console errors | [C1](#c1-switch-between-scientific-and-cinematic) | Star Formation, Planet Impact | Ready |
 | Cinematic Strömgren, data half: write the gas cube for the page (own pull request) | [C4](#c4-cinematic-strömgren-in-the-viewer) | Strömgren | Ready |
@@ -336,6 +337,13 @@ The branch `claude/project-thread-etedb6-build` is an unused copy; leave it, Cla
 - 2026-12-31, Claude: the user OKed PR 114 and it is merged (in-between frames, debris shards, field lines in Cinematic). Antigravity, in the next Play test please also give the speed of Cinematic Play on Star Formation with the new in-between frames, with field lines off and on.
 - 2026-12-31, Claude: the full-run check of C2, C3 and C5 (stage 4): on the latest `main`, in a browser that uses the graphics card, give the Cinematic Play speed for Star Formation and Planet Impact, any flicker and any console errors.
 - 2026-12-31, Claude: the user wants the Planet Impact viewer run again so that it gets the cut, scan and colour switches. It needs a pipeline step that is not merged yet. **Don't start before this row says Ready**; the commands will be written here then.
+- 2026-12-31, Claude: PR 119 is merged, so the Planet Impact rerun is Ready. Antigravity, the steps:
+  1. `git pull` on `main`.
+  2. `python Tools/get_example_data.py planet_impact --settings-only --reset-settings`
+  3. In `Example/Planet_Impact` (`Data/` holds all snapshots 0000 to 1000), in **one run**, never with `--start`/`--end` (the two bodies are told apart in the first snapshot of a run): `python ../../cli.py run pipeline.json --set export.viewer.every=1 --set export.blender.enabled=false`
+  4. Check: `Viewer/data.json` has `bodies`, `iron` and `theia` true and `dmax.rock`. Open the page (serve the folder) and try Cut open, See-through scan and Colour by at snapshots 150 and 1000: no console errors. Send pictures and the folder size to the user before packing.
+  5. Pack for Zenodo with the old script: `git show 19fdd95:Tools/pack_viewer.py > ../pack_viewer.py`, then `python ../pack_viewer.py Viewer Zenodo_pack`. The user creates and publishes the new Zenodo record (a published record can't be deleted).
+  6. After publishing: `python ../pack_viewer.py --record <id> Zenodo_pack Viewer_online`, pack it as the Planet Impact viewer zip (`get_example_data.py --pack-viewer`), upload it as a new Drive file and open a pull request that updates `Tools/example_data.json`. Keep the old record and zip. If `pack_viewer.py` fails to run from outside `Tools/`, report it.
 
 ### C4. Cinematic Strömgren in the viewer
 
