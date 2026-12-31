@@ -166,12 +166,45 @@ def _camera_look_at(ctx, c):
 
 
 def _camera_orbit(ctx, c):
-    """Camera on a sphere around target: dist, elev (deg above the xy plane), az (deg from +x)."""
+    """Camera on a sphere around target: dist, elev (deg above the xy plane), az (deg from +x).
+    Optional `follow`: {object, smooth_frames, margin, min_dist, max_dist, percentile} smoothly tracks
+    the given mesh_sequence object (e.g. "surface") at the same viewing angle."""
     target = Vector(c.get("target", (0, 0, 0)))
-    el, az = math.radians(c.get("elev", 30.0)), math.radians(c.get("az", 0.0))
-    eye = target + c.get("dist", 10.0) * Vector((math.cos(el) * math.cos(az), math.cos(el) * math.sin(az), math.sin(el)))
+    elev, az = float(c.get("elev", 30.0)), float(c.get("az", 0.0))
+    el, az_rad = math.radians(elev), math.radians(az)
+    eye = target + c.get("dist", 10.0) * Vector((math.cos(el) * math.cos(az_rad), math.cos(el) * math.sin(az_rad), math.sin(el)))
     cam = set_camera(tuple(eye), tuple(target), c.get("lens", 50))
     _camera_clip(cam, c)
+    follow = c.get("follow")
+    if follow:
+        from .camera import setup_follow_orbit_camera
+        from .follow_camera import compute_follow_track, validate_follow_config
+        fcfg = validate_follow_config(follow)
+        obj_cfg = ctx.cfg.get("objects", {}).get(fcfg["object"], {})
+        key = obj_cfg.get("object", fcfg["object"])
+        data, _ = _h5_series(ctx, key)
+        import numpy as np
+        frame_verts = {}
+        for f, d in enumerate(data):
+            items = d if isinstance(d, list) else ([d] if d is not None else [])
+            parts = []
+            for item in items:
+                if isinstance(item, dict):
+                    v = item.get("vertices") if "vertices" in item else item.get("verts")
+                else:
+                    v = getattr(item, "vertices", None)
+                if v is not None and len(v) > 0:
+                    parts.append(np.asarray(v, dtype=np.float64))
+            if parts:
+                frame_verts[f] = np.concatenate(parts, axis=0) if len(parts) > 1 else parts[0]
+        if not frame_verts:
+            raise ValueError(f"camera.follow: object {fcfg['object']!r} ({key!r}) has no vertex arrays")
+        if c.get("fov") is not None:
+            fov_deg = float(c["fov"])
+        else:
+            fov_deg = math.degrees(2.0 * math.atan(cam.data.sensor_height / (2.0 * max(cam.data.lens, 1e-6))))
+        track = compute_follow_track(frame_verts, fov_deg=fov_deg, follow=fcfg)
+        setup_follow_orbit_camera(track, elev=elev, az=az, camera=cam)
 
 
 def _camera_views(ctx, c):

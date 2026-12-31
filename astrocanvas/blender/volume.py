@@ -37,7 +37,7 @@ def setup_volume_animation(vdb_folder: str, material=None, start_frame: int = 0,
     One volume object per VDB stream in ``vdb_folder/sequence.json`` (e.g. one per AMR level).
     Blender plays the numbered files <dir>/<stream>_NNNN.vdb itself, so scene setup does not
     grow with the frame count. Each object gets its first sidecar (``.vdb.json``) as the
-    custom property ``astrovis_meta``.
+    custom property ``astrocanvas_meta``.
 
     export_object : only the volumes of this object in pipeline.json (default: every volume)
     material : None, a bpy Material for every object, or a callable
@@ -84,8 +84,8 @@ def setup_volume_animation(vdb_folder: str, material=None, start_frame: int = 0,
         col.objects.link(obj)
 
         metas = {f: read_vdb_metadata(file_of[(stream, f)], required=False) or {} for f in frames}
-        obj["astrovis_meta"] = json.dumps(metas[first])
-        obj["astrovis_stream"] = stream
+        obj["astrocanvas_meta"] = json.dumps(metas[first])
+        obj["astrocanvas_stream"] = stream
         mat = material(obj, metas) if callable(material) else material
         if mat is not None:
             obj.data.materials.clear()

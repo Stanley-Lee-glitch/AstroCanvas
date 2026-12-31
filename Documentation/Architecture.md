@@ -90,7 +90,7 @@ astrocanvas/blender/
 | 3. Export | `export/` | Writes and reads files. `write_volume` writes any grid or hierarchy; only `write_vdb` imports `openvdb`, and it always writes the sidecar. Meshes and particles go to `.h5`. |
 | 4. Sequence | `pipeline.py`, `snapshot_loop.py` | `run(pipeline.json)` picks a loader (`load/loaders.py`), calculation steps (`calculate/steps.py`) and export objects (`export/objects.py`) by name and hands them to one loop (`export_sequence`) over a snapshot folder. A step makes arrays; an object only writes them. |
 | 5. Web page | `astrocanvas/viewer/` | Encodes the finished files for the browser; calculates nothing new. |
-| 5. Blender | `astrocanvas/blender/` | Runs inside Blender. Reads the sidecar from each imported object (`astrovis_meta`), never parses file names for physics. |
+| 5. Blender | `astrocanvas/blender/` | Runs inside Blender. Reads the sidecar from each imported object (`astrocanvas_meta`), never parses file names for physics. |
 
 Import each function from the module that holds it, for example
 `from astrocanvas.backend.export.vdb import write_volume` (normal Python) or
@@ -172,7 +172,7 @@ A shortened example for one Star Formation AMR level:
 
 ```text
 {
-  "astrovis_vdb": 1,
+  "astrocanvas_vdb": 1,
   "vdb": "Star_Formation_level_3_0024.vdb",
   "object_name": "Star_Formation",
   "grids": [
@@ -208,11 +208,11 @@ Functions (`astrocanvas/backend/export/vdb.py`):
 | `sidecar_path(vdb_path)` | `x.vdb` → `x.vdb.json`. |
 
 In Blender, `setup_volume_animation` stores the sidecar on each object as the custom property
-`astrovis_meta`; read it back with `json.loads(obj["astrovis_meta"])`.
+`astrocanvas_meta`; read it back with `json.loads(obj["astrocanvas_meta"])`.
 
 ## The sequence manifest: `sequence.json`
 
-Every export (`astrocanvas run`, or `export_sequence` directly) writes `output_dir/sequence.json` (`astrovis_sequence: 2`). It is
+Every export (`astrocanvas run`, or `export_sequence` directly) writes `output_dir/sequence.json` (`astrocanvas_sequence: 2`). It is
 rewritten after every finished frame with `"complete": false`, and a last time with
 `"complete": true`, so a renderer running next to the export (the examples' `run.sh`) knows
 which frames are done.
