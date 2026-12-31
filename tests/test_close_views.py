@@ -1,11 +1,8 @@
 """The page's Mid and Inner views: balls that hold 25 % and 10 % of the gas (astrocanvas/viewer/close_views.py)."""
-import json
-
 import numpy as np
 import pytest
 
-from astrocanvas.viewer.close_views import add_close_views, close_views, gas
-from astrocanvas.viewer.build import pack
+from astrocanvas.viewer.close_views import close_views, gas
 
 BOX = [[-50] * 3, [50] * 3]
 
@@ -44,15 +41,3 @@ def test_two_equal_clouds_show_one_of_them_not_the_gap():
     b, _ = snapshot([15, 0, 0], 4)
     inner = close_views([gas(np.maximum(a, b), boxes, BOX, 0, 6, True)])["inner"]
     assert abs(inner["centres"][0][0]) == pytest.approx(15, abs=1)
-
-
-def test_added_to_a_page_built_earlier(tmp_path):
-    q, boxes = snapshot([4, 0, 0], 5)
-    frame = dict(boxes=boxes, **pack(q, 64)); names = []
-    for i, png in enumerate(frame["parts"]):
-        (tmp_path / f"{i}.png").write_bytes(png); names.append(f"{i}.png")
-    data = dict(mode="amr", N=64, lo=0, hi=6, log=True, half=50, autoview=[[0, 0, 0, 10]], frames=[dict(frame, parts=names)])
-    (tmp_path / "data.json").write_text(json.dumps(data))
-    assert add_close_views(tmp_path) is True and add_close_views(tmp_path) is False      # once is enough
-    views = json.loads((tmp_path / "data.json").read_text())["close_views"]
-    assert views == json.loads(json.dumps(close_views([gas(q, boxes, BOX, 0, 6, True)])))

@@ -67,7 +67,7 @@ def test_a_render_writes_the_chosen_frames(tmp_path):
              {"Rock": [SurfaceData(vertices=corners * (i + 1), faces=np.array([[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]]), normals=None)]})
         frames.append({"frame": i, "snapshot": i, "time": float(i), "files": [f"Rock/Rock_{i:04d}.h5"]})
     (tmp_path / "Output/sequence.json").write_text(json.dumps(
-        {"astrovis_sequence": 2, "frames": frames, "objects": [{"name": "Rock", "type": "surface"}]}))
+        {"astrocanvas_sequence": 2, "frames": frames, "objects": [{"name": "Rock", "type": "surface"}]}))
     (tmp_path / "blender.json").write_text(json.dumps({
         "camera": {"type": "look_at", "target": [0, 0, 0], "dist": 8},
         "objects": {"Rock": {"type": "mesh_sequence", "object": "Rock"}},

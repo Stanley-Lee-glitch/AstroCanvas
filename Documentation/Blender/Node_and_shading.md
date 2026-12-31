@@ -46,7 +46,7 @@ so after `setup_volume_animation` nothing else needs to be passed.
 
 | Param | Default | Meaning |
 |---|---|---|
-| `layers` | `None` | Default: read from the objects' `astrovis_meta`. Or a `.vdb.json` path, or a list of layer dicts (`field`, `mode`, `level`, `width`, `color`, `gain`, `fade_faces`). |
+| `layers` | `None` | Default: read from the objects' `astrocanvas_meta`. Or a `.vdb.json` path, or a list of layer dicts (`field`, `mode`, `level`, `width`, `color`, `gain`, `fade_faces`). |
 | `objects` | `None` | Volume object(s) holding the band VDB. Default: every volume visible at the current frame. |
 | `samples` | `8` | Cycles samples per layer (emission-only volumes denoise well). |
 | `absorption` | `0.0` | Black absorption by all layers; large values darken the image quickly. |
