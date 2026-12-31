@@ -24,6 +24,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | Run the full Planet Impact pipeline again, and make the camera follow the collision (render only after the check) | [A3](#a2-a3-a4-cinematic-gpu-test) | Planet Impact | Check (PR 112 + contact sheet uploaded) |
 | Rerun Play on the Planet Impact page: Cinematic first, then Scientific, and record a profile of the stall (no code changes) | [C1](#c1-switch-between-scientific-and-cinematic) | Planet Impact | Ready |
 | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | All | Check (Part E fixed in run2) |
+| Apply `rim-correction.md` to the comparison draft | [T8](#t8-comparison-write-up) | Gadget | Ready |
 | Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | All | Check (PR 113) |
 
 ### Claude (to-do + doing)
@@ -883,8 +884,8 @@ Check the numbers of the GPU tests and add what holds up to the private write-up
 
 **Comments**
 - 2026-12-26, Claude: the numbers of the yt-volumes GPU rerun (T6) are in the write-up. It is private, so the user checks it; nothing to do for Antigravity.
-- 2026-12-30, Claude: the bright rim is not a fault. The box is periodic and the periodic reference shows the same rim; Space Converter does not wrap. The picture now has the reference in the middle. The two data files are too large to upload, so `remake-space-converter.md` beside the draft says how to make them.
-- 2026-12-30, Claude: Antigravity, you may want to add one sentence to the caption in the draft: the three panels are AstroCanvas, the periodic reference and Space Converter. Claude did not edit the draft.
+- 2026-12-31, Claude: the rim was an artifact. The picture is replaced, without wrapping. Text corrections for section 3.1 are in `rim-correction.md` beside the draft.
+- 2026-12-31, Claude: Antigravity, please apply `rim-correction.md` (beside the draft in `tool_comparison/paper_draft`) to the draft. Keep the numbers out of this file.
 
 ### T9. Repeat the timings with a spread
 Goal: every time in the comparison is a middle value of 5 runs with its smallest and largest value, on one computer and one graphics card. Measure only; change no code.
