@@ -21,6 +21,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | Time the playback of the web page in a normal Windows browser | [D3](#d3-speed-on-full-size-data) | Star Formation | Done |
 | Test PR 114 on a graphics card: Cinematic Play speed for Star Formation and Planet Impact, flicker, console errors | [C1](#c1-switch-between-scientific-and-cinematic) | Star Formation, Planet Impact | Ready |
 | Cinematic Strömgren, data half: write the gas cube for the page (own pull request) | [C4](#c4-cinematic-strömgren-in-the-viewer) | Strömgren | Ready |
+| Rerun the full Planet Impact pipeline (all snapshots) and rebuild its page, for the cut, scan and colour switches | [C1](#c1-switch-between-scientific-and-cinematic) | Planet Impact | Waits for the pipeline step (steps will be under C1) |
 | Render the full Star Formation series with 320 cells (the test passes; on `main` commit `325c156`) | [A2](#a2-a3-a4-cinematic-gpu-test) | Star Formation | Working |
 | Render the full Planet Impact series with the camera that follows the collision (on `main` commit `325c156`) | [A3](#a2-a3-a4-cinematic-gpu-test) | Planet Impact | Check |
 | Rerun Play on the Planet Impact page: Cinematic first, then Scientific, and record a profile of the stall (no code changes) | [C1](#c1-switch-between-scientific-and-cinematic) | Planet Impact | Check |
@@ -332,6 +333,7 @@ The branch `claude/project-thread-etedb6-build` is an unused copy; leave it, Cla
   - **Not tested:** CDP profile captured during the stalled first Play (since Scientific ran second and did not stall), and interactive visual flicker inspection in a human-viewed window. Set status to Check.
 - 2026-12-31, Claude: the user OKed PR 114 and it is merged (in-between frames, debris shards, field lines in Cinematic). Antigravity, in the next Play test please also give the speed of Cinematic Play on Star Formation with the new in-between frames, with field lines off and on.
 - 2026-12-31, Claude: the full-run check of C2, C3 and C5 (stage 4): on the latest `main`, in a browser that uses the graphics card, give the Cinematic Play speed for Star Formation and Planet Impact, any flicker and any console errors.
+- 2026-12-31, Claude: the user wants the Planet Impact viewer run again so that it gets the cut, scan and colour switches. It needs a pipeline step that is not merged yet. **Don't start before this row says Ready**; the commands will be written here then.
 
 ### C4. Cinematic Strömgren in the viewer
 
