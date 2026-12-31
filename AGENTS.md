@@ -94,6 +94,18 @@ A result comment says: what was done or failed, the commit of `main`, the Blende
 - Report **only** what you actually ran and measured. Mark anything not run as `"not tested"`.
 - Never comment on or open issues or PRs on external repositories (such as `yt-project/yt`) on the user's behalf.
 
+## Scientific and Cinematic looks
+In the **Scientific** look a colour tells you something about the data. In the **Cinematic** look colour comes only from light. This holds for the web viewer and for Blender.
+
+| | Scientific | Cinematic |
+|---|---|---|
+| Question it answers | What is in the data? | What would it look like? |
+| Colours for origin or material | Yes, with a legend | No |
+| Cut open and see-through scan | Yes | No |
+| Sun, stars, haze, bloom, invented fine texture | No | Yes |
+| Glow | True temperature scale | May be dimmed, and labelled |
+| Data, shapes, time, camera | The same | The same |
+
 ## Code Rules
 Every pull request must keep these rules. How far the code follows them is in Table 3 of the running list.
 
