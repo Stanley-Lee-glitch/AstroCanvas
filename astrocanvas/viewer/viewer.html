@@ -2488,6 +2488,26 @@ function impactCine(C){
   // the light's own view: x and y across, z towards the sun
   const kz = K.dir, kx = (a => { const n = Math.hypot(...a); return a.map(x => x/n); })([-kz[1], kz[0], 0]), ky = [kz[1]*kx[2] - kz[2]*kx[1], kz[2]*kx[0] - kz[0]*kx[2], kz[0]*kx[1] - kz[1]*kx[0]];
   const LIGHT = `vec3 toL(vec3 p){ p -= ${v3(D)}; return vec3(dot(p, ${v3(kx)}), dot(p, ${v3(ky)}), dot(p, ${v3(kz)}))/${B}.0; }\n`;
+  // debris as small rocks: each point is an irregular shard with a few facets, lit by the two suns and glowing where hot.
+  // Sizes spread as Blender's fragments do (mostly small, a few big ones). Shapes come from the point's number.
+  const PS = program(`#version 300 es
+in vec3 pos; in float lt; uniform mat4 vp; uniform vec3 eye; uniform float pxScale, minPx; out float vt; out float vd; flat out vec3 rnd;
+float hs(float n){ return fract(sin(n*91.3458)*47453.5453); }
+void main(){ gl_Position = vp * vec4(pos, 1.0); float id = float(gl_VertexID); rnd = vec3(hs(id + 0.17), hs(id*1.7 + 3.1), hs(id*2.3 + 7.7));
+  vt = lt; vd = length(eye - pos);
+  gl_PointSize = max(${PT_R}*2.0*pxScale/gl_Position.w*2.4, minPx*1.8)*(0.5 + 1.7*rnd.x*rnd.x*rnd.x); }`, `#version 300 es
+precision highp float; in float vt; in float vd; flat in vec3 rnd; out vec4 o; uniform vec3 rt, up, fw; uniform float glow;
+${PALC}
+void main(){
+  vec2 d = vec2(gl_PointCoord.x, 1.0 - gl_PointCoord.y)*2.0 - 1.0;
+  float an = rnd.y*6.2832, c = cos(an), s = sin(an); d = mat2(c, -s, s, c)*d*vec2(1.0, 1.0 + rnd.z);    // turned and flattened
+  float a = atan(d.y, d.x) + 3.14159, n = 5.0 + floor(rnd.x*3.0), k = floor(a/6.28319*n), f = fract(a/6.28319*n);
+  float c0 = 0.55 + 0.45*fract(sin((k + rnd.z*31.0)*12.9898)*43758.5), c1 = 0.55 + 0.45*fract(sin((mod(k + 1.0, n) + rnd.z*31.0)*12.9898)*43758.5);
+  if (length(d) > mix(c0, c1, f)) discard;
+  float fa = (k + 0.5)/n*6.28319 - 3.14159 - an; vec3 N = normalize(0.9*(cos(fa)*rt + sin(fa)*up) - (0.4 + fract(k*0.37 + rnd.y))*fw);
+  float t = tn(vt); vec3 base = pal(t);
+  vec3 col = base*(${v3(K.color)}*max(dot(N, ${v3(K.dir)}), 0.0) + ${v3(R.color)}*max(dot(N, ${v3(R.dir)}), 0.0))/3.14159 + base*t*t*glow*(0.5 + 2.0*rnd.z*rnd.z);
+  o = vec4(col, vd); }`, ['pos', 'lt']);
   const smT = kit.tex(gl.TEXTURE_2D), smF = gl.createFramebuffer(); gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, SM, SM, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
   gl.bindFramebuffer(gl.FRAMEBUFFER, smF); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, smT, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -2542,7 +2562,9 @@ void main(){ vec4 sc = textureLod(scene, uv*0.5 + 0.5, 0.0); vec3 d = normalize(
     const s = kit.target('scene', w, h, true); gl.bindFramebuffer(gl.FRAMEBUFFER, s.fb); gl.viewport(0, 0, w, h); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 1e4]); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
     if ($('sm').checked){ gl.useProgram(PR.p); const u = PR.u; gl.uniformMatrix4fv(u('vp'), false, VP); gl.uniform3fv(u('eye'), b.eye); gl.uniform1f(u('relief'), U.relief); gl.uniform1f(u('glow'), U.glow); gl.uniform1f(u('meltGlow'), overTime(S.melt_glow, f.hours ?? 0));
       kit.bind(u, 'nz', 9, gl.TEXTURE_3D, kit.noise); kit.bind(u, 'sm', 10, gl.TEXTURE_2D, smT); gl.bindVertexArray(meshVAO); elements(); }
-    if ($('sd').checked && geo.np) points(VP, h, tanf);
+    if ($('sd').checked && geo.np){ gl.useProgram(PS.p); const u = PS.u; gl.uniformMatrix4fv(u('vp'), false, VP); for (const n of ['eye', 'fw', 'rt', 'up']) gl.uniform3fv(u(n), b[n]);
+      gl.uniform1f(u('pxScale'), h/(2*tanf)); gl.uniform1f(u('minPx'), val('pr')*devicePixelRatio*scale); gl.uniform1f(u('glow'), LK.debris_glow*U.glow);
+      gl.bindVertexArray(ptVAO); gl.drawArrays(gl.POINTS, 0, geo.np); }
     const o = kit.target('hdr', w, h); gl.bindFramebuffer(gl.FRAMEBUFFER, o.fb); gl.useProgram(PVC.p); const u = PVC.u; vapU(u); kit.bind(u, 'scene', 0, gl.TEXTURE_2D, s.tex); kit.bind(u, 'L', 1, gl.TEXTURE_3D, LV.tex);
     for (const n of ['eye', 'fw', 'rt', 'up']) gl.uniform3fv(u(n), b[n]); gl.uniform1f(u('aspect'), w/h); gl.uniform1f(u('tanf'), tanf); gl.uniform1f(u('qual'), val('qual')*(scale < 1 ? 0.6 : 1)); gl.uniform1f(u('gasGlow'), overTime(C.gas.glow, f.hours ?? 0)); gl.uniform1f(u('showV'), $('sv').checked ? 1 : 0); kit.quad();
     kit.finish(o, w, h, b, tanf, {...C.finish, expo: C.finish.exposure + U.expo, bloom: 0.3*C.finish.bloom}); };

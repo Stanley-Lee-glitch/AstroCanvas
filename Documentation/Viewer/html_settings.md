@@ -67,6 +67,8 @@ or `glow_gas` with a surface (Planet Impact) — the side panel shows a **Mode**
   and hard sunlight or an internal star light.
 - **Between snapshots:** a `lit_dust` look with `frames.in_between` (Star Formation: 2) also shows that many blended
   steps between two snapshots while playing, the same steps as Blender's video. It needs **Blend between snapshots** on.
+- **Debris in Cinematic:** each particle is drawn as a small irregular shard, lit by the look's two suns and glowing
+  where hot. The shapes and the spread of sizes are invented.
 - **Export is scientific:** **Export blender.json** always writes the scientific view (Standard tone, no `look` active),
   even if exported while viewing Cinematic mode.
 
