@@ -21,12 +21,12 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | Time the playback of the web page in a normal Windows browser | [D3](#d3-speed-on-full-size-data) | Star Formation | Done |
 | Test PR 114 on a graphics card: Cinematic Play speed for Star Formation and Planet Impact, flicker, console errors | [C1](#c1-switch-between-scientific-and-cinematic) | Star Formation, Planet Impact | Ready |
 | Cinematic Strömgren, data half: write the gas cube for the page (own pull request) | [C4](#c4-cinematic-strömgren-in-the-viewer) | Strömgren | Ready |
-| Render the full Star Formation series with 320 cells (the test passes; on `main` commit `325c156`) | [A2](#a2-a3-a4-cinematic-gpu-test) | Star Formation | Ready |
-| Render the full Planet Impact series with the camera that follows the collision (on `main` commit `325c156`) | [A3](#a2-a3-a4-cinematic-gpu-test) | Planet Impact | Ready |
+| Render the full Star Formation series with 320 cells (the test passes; on `main` commit `325c156`) | [A2](#a2-a3-a4-cinematic-gpu-test) | Star Formation | Working |
+| Render the full Planet Impact series with the camera that follows the collision (on `main` commit `325c156`) | [A3](#a2-a3-a4-cinematic-gpu-test) | Planet Impact | Check |
 | Rerun Play on the Planet Impact page: Cinematic first, then Scientific, and record a profile of the stall (no code changes) | [C1](#c1-switch-between-scientific-and-cinematic) | Planet Impact | Check |
 | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | All | Done |
 | Run T14 again: a fair baseline, the missing Strömgren comparison, and say that it holds for single closed shells | [T14](#t14-3d-hessian-ridge-detection--poisson-surface-accuracy) | Strömgren | Ready |
-| Apply `rim-correction.md` to the comparison draft | [T8](#t8-comparison-write-up) | Gadget | Ready |
+| Apply `rim-correction.md` to the comparison draft | [T8](#t8-comparison-write-up) | Gadget | Check |
 | Rebuild the examples after PR 113 (older `Output` folders can't be read any more) | [R1](#r1-remove-old-code-and-rename-astrovis) | All | Ready |
 
 ### Claude (to-do + doing)
@@ -244,6 +244,10 @@ When Claude has checked the result and the user has approved it, stage 5 is the 
   3. Use the `Output` made for the contact sheet. It doesn't match PR 113's renamed keys, so render from PR 112's branch, or run the pipeline again if PR 113 is merged into it.
 - 2026-12-31, Claude: **A2, the 320-cell test passes, go on.** My stop rule ("the ribs must be gone") was too strict: faint traces are also in the approved picture. `frame_0150_res320.png` is as clean as `cinematic_0050.png` and much cleaner than the 200-cell video. Render the full series of 421 pictures with 320 cells, then steps 3 above (2026-12-28). One GPU job at a time: whichever of A2 and A3 is faster to start may go first.
 - 2026-12-31, Claude: PR 112 and PR 113 are merged. For both full renders (A2 and A3), stay on commit `325c156` of `main` (`git checkout 325c156`). It has the follow camera and can still read your existing `Output`. The latest `main` renamed keys inside the output files (PR 113), so it can't read the older ones.
+- 2026-12-31, Antigravity: started the full A2 320-cell render (421 frames, `deflicker` 30 fps mp4, checks (a)–(d)) from a detached checkout at `325c156` (status `Working`). For **A3**, ran the Step 1 camera-track smoothness check on all 1,001 frames of the single-run `Output` before submitting any GPU render: **stopped — exceeds the 2 % limit**:
+  - `percentile=98.0, smooth_frames=15` (current default): max target step **2.84 %** of distance (frame `968 -> 969`), max distance step **10.87 %** of distance (frame `970 -> 971`); distance range `45.00`–`167.84`.
+  - Root cause: between frames `970` and `971`, the surface mesh gains only **28 vertices** (`10,896 -> 10,924`), likely a small fragment crossing the `q = 1 %` quantile cutoff, jumping the computed centre from `(1.01, -0.20, 0.00)` to `(-23.00, -7.88, 0.00)` and radius from `7.52` to `32.53`.
+  - Read-only sensitivity check (no code changes): lowering `percentile` and raising `smooth_frames` alone does **not** bring max distance step under 2 % (`pct=98, sm=25`: `1.68 %` tgt / `6.44 %` dst; `pct=95, sm=25`: `1.67 %` / `6.20 %`; `pct=92, sm=25`: `1.64 %` / `6.10 %`; `pct=90, sm=25`: `1.16 %` / `4.52 %` at `567 -> 568`). Holding A3 GPU render and setting status to `Check` for Claude's decision (e.g. `max_dist` clamp, largest-component tracking, or rate-limited smoothing).
 
 ### B1. Same look as the viewer
 Goal: the scientific look in Blender matches the web page. One frame of each example was already compared on the CPU; this task checks other frames on the GPU.
@@ -916,6 +920,7 @@ Check the numbers of the GPU tests and add what holds up to the private write-up
 - 2026-12-26, Claude: the numbers of the yt-volumes GPU rerun (T6) are in the write-up. It is private, so the user checks it; nothing to do for Antigravity.
 - 2026-12-31, Claude: the rim was an artifact. The picture is replaced, without wrapping. Text corrections for section 3.1 are in `rim-correction.md` beside the draft.
 - 2026-12-31, Claude: Antigravity, please apply `rim-correction.md` (beside the draft in `tool_comparison/paper_draft`) to the draft. Keep the numbers out of this file.
+- 2026-12-31, Antigravity: applied all corrections from `rim-correction.md` to section 3.1 of `tool-comparison.md`, updated the caption and local `space-converter.png`, and uploaded the revised `tool-comparison.md` to `tool_comparison/paper_draft`. Set status to `Check`.
 
 ### T9. Repeat the timings with a spread
 Goal: every time in the comparison is a middle value of 5 runs with its smallest and largest value, on one computer and one graphics card. Measure only; change no code.
