@@ -556,7 +556,7 @@ function cinematicLook(V, M){
   if (M.renderer !== 'impact'){
     if (M.mode !== 'amr' || M.log === false || m?.type !== 'lit_dust' || !gas.prep || gas.prep.ionized || gas.prep.cutaway) return null;
     const star = (X.lights || []).find(l => l.type === 'internal_star');
-    return Object.assign(out, {note: 'The light, the fine texture and the background stars are not in the data.', sun: suns[0] ?? dark, detail: gas.prep.detail ?? 0.35,
+    return Object.assign(out, {note: 'The light, the fine texture and the background stars are not in the data.', in_between: X.frames?.in_between ?? 0, sun: suns[0] ?? dark, detail: gas.prep.detail ?? 0.35,
       texture: over({amount: 0.2, size: 0.02, octaves: 3, stretch: 0, warp: 0}, gas.prep.texture ?? {amount: 0}),
       material: over({opacity: 0.7, contrast: 1.5, max_opacity: 330, color: [0.7, 0.7, 0.7], extinction: [0.54, 0.71, 1], anisotropy: 0.35, edge: [0.69, 1],
         glow: 0.045, glow_color: [1, 0.3, 0.07], glow_contrast: 1.2, glow_max: 3, glow_radius: 0.45}, m),
@@ -1975,29 +1975,51 @@ let cine = null;
 { const C = cinematicLook(V, META); if (C) try { cine = volumeCine(C); } catch (e){ console.error('No cinematic mode: ' + e.message); } }
 function volumeCine(C){
   const kit = cineKit(gl, program, quadVAO); if (!kit) return null; const N = META.N;
-  const src = {glsl: `uniform sampler3D vA; uniform vec4 bA[8]; uniform float NLA; const float LO = ${META.lo.toFixed(4)}, HI = ${META.hi.toFixed(4)}, N = ${N}.0;
+  const src = {glsl: `uniform sampler3D vA, vB; uniform vec4 bA[8], bB[8]; uniform float NLA, NLB, blendB; uniform vec3 shA, shB; const float LO = ${META.lo.toFixed(4)}, HI = ${META.hi.toFixed(4)}, N = ${N}.0;
 float qbox(vec3 p, vec4 b){ vec3 a = abs(p - b.xyz); return max(max(a.x,a.y),a.z)/b.w; }
 float cell(vec3 p){ for (int l = 7; l >= 0; l--) if (float(l) < NLA && qbox(p, bA[l]) < 0.9) return 2.0*bA[l].w/N; return 2.0*bA[0].w/N; }
-float gas(vec3 p){ float e = 0.0, mn = 0.0;
-  for (int l = 7; l >= 0; l--) if (float(l) < NLA){ float ml = l == 0 ? 1.0 : 1.0 - smoothstep(0.80, 0.95, qbox(p, bA[l])), w = ml - mn; mn = max(mn, ml);
-    if (w > 1e-3){ vec3 t = (p - bA[l].xyz)/(2.0*bA[l].w) + 0.5; t.z = (float(l) + clamp(t.z, 0.5/N, 1.0 - 0.5/N))/NLA; e += w*textureLod(vA, t, 0.0).r; } if (mn > 0.999) break; }
-  return LO + e*(HI - LO); }\n`, set(u, bind){ const f = slot[0].frame, b = F[f].boxes.flat(); while (b.length < 32) b.push(0,0,0,1); bind(u, 'vA', 8, gl.TEXTURE_3D, slot[0].tex); gl.uniform4fv(u('bA'), b); gl.uniform1f(u('NLA'), F[f].boxes.length); }};
+float levels(sampler3D v, vec4 box[8], float NL, vec3 p){ float e = 0.0, mn = 0.0;
+  for (int l = 7; l >= 0; l--) if (float(l) < NL){ float ml = l == 0 ? 1.0 : 1.0 - smoothstep(0.80, 0.95, qbox(p, box[l])), w = ml - mn; mn = max(mn, ml);
+    if (w > 1e-3){ vec3 t = (p - box[l].xyz)/(2.0*box[l].w) + 0.5; t.z = (float(l) + clamp(t.z, 0.5/N, 1.0 - 0.5/N))/NL; e += w*textureLod(v, t, 0.0).r; } if (mn > 0.999) break; }
+  return e; }
+// between two snapshots: the gas of both blended, each one around its own target (as Blender's in_between frames)
+float gas(vec3 p){ float e = levels(vA, bA, NLA, p + shA);
+  if (blendB > 0.0) e = mix(e, levels(vB, bB, NLB, p + shB), blendB);
+  return LO + e*(HI - LO); }\n`, set(u, bind){
+    for (const [k, v, n, sh, sl, unit] of [[0, 'vA', 'A', 'shA', slot[now.one], 8], [1, 'vB', 'B', 'shB', slot[now.q > 0 ? 1 : now.one], 10]]){
+      const b = F[sl.frame].boxes.flat(); while (b.length < 32) b.push(0,0,0,1);
+      bind(u, v, unit, gl.TEXTURE_3D, sl.tex); gl.uniform4fv(u('b' + n), b); gl.uniform1f(u('NL' + n), F[sl.frame].boxes.length); gl.uniform3fv(u(sh), now.shift[k]); }
+    gl.uniform1f(u('blendB'), now.q); }};
   const render = cineGas(gl, kit, program, C, src);
+  // What is shown: slot 0, or a step of q towards slot 1 (frames.in_between steps, as in Blender's video)
+  let now = {q: 0, shift: [[0,0,0], [0,0,0]]};
+  const step = c => {
+    const n = C.in_between + 1, q = slot[1].frame >= 0 ? Math.round(mixT*n)/n : 0, shift = [[0,0,0], [0,0,0]];
+    if (q >= 1) return {q: 0, one: 1, shift};
+    if (q > 0){ const a = coreOf(slot[0].frame), b = coreOf(slot[1].frame), mid = a.map((x, k) => x + (b[k] - x)*q);
+      if (Math.hypot(...c.map((x, k) => x - mid[k])) < 0.25*fadeRadii()[1]) [a, b].forEach((own, i) => shift[i] = own.map((x, k) => x - mid[k])); }   // only when the camera follows the core
+    return {q, one: 0, shift}; };
   // log10 density at a point, and the 95th percentile in view: the look does not depend on zoom or units
+  const value = (s, p) => {
+    const B = F[s.frame].boxes; for (let l = B.length - 1; l >= 0; l--){ const b = B[l];
+      if (p.every((x, k) => Math.abs(x - b[k]) < b[3])){ const t = p.map((x, k) => ((x - b[k])/(2*b[3]) + 0.5)*N | 0); return META.lo + s.raw[((l*N + t[2])*N + t[1])*N + t[0]]/255*(META.hi - META.lo); } } return -99; };
   const at = p => {
-    const B = F[slot[0].frame].boxes; for (let l = B.length - 1; l >= 0; l--){ const b = B[l], t = p.map((x, k) => ((x - b[k])/(2*b[3]) + 0.5)*N | 0), ok = p.every((x, k) => Math.abs(x - b[k]) < b[3]);
-      if (ok) return META.lo + slot[0].raw[((l*N + t[2])*N + t[1])*N + t[0]]/255*(META.hi - META.lo); } return -99; };
+    const a = value(slot[now.one || 0], p.map((x, k) => x + now.shift[0][k]));
+    return now.q > 0 ? a + (value(slot[1], p.map((x, k) => x + now.shift[1][k])) - a)*now.q : a; };
   const p95 = (c, R) => { const n = 40, v = []; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) for (let k = 0; k < n; k++){ const q = [i, j, k].map(x => (x + 0.5)/n*2 - 1); if (q[0]**2 + q[1]**2 + q[2]**2 < 1) v.push(at(q.map((x, a) => c[a] + x*R))); }
     return Float32Array.from(v).sort()[Math.floor(0.95*v.length)]; };
   let ref = 0, refKey = '';
   const me = cineSwitch(C, () => [$('panel'), $('spanel'), $('lpanel'), $('mpanel')],
     [['expo', 'Exposure', -3, 3, 0], ['star', 'Star light ×', 0, 4, 1], ['sun', 'Outside light ×', 0, 4, 1], ['opacity', 'Thickness of the gas ×', 0.2, 4, 1], ['texture', 'Invented fine texture ×', 0, 2, 1]],
     first => req(!first));
-  me.draw = (w, h) => { const i = slot[0].frame, R = Math.min(META.half, fadeRadii()[1]*1.35), c = cam.target.slice(), moving = scale < 1;
-    const v = moving && render.v?.key === i ? render.v : null, rk = [i, c, R].join();
+  me.draw = (w, h) => { const R = Math.min(META.half, fadeRadii()[1]*1.35), c = cam.target.slice(), moving = scale < 1;
+    now = step(c);
+    const A = slot[now.one], i = A.frame, j = now.q > 0 ? slot[1].frame : i, key = [i, j, now.q].join(), mix = (x, y) => x + (y - x)*now.q;
+    const v = moving && render.v?.key === key ? render.v : null, rk = [key, c, R].join();
     if (rk !== refKey && !(v && Math.abs(Math.log(R/v.R)) < 0.14 && Math.hypot(...c.map((x, k) => x - v.center[k])) < 0.12*v.R)){ refKey = rk; ref = p95(c, R); }
-    const s = C.star.switch_on, t = s ? Math.max(0, Math.min(1, ((F[i].peak ?? 99) - s[0])/(s[1] - s[0]))) : 1;
-    render({key: i, center: c, R, ref, core: coreOf(i), on: t*t*(3 - 2*t), moving, basis: basis(), w, h, tanf: Math.tan(val('fov')*Math.PI/360), qual: val('qual'), ui: me.ui}); };
+    const s = C.star.switch_on, t = s ? Math.max(0, Math.min(1, (mix(F[i].peak ?? 99, F[j].peak ?? 99) - s[0])/(s[1] - s[0]))) : 1;
+    const cj = coreOf(j);
+    render({key, center: c, R, ref, core: coreOf(i).map((x, k) => mix(x, cj[k])), on: t*t*(3 - 2*t), moving, basis: basis(), w, h, tanf: Math.tan(val('fov')*Math.PI/360), qual: val('qual'), ui: me.ui}); };
   me.set(false); window.__cine = on => me.set(on); return me; }
 function draw(){
   if (slot[0].frame < 0) return;

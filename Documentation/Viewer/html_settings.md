@@ -65,6 +65,8 @@ or `glow_gas` with a surface (Planet Impact) — the side panel shows a **Mode**
 - **What is invented in Cinematic:** Cinematic mode is for beauty, not for reading values. It adds procedural 3D noise
   for dust wisps or rock relief, a background starfield, AgX tone mapping with bloom (and star streaks where configured),
   and hard sunlight or an internal star light.
+- **Between snapshots:** a `lit_dust` look with `frames.in_between` (Star Formation: 2) also shows that many blended
+  steps between two snapshots while playing, the same steps as Blender's video. It needs **Blend between snapshots** on.
 - **Export is scientific:** **Export blender.json** always writes the scientific view (Standard tone, no `look` active),
   even if exported while viewing Cinematic mode.
 
