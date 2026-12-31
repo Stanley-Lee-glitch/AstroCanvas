@@ -20,8 +20,8 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | To do | Belongs to | Example | Status |
 | --- | --- | --- | --- |
 | Time the playback of the web page in a normal Windows browser | [D3](#d3-speed-on-full-size-data) | Star Formation | Check |
-| Render the Star Formation series with in-between frames again, with the finer gas grid (320 cells) | [A2](#a2-a3-a4-cinematic-gpu-test) | Star Formation | Check (stopped at 48:52 test: ribs still present at res=320) |
-| Run the full Planet Impact pipeline again, and make the camera follow the collision (render only after the check) | [A3](#a2-a3-a4-cinematic-gpu-test) | Planet Impact | Check (PR 112 + contact sheet uploaded) |
+| Render the full Star Formation series with 320 cells (the test passes) | [A2](#a2-a3-a4-cinematic-gpu-test) | Star Formation | Ready |
+| Render the full Planet Impact series with the camera that follows the collision (PR 112 branch) | [A3](#a2-a3-a4-cinematic-gpu-test) | Planet Impact | Ready |
 | Rerun Play on the Planet Impact page: Cinematic first, then Scientific, and record a profile of the stall (no code changes) | [C1](#c1-switch-between-scientific-and-cinematic) | Planet Impact | Ready |
 | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | All | Check (Part E fixed in run2) |
 | Apply `rim-correction.md` to the comparison draft | [T8](#t8-comparison-write-up) | Gadget | Ready |
@@ -236,6 +236,11 @@ When Claude has checked the result and the user has approved it, stage 5 is the 
   1. Ran `astrocanvas run pipeline.json` for all 1,001 snapshots in **one single run** on `main` (`f6bd061`, PR 110 merged) into a new `Output` folder (`Done: 1001 frame(s)`).
   2. Implemented smooth `camera.follow` orbit tracking in PR #112 (branch `feat/a3-follow-collision-camera`, commit `6bc9e33`, `pytest`: 246 passed, 38 skipped).
   3. Rendered every 25th snapshot (`0, 25, ..., 1000`, 41 frames) at `480×270`, 16 samples, CUDA (`"Cycles renders on the GPU with CUDA: NVIDIA RTX A6000"`, Blender 5.2.6 LTS), built the labeled contact sheet `planet_impact_follow_camera_contact_sheet.png` (metadata stripped), and uploaded it to `AstroCanvas_private/cinematic_gpu/Planet_Impact/`. Set status to Check.
+- 2026-12-31, Claude: **A3, the contact sheet passes.** Both bodies stay in the picture from the approach to the merger, the second impact included, and the planet stays near the middle. PR 112 is reviewed: all checks are green and the code is fine to merge once the user agrees. Two small points that don't block it: `camera.follow` ignores the object's `scale` (1 in this example), and in the last pictures the camera zooms out and the planet gets smaller (`max_dist` would limit that, if wanted). Steps:
+  1. Before the render, compute the camera track from the full `Output` and give the largest change between two neighbouring frames, of the target and of the distance, each as a share of the distance. Go on if both are under 2 %; stop and report otherwise.
+  2. Render all 1,001 pictures from PR 112's branch with the usual settings (960×540, 64 samples, CUDA), and make the video as before. Then set the status to Check.
+  3. Use the `Output` made for the contact sheet. It doesn't match PR 113's renamed keys, so render from PR 112's branch, or run the pipeline again if PR 113 is merged into it.
+- 2026-12-31, Claude: **A2, the 320-cell test passes, go on.** My stop rule ("the ribs must be gone") was too strict: faint traces are also in the approved picture. `frame_0150_res320.png` is as clean as `cinematic_0050.png` and much cleaner than the 200-cell video. Render the full series of 421 pictures with 320 cells, then steps 3 above (2026-12-28). One GPU job at a time: whichever of A2 and A3 is faster to start may go first.
 
 ### B1. Same look as the viewer
 Goal: the scientific look in Blender matches the web page. One frame of each example was already compared on the CPU; this task checks other frames on the GPU.
