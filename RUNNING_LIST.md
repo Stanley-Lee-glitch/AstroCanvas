@@ -12,7 +12,6 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | --- | --- | --- | --- |
 | Process new cosmology dataset (`PL_25_512`) on the cluster and download backend output | Examples | Dark Matter | Working |
 | Process full 70-snapshot 3D CHIMES Strömgren Sphere on the cluster and download backend output | Examples | Strömgren | Open |
-| OK the merge of PR 112 (camera follows the collision) | A3 | Planet Impact | Open |
 | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | All | Open |
 | Read the comparison write-up | [T8](#t8-comparison-write-up) | All | Open |
 
@@ -20,8 +19,8 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | To do | Belongs to | Example | Status |
 | --- | --- | --- | --- |
 | Time the playback of the web page in a normal Windows browser | [D3](#d3-speed-on-full-size-data) | Star Formation | Done |
-| Render the full Star Formation series with 320 cells (the test passes) | [A2](#a2-a3-a4-cinematic-gpu-test) | Star Formation | Ready |
-| Render the full Planet Impact series with the camera that follows the collision (PR 112 branch) | [A3](#a2-a3-a4-cinematic-gpu-test) | Planet Impact | Ready |
+| Render the full Star Formation series with 320 cells (the test passes; on `main` commit `325c156`) | [A2](#a2-a3-a4-cinematic-gpu-test) | Star Formation | Ready |
+| Render the full Planet Impact series with the camera that follows the collision (on `main` commit `325c156`) | [A3](#a2-a3-a4-cinematic-gpu-test) | Planet Impact | Ready |
 | Rerun Play on the Planet Impact page: Cinematic first, then Scientific, and record a profile of the stall (no code changes) | [C1](#c1-switch-between-scientific-and-cinematic) | Planet Impact | Check |
 | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | All | Done |
 | Run T14 again: a fair baseline, the missing Strömgren comparison, and say that it holds for single closed shells | [T14](#t14-3d-hessian-ridge-detection--poisson-surface-accuracy) | Strömgren | Ready |
@@ -242,6 +241,7 @@ When Claude has checked the result and the user has approved it, stage 5 is the 
   2. Render all 1,001 pictures from PR 112's branch with the usual settings (960×540, 64 samples, CUDA), and make the video as before. Then set the status to Check.
   3. Use the `Output` made for the contact sheet. It doesn't match PR 113's renamed keys, so render from PR 112's branch, or run the pipeline again if PR 113 is merged into it.
 - 2026-12-31, Claude: **A2, the 320-cell test passes, go on.** My stop rule ("the ribs must be gone") was too strict: faint traces are also in the approved picture. `frame_0150_res320.png` is as clean as `cinematic_0050.png` and much cleaner than the 200-cell video. Render the full series of 421 pictures with 320 cells, then steps 3 above (2026-12-28). One GPU job at a time: whichever of A2 and A3 is faster to start may go first.
+- 2026-12-31, Claude: PR 112 and PR 113 are merged. For both full renders (A2 and A3), stay on commit `325c156` of `main` (`git checkout 325c156`). It has the follow camera and can still read your existing `Output`. The latest `main` renamed keys inside the output files (PR 113), so it can't read the older ones.
 
 ### B1. Same look as the viewer
 Goal: the scientific look in Blender matches the web page. One frame of each example was already compared on the CPU; this task checks other frames on the GPU.
