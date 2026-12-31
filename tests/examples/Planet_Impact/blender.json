@@ -63,7 +63,7 @@
       "_lights": "one star shining horizontally from the left, so there is a day and a night side; the glow is dimmed for it (artistic, not physical brightness)",
       "lights": [
         {"name": "Star", "type": "SUN", "energy": 22.0, "color": [1.0, 0.92, 0.82], "angle": 0.01, "rotation_deg": [90, 0, -90]},
-        {"name": "Fill", "type": "SUN", "energy": 0.25, "color": [0.4, 0.6, 1.0], "angle": 0.2, "rotation_deg": [90, 0, 90]}
+        {"name": "Fill", "type": "SUN", "energy": 2.0, "color": [0.4, 0.6, 1.0], "angle": 0.2, "rotation_deg": [90, 0, 45]}
       ],
       "palettes": {
         "amber": {"interpolation": "B_SPLINE",
