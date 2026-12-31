@@ -49,6 +49,82 @@ def period_of(ds):
     return np.where(ds.periodicity, ds.domain_width.to_value("code_length"), 0.0)
 
 
+def checked_period(ds):
+    """
+    ``period_of(ds)``, after testing it on the gas: a file can call its box periodic when it is not
+    (a piece cut from a larger run), and wrapping then draws gas along the edges that is not there.
+
+    The stored density of a particle was summed over its neighbours. If the box really wraps, a
+    particle at a face has neighbours across it, and summing them with wrapping gives its stored
+    density about as well as for a particle inside the box. If it gives it much less often, the box
+    is not wrapped. What was found is logged. Without gas densities and smoothing lengths, or when
+    they cannot be reproduced inside the box either, the file is taken at its word.
+    """
+    period = period_of(ds)
+    if period is None:
+        return None
+    gas = next(iter(getattr(ds, "_sph_ptypes", ())), None)
+    names = ("particle_position", "smoothing_length", "particle_mass", "density")
+    if gas is None or any((gas, n) not in ds.derived_field_list for n in names):
+        logger.warning("The file says the box is periodic. This could not be checked (no gas density and "
+                       "smoothing length): wrapping.")
+        return period
+    data = ds.all_data()
+    x, h, m, rho = (read_field(data, gas, n) for n in names)
+    x = x - ds.domain_left_edge.to_value("code_length")
+    match = periodic_match(x, h * kernel_gamma_of(ds), m, rho, period)
+    if match is None:
+        logger.warning("The file says the box is periodic. This could not be checked (the stored gas densities "
+                       "cannot be reproduced): wrapping.")
+        return period
+    inside, faces = match
+    found = (f"stored gas density reproduced for {faces:.0%} of the particles at the faces (with wrapping), "
+             f"{inside:.0%} inside the box")
+    if faces < 0.75 * inside:
+        logger.warning(f"The file says the box is periodic, but its gas does not fit that: {found}. NOT wrapping.")
+        return None
+    logger.info(f"Periodic box confirmed: {found}. Wrapping.")
+    return period
+
+
+def periodic_match(x, radius, mass, density, period, sample=1000):
+    """
+    Shares (inside, faces) of sampled particles whose stored density is reproduced, within 3% of the
+    typical ratio inside the box, by summing the kernels of their neighbours across the periodic box.
+    "faces" are particles whose kernel crosses a periodic face. None if there is nothing to tell
+    from: too few of either kind, or less than half of the inner ones are reproduced.
+    ``x`` starts at 0, ``radius`` is where each kernel ends, ``period`` is 0 along open axes.
+    """
+    from scipy.spatial import cKDTree     # here: reading the .h5 files must need only numpy
+
+    x = np.array(x, dtype=np.float64)
+    period = np.asarray(period, dtype=np.float64)
+    axes = period > 0
+    x[:, axes] %= period[axes]
+    x[:, axes] = np.where(x[:, axes] >= period[axes], 0.0, x[:, axes])
+    at_face = ((x[:, axes] < radius[:, None]) | (x[:, axes] > period[axes] - radius[:, None])).any(axis=1)
+    rng = np.random.default_rng(0)
+    groups = [np.flatnonzero(~at_face), np.flatnonzero(at_face)]
+    if min(len(g) for g in groups) < 50:
+        return None
+    tree = cKDTree(x, boxsize=np.where(axes, period, 0.0))
+    ratios = []
+    for group in groups:
+        chosen = rng.choice(group, min(sample, len(group)), replace=False)
+        q = np.empty(len(chosen))
+        for k, (i, near) in enumerate(zip(chosen, tree.query_ball_point(x[chosen], radius[chosen], workers=-1))):
+            d = x[near] - x[i]
+            d[:, axes] -= period[axes] * np.round(d[:, axes] / period[axes])
+            u = np.minimum(np.linalg.norm(d, axis=1) / radius[i], 1.0)
+            # cubic spline; the ratio to the typical inner value cancels most of the difference to other kernels
+            w = np.where(u < 0.5, 1 - 6 * u ** 2 + 6 * u ** 3, 2 * (1 - u) ** 3)
+            q[k] = 8 / np.pi * np.sum(mass[near] * w) / radius[i] ** 3 / density[i]
+        ratios.append(q)
+    typical = np.median(ratios[0])
+    inside, faces = (float(np.mean(np.abs(q / typical - 1) < 0.03)) for q in ratios)
+    return (inside, faces) if inside >= 0.5 else None
+
+
 def resolve_ptype(ds, ptype):
     """`ptype`, with "gas" meaning the dataset's SPH particle type (PartType0, io, ...)."""
     if ptype == "gas":
@@ -278,5 +354,5 @@ def load_particles(ds,
         right_edge=right_edge,
         kernel_gamma=kernel_gamma_of(ds),
         # a region holds only its own particles, not the ones across the edge
-        period=period_of(ds) if region is None else None
+        period=checked_period(ds) if region is None else None
     )

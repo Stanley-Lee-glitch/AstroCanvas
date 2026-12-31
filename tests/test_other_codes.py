@@ -5,8 +5,9 @@ No yt needed: tiny stand-ins for the yt objects.
 """
 import numpy as np
 import pytest
+from scipy.spatial import cKDTree
 
-from astrocanvas.backend.load.particle_data import load_particles
+from astrocanvas.backend.load.particle_data import load_particles, periodic_match
 from astrocanvas.backend.load.volume_data import (
     _cross_level_overlaps,
 )
@@ -163,3 +164,26 @@ def test_kernel_radius_follows_the_code(dataset_type, radius, tmp_path):
         x = np.abs((np.arange(64) + 0.5) / 64 - 0.5)[np.nonzero(rho.any(axis=(1, 2)))[0]].max()
         assert x < 0.1 * radius * scale < x + 2 / 64
         assert rho.sum() / 64 ** 3 == pytest.approx(2.0, rel=0.03)      # all the mass
+
+
+@pytest.mark.parametrize("wraps", [True, False])
+def test_periodic_match_tells_a_periodic_box_from_a_cut_out(wraps):
+    rng = np.random.default_rng(1)
+    big = rng.uniform(0, 1, (20000, 3))
+    if wraps:      # densities summed in the periodic unit box itself
+        x, around = big, {"boxsize": 1.0}
+    else:          # densities summed in a box twice as large, then the middle cut out
+        big = rng.uniform(-0.5, 1.5, (160000, 3))
+        x, around = big[((big >= 0) & (big < 1)).all(axis=1)], {}
+    h, m = 0.09, 1.0
+    source = cKDTree(big, **around)
+    rho = np.empty(len(x))
+    for i, near in enumerate(source.query_ball_point(x, h)):
+        d = big[near] - x[i]
+        if wraps:
+            d -= np.round(d)
+        u = np.linalg.norm(d, axis=1) / h
+        rho[i] = 8 / np.pi / h ** 3 * np.where(u < 0.5, 1 - 6 * u ** 2 + 6 * u ** 3, 2 * (1 - u) ** 3).sum()
+    inside, faces = periodic_match(x, np.full(len(x), h), np.full(len(x), m), rho, [1.0, 1.0, 1.0])
+    assert inside > 0.99
+    assert (faces > 0.99) if wraps else (faces < 0.75 * inside)      # the rule of checked_period
