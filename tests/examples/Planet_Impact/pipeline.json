@@ -22,16 +22,16 @@
     },
     {
       "op": "impact_center", "once": true,
-      "input": {"mass": "particle_mass"},
+      "input": {"mass": "particle_mass", "id": "ParticleIDs"},
       "settings": {"surface_density": 1.0},
-      "output": {"_comment": "sets context:impact_center, context:density_unit_cgs and context:surface_density (g/cm3)"}
+      "output": {"_comment": "sets context:impactor_ids, context:impact_center, context:density_unit_cgs and context:surface_density (g/cm3)"}
     },
     {
       "op": "impact_fields",
       "input": {"mass": "particle_mass", "density": "density", "smoothing_length": "smoothing_length",
-                "velocity": "Velocities", "id": "ParticleIDs"},
-      "settings": {"spray_density": "context:surface_density"},
-      "output": {"_comment": "adds m_cond, m_vap, logT, melt, fv, spray, T_K, vel, kernel, fluidity, pid to particles"}
+                "velocity": "Velocities", "id": "ParticleIDs", "material": "MaterialIDs"},
+      "settings": {"spray_density": "context:surface_density", "iron_material": 402},
+      "output": {"_comment": "adds m_cond, m_vap, body, iron, m_impactor_iron, logT, melt, fv, spray, T_K, vel, kernel, fluidity, pid to particles"}
     },
     {
       "op": "flow_coordinates",
@@ -76,6 +76,25 @@
     },
     {
       "op": "deposit",
+      "input": {"field": "m_cond", "smoothing_length": "smoothing_length"},
+      "settings": {"intensive": false, "scale": "context:density_unit_cgs", "blur": 1.5},
+      "output": {"grid": "gas", "field": "rock"},
+      "_comment": "all condensed matter, for the cut face and the scan of the web page"
+    },
+    {
+      "op": "deposit",
+      "input": {"field": "m_impactor_iron", "smoothing_length": "smoothing_length"},
+      "settings": {"intensive": false, "scale": "context:density_unit_cgs", "blur": 1.0},
+      "output": {"grid": "gas", "field": "impactor_iron"}
+    },
+    {
+      "op": "deposit",
+      "input": {"field": ["body", "iron"], "smoothing_length": "smoothing_length",
+                "mass": "particle_mass", "density": "density"},
+      "output": {"grid": "planet"}
+    },
+    {
+      "op": "deposit",
       "input": {"field": "logT", "smoothing_length": "smoothing_length",
                 "mass": "particle_mass", "density": "density"},
       "settings": {"blur": 2.0},
@@ -101,6 +120,7 @@
       "input": {
         "grid": "planet", "field": "condensed",
         "attributes": {"logT": {"field": "logT", "inward": 1.5}, "melt": "melt", "vapour_fraction": "vapour_fraction",
+                       "body": "body", "iron": "iron",
                        "flow_ax": "flow_ax", "flow_ay": "flow_ay", "flow_az": "flow_az",
                        "flow_bx": "flow_bx", "flow_by": "flow_by", "flow_bz": "flow_bz", "flow_b": "flow_b"}
       },
@@ -114,11 +134,11 @@
     "blender": {"enabled": true, "dir": "Output"},
     "viewer": {"enabled": true, "dir": "Viewer", "res": 192, "every": 10},
     "objects": [
-      {"type": "volume", "name": "Impact_gas", "grid": "gas", "fields": ["vapour", "spray", "logT"],
-       "background": {"vapour": 0.0, "spray": 0.0, "logT": 3.0}},
+      {"type": "volume", "name": "Impact_gas", "grid": "gas", "fields": ["vapour", "spray", "logT", "rock", "impactor_iron"],
+       "background": {"vapour": 0.0, "spray": 0.0, "logT": 3.0, "rock": 0.0, "impactor_iron": 0.0}},
       {"type": "surface", "name": "Impact_surface", "surface": "surface"},
       {"type": "particles", "name": "Impact_debris", "particles": "debris",
-       "fields": ["T_K", "vel", "kernel", "melt", "fluidity", "pid"]}
+       "fields": ["T_K", "vel", "kernel", "melt", "fluidity", "pid", "body", "iron"]}
     ]
   }
 }

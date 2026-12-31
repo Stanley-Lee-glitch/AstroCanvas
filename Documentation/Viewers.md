@@ -84,4 +84,5 @@ looks and behaves as usual.
 
 - An `impactor_iron` grid (same units as `rock`) shows that iron in green on the cut face and in the scan.
 
-The example pipeline does not write these yet.
+The example pipeline writes all of them (`planet_impact.py` tells the two bodies apart by position in the first
+snapshot and follows them by ParticleIDs).
