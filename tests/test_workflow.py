@@ -109,6 +109,6 @@ def test_export_sequence_writes_manifest_after_every_frame(tmp_path):
     assert f3["interpolated"] and f3["snapshot_number"] == 3 and f3["source"] is None
     assert m["frames"][4]["time"] == 2.0 and m["frames"][4]["source"] == "snap_0004.hdf5"
     assert m["streams"]["Cloud_level_1"] == {"dir": "Cloud_level_1", "format": "vdb", "frames": [0, 1, 2, 3, 4]}
-    assert m["astrovis_sequence"] == 2 and m["versions"]["numpy"]
+    assert m["astrocanvas_sequence"] == 2 and m["versions"]["numpy"]
     assert m["frames"][0]["files"][0] == "Cloud_level_0/Cloud_level_0_0000.vdb"
     assert (2, False, [0, 1]) in seen

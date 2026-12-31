@@ -3,13 +3,7 @@
 For each share, every snapshot has a smallest ball around its densest region that holds that share of all the mass
 in the box (found with a shrinking sphere, Power et al. 2003, the way half-mass radii are measured). The snapshot
 where the gas is most concentrated sets the size, one size for the whole run, so a button always means the same
-distance. From that snapshot the ball is followed forwards and backwards, to where the gas around it went.
-
-It works on the page's own 8-bit cubes, so a viewer built earlier can get the two buttons without its simulation
-data (add_close_views). Needs only numpy and Pillow."""
-import json
-import os
-
+distance. From that snapshot the ball is followed forwards and backwards, to where the gas around it went."""
 import numpy as np
 
 SHARES = {"mid": 0.25, "inner": 0.10}
@@ -121,34 +115,3 @@ def close_views(snapshots):
         out[name] = {"radius": float(f"{radius:.4g}"),
                      "centres": [[round(float(x), 5) for x in centres[i]] for i in range(len(balls))]}
     return out
-
-
-def add_close_views(folder):
-    """Write "close_views" into a built viewer's data.json when it has none. True when it was added."""
-    path = os.path.join(folder, "data.json")
-    with open(path, encoding="utf-8") as fh:
-        data = json.load(fh)
-    frames = data.get("frames") or []
-    files = [os.path.join(folder, p) for f in frames for p in f.get("parts", [])]
-    if data.get("mode") != "amr" or not data.get("autoview") or "close_views" in data or not all(map(os.path.isfile, files)):
-        return False
-    half = data.get("autobox") or data["half"]
-    snapshots = [gas(read_cubes(folder, f, data["N"]), f["boxes"], f.get("box") or [[-half] * 3, [half] * 3],
-                     data["lo"], data["hi"], data.get("log")) for f in frames]
-    views = close_views(snapshots)
-    if views:
-        data["close_views"] = views
-        with open(path, "w", encoding="utf-8") as fh:
-            json.dump(data, fh, separators=(",", ":"))
-    return bool(views)
-
-
-def read_cubes(folder, frame, N):
-    """The PNG mosaics of one snapshot -> uint8 [levels, z, y, x]."""
-    from PIL import Image
-    planes = []
-    for part in frame["parts"]:
-        with Image.open(os.path.join(folder, part)) as im:
-            a = np.asarray(im)
-        planes.append(a.reshape(a.shape[0] // N, N, a.shape[1] // N, N).swapaxes(1, 2).reshape(-1, N, N))
-    return np.concatenate(planes)[:frame["planes"]].reshape(-1, N, N, N)

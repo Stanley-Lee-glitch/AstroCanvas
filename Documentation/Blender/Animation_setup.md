@@ -50,8 +50,8 @@ Imports the VDB streams listed in the folder's `sequence.json` (written by every
 (one AMR level, one volume export object) becomes one volume object that plays its numbered files
 `<stream>/<stream>_NNNN.vdb` as a Blender VDB sequence, with `frame_start`, `frame_offset` and `frame_duration`
 set so file N shows on scene frame N. Frames inside a stream's range that have no file (unfilled gaps) are hidden
-with keyframes. The first sidecar is stored on the object as `astrovis_meta` (read it with
-`json.loads(obj["astrovis_meta"])`). Returns `{frame: [volume objects]}`.
+with keyframes. The first sidecar is stored on the object as `astrocanvas_meta` (read it with
+`json.loads(obj["astrocanvas_meta"])`). Returns `{frame: [volume objects]}`.
 
 | Param | Default | Meaning |
 |---|---|---|

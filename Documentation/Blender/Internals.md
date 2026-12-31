@@ -62,7 +62,7 @@ built so far.
 | `lights`, `world`, `render` | `add_lights` (`lights.py`), `set_world` (`world.py`), `apply_render`, which calls `apply_grade` (`compositor.py`) | [Objects and scene](Object_and_scene.md) |
 
 Every importer reads `Output/sequence.json` and each file's `.vdb.json` sidecar (stored on the object as
-`astrovis_meta`), never file names, to know frames, value ranges, boxes and the AMR core
+`astrocanvas_meta`), never file names, to know frames, value ranges, boxes and the AMR core
 ([Architecture](../Architecture.md#the-vdbjson-sidecar)).
 
 ### `build_scene(cfg)` in order

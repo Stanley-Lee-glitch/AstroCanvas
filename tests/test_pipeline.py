@@ -161,7 +161,7 @@ def test_surface_from_particles_with_gap_and_manifest_v2(tmp_path, snapshots):
     assert r["interpolated_frames"] == [] and r["unfilled_frames"] == [2]
     assert [e["frame"] for e in r["exports"]] == [0, 1, 3, 4]
     m = json.load(open(tmp_path / "Output" / "sequence.json"))
-    assert m["astrovis_sequence"] == 2 and m["complete"] and m["objects"] == [{"name": "Obj", "type": "surface", "kind": "surface"}]
+    assert m["astrocanvas_sequence"] == 2 and m["complete"] and m["objects"] == [{"name": "Obj", "type": "surface", "kind": "surface"}]
     assert m["streams"]["Obj"] == {"dir": "Obj", "format": "h5", "frames": [0, 1, 3, 4]}
     assert m["frames"][0]["facts"]["Obj"]["vertices"] > 0
     assert m["export"]["function"] == "astrocanvas.run" and m["export"]["arguments"]["calculation"][1]["settings"]["threshold"] == 0.5

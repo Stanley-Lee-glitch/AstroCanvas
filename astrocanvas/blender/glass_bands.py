@@ -66,7 +66,7 @@ def load_layers(layers: Union[None, str, List[dict]] = None, objects: Sequence =
     """
     if layers is None:
         for o in objects:
-            raw = o.get("astrovis_meta")
+            raw = o.get("astrocanvas_meta")
             if raw:
                 layers = json.loads(raw).get("extra", {}).get("layers")
                 if layers:
@@ -82,7 +82,7 @@ def load_layers(layers: Union[None, str, List[dict]] = None, objects: Sequence =
     # Blender code reads it instead of recomputing it
     known = []
     for o in objects:
-        raw = o.get("astrovis_meta")
+        raw = o.get("astrocanvas_meta")
         if raw:
             known += json.loads(raw).get("extra", {}).get("layers", [])
     out = []
@@ -265,7 +265,7 @@ def render_glass_bands(
     sc.view_settings.view_transform = "Standard"
     sc.render.image_settings.file_format = "OPEN_EXR"
     sc.render.image_settings.color_depth = "32"
-    if sc.get("astrovis_glass_compositor"):
+    if sc.get("astrocanvas_glass_compositor"):
         set_compositor_enabled(sc, False, GLASS_COMPOSITOR)   # the live composite's compositor works on packed layers, not these
     if sc.world is not None and sc.world.use_nodes and "Background" in sc.world.node_tree.nodes:
         sc.world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.0
@@ -373,7 +373,7 @@ def create_packed_glass_material(
         shader = add.outputs[0]
     out = _add_output_node(nt, location=(600, 0))
     nt.links.new(shader, out.inputs["Volume"])
-    mat["astrovis_absorb_channels"] = list(absorb_channels)
+    mat["astrocanvas_absorb_channels"] = list(absorb_channels)
     return mat
 
 
@@ -411,7 +411,7 @@ def _calibrate_packed(sc, layers, absorb, absorb_channels, resolution, tone):
     r.image_settings.color_depth = "32"
     r.image_settings.color_mode = "RGBA"
     set_compositor_enabled(sc, False, GLASS_COMPOSITOR)
-    path = os.path.join(tempfile.mkdtemp(prefix="astrovis_live_"), "packed.exr")
+    path = os.path.join(tempfile.mkdtemp(prefix="astrocanvas_live_"), "packed.exr")
     r.filepath = path
     bpy.ops.render.render(write_still=True)
     rgba = _read_render_rgba(path)
@@ -441,7 +441,7 @@ def build_glass_compositor(
     """
     t = dict(DEFAULT_TONE, **(tone or {}))
     nt = compositor_node_tree(sc, GLASS_COMPOSITOR)
-    sc["astrovis_glass_compositor"] = True
+    sc["astrocanvas_glass_compositor"] = True
 
     def math(op, a, b=None, clamp=False):
         n = compositor_math(nt)

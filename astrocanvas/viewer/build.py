@@ -52,7 +52,7 @@ import re
 import numpy as np
 from scipy import ndimage
 
-from .close_views import add_close_views, close_views, gas
+from .close_views import close_views, gas
 from .page import page_html
 from .surfaces import add_surfaces, data_box
 from ..backend.calculate.camera_path import TRACK_KEYS, read_camera_track
@@ -312,7 +312,7 @@ def build_volume(out_dir, manifest, vol, lines, view, out, res, inline):
             snapshots.append(gas(q, boxes, data_box, lo, hi, log))
         frames.append(f); index[rec["frame"]] = i
         print(f"frame {rec['frame']}: {len(boxes)} levels", flush=True)
-    data = dict(astrovis_viewer=2, renderer="volume", mode="amr", N=N, maxLevels=max(len(f["boxes"]) for f in frames),
+    data = dict(astrocanvas_viewer=2, renderer="volume", mode="amr", N=N, maxLevels=max(len(f["boxes"]) for f in frames),
                 half=max(abs(x) for f in frames for e in f["box"] for x in e), lo=lo, hi=hi, log=log, frames=frames,
                 start=len(frames) - 1 if len(frames) > 1 else 0, bands=bands)
     if g0.get("units"):
@@ -347,7 +347,7 @@ def build_meshes(out_dir, recs, objects):
     parts = ["data:image/png;base64," + base64.b64encode(p).decode() for p in empty["parts"]]
     frames = [dict(frame=r["frame"], boxes=[[*centre, size]], box=box, snap=r.get("snapshot_number"), label=frame_label(r),
                    per=empty["per"], cols=empty["cols"], planes=empty["planes"], parts=parts) for r in recs]
-    return dict(astrovis_viewer=2, renderer="volume", mode="amr", N=2, maxLevels=1, empty=True, lo=0, hi=1, log=False,
+    return dict(astrocanvas_viewer=2, renderer="volume", mode="amr", N=2, maxLevels=1, empty=True, lo=0, hi=1, log=False,
                 half=max(abs(x) for e in box for x in e), frames=frames, start=len(frames) - 1,
                 bands=dict(levels=[0.5], width=0.05, cmap="turbo", cmap_range=[0, 1], amplitude=dict(base=0.003, slope=0)))
 
@@ -390,7 +390,7 @@ def build_glass(out_dir, manifest, vol, out, res, inline):
         N = q.shape[1]
         fr = dict(frame=rec["frame"], label=frame_label(rec)); store(out, fr, f"f{i:03d}", pack(q, N), inline); frames.append(fr)
         half = max(abs(x) for x in meta["bounds"]["left_edge"] + meta["bounds"]["right_edge"])
-    return dict(astrovis_viewer=2, renderer="volume", mode="glass", N=N, half=half, layers=layers, frames=frames)
+    return dict(astrocanvas_viewer=2, renderer="volume", mode="glass", N=N, half=half, layers=layers, frames=frames)
 
 
 def build_impact(out_dir, manifest, gas, surface, points, out, res, inline):
@@ -443,7 +443,7 @@ def build_impact(out_dir, manifest, gas, surface, points, out, res, inline):
         print(f"frame {rec['frame']}", flush=True)
     meta = read_vdb_metadata(os.path.join(out_dir, object_files(recs[0], gas)[0]))
     half = max(abs(x) for x in meta["bounds"]["left_edge"] + meta["bounds"]["right_edge"])
-    return dict(astrovis_viewer=2, renderer="impact", N=N, half=half, dmax=dmax, frames=frames)
+    return dict(astrocanvas_viewer=2, renderer="impact", N=N, half=half, dmax=dmax, frames=frames)
 
 
 # ---------------------------------------------------------------- folder
@@ -472,7 +472,7 @@ def write_folder(out, data, view, inline=False):
     html = page_html()
     if inline:
         blob = json.dumps(dict(data=data, view=view)).replace("</", "<\\/")
-        html = html.replace("<script>\n'use strict';", f"<script>window.ASTROVIS_INLINE = {blob};</script>\n<script>\n'use strict';", 1)
+        html = html.replace("<script>\n'use strict';", f"<script>window.ASTROCANVAS_INLINE = {blob};</script>\n<script>\n'use strict';", 1)
         for f in ("data.json", "blender.json"):
             if (out / f).exists():
                 (out / f).unlink()
@@ -534,10 +534,7 @@ def build(out_dir, out, look_path=None, res=None, inline=False, every=1):
 
 
 def update_folder(out):
-    """Refresh a built viewer folder to the current viewer.html. The data stays as it is; a folder built before
-    the page had automatic Mid and Inner views gets them in data.json."""
+    """Refresh a built viewer folder to the current viewer.html. The data stays as it is."""
     out = pathlib.Path(out)
-    if (out / "data.json").is_file():
-        add_close_views(out)
     (out / "index.html").write_text(page_html(), encoding="utf-8")
     return out / "index.html"
