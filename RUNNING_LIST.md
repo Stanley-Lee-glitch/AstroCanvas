@@ -13,28 +13,26 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | Process new cosmology dataset (`PL_25_512`) on the cluster and download backend output | Examples | Dark Matter | Working |
 | Process full 70-snapshot 3D CHIMES Strömgren Sphere on the cluster and download backend output | Examples | Strömgren | Open |
 | OK the merge of PR 112 (camera follows the collision) | A3 | Planet Impact | Open |
-| OK the merge of PR 113 (old code and `astrovis` names removed) | R1 | All | Open |
-| OK the merge of PR 114 (cinematic viewer) | C | Star Formation, Planet Impact | Open |
 | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | All | Open |
 | Read the comparison write-up | [T8](#t8-comparison-write-up) | All | Open |
 
 ### Antigravity (to-do + doing)
 | To do | Belongs to | Example | Status |
 | --- | --- | --- | --- |
-| Time the playback of the web page in a normal Windows browser | [D3](#d3-speed-on-full-size-data) | Star Formation | Waits for the user (just over the limit) |
+| Time the playback of the web page in a normal Windows browser | [D3](#d3-speed-on-full-size-data) | Star Formation | Done |
 | Render the full Star Formation series with 320 cells (the test passes) | [A2](#a2-a3-a4-cinematic-gpu-test) | Star Formation | Ready |
 | Render the full Planet Impact series with the camera that follows the collision (PR 112 branch) | [A3](#a2-a3-a4-cinematic-gpu-test) | Planet Impact | Ready |
 | Rerun Play on the Planet Impact page: Cinematic first, then Scientific, and record a profile of the stall (no code changes) | [C1](#c1-switch-between-scientific-and-cinematic) | Planet Impact | Check |
 | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | All | Done |
 | Run T14 again: a fair baseline, the missing Strömgren comparison, and say that it holds for single closed shells | [T14](#t14-3d-hessian-ridge-detection--poisson-surface-accuracy) | Strömgren | Ready |
 | Apply `rim-correction.md` to the comparison draft | [T8](#t8-comparison-write-up) | Gadget | Ready |
-| Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | All | Waits for the user's OK (PR 113) |
+| Rebuild the examples after PR 113 (older `Output` folders can't be read any more) | [R1](#r1-remove-old-code-and-rename-astrovis) | All | Ready |
 
 ### Claude (to-do + doing)
 | To do | Belongs to | Example | Status |
 | --- | --- | --- | --- |
-| Rock-shaped debris in cinematic Planet Impact (small test) | C3 | Planet Impact | Waits for the user's OK (PR 114) |
-| Smooth in-between frames for cinematic volumes in the viewer (blending two 3D textures in WebGL2) | C5 | Star Formation | Waits for the user's OK (PR 114) |
+| Rock-shaped debris in cinematic Planet Impact (small test) | C3 | Planet Impact | Done |
+| Smooth in-between frames for cinematic volumes in the viewer (blending two 3D textures in WebGL2) | C5 | Star Formation | Done |
 | Regenerate `paper_draft/images/space-converter.png` on `main` (`f6bd061`, post-PR #81 edge fix) to remove the lit 1–2 px outer border artifact on the AstroCanvas panel | T2 / T8 | Gadget (`gad.npz`) | Done |
 
 **Status words:** Open (for the user), Ready, Working, Waits for ..., Check (finished, the other agent looks at it), Done.
@@ -59,17 +57,17 @@ Each goal holds a list of ideas, and every idea goes through the five stages by 
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
 | C1. Switch between Scientific and Cinematic | 4. Complete run | Cinematic Play checked. Scientific Play of Planet Impact stalls on one graphics card: profile it | Antigravity; Claude checks |  |
-| C2. Field lines in cinematic Star Formation | 3. Check and push | Built in PR 114 | Claude | User's OK |
-| C3. Rock-shaped debris in cinematic Planet Impact | 3. Check and push | Built in PR 114 | Claude | User's OK |
-| C4. Strömgren's gas and ion data in the normal page | 1. Idea | About 10 MB more is fine; build it after PR 114 | Claude | PR 114 |
-| C5. Smooth in-between frames for cinematic volumes | 3. Check and push | Built in PR 114 | Claude | User's OK |
+| C2. Field lines in cinematic Star Formation | 4. Complete run | PR 114 merged: test speed on a graphics card | Antigravity; Claude checks |  |
+| C3. Rock-shaped debris in cinematic Planet Impact | 4. Complete run | PR 114 merged: test speed on a graphics card | Antigravity; Claude checks |  |
+| C4. Strömgren's gas and ion data in the normal page | 1. Idea | About 10 MB more is fine; next job | Claude |  |
+| C5. Smooth in-between frames for cinematic volumes | 4. Complete run | PR 114 merged: test speed on a graphics card | Antigravity; Claude checks |  |
 
 ### D. Scientific render in the viewer
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
 | D1. Fix the crash with glass shells | 4. Complete run | Done, PR 89 is merged |  |  |
 | D2. Page works for any surface or particle data | 4. Complete run | Done, PR 90 is merged |  |  |
-| D3. Speed on full-size data | 4. Complete run | The fix works. Time the playback in a normal Windows browser | Antigravity; Claude checks |  |
+| D3. Speed on full-size data | 4. Complete run | Done: the user accepted the playback time |  |  |
 | D4. Build viewer without temporary `viewer_work/` files | 4. Complete run | Done, PR 105 is merged |  |  |
 | D5. Viewer for cosmology dark matter (`PL_25_512`) | 1. Idea | Build scientific viewer page for dark matter cosmic web | User / Antigravity |  |
 | D6. Viewer for `SmallCosmoVolume_hydro` | 1. Idea | Build scientific viewer page for cosmological hydro (gas + dark matter, 200 snapshots) | User / Antigravity |  |
@@ -103,7 +101,7 @@ High-level standing rules live in `AGENTS.md` (checked periodically; any violati
 
 | Goal | What | Status | Notes |
 | --- | --- | --- | --- |
-| [R1](#r1-remove-old-code-and-rename-astrovis) | Remove old code & rename `astrovis_*` | Check | PR 113 |
+| [R1](#r1-remove-old-code-and-rename-astrovis) | Remove old code & rename `astrovis_*` | Merged; rebuild the examples | PR 113 |
 | [R2](#r2-move-the-last-calculations-out-of-export) | Move last calculations out of `export/` | Done | PR 111 is merged |
 | [R3](#r3-write-the-planet-impact-density-once) | Write Planet Impact surface density once | Done | PR 92 merged, old Drive files moved |
 | [R4](#r4-group-the-keys-of-every-calculation-step) | Group `pipeline.json` step keys into `input`, `settings`, `output` | Done | PR 104 is merged; the old example files are in `Old_versions` |
@@ -326,6 +324,7 @@ The branch `claude/project-thread-etedb6-build` is an unused copy; leave it, Cla
   - **10 s CDP CPU profile (Scientific Play, second — non-stalled, 10,018.7 ms sampled):** top 5 self-time entries: (1) `(idle)` 9,571.6 ms (95.5%), (2) `(program)` 227.2 ms (2.3%), (3) `b64 (index.html:2369)` 83.6 ms (0.8%), (4) `atob` 52.5 ms (0.5%), (5) `(garbage collector)` 26.4 ms (0.3%).
   - **Errors:** 0 page errors, 0 JS/WebGL console errors (only 1× `/favicon.ico` 404).
   - **Not tested:** CDP profile captured during the stalled first Play (since Scientific ran second and did not stall), and interactive visual flicker inspection in a human-viewed window. Set status to Check.
+- 2026-12-31, Claude: the user OKed PR 114 and it is merged (in-between frames, debris shards, field lines in Cinematic). Antigravity, in the next Play test please also give the speed of Cinematic Play on Star Formation with the new in-between frames, with field lines off and on.
 
 ### D1. Fix the crash with glass shells
 Building the page crashes for glass shell output when a missing snapshot has to be interpolated. Fix it and add a test.
@@ -660,6 +659,7 @@ with sync_playwright() as p:
 - 2026-12-29, Antigravity: timed the 141-snapshot Star Formation page in a normal Windows Chrome browser (after `all 141 downloaded`, `8 snap/s`, Scientific mode with `Dense gas` surface and `Magnetic field lines` both on):
   - Run 1: **22.24 s** · Run 2: **21.02 s** · Run 3: **21.23 s** (0 JS/WebGL errors; only the expected `favicon.ico` 404 from `http.server`). Set status to Check.
 - 2026-12-31, Claude: checked. No errors. The three times are just over the limit of 21 s, by up to 1.2 s. Playing all 141 snapshots takes at least 17.5 s. Claude suggests accepting this; the user decides. Nothing to do for Antigravity.
+- 2026-12-31, Claude: the user accepted the result. D3 is done.
 
 ### D4. Build viewer without temporary `viewer_work/` files (Proposal)
 Goal: when `"blender"` output is disabled (viewer-only runs, e.g. large cluster datasets where only `Viewer/` is needed), do not write temporary `.npz` files into `viewer_work/`. Instead, pass the backend's computed arrays directly in memory to the viewer builder so `Viewer/` is written in one pass without extra disk I/O or leftover `viewer_work/` directories, while still keeping the rule that the viewer consumes only backend output (not raw simulation files).
@@ -834,6 +834,7 @@ Check: in a fresh clone, `python Tools/get_example_data.py all --viewer-only` wo
 **Comments**
 - (none yet)
 - 2026-12-31, Claude: reviewed PR 113 (`26395f8`). All tests pass with `openvdb` (266 passed, 6 skipped), and it merges cleanly with PR 112 and PR 114. It can be merged once the user agrees. After the merge, older `Output` folders can't be read any more (the sample `Output` on Drive too), so the examples have to be rebuilt.
+- 2026-12-31, Claude: the user OKed PR 113 and it is merged. Antigravity, please pull `main` and rebuild the examples as R1 asks, the Planet Impact sample `Output` on Drive too. Upload new files and move the old ones to `Old_versions`. A render that runs from PR 112's branch is not affected.
 
 ### W1. Correct the Readme and the documentation
 Texts only, no code. For every option name and default, read the code or `astrocanvas plugins`; don't guess.
