@@ -69,6 +69,8 @@ or `glow_gas` with a surface (Planet Impact) — the side panel shows a **Mode**
   steps between two snapshots while playing, the same steps as Blender's video. It needs **Blend between snapshots** on.
 - **Debris in Cinematic:** each particle is drawn as a small irregular shard, lit by the look's two suns and glowing
   where hot. The shapes and the spread of sizes are invented.
+- **Field lines in Cinematic:** off at first. **Field lines: brightness** in the side panel draws the same lines as in
+  Scientific, hidden where gas in front of them is thick. Blender's cinematic look has them off.
 - **Export is scientific:** **Export blender.json** always writes the scientific view (Standard tone, no `look` active),
   even if exported while viewing Cinematic mode.
 

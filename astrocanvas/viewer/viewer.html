@@ -693,6 +693,7 @@ float dep(vec3 p, vec3 d, float len){ float n = clamp(ceil(len*56.0), 4.0, 90.0)
   for (float i = 0.0; i < n; i++){ vec3 q = p + d*ds*(i + j); if (dot(q, q) > 1.0 && dot(q, d) > 0.0) break; s += sig(q, textureLod(G, q*0.5 + 0.5, 0.0).r); if (s*ds > 40.0) break; } return s*ds; }
 void main(){ vec3 p = vec3(uv, slice), v = core - p; float l = length(v); o = dot(p, p) > 1.1 ? vec4(0) : vec4(dep(p, v/max(l, 1e-4), l), dep(p, ${S3}, 1.8), 0, 1); }`);
   const PM = program(H + `out vec4 o; uniform vec3 eye, fw, rt, up; uniform float aspect, tanf, qual, on, starK, sunK; uniform sampler3D L; uniform vec2 disc; const vec3 starCol = ${v3(st.color)}, sunCol = ${v3(sun.color)};
+uniform sampler2D lineC, lineD; uniform float lineGain, R;   // field lines: their colour and distance, drawn apart
 ` + SIG + `
 float hg(float m, float g){ return (1.0 - g*g)/pow(1.0 + g*g - 2.0*g*m, 1.5)/12.566; }
 void main(){
@@ -702,8 +703,10 @@ void main(){
   const vec3 X = ${ext}; vec3 acc = vec3(0), Tr = vec3(1); float gA = ${M.anisotropy.toFixed(3)};
   vec3 ps; { float p0 = hg(ms, gA), p1 = hg(ms, gA*0.5), p2 = hg(ms, gA*0.25); ps = vec3(p0, p1, p2); }
   vec3 toS = core - eye; float ts = dot(toS, d), off = length(toS - ts*d); bool star = disc.x > 0.0 && off < disc.x*1.6;
+  vec4 LC = lineGain > 0.0 ? textureLod(lineC, uv*0.5 + 0.5, 0.0) : vec4(0); float tL = lineGain > 0.0 ? textureLod(lineD, uv*0.5 + 0.5, 0.0).r/R : 1e9; bool line = LC.a > 0.0;
   for (int i = 0; i < 1600; i++){
     if (t >= z) break; vec3 p = eye + d*t; float g = textureLod(G, p*0.5 + 0.5, 0.0).r, S = sig(p, g), ds = S < 0.02 ? ds0*2.0 : ds0;
+    if (line && t >= tL){ acc += Tr*LC.rgb*lineGain; Tr *= 1.0 - LC.a; line = false; }
     if (star && t >= ts){ acc += Tr*disc.y*starCol*smoothstep(disc.x*1.6, disc.x*0.7, off); star = false; }
     if (S > 1e-3){
       vec2 l = textureLod(L, p*0.5 + 0.5, 0.0).rg; vec3 v = p - core; float r2 = dot(v, v) + 6e-4, r = sqrt(r2), mu = -dot(v, d)/r;
@@ -713,6 +716,7 @@ void main(){
       vec3 em3 = S*${M.glow.toFixed(4)}*min(pow(10.0, ${M.glow_contrast.toFixed(2)}*(g - 0.66)), ${M.glow_max.toFixed(1)})*exp(-r/${M.glow_radius.toFixed(3)})*${v3(M.glow_color)};
       acc += Tr*(${v3(M.color)}*li*(1.0 - e) + em3*ds*(1.0 - 0.5*(1.0 - e))); Tr *= e; if (Tr.r < 0.003) break; }
     t += ds; }
+  if (line){ acc += Tr*LC.rgb*lineGain; Tr *= 1.0 - LC.a; }
   if (star && ts > 0.0) acc += Tr*disc.y*starCol*smoothstep(disc.x*1.6, disc.x*0.7, off);
   o = vec4(acc, Tr.g); }`);
   let key = '';
@@ -729,7 +733,9 @@ void main(){
     const hdr = kit.target('hdr', V.w, V.h), v = draw.v, b = V.basis, eye = b.eye.map((e, i) => (e - v.center[i])/v.R);
     gl.useProgram(PM.p); const u = PM.u; common(u); kit.bind(u, 'L', 1, gl.TEXTURE_3D, L.tex);
     gl.uniform3fv(u('eye'), eye); for (const n of ['fw', 'rt', 'up']) gl.uniform3fv(u(n), b[n]); gl.uniform1f(u('aspect'), V.w/V.h); gl.uniform1f(u('tanf'), V.tanf); gl.uniform1f(u('qual'), V.qual*(V.moving ? 0.6 : 1));
-    gl.uniform1f(u('on'), V.on); gl.uniform1f(u('starK'), st.power*u0.star); gl.uniform1f(u('sunK'), u0.sun); gl.uniform2f(u('disc'), st.disc ? st.size : 0, (st.disc || 0)*V.on);
+    gl.uniform1f(u('on'), V.on); gl.uniform1f(u('starK'), st.power*u0.star); gl.uniform1f(u('sunK'), u0.sun); gl.uniform1f(u('R'), v.R); gl.uniform1f(u('lineGain'), V.lines ? u0.lines : 0);
+    gl.uniform1i(u('lineC'), 2); gl.uniform1i(u('lineD'), 3);
+    if (V.lines){ kit.bind(u, 'lineC', 2, gl.TEXTURE_2D, V.lines.c.tex); kit.bind(u, 'lineD', 3, gl.TEXTURE_2D, V.lines.d.tex); } gl.uniform2f(u('disc'), st.disc ? st.size : 0, (st.disc || 0)*V.on);
     gl.bindFramebuffer(gl.FRAMEBUFFER, hdr.fb); gl.viewport(0, 0, V.w, V.h); kit.quad();
     const s = v.core.map((c, i) => c - eye[i]), dt = a => a.reduce((t, x, i) => t + x*s[i], 0), z = dt(b.fw);
     kit.finish(hdr, V.w, V.h, b, V.tanf, {...C.finish, expo: C.finish.exposure + u0.expo, star: st.disc && z > 0 ? [dt(b.rt)/z/V.tanf/(V.w/V.h), dt(b.up)/z/V.tanf] : null, streak: (C.finish.streaks || 0)*8*V.on, starC: st.color}); }; }
@@ -2009,8 +2015,8 @@ float gas(vec3 p){ float e = levels(vA, bA, NLA, p + shA);
   const p95 = (c, R) => { const n = 40, v = []; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) for (let k = 0; k < n; k++){ const q = [i, j, k].map(x => (x + 0.5)/n*2 - 1); if (q[0]**2 + q[1]**2 + q[2]**2 < 1) v.push(at(q.map((x, a) => c[a] + x*R))); }
     return Float32Array.from(v).sort()[Math.floor(0.95*v.length)]; };
   let ref = 0, refKey = '';
-  const me = cineSwitch(C, () => [$('panel'), $('spanel'), $('lpanel'), $('mpanel')],
-    [['expo', 'Exposure', -3, 3, 0], ['star', 'Star light ×', 0, 4, 1], ['sun', 'Outside light ×', 0, 4, 1], ['opacity', 'Thickness of the gas ×', 0.2, 4, 1], ['texture', 'Invented fine texture ×', 0, 2, 1]],
+  const me = cineSwitch(C, () => [$('panel'), $('spanel'), $('mpanel')],
+    [['expo', 'Exposure', -3, 3, 0], ['star', 'Star light ×', 0, 4, 1], ['sun', 'Outside light ×', 0, 4, 1], ['opacity', 'Thickness of the gas ×', 0.2, 4, 1], ['texture', 'Invented fine texture ×', 0, 2, 1], ...(META.lines ? [['lines', 'Field lines: brightness', 0, 3, 0]] : [])],
     first => req(!first));
   me.draw = (w, h) => { const R = Math.min(META.half, fadeRadii()[1]*1.35), c = cam.target.slice(), moving = scale < 1;
     now = step(c);
@@ -2019,7 +2025,8 @@ float gas(vec3 p){ float e = levels(vA, bA, NLA, p + shA);
     if (rk !== refKey && !(v && Math.abs(Math.log(R/v.R)) < 0.14 && Math.hypot(...c.map((x, k) => x - v.center[k])) < 0.12*v.R)){ refKey = rk; ref = p95(c, R); }
     const s = C.star.switch_on, t = s ? Math.max(0, Math.min(1, (mix(F[i].peak ?? 99, F[j].peak ?? 99) - s[0])/(s[1] - s[0]))) : 1;
     const cj = coreOf(j);
-    render({key, center: c, R, ref, core: coreOf(i).map((x, k) => mix(x, cj[k])), on: t*t*(3 - 2*t), moving, basis: basis(), w, h, tanf: Math.tan(val('fov')*Math.PI/360), qual: val('qual'), ui: me.ui}); };
+    const lines = me.ui.lines > 0 && LS.length && $('lshow')?.checked ? drawLines(w, h) : null;
+    render({lines, key, center: c, R, ref, core: coreOf(i).map((x, k) => mix(x, cj[k])), on: t*t*(3 - 2*t), moving, basis: basis(), w, h, tanf: Math.tan(val('fov')*Math.PI/360), qual: val('qual'), ui: me.ui}); };
   me.set(false); window.__cine = on => me.set(on); return me; }
 function draw(){
   if (slot[0].frame < 0) return;
