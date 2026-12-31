@@ -956,3 +956,19 @@ def test_deposit_renamed_output_field_and_cli_set(tmp_path, snapshots):
     seq = json.load(open(tmp_path / "Output" / "sequence.json"))
     assert seq["export"]["arguments"]["calculation"][0]["settings"]["res"] == 16
     assert seq["frames"][0]["facts"]["Obj"]["vertices"] > 0
+
+
+def test_dark_matter_bands_are_inferno(tmp_path):
+    from astrocanvas.backend.export.bands import read_emission_bands
+    from astrocanvas.backend.calculate.bands import is_dark_matter
+    assert all(is_dark_matter(p) for p in ("PartType1", "DarkMatter", "dm"))
+    assert not any(is_dark_matter(p) for p in ("gas", "PartType0", "io", "nbody", None))
+    out = tmp_path / "Output"
+    (out / "Obj").mkdir(parents=True)
+    extra = {"cmap": "inferno", "distribution": {"min": 0, "max": 4, "percentiles": {"1": 0}, "log": True}}
+    (out / "Obj" / "Obj_0000.vdb.json").write_text(json.dumps({"extra": extra}))
+    (out / "sequence.json").write_text(json.dumps({"astrocanvas_sequence": 2, "frames": [{"frame": 0, "files": ["Obj/Obj_0000.vdb"]}]}))
+    b = read_emission_bands(str(out))
+    assert b["cmap"] == "inferno" and b["cmap_start"] == 0.15
+    o = read_emission_bands(str(out), override={"cmap": "turbo"})          # blender.json wins
+    assert o["cmap"] == "turbo" and "cmap_start" not in o
