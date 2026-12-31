@@ -60,6 +60,11 @@
     "cinematic": {
       "_help": "extends: a preset in astrocanvas/blender/presets/; only what differs from it is written here. relief: bumps on the rock; follow: bumps and speckle move with the rock, along the flow_coordinates step of pipeline.json",
       "extends": "cinematic_impact",
+      "_lights": "one star shining horizontally from the left, so there is a day and a night side; the glow is dimmed for it (artistic, not physical brightness)",
+      "lights": [
+        {"name": "Star", "type": "SUN", "energy": 22.0, "color": [1.0, 0.92, 0.82], "angle": 0.01, "rotation_deg": [90, 0, -90]},
+        {"name": "Fill", "type": "SUN", "energy": 0.25, "color": [0.4, 0.6, 1.0], "angle": 0.2, "rotation_deg": [90, 0, 90]}
+      ],
       "palettes": {
         "amber": {"interpolation": "B_SPLINE",
                   "stops": [[0.0, [0.055, 0.04, 0.034]], [0.2, [0.2, 0.055, 0.022]], [0.4, [0.88, 0.17, 0.014]],
@@ -81,7 +86,7 @@
         "gas": {"material": {"densities": {"vapour": [[2.9, 4.0], [5.8, 2.0], [10.0, 0.7], [20.0, 0.4]], "spray": 4.0},
                              "glow": [[2.9, 1.6], [5.8, 1.0], [10.0, 0.8], [20.0, 0.7]],
                              "_comment": "[[hours, value], ...]: thinner and dimmer with time, so that the hot late planet does not turn white; melt_glow does the same"}},
-        "surface": {"material": {"solid_glow": 0.7, "melt_glow": [[2.9, 8.0], [5.8, 4.0], [10.0, 1.6], [20.0, 0.9]], "speckle_scale": 1.2, "relief": {"scale": 0.9}, "follow": "flow"}},
+        "surface": {"material": {"solid_glow": 1.4, "melt_glow": [[2.9, 2.0], [5.8, 1.0], [10.0, 0.4], [20.0, 0.225]], "speckle_scale": 1.2, "relief": {"scale": 0.9}, "follow": "flow"}},
         "debris": {
           "fragments": {
             "radius_scale": 0.07, "size_spread": 1.7, "max_pieces": 4, "trail_time": 260.0, "trail_samples": 24,
