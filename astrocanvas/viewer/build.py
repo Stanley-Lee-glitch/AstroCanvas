@@ -398,12 +398,12 @@ def build_impact(out_dir, manifest, gas, surface, points, out, res, inline):
     recs = [r for r in manifest["frames"] if object_files(r, gas)]
     rng = (manifest.get("field_ranges") or {}).get(gas, {})
     dmax = {k: float(rng[k][1]) or 1.0 for k in ("vapour", "spray")}
-    # optional: "rock" (all condensed matter, for the cut face) in the gas file, "body" (0 target, 1 impactor) on the surface
-    # and the particles
+    # optional: "rock" (all condensed matter, for the cut face) in the gas file; "body" (share of the impactor) and "iron"
+    # (share of iron) on the surface and the particles, for the colour choice
     rock = "rock" in rng
     if rock:
         dmax["rock"] = float(rng["rock"][1]) or 1.0
-    bodies = False
+    bodies = iron = False
     share = lambda x: b64(np.clip(np.round(np.asarray(x, np.float64) * 255), 0, 255).astype(np.uint8))
     frames = []
     for i, rec in enumerate(recs):
@@ -431,6 +431,8 @@ def build_impact(out_dir, manifest, gas, surface, points, out, res, inline):
                         nv=len(vtx), nf=len(S.faces), big=len(vtx) >= 65536)
             if "body" in a:
                 mesh.update(bd=share(a["body"])); bodies = True
+            if "iron" in a:
+                mesh.update(fe=share(a["iron"])); iron = True
         else:
             mesh.update(v="", n="", t="", m="", f="", nv=0, nf=0, big=False)
         pf = object_files(rec, points) if points else []
@@ -442,6 +444,8 @@ def build_impact(out_dir, manifest, gas, surface, points, out, res, inline):
             mesh.update(pts=b64(np.asarray(P.coordinates, np.float32)), pt=b64(logT.astype(np.float32)), np=len(P.coordinates))
             if "body" in fields:
                 mesh.update(pb=share(fields["body"])); bodies = True
+            if "iron" in fields:
+                mesh.update(pfe=share(fields["iron"])); iron = True
         else:
             mesh.update(pts="", pt="", np=0)
         fr = dict(frame=rec["frame"], label=f"{(rec.get('time') or 0) / 3600:.2f} h · snapshot {rec.get('snapshot_number')}",
@@ -455,7 +459,7 @@ def build_impact(out_dir, manifest, gas, surface, points, out, res, inline):
         print(f"frame {rec['frame']}", flush=True)
     meta = read_vdb_metadata(os.path.join(out_dir, object_files(recs[0], gas)[0]))
     half = max(abs(x) for x in meta["bounds"]["left_edge"] + meta["bounds"]["right_edge"])
-    return dict(astrocanvas_viewer=2, renderer="impact", N=N, half=half, dmax=dmax, bodies=bodies, frames=frames)
+    return dict(astrocanvas_viewer=2, renderer="impact", N=N, half=half, dmax=dmax, bodies=bodies, iron=iron, frames=frames)
 
 
 # ---------------------------------------------------------------- folder

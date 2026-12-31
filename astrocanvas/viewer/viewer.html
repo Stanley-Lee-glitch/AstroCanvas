@@ -2271,8 +2271,12 @@ $('aside').innerHTML = `  <h2>Views</h2>
   <div id="cutbox">${META.dmax.rock ? `<label class="chk"><input id="cut" type="checkbox"> Cut open</label>
   <label id="cutp" hidden>Cut position <output id="o_cy"></output><input id="cy" type="range" min="-8" max="8" step="0.2" value="0"></label>
   <p class="note" id="cutn" hidden>The cut face shows density: brown is rock, grey is the denser iron core.</p>` : ''}
-  ${META.bodies ? `<label class="chk"><input id="two" type="checkbox"> Colour the two planets apart</label>
-  <p class="note" id="twon" hidden>The impactor is tinted blue. Both planets are made of the same two materials.</p>` : ''}</div>
+  ${META.bodies || META.iron ? `<div id="colby">Colour by
+    <label class="chk"><input type="radio" name="colby" value="0" checked> Temperature (as before)</label>
+    ${META.bodies ? '<label class="chk"><input type="radio" name="colby" value="1"> Origin (which planet)</label>' : ''}
+    ${META.iron ? '<label class="chk"><input type="radio" name="colby" value="2"> Material</label>' : ''}
+    <p class="note" id="key1" hidden><b style="color:#e8702a">■</b> Target planet <b style="color:#5a9bff">■</b> Impactor. Both are made of rock and iron.</p>
+    <p class="note" id="key2" hidden><b style="color:#c4622b">■</b> Rock (forsterite) <b style="color:#b9bec8">■</b> Iron alloy</p></div>` : ''}</div>
   <h2>Render</h2>
   <label>Quality (steps per cell) <output id="o_qual"></output><input id="qual" type="range" min="0.5" max="3" step="0.1" value="1"></label>
   <label>Field of view <output id="o_fov"></output><input id="fov" type="range" min="10" max="80" step="1" value="${META.fov}"></label>
@@ -2297,7 +2301,9 @@ for (const id of PAGE_SLIDERS) if (META.sliders[id] !== undefined) $(id).value =
 outputs();
 $('cut')?.addEventListener('change', () => { $('cutp').hidden = $('cutn').hidden = !$('cut').checked; $('o_cy').textContent = val('cy').toFixed(1); req(); });
 $('cy')?.addEventListener('input', () => { $('o_cy').textContent = val('cy').toFixed(1); req(true); });
-$('two')?.addEventListener('change', () => { $('twon').hidden = !$('two').checked; req(); });
+let colBy = 0;
+document.querySelectorAll('input[name=colby]').forEach(el => el.addEventListener('change', () => { colBy = +el.value;
+  for (const k of [1, 2]){ const p = $('key' + k); if (p) p.hidden = colBy !== k; } req(); }));
 // the plane y = cutAt(): what is nearer than it, seen from the first view, is taken away
 let coreMid = [0, 0, 0];   // middle of the iron core: the cut goes through it
 const cutAt = () => $('cut')?.checked ? coreMid[1] + val('cy') : -1e9;
@@ -2305,20 +2311,26 @@ const cutAt = () => $('cut')?.checked ? coreMid[1] + val('cy') : -1e9;
 // ---------- shaders ----------
 // cut open: the target planet is within CUT_R of the centre; the impactor is told apart by the colour OTHER
 const CUT = 'const float CUT_R = 9.0; const vec3 OTHER = vec3(0.35, 0.75, 1.9);';
+const TINT = `uniform float colBy;
+// colour by: 1 = origin (b: share of the impactor), 2 = material (f: share of iron); 0 keeps the temperature colour
+vec3 tint(vec3 c, float b, float f){ float l = dot(c, vec3(0.3, 0.55, 0.15));
+  if (colBy > 1.5) return l * mix(vec3(1.5, 0.7, 0.3), vec3(1.2, 1.3, 1.45), f);
+  return colBy > 0.5 ? mix(c, l*OTHER, b) : c; }`;
 const LK = META.look, G = v => (+v).toFixed(5), V3 = v => `vec3(${v.slice(0, 3).map(G).join(',')})`;
 const PAL = `vec3 pal(float x){ x = clamp(x, 0.0, 1.0); vec3 c = ${V3(LK.stops[0][1])};
   ${LK.stops.slice(1).map(([p, col], i) => `c = mix(c, ${V3(col)}, smoothstep(${G(LK.stops[i][0])}, ${G(Math.max(p, LK.stops[i][0] + 1e-4))}, x));`).join('\n  ')}
   return c; }
 float tn(float lt){ return clamp((lt - ${TLO}) / (${THI} - ${TLO}), 0.0, 1.0); }`;
 const MESH_VS = `#version 300 es
-in vec3 pos; in vec3 nrm; in float lt; in float melt; in float bd;
+in vec3 pos; in vec3 nrm; in float lt; in float melt; in float bd; in float fe; out float vf;
 uniform mat4 vp; out float vb; out vec3 wp; out vec3 wn; out float vt; out float vm;
-void main(){ vb = bd; wp = pos; wn = nrm; vt = lt; vm = melt; gl_Position = vp * vec4(pos, 1.0); }`;
+void main(){ vf = fe; vb = bd; wp = pos; wn = nrm; vt = lt; vm = melt; gl_Position = vp * vec4(pos, 1.0); }`;
 const MESH_FS = `#version 300 es
 precision highp float;
 ${CUT}
 in vec3 wp; in vec3 wn; in float vt; in float vm; out vec4 o;
-uniform vec3 eye, bbMin, bbSize; uniform float se, spk, cy, two; uniform vec3 cc; in float vb;
+uniform vec3 eye, bbMin, bbSize; uniform float se, spk, cy; uniform vec3 cc; in float vb; in float vf;
+${TINT}
 ${PAL}
 float h3(vec3 p){ p = fract(p*0.3183099 + 0.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
 float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0-2.0*f);
@@ -2338,21 +2350,22 @@ void main(){
   float es = t*t * (vm*${G(LK.melt_glow)} + ${G(LK.solid_glow)}) * se;
   if (spk > 0.5){ float nz = fbm((wp - bbMin)/bbSize * ${G(LK.speckle_scale)}); es *= nz*nz*nz*4.0 + 0.15; }
   c += base * es;
-  c = mix(c, dot(c, vec3(0.3, 0.55, 0.15))*OTHER, two*vb);
+  c = tint(c, vb, vf);
   o = vec4(c, length(eye - wp)); }`;
 const PT_VS = `#version 300 es
 ${CUT}
-in vec3 pos; in float lt; in float bd; uniform mat4 vp; uniform float pxScale, minPx, cy; uniform vec3 cc; out float vt; out float vgain; out float vb;
-void main(){ gl_Position = vp * vec4(pos, 1.0); vt = lt; vb = bd; if (pos.y < cy && distance(pos, cc) < CUT_R) gl_Position = vec4(2, 2, 2, 1);
+in vec3 pos; in float lt; in float bd; in float fe; out float vf; uniform mat4 vp; uniform float pxScale, minPx, cy; uniform vec3 cc; out float vt; out float vgain; out float vb;
+void main(){ gl_Position = vp * vec4(pos, 1.0); vt = lt; vb = bd; vf = fe; if (pos.y < cy && distance(pos, cc) < CUT_R) gl_Position = vec4(2, 2, 2, 1);
   float px = ${PT_R} * 2.0 * pxScale / gl_Position.w; gl_PointSize = max(px, minPx);
   vgain = min(1.0, (px*px)/(minPx*minPx)) * 4.0; }`;
 const PT_FS = `#version 300 es
 precision highp float;
 ${CUT}
- in float vt; in float vgain; in float vb; uniform float two; out vec4 o;
+ in float vt; in float vgain; in float vb; in float vf; out vec4 o;
+${TINT}
 ${PAL}
 void main(){ vec2 d = gl_PointCoord*2.0 - 1.0; float r = dot(d,d); if (r > 1.0) discard;
-  float t = tn(vt); o = vec4(pal(t) * (t*6.0 + 0.8) * ${G(LK.debris_glow / 1.2)} * vgain * (1.0 - r), 0.0); o.rgb = mix(o.rgb, dot(o.rgb, vec3(0.3, 0.55, 0.15))*OTHER, two*vb); }`;
+  float t = tn(vt); o = vec4(pal(t) * (t*6.0 + 0.8) * ${G(LK.debris_glow / 1.2)} * vgain * (1.0 - r), 0.0); o.rgb = tint(o.rgb, vb, vf); }`;
 const Q_VS = `#version 300 es
 in vec2 p; out vec2 uv; void main(){ uv = p; gl_Position = vec4(p,0,1); }`;
 const VOL_FS = `#version 300 es
@@ -2405,7 +2418,7 @@ function sh(type, src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.c
 function program(vs, fs, attrs){ const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
   attrs.forEach((a,i) => gl.bindAttribLocation(p, i, a)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
   const u = {}; return {p, u: n => u[n] ?? (u[n] = gl.getUniformLocation(p, n))}; }
-const PM = program(MESH_VS, MESH_FS, ['pos','nrm','lt','melt','bd']), PP = program(PT_VS, PT_FS, ['pos','lt','bd']), PV = program(Q_VS, VOL_FS, ['p']);
+const PM = program(MESH_VS, MESH_FS, ['pos','nrm','lt','melt','bd','fe']), PP = program(PT_VS, PT_FS, ['pos','lt','bd','fe']), PV = program(Q_VS, VOL_FS, ['p']);
 const quad = gl.createVertexArray(); gl.bindVertexArray(quad);
 const qb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, qb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,1,1]), gl.STATIC_DRAW);
 gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
@@ -2460,7 +2473,7 @@ function loadFrame(i){
   return f.ready ||= (async () => {
     const files = await download(i), m = files[files.length - 1];
     const rg = await inWorker({files: files.slice(0, -1), N, C: f.cols, per: f.per, planes: f.planes});
-    return {rg, m: {bd: m.bd ? b64(m.bd, Uint8Array) : null, pb: m.pb ? b64(m.pb, Uint8Array) : null, v: b64(m.v, Float32Array), n: b64(m.n, Int8Array), t: b64(m.t, Float32Array), mt: b64(m.m, Float32Array),
+    return {rg, m: {bd: m.bd ? b64(m.bd, Uint8Array) : null, pb: m.pb ? b64(m.pb, Uint8Array) : null, fe: m.fe ? b64(m.fe, Uint8Array) : null, pfe: m.pfe ? b64(m.pfe, Uint8Array) : null, v: b64(m.v, Float32Array), n: b64(m.n, Int8Array), t: b64(m.t, Float32Array), mt: b64(m.m, Float32Array),
       f: b64(m.f, m.big ? Uint32Array : Uint16Array), big: m.big, nf: m.nf, pts: b64(m.pts, Float32Array), pt: b64(m.pt, Float32Array), np: m.np}};
   })().catch(e => { f.ready = null; f.failed = true; throw e; }); }
 const volTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_3D, volTex);
@@ -2489,9 +2502,11 @@ async function show(i){
   const m = d.m; meshVAO = gl.createVertexArray(); gl.bindVertexArray(meshVAO);
   bufs.push(buf(0, m.v, 3, gl.FLOAT, false), buf(1, m.n, 3, gl.BYTE, true), buf(2, m.t, 1, gl.FLOAT, false), buf(3, m.mt, 1, gl.FLOAT, false));
   if (m.bd) bufs.push(buf(4, m.bd, 1, gl.UNSIGNED_BYTE, true));
+  if (m.fe) bufs.push(buf(5, m.fe, 1, gl.UNSIGNED_BYTE, true));
   const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.f, gl.STATIC_DRAW); bufs.push(ib);
   ptVAO = gl.createVertexArray(); gl.bindVertexArray(ptVAO); bufs.push(buf(0, m.pts, 3, gl.FLOAT, false), buf(1, m.pt, 1, gl.FLOAT, false));
   if (m.pb) bufs.push(buf(2, m.pb, 1, gl.UNSIGNED_BYTE, true));
+  if (m.pfe) bufs.push(buf(3, m.pfe, 1, gl.UNSIGNED_BYTE, true));
   gl.bindVertexArray(null);
   const lo = [1e9,1e9,1e9], hi = [-1e9,-1e9,-1e9]; for (let k = 0; k < m.v.length; k++){ lo[k%3] = Math.min(lo[k%3], m.v[k]); hi[k%3] = Math.max(hi[k%3], m.v[k]); }
   bb = {lo, size: hi.map((h,k) => Math.max(1e-3, h - lo[k]))};
@@ -2629,7 +2644,7 @@ function adaptMove(){ const now = performance.now(), dt = now - lastMove; lastMo
 function points(VP, h, tanf){
   gl.useProgram(PP.p); const u = PP.u; gl.uniformMatrix4fv(u('vp'), false, VP);
   gl.uniform1f(u('pxScale'), h / (2*tanf)); gl.uniform1f(u('minPx'), val('pr') * devicePixelRatio * scale);
-  gl.uniform1f(u('cy'), cutAt()); gl.uniform1f(u('two'), $('two')?.checked ? 1 : 0); gl.uniform3fv(u('cc'), coreMid);
+  gl.uniform1f(u('cy'), cutAt()); gl.uniform1f(u('colBy'), colBy); gl.uniform3fv(u('cc'), coreMid);
   gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE); gl.depthMask(false);
   gl.bindVertexArray(ptVAO); gl.drawArrays(gl.POINTS, 0, geo.np);
   gl.disable(gl.BLEND); gl.depthMask(true);
@@ -2649,7 +2664,7 @@ function draw(){
   if ($('sm').checked){
     gl.useProgram(PM.p); const u = PM.u; gl.uniformMatrix4fv(u('vp'), false, VP); gl.uniform3fv(u('eye'), b.eye);
     gl.uniform3fv(u('bbMin'), bb.lo); gl.uniform3fv(u('bbSize'), bb.size); gl.uniform1f(u('se'), val('se')); gl.uniform1f(u('spk'), $('spk').checked ? 1 : 0);
-    gl.uniform1f(u('cy'), cutAt()); gl.uniform1f(u('two'), $('two')?.checked ? 1 : 0); gl.uniform3fv(u('cc'), coreMid);
+    gl.uniform1f(u('cy'), cutAt()); gl.uniform1f(u('colBy'), colBy); gl.uniform3fv(u('cc'), coreMid);
     gl.bindVertexArray(meshVAO); gl.drawElements(gl.TRIANGLES, geo.nf*3, geo.big ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, 0);
   }
   if ($('sd').checked && geo.np){
