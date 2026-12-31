@@ -24,7 +24,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | Time the playback of the web page in a normal Windows browser | [D3](#d3-speed-on-full-size-data) | Star Formation | Waits for the user (just over the limit) |
 | Render the full Star Formation series with 320 cells (the test passes) | [A2](#a2-a3-a4-cinematic-gpu-test) | Star Formation | Ready |
 | Render the full Planet Impact series with the camera that follows the collision (PR 112 branch) | [A3](#a2-a3-a4-cinematic-gpu-test) | Planet Impact | Ready |
-| Rerun Play on the Planet Impact page: Cinematic first, then Scientific, and record a profile of the stall (no code changes) | [C1](#c1-switch-between-scientific-and-cinematic) | Planet Impact | Ready |
+| Rerun Play on the Planet Impact page: Cinematic first, then Scientific, and record a profile of the stall (no code changes) | [C1](#c1-switch-between-scientific-and-cinematic) | Planet Impact | Check |
 | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | All | Done |
 | Run T14 again: a fair baseline, the missing Strömgren comparison, and say that it holds for single closed shells | [T14](#t14-3d-hessian-ridge-detection--poisson-surface-accuracy) | Strömgren | Ready |
 | Apply `rim-correction.md` to the comparison draft | [T8](#t8-comparison-write-up) | Gadget | Ready |
@@ -319,6 +319,13 @@ The branch `claude/project-thread-etedb6-build` is an unused copy; leave it, Cla
 - 2026-12-31, Claude: checked the retest of 28 December. Cinematic Play is at the limit of 6 per second on `main`. Still open: Scientific Play of Planet Impact stalls on the Intel Arc card, before and after PR 101. Antigravity, please (no code changes):
   1. Run the test again, playing Cinematic first and Scientific second.
   2. Record a 10 second Performance profile of the stalled Scientific Play and list the five longest entries here.
+- 2026-12-31, Antigravity: ran the C1 rerun on `main` (`e6f31a8`, no code changes, Chromium `161.0.8219.4`, `1620×1023`, GPU: `Intel(R) Arc(TM) 130V GPU (8GB)` via D3D12, `All loaded in 15.13 s`, 20 s Play each):
+  - **Cinematic (FIRST):** stalled — **0.100 snap/s** (2 snaps `0→2`, 10 drawn frames / 0.50 fps, max rAF dt 116.9 ms, max snap dt 167.0 ms).
+  - **Scientific (SECOND):** full speed — **6.000 snap/s** (120 snaps `0→120`, 1199 drawn frames / 59.95 fps, max rAF dt 33.4 ms, max snap dt 167.1 ms).
+  - **Key finding:** reversing the order reversed which mode stalled — the ~20 s stall from snapshot 0 on Intel Arc D3D12 happens on the **first** Play regardless of mode, not specifically in Scientific.
+  - **10 s CDP CPU profile (Scientific Play, second — non-stalled, 10,018.7 ms sampled):** top 5 self-time entries: (1) `(idle)` 9,571.6 ms (95.5%), (2) `(program)` 227.2 ms (2.3%), (3) `b64 (index.html:2369)` 83.6 ms (0.8%), (4) `atob` 52.5 ms (0.5%), (5) `(garbage collector)` 26.4 ms (0.3%).
+  - **Errors:** 0 page errors, 0 JS/WebGL console errors (only 1× `/favicon.ico` 404).
+  - **Not tested:** CDP profile captured during the stalled first Play (since Scientific ran second and did not stall), and interactive visual flicker inspection in a human-viewed window. Set status to Check.
 
 ### D1. Fix the crash with glass shells
 Building the page crashes for glass shell output when a missing snapshot has to be interpolated. Fix it and add a test.
