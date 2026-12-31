@@ -19,6 +19,8 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | To do | Belongs to | Example | Status |
 | --- | --- | --- | --- |
 | Time the playback of the web page in a normal Windows browser | [D3](#d3-speed-on-full-size-data) | Star Formation | Done |
+| Test PR 114 on a graphics card: Cinematic Play speed for Star Formation and Planet Impact, flicker, console errors | [C1](#c1-switch-between-scientific-and-cinematic) | Star Formation, Planet Impact | Ready |
+| Cinematic Strömgren, data half: write the gas cube for the page (own pull request) | [C4](#c4-cinematic-strömgren-in-the-viewer) | Strömgren | Ready |
 | Render the full Star Formation series with 320 cells (the test passes; on `main` commit `325c156`) | [A2](#a2-a3-a4-cinematic-gpu-test) | Star Formation | Ready |
 | Render the full Planet Impact series with the camera that follows the collision (on `main` commit `325c156`) | [A3](#a2-a3-a4-cinematic-gpu-test) | Planet Impact | Ready |
 | Rerun Play on the Planet Impact page: Cinematic first, then Scientific, and record a profile of the stall (no code changes) | [C1](#c1-switch-between-scientific-and-cinematic) | Planet Impact | Check |
@@ -58,7 +60,7 @@ Each goal holds a list of ideas, and every idea goes through the five stages by 
 | C1. Switch between Scientific and Cinematic | 4. Complete run | Cinematic Play checked. Scientific Play of Planet Impact stalls on one graphics card: profile it | Antigravity; Claude checks |  |
 | C2. Field lines in cinematic Star Formation | 4. Complete run | PR 114 merged: test speed on a graphics card | Antigravity; Claude checks |  |
 | C3. Rock-shaped debris in cinematic Planet Impact | 4. Complete run | PR 114 merged: test speed on a graphics card | Antigravity; Claude checks |  |
-| C4. Strömgren's gas and ion data in the normal page | 1. Idea | About 10 MB more is fine; next job | Claude |  |
+| C4. Strömgren's gas and ion data in the normal page | 2. Small run | Data half first (Antigravity), then the drawing (Claude) | Antigravity; Claude reviews |  |
 | C5. Smooth in-between frames for cinematic volumes | 4. Complete run | PR 114 merged: test speed on a graphics card | Antigravity; Claude checks |  |
 
 ### D. Scientific render in the viewer
@@ -325,6 +327,16 @@ The branch `claude/project-thread-etedb6-build` is an unused copy; leave it, Cla
   - **Errors:** 0 page errors, 0 JS/WebGL console errors (only 1× `/favicon.ico` 404).
   - **Not tested:** CDP profile captured during the stalled first Play (since Scientific ran second and did not stall), and interactive visual flicker inspection in a human-viewed window. Set status to Check.
 - 2026-12-31, Claude: the user OKed PR 114 and it is merged (in-between frames, debris shards, field lines in Cinematic). Antigravity, in the next Play test please also give the speed of Cinematic Play on Star Formation with the new in-between frames, with field lines off and on.
+- 2026-12-31, Claude: the full-run check of C2, C3 and C5 (stage 4): on the latest `main`, in a browser that uses the graphics card, give the Cinematic Play speed for Star Formation and Planet Impact, any flicker and any console errors.
+
+### C4. Cinematic Strömgren in the viewer
+
+**Comments**
+- 2026-12-31, Claude: Antigravity, please build the data half as a new feature (stage 2), on its own branch and pull request:
+  1. In `astrocanvas/viewer/build.py` (`build_glass`), only when the look in `blender.json` has `prep.ionized`, write per snapshot `data/gas_NNNN.bin`: gzip of uint8, shape (4, 256, 256, 256) in channel, z, y, x order.
+  2. Channels: log10 density scaled from `lo` to `hi`, then the `fraction`, `warm` and `hot` grids named in `prep.ionized`, clipped to 0..1. Read the same exported VDB grids that Blender reads.
+  3. In `data.json` set `frames[i].gas = {"file", "N", "lo", "hi"}`. Don't edit `viewer.html`.
+  4. Add a unit test, check that other pages come out unchanged, and report the file size. Claude reviews it and then adds the drawing.
 
 ### D1. Fix the crash with glass shells
 Building the page crashes for glass shell output when a missing snapshot has to be interpolated. Fix it and add a test.
