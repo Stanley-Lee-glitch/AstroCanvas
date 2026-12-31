@@ -508,5 +508,5 @@ def test_impact_page_cut_and_colour_data_are_optional(tmp_path, monkeypatch, ext
     saved = json.loads((tmp_path / meta["frames"][0]["mesh"]).read_text())
     assert meta["bodies"] == meta["iron"] == extras
     assert ("rock" in meta["dmax"]) == extras
-    assert meta["theia"] == extras and meta["frames"][0]["planes"] == 8 * (5 if extras else 3)
+    assert meta["theia"] == extras and meta["frames"][0]["planes"] == meta["N"] * (5 if extras else 3)
     assert all((k in saved) == extras for k in ("bd", "pb", "fe", "pfe"))
