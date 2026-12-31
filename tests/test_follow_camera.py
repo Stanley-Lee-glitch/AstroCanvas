@@ -80,3 +80,15 @@ def test_validate_follow_config_errors(bad, needle):
     if "bogus" in bad:
         for k in FOLLOW_KEYS:
             assert k in str(exc.value)
+
+
+def test_a_sudden_jump_is_spread_over_many_frames():
+    rng = np.random.default_rng(0)
+    body = rng.normal(size=(2000, 3))
+    wide = np.vstack([body, body + [40.0, 0.0, 0.0]])          # a far piece starts to count at frame 100
+    track = compute_follow_track({i: body if i < 100 else wide for i in range(400)}, 40.0, {"object": "surface"})
+    dist = np.array([track[i]["distance"] for i in range(400)])
+    target = np.array([track[i]["target"] for i in range(400)])
+    assert np.abs(np.diff(dist) / dist[:-1]).max() < 0.011
+    assert (np.linalg.norm(np.diff(target, axis=0), axis=1) / dist[:-1]).max() < 0.011
+    assert abs(target[-1][0] - 20.0) < 1.0 and abs(target[0][0]) < 1.0       # both ends are where they should be

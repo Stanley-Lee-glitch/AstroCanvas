@@ -48,7 +48,7 @@ in the order they are listed, after the camera.
 | `type` | Keys |
 |---|---|
 | `look_at` | `location`, `look_at` |
-| `orbit` | `target`, `dist`, `elev` (degrees above the xy plane), `az` (degrees from +x), optional `follow` (`object`, `smooth_frames`, `margin`, `min_dist`, `max_dist`, `percentile`) |
+| `orbit` | `target`, `dist`, `elev` (degrees above the xy plane), `az` (degrees from +x), optional `follow` (`object`, `smooth_frames`, `margin`, `min_dist`, `max_dist`, `percentile`, `max_step`: the largest move between two frames, as a share of the distance, 0.01) |
 | `views` | `views` (`name: [distance, [fade r0, r1]]`), `view` (one of them, or `track`), `direction`; for `track` (core-tracking camera along `Output/sequence.json` `camera_track`, which the pipeline computes with settings chosen from the data): `far`, `near`, and `form_value`, `zoom_snapshots`, `smooth_snapshots` to override the automatic settings. Without any of these keys: the automatic camera, see below |
 
 **Automatic camera.** The pipeline stores a target and distance for every frame in `Output/sequence.json` (`auto_camera`).

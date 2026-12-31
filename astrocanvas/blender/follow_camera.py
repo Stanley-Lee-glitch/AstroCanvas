@@ -9,7 +9,7 @@ import math
 
 import numpy as np
 
-FOLLOW_KEYS = ("object", "smooth_frames", "margin", "min_dist", "max_dist", "percentile")
+FOLLOW_KEYS = ("object", "smooth_frames", "margin", "min_dist", "max_dist", "percentile", "max_step")
 
 
 def validate_follow_config(follow: dict) -> dict:
@@ -48,6 +48,10 @@ def validate_follow_config(follow: dict) -> dict:
     if not (0.0 < percentile <= 100.0):
         raise ValueError(f"camera.follow.percentile must be in (0, 100], got {percentile!r}")
 
+    max_step = float(follow.get("max_step", 0.01))
+    if max_step <= 0.0:
+        raise ValueError(f"camera.follow.max_step must be > 0, got {max_step!r}")
+
     return {
         "object": obj.strip(),
         "smooth_frames": smooth_frames,
@@ -55,6 +59,7 @@ def validate_follow_config(follow: dict) -> dict:
         "min_dist": min_dist,
         "max_dist": max_dist,
         "percentile": percentile,
+        "max_step": max_step,
     }
 
 
@@ -104,6 +109,32 @@ def smooth_series(values, smooth_frames: int) -> np.ndarray:
     return out
 
 
+def limit_speed(centers: np.ndarray, log_dist: np.ndarray, max_step: float):
+    """Slow down sudden moves, for example when a fragment starts or stops counting as part of the body.
+
+    Between neighbouring frames the distance changes by at most ``max_step`` (natural log) and the target by at
+    most ``max_step`` times the distance. The camera starts to zoom out early rather than lag behind.
+    """
+    dist = log_dist.copy()
+    for i in range(1, len(dist)):
+        dist[i] = max(dist[i], dist[i - 1] - max_step)
+    for i in range(len(dist) - 2, -1, -1):
+        dist[i] = max(dist[i], dist[i + 1] - max_step)
+    reach = max_step * np.exp(dist)
+    passes = []
+    for order in (range(1, len(dist)), range(len(dist) - 2, -1, -1)):
+        out = centers.copy()
+        for i in order:
+            prev = i - order.step
+            move = out[i] - out[prev]
+            length = np.linalg.norm(move)
+            limit = min(reach[i], reach[prev])
+            if length > limit:
+                out[i] = out[prev] + move * (limit / length)
+        passes.append(out)
+    return 0.5 * (passes[0] + passes[1]), dist
+
+
 def compute_follow_track(
     frame_vertices: dict,
     fov_deg: float,
@@ -132,7 +163,9 @@ def compute_follow_track(
         raw_dists.append(max(d, 1e-6))
 
     smooth_c = smooth_series(np.vstack(centers), cfg["smooth_frames"])
-    smooth_d = np.exp(smooth_series(np.log(np.asarray(raw_dists, dtype=np.float64)), cfg["smooth_frames"]))
+    smooth_d = smooth_series(np.log(np.asarray(raw_dists, dtype=np.float64)), cfg["smooth_frames"])
+    smooth_c, smooth_d = limit_speed(smooth_c, smooth_d, cfg["max_step"])
+    smooth_d = np.exp(smooth_d)
 
     return {
         int(f): {"target": (float(c[0]), float(c[1]), float(c[2])), "distance": float(d)}
