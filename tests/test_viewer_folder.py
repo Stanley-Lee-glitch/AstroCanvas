@@ -497,7 +497,7 @@ def test_impact_page_cut_and_colour_data_are_optional(tmp_path, monkeypatch, ext
     shares = {"body": np.array([0.0, 1.0, 0.5]), "iron": np.array([0.0, 0.0, 1.0])} if extras else {}
     mesh = NS(vertices=np.zeros((3, 3)), normals=np.zeros((3, 3)), faces=np.array([[0, 1, 2]]), attributes=shares)
     points = NS(coordinates=np.zeros((3, 3)), fields=shares)
-    names = ["vapour", "spray", "logT"] + ["rock"] * extras
+    names = ["vapour", "spray", "logT"] + ["rock", "impactor_iron"] * extras
     monkeypatch.setattr(mv, "read_volume_arrays", lambda path, wanted: {k: np.ones((8, 8, 8), np.float32) for k in wanted})
     monkeypatch.setattr(mv, "load", lambda path: {"x": [mesh if path.endswith("surface") else points]})
     monkeypatch.setattr(mv, "object_files", lambda rec, name: [name])
@@ -508,4 +508,5 @@ def test_impact_page_cut_and_colour_data_are_optional(tmp_path, monkeypatch, ext
     saved = json.loads((tmp_path / meta["frames"][0]["mesh"]).read_text())
     assert meta["bodies"] == meta["iron"] == extras
     assert ("rock" in meta["dmax"]) == extras
+    assert meta["theia"] == extras and meta["frames"][0]["planes"] == 8 * (5 if extras else 3)
     assert all((k in saved) == extras for k in ("bd", "pb", "fe", "pfe"))

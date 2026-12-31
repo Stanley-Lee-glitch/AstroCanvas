@@ -82,4 +82,6 @@ looks and behaves as usual.
 - **Colour by** (needs a `body` or `iron` value from 0 to 1 on the surface and the debris): temperature as usual,
   origin (share of the impactor, `body`) or material (share of iron, `iron`).
 
+- An `impactor_iron` grid (same units as `rock`) shows that iron in green on the cut face and in the scan.
+
 The example pipeline does not write these yet.

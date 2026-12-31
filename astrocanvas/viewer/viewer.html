@@ -2271,11 +2271,11 @@ $('aside').innerHTML = `  <h2>Views</h2>
   <label class="chk"><input id="sd" type="checkbox" checked> Debris</label>
   <div id="cutbox">${META.dmax.rock ? `<label class="chk"><input id="cut" type="checkbox"> Cut open</label>
   <label id="cutp" hidden>Cut position <output id="o_cy"></output><input id="cy" type="range" min="-8" max="8" step="0.2" value="0"></label>
-  <p class="note" id="cutn" hidden>The cut face shows density: brown is rock, grey is the denser iron core.</p>` : ''}
+  <p class="note" id="cutn" hidden>The cut face shows density: brown is rock, grey is the denser iron core${META.theia ? ', green is iron from the impactor' : ''}.</p>` : ''}
   ${META.dmax.rock ? `<label class="chk"><input id="scan" type="checkbox"> See-through scan</label>
   <div id="scanp" hidden><label>Core colour <input id="scancore" type="color" value="#ff6a2a"></label>
   <label>Rock colour <input id="scanrock" type="color" value="#9fb4d6"></label>
-  <p class="note">A scan of the solid and molten matter only: brighter means more of it along the line of sight. The iron core (denser than 7 g/cm3) has its own colour.</p></div>` : ''}
+  <p class="note">A scan of the solid and molten matter only: brighter means more of it along the line of sight. The iron core (denser than 7 g/cm3) has its own colour${META.theia ? '; iron from the impactor is green' : ''}.</p></div>` : ''}
   ${META.bodies || META.iron ? `<div id="colby">Colour by
     <label class="chk"><input type="radio" name="colby" value="0" checked> Temperature (as before)</label>
     ${META.bodies ? '<label class="chk"><input type="radio" name="colby" value="1"> Origin (which planet)</label>' : ''}
@@ -2380,7 +2380,7 @@ const VOL_FS = `#version 300 es
 precision highp float; precision highp sampler3D;
 ${CUT}
 in vec2 uv; out vec4 o;
-uniform sampler3D vol; uniform sampler2D scene;
+uniform sampler3D vol, vol2; uniform sampler2D scene;
 uniform vec3 eye, fw, rt, up; uniform float aspect, tanf, H, qual, dmaxV, dmaxS, sprayD, vtlo, vthi, vapD, vapE, expo, showV, cy, rockMax, showS, scan; uniform vec3 cc, scanCore, scanRock;
 const float N = ${META.N}.0;
 ${PAL}
@@ -2392,11 +2392,13 @@ void main(){
   vec3 inv = 1.0/dir, t0 = (-H - eye)*inv, t1 = (H - eye)*inv, tn0 = min(t0,t1), tx = max(t0,t1);
   float a = max(max(tn0.x,tn0.y),max(tn0.z,0.0)), z = min(min(min(tx.x,tx.y),tx.z), sc.a / dot(dir, fw) * dot(dir, fw));
   if (scan > 0.5){                                      // see-through scan: column of rock, and of the dense core
-    float zb = min(min(tx.x, tx.y), tx.z), dt = H/N, rock = 0.0, core = 0.0;
+    float zb = min(min(tx.x, tx.y), tx.z), dt = H/N, rock = 0.0, core = 0.0, theia = 0.0;
     for (float t = a; t < zb; t += dt){ float v = texture(vol, (eye + t*dir)/(2.0*H) + 0.5).a, rho = v*v*rockMax;
-      rock += rho*dt; core += smoothstep(6.5, 8.0, rho)*dt; }
+      rock += rho*dt; core += smoothstep(6.5, 8.0, rho)*dt;
+      float w = texture(vol2, (eye + t*dir)/(2.0*H) + 0.5).r; theia += smoothstep(1.5, 3.5, w*w*rockMax)*dt; }
     vec3 c = scanRock * pow(1.0 - exp(-rock*0.02), 0.8);
-    o = vec4(mix(c, scanCore, 0.95*(1.0 - exp(-core*0.9))), 1.0); return; }
+    c = mix(c, scanCore, 0.95*(1.0 - exp(-core*0.9)));
+    o = vec4(mix(c, vec3(0.15, 0.95, 0.45), 0.9*(1.0 - exp(-theia*1.2))), 1.0); return; }
   vec3 acc = vec3(0); float T = 1.0;
   if (cy > -1e8){
     if (eye.y < cy){                                    // the near side of the planet is cut away: start at the plane
@@ -2407,6 +2409,8 @@ void main(){
           vec3 face = mix(vec3(0.16, 0.05, 0.025), vec3(0.50, 0.19, 0.07), smoothstep(1.0, 6.0, rho));
           face = mix(face, vec3(0.50, 0.52, 0.56), smoothstep(6.5, 8.0, rho));
           face *= 0.85 + 0.15*smoothstep(8.0, 14.0, rho);
+          float w = texture(vol2, q/(2.0*H) + 0.5).r;       // iron that came from the impactor
+          face = mix(face, vec3(0.10, 0.62, 0.32), smoothstep(2.0, 4.0, w*w*rockMax));
           o = vec4(srgb(face*exp2(expo)), 1.0); return; } } }
   }
   if (showV > 0.5 && z > a){
@@ -2487,10 +2491,17 @@ function loadFrame(i){
   return f.ready ||= (async () => {
     const files = await download(i), m = files[files.length - 1];
     const rg = await inWorker({files: files.slice(0, -1), N, C: f.cols, per: f.per, planes: f.planes});
-    return {rg, m: {bd: m.bd ? b64(m.bd, Uint8Array) : null, pb: m.pb ? b64(m.pb, Uint8Array) : null, fe: m.fe ? b64(m.fe, Uint8Array) : null, pfe: m.pfe ? b64(m.pfe, Uint8Array) : null, v: b64(m.v, Float32Array), n: b64(m.n, Int8Array), t: b64(m.t, Float32Array), mt: b64(m.m, Float32Array),
+    // a 5th channel (iron of the impactor) goes to a second texture
+    let vol = rg, two = null;
+    if (rg.length === 5*N*N*N){ vol = new Uint8Array(4*N*N*N); two = new Uint8Array(N*N*N);
+      for (let k = 0; k < two.length; k++){ vol.set(rg.subarray(5*k, 5*k + 4), 4*k); two[k] = rg[5*k + 4]; } }
+    return {rg: vol, two, m: {bd: m.bd ? b64(m.bd, Uint8Array) : null, pb: m.pb ? b64(m.pb, Uint8Array) : null, fe: m.fe ? b64(m.fe, Uint8Array) : null, pfe: m.pfe ? b64(m.pfe, Uint8Array) : null, v: b64(m.v, Float32Array), n: b64(m.n, Int8Array), t: b64(m.t, Float32Array), mt: b64(m.m, Float32Array),
       f: b64(m.f, m.big ? Uint32Array : Uint16Array), big: m.big, nf: m.nf, pts: b64(m.pts, Float32Array), pt: b64(m.pt, Float32Array), np: m.np}};
   })().catch(e => { f.ready = null; f.failed = true; throw e; }); }
 const volTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_3D, volTex);
+for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D, p, gl.LINEAR);
+for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, p, gl.CLAMP_TO_EDGE);
+const volTex2 = gl.createTexture(); gl.bindTexture(gl.TEXTURE_3D, volTex2);
 for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D, p, gl.LINEAR);
 for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, p, gl.CLAMP_TO_EDGE);
 // the middle of the dense core (above 8 g/cm3) in the 4th channel of the volume
@@ -2512,6 +2523,8 @@ async function show(i){
   if (META.dmax.rock) coreMid = centreOfCore(d.rg);
   gl.bindTexture(gl.TEXTURE_3D, volTex); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   gl.texImage3D(gl.TEXTURE_3D, 0, META.dmax.rock ? gl.RGBA8 : gl.RGB8, N, N, N, 0, META.dmax.rock ? gl.RGBA : gl.RGB, gl.UNSIGNED_BYTE, d.rg);
+  gl.bindTexture(gl.TEXTURE_3D, volTex2);
+  gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, d.two ? N : 1, d.two ? N : 1, d.two ? N : 1, 0, gl.RED, gl.UNSIGNED_BYTE, d.two || new Uint8Array(1));
   bufs.forEach(b => gl.deleteBuffer(b)); bufs = [];
   const m = d.m; meshVAO = gl.createVertexArray(); gl.bindVertexArray(meshVAO);
   bufs.push(buf(0, m.v, 3, gl.FLOAT, false), buf(1, m.n, 3, gl.BYTE, true), buf(2, m.t, 1, gl.FLOAT, false), buf(3, m.mt, 1, gl.FLOAT, false));
@@ -2689,6 +2702,7 @@ function draw(){
   gl.useProgram(PV.p); const u = PV.u;
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_3D, volTex); gl.uniform1i(u('vol'), 0);
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, fbo.tex); gl.uniform1i(u('scene'), 1);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_3D, volTex2); gl.uniform1i(u('vol2'), 2);
   gl.uniform3fv(u('eye'), b.eye); gl.uniform3fv(u('fw'), b.fw); gl.uniform3fv(u('rt'), b.rt); gl.uniform3fv(u('up'), b.up);
   gl.uniform1f(u('aspect'), w/h); gl.uniform1f(u('tanf'), tanf); gl.uniform1f(u('H'), META.half); gl.uniform1f(u('qual'), val('qual'));
   gl.uniform1f(u('dmaxV'), META.dmax.vapour); gl.uniform1f(u('dmaxS'), META.dmax.spray); gl.uniform1f(u('sprayD'), META.sprayD);

@@ -403,12 +403,13 @@ def build_impact(out_dir, manifest, gas, surface, points, out, res, inline):
     rock = "rock" in rng
     if rock:
         dmax["rock"] = float(rng["rock"][1]) or 1.0
+    theia = rock and "impactor_iron" in rng          # iron that came from the impactor, on the rock's scale
     bodies = iron = False
     share = lambda x: b64(np.clip(np.round(np.asarray(x, np.float64) * 255), 0, 255).astype(np.uint8))
     frames = []
     for i, rec in enumerate(recs):
         path = os.path.join(out_dir, object_files(rec, gas)[0])
-        g = read_volume_arrays(path, ["vapour", "spray", "logT"] + ["rock"] * rock)
+        g = read_volume_arrays(path, ["vapour", "spray", "logT"] + ["rock"] * rock + ["impactor_iron"] * theia)
         n = g["vapour"].shape[0]; f = max(1, n // res) if res else 2
         v, s, T = downsample(g["vapour"], f), downsample(g["spray"], f), downsample(g["logT"], f, "max")
         gasT = T[((v + s) > 0) & (T > 0)]          # temperatures where there is gas set the 8-bit range
@@ -416,7 +417,8 @@ def build_impact(out_dir, manifest, gas, surface, points, out, res, inline):
         thi = max(thi, tlo + 1e-3)
         vol = np.stack([zyx(quantise(np.sqrt(v / dmax["vapour"]), 0, 1)), zyx(quantise(T, tlo, thi)),
                         zyx(quantise(np.sqrt(s / dmax["spray"]), 0, 1))]
-                       + ([zyx(quantise(np.sqrt(downsample(g["rock"], f) / dmax["rock"]), 0, 1))] if rock else []))
+                       + ([zyx(quantise(np.sqrt(downsample(g["rock"], f) / dmax["rock"]), 0, 1))] if rock else [])
+                       + ([zyx(quantise(np.sqrt(downsample(g["impactor_iron"], f) / dmax["rock"]), 0, 1))] if theia else []))
         N = vol.shape[1]
         mesh = {}
         sf = object_files(rec, surface) if surface else []
@@ -459,7 +461,7 @@ def build_impact(out_dir, manifest, gas, surface, points, out, res, inline):
         print(f"frame {rec['frame']}", flush=True)
     meta = read_vdb_metadata(os.path.join(out_dir, object_files(recs[0], gas)[0]))
     half = max(abs(x) for x in meta["bounds"]["left_edge"] + meta["bounds"]["right_edge"])
-    return dict(astrocanvas_viewer=2, renderer="impact", N=N, half=half, dmax=dmax, bodies=bodies, iron=iron, frames=frames)
+    return dict(astrocanvas_viewer=2, renderer="impact", N=N, half=half, dmax=dmax, bodies=bodies, iron=iron, theia=theia, frames=frames)
 
 
 # ---------------------------------------------------------------- folder
