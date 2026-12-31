@@ -12,6 +12,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | --- | --- | --- | --- |
 | Process new cosmology dataset (`PL_25_512`) on the cluster and download backend output | Examples | Dark Matter | Working |
 | Process full 70-snapshot 3D CHIMES Strömgren Sphere on the cluster and download backend output | Examples | Strömgren | Open |
+| OK the merge of PR 114 (cinematic viewer) | C | Star Formation, Planet Impact | Open |
 | Choose which old files on Drive may be cleaned up | [W3](#w3-clean-up-the-drive-folder) | All | Open |
 | Read the comparison write-up | [T8](#t8-comparison-write-up) | All | Open |
 
@@ -21,15 +22,15 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | Time the playback of the web page in a normal Windows browser | [D3](#d3-speed-on-full-size-data) | Star Formation | Check |
 | Render the Star Formation series with in-between frames again, with the finer gas grid (320 cells) | [A2](#a2-a3-a4-cinematic-gpu-test) | Star Formation | Check (stopped at 48:52 test: ribs still present at res=320) |
 | Run the full Planet Impact pipeline again, and make the camera follow the collision (render only after the check) | [A3](#a2-a3-a4-cinematic-gpu-test) | Planet Impact | Check (PR 112 + contact sheet uploaded) |
-| Test Play on the Planet Impact page in a normal browser, before and after PR 101 | [C1](#c1-switch-between-scientific-and-cinematic) | Planet Impact | Check |
+| Rerun Play on the Planet Impact page: Cinematic first, then Scientific, and record a profile of the stall (no code changes) | [C1](#c1-switch-between-scientific-and-cinematic) | Planet Impact | Ready |
 | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | All | Check (Part E fixed in run2) |
 | Remove the code for old pages and old output, rename `astrovis_*`, rebuild the examples | [R1](#r1-remove-old-code-and-rename-astrovis) | All | Check (PR 113) |
 
 ### Claude (to-do + doing)
 | To do | Belongs to | Example | Status |
 | --- | --- | --- | --- |
-| Rock-shaped debris in cinematic Planet Impact (small test) | C3 | Planet Impact | Ready |
-| Smooth in-between frames for cinematic volumes in the viewer (blending two 3D textures in WebGL2) | C5 | Star Formation | Ready (1. Idea) |
+| Rock-shaped debris in cinematic Planet Impact (small test) | C3 | Planet Impact | Waits for the user's OK (PR 114) |
+| Smooth in-between frames for cinematic volumes in the viewer (blending two 3D textures in WebGL2) | C5 | Star Formation | Waits for the user's OK (PR 114) |
 | Regenerate `paper_draft/images/space-converter.png` on `main` (`f6bd061`, post-PR #81 edge fix) to remove the lit 1–2 px outer border artifact on the AstroCanvas panel | T2 / T8 | Gadget (`gad.npz`) | Done |
 
 **Status words:** Open (for the user), Ready, Working, Waits for ..., Check (finished, the other agent looks at it), Done.
@@ -53,11 +54,11 @@ Each goal holds a list of ideas, and every idea goes through the five stages by 
 ### C. Cinematic render in the viewer
 | Idea | Stage now | Next step | Who | Waits on |
 | --- | --- | --- | --- | --- |
-| C1. Switch between Scientific and Cinematic | 4. Complete run | Switching works. PR 101 (faster Play of Planet Impact) is merged: test it | Antigravity; Claude checks |  |
-| C2. Field lines in cinematic Star Formation | 1. Idea | Not planned for now; field lines stay in Scientific | Claude | C1 |
-| C3. Rock-shaped debris in cinematic Planet Impact | 1. Idea | Small test | Claude | C1 |
-| C4. Strömgren's gas and ion data in the normal page | 1. Idea | Decide if about 10 MB more is fine | User | C1 |
-| C5. Smooth in-between frames for cinematic volumes | 1. Idea | Design: blend adjacent 3D volume textures in WebGL2 during Cinematic playback (no extra disk size) | Claude | C1 |
+| C1. Switch between Scientific and Cinematic | 4. Complete run | Cinematic Play checked. Scientific Play of Planet Impact stalls on one graphics card: profile it | Antigravity; Claude checks |  |
+| C2. Field lines in cinematic Star Formation | 3. Check and push | Built in PR 114 | Claude | User's OK |
+| C3. Rock-shaped debris in cinematic Planet Impact | 3. Check and push | Built in PR 114 | Claude | User's OK |
+| C4. Strömgren's gas and ion data in the normal page | 1. Idea | About 10 MB more is fine; build it after PR 114 | Claude | PR 114 |
+| C5. Smooth in-between frames for cinematic volumes | 3. Check and push | Built in PR 114 | Claude | User's OK |
 
 ### D. Scientific render in the viewer
 | Idea | Stage now | Next step | Who | Waits on |
@@ -98,8 +99,8 @@ High-level standing rules live in `AGENTS.md` (checked periodically; any violati
 
 | Goal | What | Status | Notes |
 | --- | --- | --- | --- |
-| [R1](#r1-remove-old-code-and-rename-astrovis) | Remove old code & rename `astrovis_*` | Waits for R2 | Remaining: `astrovis_*` names, old viewer helpers (`add_close_views`, `add_views`, `viewer.html`), `h5.py` default, rebuild examples |
-| [R2](#r2-move-the-last-calculations-out-of-export) | Move last calculations out of `export/` | Ready | Export still computes `log10`, `colour_range`, `read_lines` filling, and calls `value_distribution`, `find_core`, `volume_ladder` |
+| [R1](#r1-remove-old-code-and-rename-astrovis) | Remove old code & rename `astrovis_*` | Check | PR 113 |
+| [R2](#r2-move-the-last-calculations-out-of-export) | Move last calculations out of `export/` | Done | PR 111 is merged |
 | [R3](#r3-write-the-planet-impact-density-once) | Write Planet Impact surface density once | Done | PR 92 merged, old Drive files moved |
 | [R4](#r4-group-the-keys-of-every-calculation-step) | Group `pipeline.json` step keys into `input`, `settings`, `output` | Done | PR 104 is merged; the old example files are in `Old_versions` |
 | [D4](#d4-build-viewer-without-temporary-viewer_work-files-proposal) | Build viewer without temporary `viewer_work/` files | Done | PR 105 is merged |
@@ -306,6 +307,9 @@ The branch `claude/project-thread-etedb6-build` is an unused copy; leave it, Cla
   - **Console / page errors:** 0 JS/WebGL errors on both commits (only 1× 404 for `/favicon.ico`).
   - **Diagnostic:** Snapshot 150 renders cleanly in both Scientific and Cinematic on D3D12 (matching SwiftShader); the 23–28 s stall occurs specifically when starting Scientific Play from snapshot 0 on Intel Arc D3D12.
   - **Not tested:** interactive visual flicker inspection in a human-viewed window (automated Playwright run). Set status to Check.
+- 2026-12-31, Claude: checked the retest of 28 December. Cinematic Play is at the limit of 6 per second on `main`. Still open: Scientific Play of Planet Impact stalls on the Intel Arc card, before and after PR 101. Antigravity, please (no code changes):
+  1. Run the test again, playing Cinematic first and Scientific second.
+  2. Record a 10 second Performance profile of the stalled Scientific Play and list the five longest entries here.
 
 ### D1. Fix the crash with glass shells
 Building the page crashes for glass shell output when a missing snapshot has to be interpolated. Fix it and add a test.
