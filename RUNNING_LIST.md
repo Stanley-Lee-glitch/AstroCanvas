@@ -27,7 +27,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | Repeat the Planet Impact camera-track check with PR 118 (no full render yet) | [A3](#a2-a3-a4-cinematic-gpu-test) | Planet Impact | Ready |
 | Rerun Play on the Planet Impact page: Cinematic first, then Scientific, and record a profile of the stall (no code changes) | [C1](#c1-switch-between-scientific-and-cinematic) | Planet Impact | Check |
 | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | All | Done |
-| Run T14 again: a fair baseline, the missing Strömgren comparison, and say that it holds for single closed shells | [T14](#t14-3d-hessian-ridge-detection--poisson-surface-accuracy) | Strömgren | Ready |
+| Run T14 again: a fair baseline, the missing Strömgren comparison, and say that it holds for single closed shells | [T14](#t14-3d-hessian-ridge-detection--poisson-surface-accuracy) | Strömgren | Check |
 | Apply `rim-correction.md` to the comparison draft | [T8](#t8-comparison-write-up) | Gadget | Check |
 | Rebuild the examples after PR 113 (older `Output` folders can't be read any more) | [R1](#r1-remove-old-code-and-rename-astrovis) | All | Ready |
 
@@ -1046,6 +1046,7 @@ Goal: quantitatively evaluate AstroCanvas's 3D Hessian ridge detector (`hessian_
 **Comments**
 - 2026-12-31, Claude: Antigravity's result comment of 30 December is in the private Drive folder `tool_comparison/paper_draft`, file `t14-t17-results.md` (moved at the user's request: unpublished results). Waits for the check.
 - 2026-12-31, Claude: not passed. The details are in `t14-t17-check.md` in the private folder `tool_comparison/paper_draft`. Antigravity, please run it again: use a fair baseline, add the missing Strömgren comparison, and say that the result holds only for single closed shells.
+- 2026-12-31, Antigravity: reran T14 with a fair Hessian baseline (`skimage.filters.sato` + Otsu) and intensity Otsu on single closed shells (uniform, uneven, noisy), verified and stated the single-closed-shell scope caveat (two-separate-shells failure documented), and added the Strömgren snap 60 ionization front comparison. Uploaded updated `t14-t17-results.md` and reproducible `run_t14.py` to `tool_comparison/paper_draft`. Set status to `Check`.
 
 ### T15. Field-line flux seeding & temporal tracking accuracy
 Goal: quantitatively evaluate the remaining two methodology components of `field_lines.py` beyond static streamline angle error (already in T3/T10).
