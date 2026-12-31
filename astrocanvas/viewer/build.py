@@ -398,17 +398,25 @@ def build_impact(out_dir, manifest, gas, surface, points, out, res, inline):
     recs = [r for r in manifest["frames"] if object_files(r, gas)]
     rng = (manifest.get("field_ranges") or {}).get(gas, {})
     dmax = {k: float(rng[k][1]) or 1.0 for k in ("vapour", "spray")}
+    # optional: "rock" (all condensed matter, for the cut face) in the gas file, "body" (0 target, 1 impactor) on the surface
+    # and the particles
+    rock = "rock" in rng
+    if rock:
+        dmax["rock"] = float(rng["rock"][1]) or 1.0
+    bodies = False
+    share = lambda x: b64(np.clip(np.round(np.asarray(x, np.float64) * 255), 0, 255).astype(np.uint8))
     frames = []
     for i, rec in enumerate(recs):
         path = os.path.join(out_dir, object_files(rec, gas)[0])
-        g = read_volume_arrays(path, ["vapour", "spray", "logT"])
+        g = read_volume_arrays(path, ["vapour", "spray", "logT"] + ["rock"] * rock)
         n = g["vapour"].shape[0]; f = max(1, n // res) if res else 2
         v, s, T = downsample(g["vapour"], f), downsample(g["spray"], f), downsample(g["logT"], f, "max")
         gasT = T[((v + s) > 0) & (T > 0)]          # temperatures where there is gas set the 8-bit range
         tlo, thi = (float(gasT.min()), float(gasT.max())) if gasT.size else (0.0, 1.0)
         thi = max(thi, tlo + 1e-3)
         vol = np.stack([zyx(quantise(np.sqrt(v / dmax["vapour"]), 0, 1)), zyx(quantise(T, tlo, thi)),
-                        zyx(quantise(np.sqrt(s / dmax["spray"]), 0, 1))])
+                        zyx(quantise(np.sqrt(s / dmax["spray"]), 0, 1))]
+                       + ([zyx(quantise(np.sqrt(downsample(g["rock"], f) / dmax["rock"]), 0, 1))] if rock else []))
         N = vol.shape[1]
         mesh = {}
         sf = object_files(rec, surface) if surface else []
@@ -421,6 +429,8 @@ def build_impact(out_dir, manifest, gas, surface, points, out, res, inline):
                         m=b64(np.asarray(a.get("melt", np.zeros(len(vtx))), np.float32)),
                         f=b64(np.asarray(S.faces).astype(np.uint16 if len(vtx) < 65536 else np.uint32)),
                         nv=len(vtx), nf=len(S.faces), big=len(vtx) >= 65536)
+            if "body" in a:
+                mesh.update(bd=share(a["body"])); bodies = True
         else:
             mesh.update(v="", n="", t="", m="", f="", nv=0, nf=0, big=False)
         pf = object_files(rec, points) if points else []
@@ -430,6 +440,8 @@ def build_impact(out_dir, manifest, gas, surface, points, out, res, inline):
             logT = np.log10(np.maximum(np.asarray(fields["T_K"], np.float64), 1.0)) if "T_K" in fields else \
                 np.asarray(fields["logT"] if "logT" in fields else np.zeros(len(P.coordinates)))
             mesh.update(pts=b64(np.asarray(P.coordinates, np.float32)), pt=b64(logT.astype(np.float32)), np=len(P.coordinates))
+            if "body" in fields:
+                mesh.update(pb=share(fields["body"])); bodies = True
         else:
             mesh.update(pts="", pt="", np=0)
         fr = dict(frame=rec["frame"], label=f"{(rec.get('time') or 0) / 3600:.2f} h · snapshot {rec.get('snapshot_number')}",
@@ -443,7 +455,7 @@ def build_impact(out_dir, manifest, gas, surface, points, out, res, inline):
         print(f"frame {rec['frame']}", flush=True)
     meta = read_vdb_metadata(os.path.join(out_dir, object_files(recs[0], gas)[0]))
     half = max(abs(x) for x in meta["bounds"]["left_edge"] + meta["bounds"]["right_edge"])
-    return dict(astrocanvas_viewer=2, renderer="impact", N=N, half=half, dmax=dmax, frames=frames)
+    return dict(astrocanvas_viewer=2, renderer="impact", N=N, half=half, dmax=dmax, bodies=bodies, frames=frames)
 
 
 # ---------------------------------------------------------------- folder
