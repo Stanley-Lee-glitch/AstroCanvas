@@ -22,7 +22,7 @@
       "type": "mesh_sequence",
       "object": "Impact_surface",
       "material": {"type": "glow_surface", "name": "Impact_surface", "attribute": "logT", "palette": "amber", "melt": "melt",
-                   "solid_glow": 0.2, "melt_glow": 7.0, "rough_solid": 0.92, "rough_melt": 0.16, "specular": 0.18, "speckle_scale": 0}
+                   "solid_glow": 0.2, "melt_glow": 7.0, "rough_solid": 0.92, "rough_melt": 0.6, "specular": 0.18, "speckle_scale": 0}
     },
     "debris": {
       "type": "mesh_sequence",

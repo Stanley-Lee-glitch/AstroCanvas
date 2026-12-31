@@ -37,6 +37,7 @@ something. (`data.json` there describes the data: rebuild it rather than edit it
 | `camera.direction` | `[1, 0.75, 0.6]` | the direction the camera looks from |
 | `camera.views` | automatic camera: `{"full", "mid", "inner"}` found from the data, else `{"full", "mid", "inner"}` | named camera distances, one button each. Without them, the buttons fit the gas ([how](../Viewers.md#automatic-camera)) |
 | `camera.follow_views` | automatic camera: all but `full`, else `["inner"]` when cores are stored | views that follow the moving target |
+| `camera.view` | none: the automatic camera moves | the named view the page opens on, such as `"full"`; `camera.start` wins |
 | `camera.start` | none | the view the page opens on: `frame` (Blender frame), `target`, `distance`, `direction`. Written by the export |
 | `camera.elevation`, `azimuth`, `distance`, `target`, `zoom_limits` | `55`, `-90`, first view, `[0, 0, 0]`, from the box size | Planet Impact: starting camera, closest and farthest zoom |
 | `lines_visible` | the `field_lines` object's `enabled` | show the magnetic field lines at start (`?bfield=0` or `1` in the URL overrides it) |

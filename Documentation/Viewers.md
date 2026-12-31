@@ -69,3 +69,20 @@ Volume viewers include a **Slice & Probe** section in the side panel. Enable **S
 controls for slice position, opacity, and **Slice only** (to hide the 3D volume). Moving the cursor or clicking over
 the active slice displays a live readout of the 3D world coordinates `(x, y, z)`, AMR level, and physical field value
 (showing both `log10` and `10^v` when the field is stored in log space, plus the unit of the values from the sidecar, usually the simulation's code units).
+
+## Planet Impact: cut open and colour choice
+
+The Planet Impact page shows these controls only when the output carries the data for them; without it the page
+looks and behaves as usual.
+
+- **Cut open** (needs a `rock` grid, the density of all condensed matter in g/cm3, in the gas file): removes the near
+  half of the target planet through its dense core. The cut face is coloured by density. A slider moves the cut.
+- **See-through scan** (needs the `rock` grid): shows only the condensed matter, brighter where there is more of it along
+  the line of sight, with the core (denser than 7 g/cm3) in its own colour. Core and rock colours can be chosen.
+- **Colour by** (needs a `body` or `iron` value from 0 to 1 on the surface and the debris): temperature as usual,
+  origin (share of the impactor, `body`) or material (share of iron, `iron`).
+
+- An `impactor_iron` grid (same units as `rock`) shows that iron in green on the cut face and in the scan.
+
+The example pipeline writes all of them (`planet_impact.py` tells the two bodies apart by position in the first
+snapshot and follows them by ParticleIDs).

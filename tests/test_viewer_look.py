@@ -101,6 +101,14 @@ def test_hand_settings_win_over_the_automatic_camera():
     assert M["auto"] is True and M["views"]["inner"] == 2.6 and M["autocam"]["path"][2][3] == pytest.approx(1 / TAN)
 
 
+def test_the_page_can_open_on_a_named_view():
+    V = {"html": {"camera": {"view": "full"}}}
+    assert compose(VOLUME, V)["startView"] == "full" and compose(VOLUME, {})["startView"] is None
+    assert compose(VOLUME, {"html": {"camera": {"view": "nowhere"}}})["startView"] is None
+    V["html"]["camera"]["start"] = {"target": [0, 0, 0], "distance": 5, "direction": [1, 0, 0]}   # a saved view wins
+    assert compose(VOLUME, V)["startView"] is None
+
+
 def test_automatic_camera_survives_the_export():
     path = compose(AUTO_VOLUME, {})["autocam"]["path"]
     out = export("Volume", AUTO_VOLUME, {}, dict(VOLUME_STATE, animation=True))      # at fov 40
