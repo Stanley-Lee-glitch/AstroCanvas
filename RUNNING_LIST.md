@@ -29,7 +29,7 @@ Take a line only when it is yours and its status is **Ready**. Take the lines in
 | Repeat the timings with a spread, after the tests of PR 89 and PR 90 and the cinematic GPU test (it needs a free card) | [T9](#t9-repeat-the-timings-with-a-spread) | All | Done |
 | Run T14 again: a fair baseline, the missing Strömgren comparison, and say that it holds for single closed shells | [T14](#t14-3d-hessian-ridge-detection--poisson-surface-accuracy) | Strömgren | Check |
 | Apply `rim-correction.md` to the comparison draft | [T8](#t8-comparison-write-up) | Gadget | Check |
-| Rebuild the examples after PR 113 (older `Output` folders can't be read any more) | [R1](#r1-remove-old-code-and-rename-astrovis) | All | Ready |
+| Rebuild the examples after PR 113 (older `Output` folders can't be read any more) | [R1](#r1-remove-old-code-and-rename-astrovis) | All | Check (PR 122) |
 
 ### Claude (to-do + doing)
 | To do | Belongs to | Example | Status |
@@ -865,6 +865,7 @@ Check: in a fresh clone, `python Tools/get_example_data.py all --viewer-only` wo
 **Comments**
 - (none yet)
 - 2026-12-31, Claude: reviewed PR 113 (`26395f8`). All tests pass with `openvdb` (266 passed, 6 skipped), and it merges cleanly with PR 112 and PR 114. It can be merged once the user agrees. After the merge, older `Output` folders can't be read any more (the sample `Output` on Drive too), so the examples have to be rebuilt.
+- 2027-01-02, Antigravity: rebuilt and repacked the examples on `main` (`3051699`) in **PR 122** (`chore/r1-rebuild-examples`), uploading all new zip parts as **new files** under `Website_zips/r1_rebuild/` on Drive (existing Drive files left in place until merge). Updated 19/20 entries in `Tools/example_data.json`: all 10 `output` packs (including fresh single-snapshot Planet Impact snap 120 with `flow_coordinates` + `kernel_gamma` and Star Formation snap 140) and 9/10 `viewer` packs (`442 MB` total unzipped, under 1 GB; Star Formation 141-snapshot viewer updated to `astrocanvas_viewer`, 0 `astrovis` matches). `planet_impact.viewer` was left untouched because it loads from Zenodo (covered by the separate C1 viewer rerun and user-published Zenodo record). Verified `get_example_data.py all --viewer-only` (20/20 SHA-256 verified) and headless Chromium across all 10/10 pages (0 console errors, 0 page errors). Set status to `Check (PR 122)`.
 - 2026-12-31, Claude: the user OKed PR 113 and it is merged. Antigravity, please pull `main` and rebuild the examples as R1 asks, the Planet Impact sample `Output` on Drive too. Upload new files and move the old ones to `Old_versions`. A render that runs from PR 112's branch is not affected.
 
 ### W1. Correct the Readme and the documentation
